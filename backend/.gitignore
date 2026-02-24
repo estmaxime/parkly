@@ -1,0 +1,67 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Code coverage profiles and other test artifacts
+*.out
+coverage.*
+*.coverprofile
+profile.cov
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# Go workspace file
+go.work
+go.work.sum
+
+# env file
+.env
+
+# tmp files
+tmp/
+
+# Docker dev
+docker-compose.dev.yaml
+Dockerfile.dev
+docker-compose_NODB.yaml
+
+# air
+.air.toml
+
+# Editor/IDE
+.idea/
+.vscode/
+
+# Mac files
+.DS_Store
+
+# out directory
+out/
+
+# logs
+./logs
+
+# dev config
+configs/dev_config.json
+configs/credentials.json
+configs/drive_token.json
+configs/drive_creds.json
+
+# debug files
+./pkg/database/main_debug.go
+./pkg/api/excel_debug.go
+./pkg/api/upload_main.go
+
+configs/
+config.json
+
+# AI configs
+CLAUDE.md
+ai.md
