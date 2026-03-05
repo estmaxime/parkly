@@ -1,0 +1,309 @@
+package handlers
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"parkly-backend/internal/domain/entities"
+	svc "parkly-backend/internal/services"
+	responsedto "parkly-backend/internal/transport/http-server/dto"
+	requestdto "parkly-backend/internal/transport/http-server/dto/request"
+
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
+)
+
+func (h *Handler) GetExploreParkings(c echo.Context) error {
+	filter, err := parseExploreFilter(c)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	items, err := h.parkingService.ExploreList(c.Request().Context(), filter)
+	if err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, responsedto.ExploreItemsFromService(items))
+}
+
+func (h *Handler) GetPublicParkingDetails(c echo.Context) error {
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	details, err := h.parkingService.GetPublicDetails(c.Request().Context(), id)
+	if err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, responsedto.ParkingDetailsFromService(details))
+}
+
+func (h *Handler) CreateParkingListing(c echo.Context) error {
+	var req requestdto.CreateParkingRequest
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+
+	ownerID, err := parseUUIDField("owner_id", req.OwnerID)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+	if !isValidSpotType(req.SpotType) {
+		return badRequest(c, "invalid spot_type")
+	}
+	if !isValidVehicleSize(req.MaxVehicleSize) {
+		return badRequest(c, "invalid max_vehicle_size")
+	}
+
+	in := svc.CreateListingInput{
+		Title:          strings.TrimSpace(req.Title),
+		Description:    strings.TrimSpace(req.Description),
+		SpotType:       req.SpotType,
+		MaxVehicleSize: req.MaxVehicleSize,
+	}
+
+	parking, err := h.parkingService.CreateListing(c.Request().Context(), ownerID, in)
+	if err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusCreated, responsedto.ParkingFromEntity(parking))
+}
+
+func (h *Handler) ListOwnerParkings(c echo.Context) error {
+	ownerID, err := parseUUIDParam(c, "owner_id")
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	parkings, err := h.parkingService.ListMySpots(c.Request().Context(), ownerID)
+	if err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, responsedto.ParkingsFromEntities(parkings))
+}
+
+func (h *Handler) GetOwnerParkingDetails(c echo.Context) error {
+	ownerID, err := parseUUIDParam(c, "owner_id")
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+	parkingID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	details, err := h.parkingService.GetMySpot(c.Request().Context(), ownerID, parkingID)
+	if err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, responsedto.ParkingDetailsFromService(details))
+}
+
+func (h *Handler) UpdateParkingDetails(c echo.Context) error {
+	ownerID, parkingID, err := parseOwnerParkingIDs(c)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	var req requestdto.UpdateParkingDetailsRequest
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+
+	in := svc.UpdateDetailsInput{
+		Title:       req.Title,
+		Description: req.Description,
+	}
+
+	if req.SpotType != nil {
+		spotType := entities.SpotType(strings.TrimSpace(*req.SpotType))
+		if !isValidSpotType(spotType) {
+			return badRequest(c, "invalid spot_type")
+		}
+		in.SpotType = &spotType
+	}
+	if req.MaxVehicleSize != nil {
+		vehicleSize := entities.VehicleSize(strings.TrimSpace(*req.MaxVehicleSize))
+		if !isValidVehicleSize(vehicleSize) {
+			return badRequest(c, "invalid max_vehicle_size")
+		}
+		in.MaxVehicleSize = &vehicleSize
+	}
+
+	if err := h.parkingService.UpdateSpotDetails(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"message": "parking details updated"})
+}
+
+func (h *Handler) UpdateParkingLocation(c echo.Context) error {
+	ownerID, parkingID, err := parseOwnerParkingIDs(c)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	var req requestdto.UpdateParkingLocationRequest
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+
+	in := svc.UpdateLocationInput{
+		Address:   strings.TrimSpace(req.Address),
+		Latitude:  req.Latitude,
+		Longitude: req.Longitude,
+	}
+
+	if err := h.parkingService.UpdateLocation(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"message": "parking location updated"})
+}
+
+func (h *Handler) UpdateParkingPricing(c echo.Context) error {
+	ownerID, parkingID, err := parseOwnerParkingIDs(c)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	var req requestdto.UpdateParkingPricingRequest
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+
+	in := svc.UpdatePricingInput{
+		HourlyRate:                  req.HourlyRate,
+		DailyRate:                   req.DailyRate,
+		MinimumBookingDurationHours: req.MinimumBookingDurationHours,
+	}
+
+	if err := h.parkingService.UpdatePricing(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"message": "parking pricing updated"})
+}
+
+func (h *Handler) UpdateParkingRules(c echo.Context) error {
+	ownerID, parkingID, err := parseOwnerParkingIDs(c)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	var req requestdto.UpdateParkingRulesRequest
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+
+	in := svc.UpdateRulesInput{
+		NoOvernightParking:        req.NoOvernightParking,
+		OvernightRemovalTime:      req.OvernightRemovalTime,
+		RequiresCallBeforeArrival: req.RequiresCallBeforeArrival,
+		CallBeforeArrivalMinutes:  req.CallBeforeArrivalMinutes,
+		RequiresEntryCode:         req.RequiresEntryCode,
+		EntryCode:                 req.EntryCode,
+		EntryInstructions:         req.EntryInstructions,
+	}
+
+	if err := h.parkingService.UpdateRules(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"message": "parking rules updated"})
+}
+
+func (h *Handler) PublishParking(c echo.Context) error {
+	ownerID, parkingID, err := parseOwnerParkingIDs(c)
+	if err != nil {
+		return badRequest(c, err.Error())
+	}
+
+	if err := h.parkingService.PublishListing(c.Request().Context(), ownerID, parkingID); err != nil {
+		return h.handleError(c, err)
+	}
+	return c.JSON(http.StatusOK, map[string]string{"message": "parking listing published"})
+}
+
+func parseOwnerParkingIDs(c echo.Context) (uuid.UUID, uuid.UUID, error) {
+	ownerID, err := parseUUIDParam(c, "owner_id")
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	parkingID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return ownerID, parkingID, nil
+}
+
+func isValidVehicleSize(value entities.VehicleSize) bool {
+	switch value {
+	case entities.VehicleSizeCompact, entities.VehicleSizeSUV, entities.VehicleSizeVan:
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidSpotType(value entities.SpotType) bool {
+	switch value {
+	case entities.SpotTypeDriveway, entities.SpotTypeGarage, entities.SpotTypeStreet:
+		return true
+	default:
+		return false
+	}
+}
+
+func parseExploreFilter(c echo.Context) (svc.ExploreFilter, error) {
+	filter := svc.ExploreFilter{
+		Query:       strings.TrimSpace(c.QueryParam("q")),
+		VehicleType: strings.TrimSpace(c.QueryParam("vehicle_type")),
+		SpotType:    strings.TrimSpace(c.QueryParam("spot_type")),
+		PricingMode: strings.TrimSpace(c.QueryParam("pricing_mode")),
+		SortBy:      strings.TrimSpace(c.QueryParam("sort_by")),
+	}
+
+	lat, err := parseOptionalFloat(c.QueryParam("lat"), "lat")
+	if err != nil {
+		return filter, err
+	}
+	lng, err := parseOptionalFloat(c.QueryParam("lng"), "lng")
+	if err != nil {
+		return filter, err
+	}
+	radiusM, err := parseOptionalFloat(c.QueryParam("radius_m"), "radius_m")
+	if err != nil {
+		return filter, err
+	}
+	priceMin, err := parseOptionalFloat(c.QueryParam("price_min"), "price_min")
+	if err != nil {
+		return filter, err
+	}
+	priceMax, err := parseOptionalFloat(c.QueryParam("price_max"), "price_max")
+	if err != nil {
+		return filter, err
+	}
+
+	filter.Lat = lat
+	filter.Lng = lng
+	if radiusM != nil {
+		filter.RadiusM = *radiusM
+	}
+	filter.PriceMin = priceMin
+	filter.PriceMax = priceMax
+
+	return filter, nil
+}
+
+func parseOptionalFloat(value, name string) (*float64, error) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return nil, nil
+	}
+
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be a number", name)
+	}
+	return &v, nil
+}
