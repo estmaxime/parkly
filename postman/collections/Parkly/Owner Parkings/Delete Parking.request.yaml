@@ -1,0 +1,13 @@
+$kind: http-request
+name: Delete Parking
+method: DELETE
+url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}'
+order: 9000
+description: Delete listing.
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 204", function () {
+        pm.response.to.have.status(204);
+      });

@@ -2,6 +2,7 @@ package http_server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -84,7 +85,7 @@ func (r *Router) Shutdown() {
 
 func (r *Router) Run() {
 	err := r.E.StartServer(r.srv)
-	if err != nil {
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		r.logger.Error("Failed server serving", zap.Error(err))
 		return
 	}

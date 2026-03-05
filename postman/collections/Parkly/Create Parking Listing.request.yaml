@@ -1,0 +1,32 @@
+$kind: http-request
+name: Create Parking Listing
+method: POST
+url: '{{baseUrl}}/api/parkings'
+order: 3000
+description: Create a new parking listing.
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "owner_id": "{{ownerId}}",
+      "title": "Main Street Garage",
+      "description": "Covered spot near city center",
+      "spot_type": "garage",
+      "max_vehicle_size": "suv"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      if (json.id) {
+        pm.collectionVariables.set("parkingId", json.id);
+      }
