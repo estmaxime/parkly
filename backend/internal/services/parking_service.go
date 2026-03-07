@@ -2,9 +2,6 @@ package services
 
 import (
 	"context"
-	"database/sql"
-	"math"
-	"sort"
 	"strings"
 	"time"
 
@@ -13,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	errs "parkly-backend/internal/infrastructure/errs"
+	helpers "parkly-backend/internal/services/helpers"
 )
 
 type ParkingRepository interface {
@@ -33,32 +31,9 @@ type ReviewReadRepository interface {
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*entities.Review, error)
 }
 
-type ExploreFilter struct {
-	Query       string
-	Lat         *float64
-	Lng         *float64
-	RadiusM     float64
-	VehicleType string
-	SpotType    string
-	PriceMin    *float64
-	PriceMax    *float64
-	PricingMode string
-	SortBy      string
-}
+type ExploreFilter = helpers.ExploreFilter
 
-type ExploreItem struct {
-	ID             uuid.UUID
-	Title          string
-	AddressShort   string
-	Lat            float64
-	Lng            float64
-	PriceFrom      float64
-	PricingMode    string
-	RatingAvg      float64
-	RatingCount    int
-	DistanceMeters float64
-	CoverPhotoID   *uuid.UUID
-}
+type ExploreItem = helpers.ExploreItem
 
 type ParkingDetails struct {
 	Parking     *entities.Parking
@@ -73,6 +48,8 @@ type CreateListingInput struct {
 	Description    string
 	SpotType       entities.SpotType
 	MaxVehicleSize entities.VehicleSize
+	HourlyRate     *float64
+	DailyRate      *float64
 }
 
 type UpdateDetailsInput struct {
@@ -135,8 +112,8 @@ func (s *ParkingService) ExploreList(ctx context.Context, f ExploreFilter) ([]Ex
 		}
 
 		var dist float64
-		if f.Lat != nil && f.Lng != nil && p.Latitude.Valid && p.Longitude.Valid {
-			dist = haversineMeters(*f.Lat, *f.Lng, p.Latitude.Float64, p.Longitude.Float64)
+		if f.Lat != nil && f.Lng != nil && p.Latitude != nil && p.Longitude != nil {
+			dist = helpers.HaversineMeters(*f.Lat, *f.Lng, *p.Latitude, *p.Longitude)
 			if f.RadiusM > 0 && dist > f.RadiusM {
 				continue
 			}
@@ -145,13 +122,13 @@ func (s *ParkingService) ExploreList(ctx context.Context, f ExploreFilter) ([]Ex
 		avg, cnt := s.parkingRating(ctx, p.ID)
 		coverID := s.coverPhotoID(ctx, p.ID)
 
-		items = append(items, ExploreItem{
+		items = append(items, helpers.ExploreItem{
 			ID:             p.ID,
 			Title:          p.Title,
-			AddressShort:   nullStr(p.Address),
-			Lat:            nullFloat(p.Latitude),
-			Lng:            nullFloat(p.Longitude),
-			PriceFrom:      priceFrom(p, f.PricingMode),
+			AddressShort:   helpers.StringValue(p.Address),
+			Lat:            helpers.Float64Value(p.Latitude),
+			Lng:            helpers.Float64Value(p.Longitude),
+			PriceFrom:      helpers.PriceFrom(p, f.PricingMode),
 			PricingMode:    f.PricingMode,
 			RatingAvg:      avg,
 			RatingCount:    cnt,
@@ -160,7 +137,7 @@ func (s *ParkingService) ExploreList(ctx context.Context, f ExploreFilter) ([]Ex
 		})
 	}
 
-	sortExploreItems(items, f)
+	helpers.SortExploreItems(items, f)
 	return items, nil
 }
 
@@ -180,7 +157,7 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*P
 		return nil, err
 	}
 
-	avg, cnt := avgRating(reviews)
+	avg, cnt := helpers.AvgRating(reviews)
 	return &ParkingDetails{
 		Parking:     p,
 		Photos:      photos,
@@ -193,14 +170,17 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*P
 func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in CreateListingInput) (*entities.Parking, error) {
 	now := time.Now()
 	p := &entities.Parking{
-		ID:             uuid.New(),
-		OwnerID:        ownerID,
-		Title:          in.Title,
-		Description:    toNullString(in.Description),
-		SpotType:       in.SpotType,
-		MaxVehicleSize: in.MaxVehicleSize,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ID:                          uuid.New(),
+		OwnerID:                     ownerID,
+		Title:                       in.Title,
+		Description:                 helpers.ToStringPtr(in.Description),
+		SpotType:                    in.SpotType,
+		MaxVehicleSize:              in.MaxVehicleSize,
+		HourlyRate:                  in.HourlyRate,
+		DailyRate:                   in.DailyRate,
+		MinimumBookingDurationHours: 1,
+		CreatedAt:                   now,
+		UpdatedAt:                   now,
 	}
 
 	if err := s.parkings.Create(ctx, p); err != nil {
@@ -229,7 +209,7 @@ func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.
 		return nil, err
 	}
 
-	avg, cnt := avgRating(reviews)
+	avg, cnt := helpers.AvgRating(reviews)
 	return &ParkingDetails{
 		Parking:     p,
 		Photos:      photos,
@@ -249,7 +229,7 @@ func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parking
 		p.Title = *in.Title
 	}
 	if in.Description != nil {
-		p.Description = toNullString(*in.Description)
+		p.Description = helpers.ToStringPtr(*in.Description)
 	}
 	if in.SpotType != nil {
 		p.SpotType = *in.SpotType
@@ -268,9 +248,9 @@ func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID 
 		return err
 	}
 
-	p.Address = toNullString(in.Address)
-	p.Latitude = sql.NullFloat64{Float64: in.Latitude, Valid: true}
-	p.Longitude = sql.NullFloat64{Float64: in.Longitude, Valid: true}
+	p.Address = helpers.ToStringPtr(in.Address)
+	p.Latitude = helpers.Float64Ptr(in.Latitude)
+	p.Longitude = helpers.Float64Ptr(in.Longitude)
 	p.UpdatedAt = time.Now()
 	return s.parkings.Update(ctx, p)
 }
@@ -285,13 +265,13 @@ func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 		if *in.HourlyRate <= 0 {
 			return errs.ErrPriceNotPositive
 		}
-		p.HourlyRate = sql.NullFloat64{Float64: *in.HourlyRate, Valid: true}
+		p.HourlyRate = helpers.Float64Ptr(*in.HourlyRate)
 	}
 	if in.DailyRate != nil {
 		if *in.DailyRate <= 0 {
 			return errs.ErrPriceNotPositive
 		}
-		p.DailyRate = sql.NullFloat64{Float64: *in.DailyRate, Valid: true}
+		p.DailyRate = helpers.Float64Ptr(*in.DailyRate)
 	}
 	if in.MinimumBookingDurationHours != nil {
 		p.MinimumBookingDurationHours = *in.MinimumBookingDurationHours
@@ -311,25 +291,25 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 		p.NoOvernightParking = *in.NoOvernightParking
 	}
 	if in.OvernightRemovalTime != nil {
-		p.OvernightRemovalTime = toNullString(*in.OvernightRemovalTime)
+		p.OvernightRemovalTime = helpers.ToStringPtr(*in.OvernightRemovalTime)
 	}
 	if in.RequiresCallBeforeArrival != nil {
 		p.RequiresCallBeforeArrival = *in.RequiresCallBeforeArrival
 	}
 	if in.CallBeforeArrivalMinutes != nil {
-		p.CallBeforeArrivalMinutes = sql.NullInt64{Int64: *in.CallBeforeArrivalMinutes, Valid: true}
+		p.CallBeforeArrivalMinutes = helpers.Int64Ptr(*in.CallBeforeArrivalMinutes)
 	}
 	if in.EntryInstructions != nil {
-		p.EntryInstructions = toNullString(*in.EntryInstructions)
+		p.EntryInstructions = helpers.ToStringPtr(*in.EntryInstructions)
 	}
 	if in.RequiresEntryCode != nil {
 		p.RequiresEntryCode = *in.RequiresEntryCode
 	}
 	if in.EntryCode != nil {
-		p.EntryCode = toNullString(*in.EntryCode)
+		p.EntryCode = helpers.ToStringPtr(*in.EntryCode)
 	}
 
-	if p.RequiresEntryCode && !p.EntryCode.Valid {
+	if p.RequiresEntryCode && !helpers.HasStringValue(p.EntryCode) {
 		return errs.ErrEntryCodeRequired
 	}
 
@@ -348,11 +328,11 @@ func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 		return err
 	}
 
-	hasPricing := p.HourlyRate.Valid || p.DailyRate.Valid
-	if p.Title == "" || !p.Latitude.Valid || !p.Longitude.Valid || photoCount == 0 || !hasPricing {
+	hasPricing := p.HourlyRate != nil || p.DailyRate != nil
+	if p.Title == "" || p.Latitude == nil || p.Longitude == nil || photoCount == 0 || !hasPricing {
 		return errs.ErrMissingRequiredFields
 	}
-	if p.RequiresEntryCode && !p.EntryCode.Valid {
+	if p.RequiresEntryCode && !helpers.HasStringValue(p.EntryCode) {
 		return errs.ErrEntryCodeRequired
 	}
 
@@ -376,7 +356,7 @@ func (s *ParkingService) parkingRating(ctx context.Context, parkingID uuid.UUID)
 	if err != nil {
 		return 0, 0
 	}
-	return avgRating(reviews)
+	return helpers.AvgRating(reviews)
 }
 
 func (s *ParkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) *uuid.UUID {
@@ -398,14 +378,14 @@ func matchesFilters(p *entities.Parking, f ExploreFilter) bool {
 	if f.Query != "" {
 		q := strings.ToLower(f.Query)
 		titleMatch := strings.Contains(strings.ToLower(p.Title), q)
-		addrMatch := p.Address.Valid && strings.Contains(strings.ToLower(p.Address.String), q)
+		addrMatch := p.Address != nil && strings.Contains(strings.ToLower(*p.Address), q)
 		if !titleMatch && !addrMatch {
 			return false
 		}
 	}
 
 	if f.VehicleType != "" {
-		if vehicleSizeRank(entities.VehicleSize(f.VehicleType)) > vehicleSizeRank(p.MaxVehicleSize) {
+		if helpers.VehicleSizeRank(entities.VehicleSize(f.VehicleType)) > helpers.VehicleSizeRank(p.MaxVehicleSize) {
 			return false
 		}
 	}
@@ -414,7 +394,7 @@ func matchesFilters(p *entities.Parking, f ExploreFilter) bool {
 		return false
 	}
 
-	price := priceFrom(p, f.PricingMode)
+	price := helpers.PriceFrom(p, f.PricingMode)
 	if f.PriceMin != nil && price < *f.PriceMin {
 		return false
 	}
@@ -423,92 +403,4 @@ func matchesFilters(p *entities.Parking, f ExploreFilter) bool {
 	}
 
 	return true
-}
-
-func priceFrom(p *entities.Parking, mode string) float64 {
-	if mode == "day" && p.DailyRate.Valid {
-		return p.DailyRate.Float64
-	}
-	if p.HourlyRate.Valid {
-		return p.HourlyRate.Float64
-	}
-	if p.DailyRate.Valid {
-		return p.DailyRate.Float64
-	}
-	return 0
-}
-
-func sortExploreItems(items []ExploreItem, f ExploreFilter) {
-	sort.Slice(items, func(i, j int) bool {
-		switch f.SortBy {
-		case "price":
-			return items[i].PriceFrom < items[j].PriceFrom
-		case "rating":
-			return items[i].RatingAvg > items[j].RatingAvg
-		case "distance":
-			return items[i].DistanceMeters < items[j].DistanceMeters
-		default:
-			if f.Lat != nil && f.Lng != nil {
-				return items[i].DistanceMeters < items[j].DistanceMeters
-			}
-			return items[i].RatingAvg > items[j].RatingAvg
-		}
-	})
-}
-
-func avgRating(reviews []*entities.Review) (float64, int) {
-	if len(reviews) == 0 {
-		return 0, 0
-	}
-	var sum float64
-	for _, r := range reviews {
-		sum += float64(r.Rating)
-	}
-	return sum / float64(len(reviews)), len(reviews)
-}
-
-func vehicleSizeRank(v entities.VehicleSize) int {
-	switch v {
-	case entities.VehicleSizeCompact:
-		return 1
-	case entities.VehicleSizeSUV:
-		return 2
-	case entities.VehicleSizeVan:
-		return 3
-	default:
-		return 0
-	}
-}
-
-func haversineMeters(lat1, lng1, lat2, lng2 float64) float64 {
-	const R = 6_371_000
-	dLat := degToRad(lat2 - lat1)
-	dLng := degToRad(lng2 - lng1)
-	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
-		math.Cos(degToRad(lat1))*math.Cos(degToRad(lat2))*
-			math.Sin(dLng/2)*math.Sin(dLng/2)
-	return R * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
-}
-
-func degToRad(d float64) float64 { return d * math.Pi / 180 }
-
-func nullStr(ns sql.NullString) string {
-	if ns.Valid {
-		return ns.String
-	}
-	return ""
-}
-
-func nullFloat(nf sql.NullFloat64) float64 {
-	if nf.Valid {
-		return nf.Float64
-	}
-	return 0
-}
-
-func toNullString(s string) sql.NullString {
-	if s == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: s, Valid: true}
 }

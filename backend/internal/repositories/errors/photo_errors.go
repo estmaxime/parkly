@@ -14,6 +14,6 @@ func (e *ParkingPhotoNotFoundError) Error() string {
 	return fmt.Sprintf("parking photo %s not found", e.ID)
 }
 
-func NewParkingPhotoNotFoundError(id uuid.UUID) error {
+func NewParkingPhotoNotFoundError(id uuid.UUID) *ParkingPhotoNotFoundError {
 	return &ParkingPhotoNotFoundError{ID: id}
 }

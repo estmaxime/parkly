@@ -6,35 +6,39 @@ import (
 	"errors"
 	"fmt"
 
+	dtos "parkly-backend/internal/domain/dtos_db"
 	"parkly-backend/internal/domain/entities"
 	repoerrors "parkly-backend/internal/repositories/errors"
-	"parkly-backend/pkg/postgre"
 
+	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 )
 
 type ParkingPhotoPostgresRepo struct {
-	db postgre.DBInteraction
+	db SQLDB
 }
 
-func NewParkingPhotoPostgresRepo(db postgre.DBInteraction) *ParkingPhotoPostgresRepo {
+var parkingPhotoPostgresQueryBuilder = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
+
+var parkingPhotoColumns = []string{"id", "parking_id", "image", "is_cover", "sort_order"}
+
+func NewParkingPhotoPostgresRepo(db SQLDB) *ParkingPhotoPostgresRepo {
 	return &ParkingPhotoPostgresRepo{db: db}
 }
 
 func (r *ParkingPhotoPostgresRepo) Create(ctx context.Context, photo *entities.ParkingPhoto) error {
-	const query = `
-insert into parking_photos (id, parking_id, image, is_cover, sort_order)
-values ($1, $2, $3, $4, $5)`
+	dto := dtos.ParkingPhotoDBDTOFromEntity(photo)
 
-	_, err := r.db.ExecContext(
-		ctx,
-		query,
-		photo.ID,
-		photo.ParkingID,
-		photo.Image,
-		photo.IsCover,
-		photo.SortOrder,
-	)
+	query, args, err := parkingPhotoPostgresQueryBuilder.
+		Insert("parking_photos").
+		Columns(parkingPhotoColumns...).
+		Values(dto.ID, dto.ParkingID, dto.Image, dto.IsCover, dto.SortOrder).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("build create parking photo query: %w", err)
+	}
+
+	_, err = r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("create parking photo %s: %w", photo.ID, err)
 	}
@@ -42,19 +46,17 @@ values ($1, $2, $3, $4, $5)`
 }
 
 func (r *ParkingPhotoPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*entities.ParkingPhoto, error) {
-	const query = `
-select id, parking_id, image, is_cover, sort_order
-from parking_photos
-where id = $1`
+	query, args, err := parkingPhotoPostgresQueryBuilder.
+		Select(parkingPhotoColumns...).
+		From("parking_photos").
+		Where(sq.Eq{"id": id}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("build get parking photo %s query: %w", id, err)
+	}
 
-	var photo entities.ParkingPhoto
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&photo.ID,
-		&photo.ParkingID,
-		&photo.Image,
-		&photo.IsCover,
-		&photo.SortOrder,
-	)
+	var dto dtos.ParkingPhotoDBDTO
+	err = r.db.QueryRowContext(ctx, query, args...).Scan(dto.ScanDest()...)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, repoerrors.NewParkingPhotoNotFoundError(id)
@@ -62,17 +64,21 @@ where id = $1`
 		return nil, fmt.Errorf("get parking photo %s: %w", id, err)
 	}
 
-	return &photo, nil
+	return dto.ToEntity(), nil
 }
 
 func (r *ParkingPhotoPostgresRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*entities.ParkingPhoto, error) {
-	const query = `
-select id, parking_id, image, is_cover, sort_order
-from parking_photos
-where parking_id = $1
-order by sort_order asc, id asc`
+	query, args, err := parkingPhotoPostgresQueryBuilder.
+		Select(parkingPhotoColumns...).
+		From("parking_photos").
+		Where(sq.Eq{"parking_id": parkingID}).
+		OrderBy("sort_order asc", "id asc").
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("build query photos by parking %s: %w", parkingID, err)
+	}
 
-	rows, err := r.db.QueryContext(ctx, query, parkingID)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query photos by parking %s: %w", parkingID, err)
 	}
@@ -80,11 +86,11 @@ order by sort_order asc, id asc`
 
 	var out []*entities.ParkingPhoto
 	for rows.Next() {
-		var photo entities.ParkingPhoto
-		if err := rows.Scan(&photo.ID, &photo.ParkingID, &photo.Image, &photo.IsCover, &photo.SortOrder); err != nil {
+		var dto dtos.ParkingPhotoDBDTO
+		if err := rows.Scan(dto.ScanDest()...); err != nil {
 			return nil, fmt.Errorf("scan parking photo: %w", err)
 		}
-		out = append(out, &photo)
+		out = append(out, dto.ToEntity())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate parking photos: %w", err)
@@ -94,23 +100,21 @@ order by sort_order asc, id asc`
 }
 
 func (r *ParkingPhotoPostgresRepo) Update(ctx context.Context, photo *entities.ParkingPhoto) error {
-	const query = `
-update parking_photos set
-	parking_id = $2,
-	image = $3,
-	is_cover = $4,
-	sort_order = $5
-where id = $1`
+	dto := dtos.ParkingPhotoDBDTOFromEntity(photo)
 
-	_, err := r.db.ExecContext(
-		ctx,
-		query,
-		photo.ID,
-		photo.ParkingID,
-		photo.Image,
-		photo.IsCover,
-		photo.SortOrder,
-	)
+	query, args, err := parkingPhotoPostgresQueryBuilder.
+		Update("parking_photos").
+		Set("parking_id", dto.ParkingID).
+		Set("image", dto.Image).
+		Set("is_cover", dto.IsCover).
+		Set("sort_order", dto.SortOrder).
+		Where(sq.Eq{"id": dto.ID}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("build update parking photo %s query: %w", photo.ID, err)
+	}
+
+	_, err = r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("update parking photo %s: %w", photo.ID, err)
 	}
@@ -118,17 +122,32 @@ where id = $1`
 }
 
 func (r *ParkingPhotoPostgresRepo) Delete(ctx context.Context, id uuid.UUID) error {
-	const query = `delete from parking_photos where id = $1`
-	if _, err := r.db.ExecContext(ctx, query, id); err != nil {
+	query, args, err := parkingPhotoPostgresQueryBuilder.
+		Delete("parking_photos").
+		Where(sq.Eq{"id": id}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("build delete parking photo %s query: %w", id, err)
+	}
+
+	if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("delete parking photo %s: %w", id, err)
 	}
 	return nil
 }
 
 func (r *ParkingPhotoPostgresRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
-	const query = `select count(*) from parking_photos where parking_id = $1`
+	query, args, err := parkingPhotoPostgresQueryBuilder.
+		Select("count(*)").
+		From("parking_photos").
+		Where(sq.Eq{"parking_id": parkingID}).
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("build count parking photos by parking %s query: %w", parkingID, err)
+	}
+
 	var count int
-	if err := r.db.QueryRowContext(ctx, query, parkingID).Scan(&count); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count parking photos by parking %s: %w", parkingID, err)
 	}
 	return count, nil

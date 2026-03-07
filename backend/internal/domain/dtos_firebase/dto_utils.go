@@ -1,47 +1,40 @@
 package dtos_firebase
 
-import (
-	"database/sql"
-)
-
-func nullStringToPtr(ns sql.NullString) *string {
-	if ns.Valid {
-		return &ns.String
+func cloneStringPtr(value *string) *string {
+	if value == nil {
+		return nil
 	}
-	return nil
+	out := *value
+	return &out
 }
 
-func ptrToNullString(p *string) sql.NullString {
-	if p != nil {
-		return sql.NullString{String: *p, Valid: true}
+func cloneFloat64Ptr(value *float64) *float64 {
+	if value == nil {
+		return nil
 	}
-	return sql.NullString{}
+	out := *value
+	return &out
 }
 
-func nullFloat64ToPtr(nf sql.NullFloat64) *float64 {
-	if nf.Valid {
-		return &nf.Float64
+func cloneInt64Ptr(value *int64) *int64 {
+	if value == nil {
+		return nil
 	}
-	return nil
+	out := *value
+	return &out
 }
 
-func ptrToNullFloat64(p *float64) sql.NullFloat64 {
-	if p != nil {
-		return sql.NullFloat64{Float64: *p, Valid: true}
+func stringToPtr(value string) *string {
+	if value == "" {
+		return nil
 	}
-	return sql.NullFloat64{}
+	out := value
+	return &out
 }
 
-func nullInt64ToPtr(ni sql.NullInt64) *int64 {
-	if ni.Valid {
-		return &ni.Int64
+func ptrToString(value *string) string {
+	if value == nil {
+		return ""
 	}
-	return nil
-}
-
-func ptrToNullInt64(p *int64) sql.NullInt64 {
-	if p != nil {
-		return sql.NullInt64{Int64: *p, Valid: true}
-	}
-	return sql.NullInt64{}
+	return *value
 }
