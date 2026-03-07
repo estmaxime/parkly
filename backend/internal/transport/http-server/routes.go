@@ -1,14 +1,9 @@
 package http_server
 
 import (
-	"context"
-	"errors"
-	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/labstack/echo/v4"
-	"go.uber.org/zap"
 )
 
 type ParkingHandler interface {
@@ -35,38 +30,18 @@ type handlerAbs interface {
 	ParkingPhotoHandler
 }
 
-type AppConfig struct {
-	Host        string        `yaml:"serv_host" env-required:"true"`
-	Port        string        `yaml:"serv_port" env-required:"true"`
-	RWTimeout   time.Duration `yaml:"rw_timeout" env-required:"true"`
-	IdleTimeout time.Duration `yaml:"idle_timeout" env-required:"true"`
-}
-
 type Router struct {
-	Handler handlerAbs
-	E       *echo.Echo
-	config  AppConfig
-	logger  *zap.Logger
-	srv     *http.Server
+	handler handlerAbs
+	e       *echo.Echo
 }
 
-func NewRouter(cfg AppConfig, handler handlerAbs, logger *zap.Logger) *Router {
+func NewRouter(handler handlerAbs) *Router {
 	e := echo.New()
-
-	addr := fmt.Sprintf("%s:%s", cfg.Host, cfg.Port)
-	srv := &http.Server{
-		IdleTimeout:  cfg.IdleTimeout,
-		ReadTimeout:  cfg.RWTimeout,
-		WriteTimeout: cfg.RWTimeout,
-		Addr:         addr,
-	}
+	e.Validator = newCustomValidator()
 
 	r := &Router{
-		E:       e,
-		config:  cfg,
-		logger:  logger,
-		srv:     srv,
-		Handler: handler,
+		e:       e,
+		handler: handler,
 	}
 
 	r.initRoutes()
@@ -74,25 +49,12 @@ func NewRouter(cfg AppConfig, handler handlerAbs, logger *zap.Logger) *Router {
 	return r
 }
 
-func (r *Router) Shutdown() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
-	defer cancel()
-
-	if err := r.E.Shutdown(ctx); err != nil {
-		r.logger.Error("server shutdown failed", zap.Error(err))
-	}
-}
-
-func (r *Router) Run() {
-	err := r.E.StartServer(r.srv)
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		r.logger.Error("Failed server serving", zap.Error(err))
-		return
-	}
+func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	r.e.ServeHTTP(w, req)
 }
 
 func (r *Router) initRoutes() {
-	api := r.E.Group("/api")
+	api := r.e.Group("/api")
 	r.initParkingRoutes(api)
 	r.initParkingPhotoRoutes(api)
 }
@@ -100,29 +62,29 @@ func (r *Router) initRoutes() {
 func (r *Router) initParkingRoutes(api *echo.Group) {
 	g := api.Group("/parkings")
 
-	g.GET("", r.Handler.GetExploreParkings)
-	g.GET("/:id", r.Handler.GetPublicParkingDetails)
-	g.POST("", r.Handler.CreateParkingListing)
+	g.GET("", r.handler.GetExploreParkings)
+	g.GET("/:id", r.handler.GetPublicParkingDetails)
+	g.POST("", r.handler.CreateParkingListing)
 
 	owner := g.Group("/owner/:owner_id")
-	owner.GET("", r.Handler.ListOwnerParkings)
-	owner.GET("/:id", r.Handler.GetOwnerParkingDetails)
-	owner.PATCH("/:id/details", r.Handler.UpdateParkingDetails)
-	owner.PATCH("/:id/location", r.Handler.UpdateParkingLocation)
-	owner.PATCH("/:id/pricing", r.Handler.UpdateParkingPricing)
-	owner.PATCH("/:id/rules", r.Handler.UpdateParkingRules)
-	owner.PATCH("/:id/publish", r.Handler.PublishParking)
+	owner.GET("", r.handler.ListOwnerParkings)
+	owner.GET("/:id", r.handler.GetOwnerParkingDetails)
+	owner.PATCH("/:id/details", r.handler.UpdateParkingDetails)
+	owner.PATCH("/:id/location", r.handler.UpdateParkingLocation)
+	owner.PATCH("/:id/pricing", r.handler.UpdateParkingPricing)
+	owner.PATCH("/:id/rules", r.handler.UpdateParkingRules)
+	owner.PATCH("/:id/publish", r.handler.PublishParking)
 }
 
 func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	g := api.Group("/parkings/:parking_id/photos")
 
-	g.POST("", r.Handler.AddParkingPhoto)
-	g.POST("/owner/:owner_id", r.Handler.AddParkingPhoto)
+	g.POST("", r.handler.AddParkingPhoto)
+	g.POST("/owner/:owner_id", r.handler.AddParkingPhoto)
 
-	g.PATCH("/:photo_id", r.Handler.UpdateParkingPhoto)
-	g.PATCH("/:photo_id/owner/:owner_id", r.Handler.UpdateParkingPhoto)
+	g.PATCH("/:photo_id", r.handler.UpdateParkingPhoto)
+	g.PATCH("/:photo_id/owner/:owner_id", r.handler.UpdateParkingPhoto)
 
-	g.DELETE("/:photo_id", r.Handler.DeleteParkingPhoto)
-	g.DELETE("/:photo_id/owner/:owner_id", r.Handler.DeleteParkingPhoto)
+	g.DELETE("/:photo_id", r.handler.DeleteParkingPhoto)
+	g.DELETE("/:photo_id/owner/:owner_id", r.handler.DeleteParkingPhoto)
 }

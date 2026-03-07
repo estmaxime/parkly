@@ -1,7 +1,6 @@
 package dto
 
 import (
-	"database/sql"
 	"time"
 
 	"parkly-backend/internal/domain/entities"
@@ -110,24 +109,24 @@ func ParkingFromEntity(p *entities.Parking) ParkingResponse {
 		ID:                          p.ID.String(),
 		OwnerID:                     p.OwnerID.String(),
 		Title:                       p.Title,
-		Description:                 nullableString(p.Description),
-		Address:                     nullableString(p.Address),
-		Latitude:                    nullableFloat64(p.Latitude),
-		Longitude:                   nullableFloat64(p.Longitude),
+		Description:                 p.Description,
+		Address:                     p.Address,
+		Latitude:                    p.Latitude,
+		Longitude:                   p.Longitude,
 		SpotType:                    string(p.SpotType),
 		MaxVehicleSize:              string(p.MaxVehicleSize),
-		HourlyRate:                  nullableFloat64(p.HourlyRate),
-		DailyRate:                   nullableFloat64(p.DailyRate),
+		HourlyRate:                  p.HourlyRate,
+		DailyRate:                   p.DailyRate,
 		MinimumBookingDurationHours: p.MinimumBookingDurationHours,
-		Rating:                      nullableFloat64(p.Rating),
+		Rating:                      p.Rating,
 		TotalBookings:               p.TotalBookings,
-		EntryInstructions:           nullableString(p.EntryInstructions),
+		EntryInstructions:           p.EntryInstructions,
 		NoOvernightParking:          p.NoOvernightParking,
-		OvernightRemovalTime:        nullableString(p.OvernightRemovalTime),
+		OvernightRemovalTime:        p.OvernightRemovalTime,
 		RequiresCallBeforeArrival:   p.RequiresCallBeforeArrival,
-		CallBeforeArrivalMinutes:    nullableInt64(p.CallBeforeArrivalMinutes),
+		CallBeforeArrivalMinutes:    p.CallBeforeArrivalMinutes,
 		RequiresEntryCode:           p.RequiresEntryCode,
-		EntryCode:                   nullableString(p.EntryCode),
+		EntryCode:                   p.EntryCode,
 		CreatedAt:                   p.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:                   p.UpdatedAt.Format(time.RFC3339),
 	}
@@ -164,7 +163,7 @@ func ParkingDetailsFromService(details *svc.ParkingDetails) *ParkingDetailsRespo
 			ParkingID:       review.ParkingID.String(),
 			UserID:          review.UserID.String(),
 			Rating:          review.Rating,
-			ReviewText:      nullableString(review.ReviewText),
+			ReviewText:      review.ReviewText,
 			EasyAccess:      review.EasyAccess,
 			Safe:            review.Safe,
 			AccurateListing: review.AccurateListing,
@@ -182,28 +181,4 @@ func ParkingDetailsFromService(details *svc.ParkingDetails) *ParkingDetailsRespo
 		RatingAvg:   details.RatingAvg,
 		RatingCount: details.RatingCount,
 	}
-}
-
-func nullableString(value sql.NullString) *string {
-	if !value.Valid {
-		return nil
-	}
-	v := value.String
-	return &v
-}
-
-func nullableFloat64(value sql.NullFloat64) *float64 {
-	if !value.Valid {
-		return nil
-	}
-	v := value.Float64
-	return &v
-}
-
-func nullableInt64(value sql.NullInt64) *int64 {
-	if !value.Valid {
-		return nil
-	}
-	v := value.Int64
-	return &v
 }

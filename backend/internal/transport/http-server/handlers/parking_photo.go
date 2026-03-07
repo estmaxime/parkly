@@ -15,6 +15,9 @@ func (h *Handler) AddParkingPhoto(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
+	if err := c.Validate(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
 
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
@@ -23,9 +26,6 @@ func (h *Handler) AddParkingPhoto(c echo.Context) error {
 	ownerID, err := parseUUIDFromParamOrFallback(c, "owner_id", req.OwnerID)
 	if err != nil {
 		return badRequest(c, err.Error())
-	}
-	if len(req.Image) == 0 {
-		return badRequest(c, "image is required")
 	}
 
 	photo, err := h.parkingPhotoService.AddPhoto(c.Request().Context(), ownerID, parkingID, req.Image)
@@ -38,6 +38,9 @@ func (h *Handler) AddParkingPhoto(c echo.Context) error {
 func (h *Handler) UpdateParkingPhoto(c echo.Context) error {
 	var req requestdto.UpdateParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+	if err := c.Validate(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
 

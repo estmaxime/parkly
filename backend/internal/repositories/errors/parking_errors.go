@@ -14,6 +14,6 @@ func (e *ParkingNotFoundError) Error() string {
 	return fmt.Sprintf("parking %s not found", e.ID)
 }
 
-func NewParkingNotFoundError(id uuid.UUID) error {
+func NewParkingNotFoundError(id uuid.UUID) *ParkingNotFoundError {
 	return &ParkingNotFoundError{ID: id}
 }

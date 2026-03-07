@@ -46,16 +46,17 @@ func (h *Handler) CreateParkingListing(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
+	if err := c.Validate(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
 
 	ownerID, err := parseUUIDField("owner_id", req.OwnerID)
 	if err != nil {
 		return badRequest(c, err.Error())
 	}
-	if !isValidSpotType(req.SpotType) {
-		return badRequest(c, "invalid spot_type")
-	}
-	if !isValidVehicleSize(req.MaxVehicleSize) {
-		return badRequest(c, "invalid max_vehicle_size")
+
+	if !atLeastOneRateProvided(req.HourlyRate, req.DailyRate) {
+		return badRequest(c, "at least one of hourly_rate or daily_rate is required and must be greater than 0")
 	}
 
 	in := svc.CreateListingInput{
@@ -63,6 +64,8 @@ func (h *Handler) CreateParkingListing(c echo.Context) error {
 		Description:    strings.TrimSpace(req.Description),
 		SpotType:       req.SpotType,
 		MaxVehicleSize: req.MaxVehicleSize,
+		HourlyRate:     req.HourlyRate,
+		DailyRate:      req.DailyRate,
 	}
 
 	parking, err := h.parkingService.CreateListing(c.Request().Context(), ownerID, in)
@@ -112,6 +115,9 @@ func (h *Handler) UpdateParkingDetails(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
+	if err := c.Validate(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
 
 	in := svc.UpdateDetailsInput{
 		Title:       req.Title,
@@ -120,16 +126,10 @@ func (h *Handler) UpdateParkingDetails(c echo.Context) error {
 
 	if req.SpotType != nil {
 		spotType := entities.SpotType(strings.TrimSpace(*req.SpotType))
-		if !isValidSpotType(spotType) {
-			return badRequest(c, "invalid spot_type")
-		}
 		in.SpotType = &spotType
 	}
 	if req.MaxVehicleSize != nil {
 		vehicleSize := entities.VehicleSize(strings.TrimSpace(*req.MaxVehicleSize))
-		if !isValidVehicleSize(vehicleSize) {
-			return badRequest(c, "invalid max_vehicle_size")
-		}
 		in.MaxVehicleSize = &vehicleSize
 	}
 
@@ -147,6 +147,9 @@ func (h *Handler) UpdateParkingLocation(c echo.Context) error {
 
 	var req requestdto.UpdateParkingLocationRequest
 	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+	if err := c.Validate(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
 
@@ -172,6 +175,9 @@ func (h *Handler) UpdateParkingPricing(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
+	if err := c.Validate(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
 
 	in := svc.UpdatePricingInput{
 		HourlyRate:                  req.HourlyRate,
@@ -193,6 +199,9 @@ func (h *Handler) UpdateParkingRules(c echo.Context) error {
 
 	var req requestdto.UpdateParkingRulesRequest
 	if err := c.Bind(&req); err != nil {
+		return badRequest(c, "invalid request body")
+	}
+	if err := c.Validate(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
 
@@ -234,24 +243,6 @@ func parseOwnerParkingIDs(c echo.Context) (uuid.UUID, uuid.UUID, error) {
 		return uuid.Nil, uuid.Nil, err
 	}
 	return ownerID, parkingID, nil
-}
-
-func isValidVehicleSize(value entities.VehicleSize) bool {
-	switch value {
-	case entities.VehicleSizeCompact, entities.VehicleSizeSUV, entities.VehicleSizeVan:
-		return true
-	default:
-		return false
-	}
-}
-
-func isValidSpotType(value entities.SpotType) bool {
-	switch value {
-	case entities.SpotTypeDriveway, entities.SpotTypeGarage, entities.SpotTypeStreet:
-		return true
-	default:
-		return false
-	}
 }
 
 func parseExploreFilter(c echo.Context) (svc.ExploreFilter, error) {
@@ -306,4 +297,14 @@ func parseOptionalFloat(value, name string) (*float64, error) {
 		return nil, fmt.Errorf("%s must be a number", name)
 	}
 	return &v, nil
+}
+
+func atLeastOneRateProvided(hourly, daily *float64) bool {
+	if hourly != nil && *hourly > 0 {
+		return true
+	}
+	if daily != nil && *daily > 0 {
+		return true
+	}
+	return false
 }

@@ -1,4 +1,4 @@
-package postgre
+package clients
 
 import (
 	"context"

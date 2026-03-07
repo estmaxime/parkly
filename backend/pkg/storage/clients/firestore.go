@@ -1,4 +1,4 @@
-package repositories
+package clients
 
 import (
 	"context"
