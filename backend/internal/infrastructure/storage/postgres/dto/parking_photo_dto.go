@@ -1,4 +1,4 @@
-package dtos_db
+package dto
 
 import (
 	"parkly-backend/internal/domain/entities"

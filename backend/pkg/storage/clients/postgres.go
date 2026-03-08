@@ -10,10 +10,10 @@ import (
 )
 
 type DBConfig struct {
-	URL             string
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
+	URL             string        `yaml:"url"               env:"DB_URL"              validate:"required"`
+	MaxOpenConns    int           `yaml:"max_open_conns"    env:"DB_MAX_OPEN_CONNS"   env-default:"10"  validate:"min=1"`
+	MaxIdleConns    int           `yaml:"max_idle_conns"    env:"DB_MAX_IDLE_CONNS"   env-default:"5"   validate:"min=1"`
+	ConnMaxLifetime time.Duration `yaml:"conn_max_lifetime" env:"DB_CONN_MAX_LIFETIME" env-default:"10m" validate:"min=0"`
 }
 
 type DBInteraction interface {

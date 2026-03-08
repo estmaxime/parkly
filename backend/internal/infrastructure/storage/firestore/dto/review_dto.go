@@ -1,4 +1,4 @@
-package dtos_firebase
+package dto
 
 import (
 	"time"

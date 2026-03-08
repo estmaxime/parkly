@@ -1,4 +1,4 @@
-package dtos_firebase
+package dto
 
 func cloneStringPtr(value *string) *string {
 	if value == nil {
