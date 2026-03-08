@@ -1,4 +1,4 @@
-package dtos_db
+package dto
 
 import (
 	"database/sql"

@@ -11,10 +11,10 @@ import (
 )
 
 type ServerConfig struct {
-	Host        string        `yaml:"serv_host" env-required:"true"`
-	Port        string        `yaml:"serv_port" env-required:"true"`
-	RWTimeout   time.Duration `yaml:"rw_timeout" env-required:"true"`
-	IdleTimeout time.Duration `yaml:"idle_timeout" env-required:"true"`
+	Host        string        `yaml:"host"         env:"HTTP_HOST"         env-default:"0.0.0.0" validate:"required,hostname_rfc1123|ip"`
+	Port        string        `yaml:"port"         env:"HTTP_PORT"         env-default:"8080"    validate:"required"`
+	RWTimeout   time.Duration `yaml:"rw_timeout"   env:"HTTP_RW_TIMEOUT"   env-default:"15s"     validate:"required,min=0"`
+	IdleTimeout time.Duration `yaml:"idle_timeout" env:"HTTP_IDLE_TIMEOUT" env-default:"60s"     validate:"required,min=0"`
 }
 
 type Server struct {

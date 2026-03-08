@@ -1,31 +1,36 @@
-package main
+package app
 
 import (
 	"context"
 	"fmt"
+	"go.uber.org/zap"
+	"net/http"
 	"os"
 	"os/signal"
+	"parkly-backend/internal/config"
+	"parkly-backend/internal/services"
+	httpserver "parkly-backend/internal/transport/http-server"
+	"parkly-backend/internal/transport/http-server/handlers"
+	"parkly-backend/pkg/storage"
 	"syscall"
 	"time"
-
-	"parkly-backend/internal/config"
-	"parkly-backend/internal/domain/entities"
-	services "parkly-backend/internal/services"
-	httpserver "parkly-backend/internal/transport/http-server"
-	handlers "parkly-backend/internal/transport/http-server/handlers"
-	"parkly-backend/pkg/storage"
-
-	"github.com/google/uuid"
-	"go.uber.org/zap"
 )
 
-type noopReviewReadRepository struct{}
+type App struct {
+	cfg    *config.Config
+	srv    *http.Server
+	logger *zap.Logger
 
-func (noopReviewReadRepository) GetByParkingID(context.Context, uuid.UUID) ([]*entities.Review, error) {
-	return []*entities.Review{}, nil
+	// TODO: include here Config, logger, domain services if needed, main app runners, such as CLI, HTTP Server, GRPC server etc.
 }
 
-func main() {
+func InitApp(configPath string) (*App, error) {
+	// TODO: read config, wire dependencies, return ready App struct
+	panic("not implemented")
+}
+
+func (a *App) Run() {
+	// TODO: start main entrypoint of app(HTTP server, GRPC server), crons if needed.
 	logger, err := zap.NewProduction()
 	if err != nil {
 		panic(fmt.Sprintf("create logger: %v", err))
@@ -34,7 +39,7 @@ func main() {
 		_ = logger.Sync()
 	}()
 
-	cfg, err := config.LoadFromEnv()
+	cfg, err := config.Load()
 	if err != nil {
 		logger.Fatal("load config", zap.Error(err))
 	}
@@ -104,4 +109,14 @@ func main() {
 	case <-serverDone:
 		logger.Warn("http server stopped")
 	}
+
+	// TODO: call shutdown to shutdown all app dependencies and teardown resources
+	a.shutdown()
+	panic("not implemented")
+}
+
+func (a *App) shutdown() error {
+	// TODO: Use context.Context to stop all app dependencies. All dependencies should be gracefully shutdown using go-native
+	// graceful shutdown idiom with signal.NotifyContext()
+	panic("not implemented")
 }

@@ -1,4 +1,4 @@
-package dtos_firebase
+package dto
 
 import (
 	"parkly-backend/internal/domain/entities"
