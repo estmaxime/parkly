@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"go.uber.org/zap"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,6 +13,8 @@ import (
 	"parkly-backend/pkg/storage"
 	"syscall"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 type App struct {
