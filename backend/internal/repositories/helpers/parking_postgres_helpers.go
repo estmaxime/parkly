@@ -1,7 +1,7 @@
 package helpers
 
 import (
-	dtos "parkly-backend/internal/domain/dtos_db"
+	dtos "parkly-backend/internal/infrastructure/storage/postgres/dto"
 )
 
 // ScanParkingDTO scans a Postgres row into a ParkingDBDTO.

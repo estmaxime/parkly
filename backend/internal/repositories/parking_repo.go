@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	dtos "parkly-backend/internal/domain/dtos_firebase"
 	"parkly-backend/internal/domain/entities"
+	dtos "parkly-backend/internal/infrastructure/storage/firestore/dto"
 	repoerrors "parkly-backend/internal/repositories/errors"
 
 	"cloud.google.com/go/firestore"

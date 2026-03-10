@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	dtos "parkly-backend/internal/domain/dtos_db"
 	"parkly-backend/internal/domain/entities"
+	dtos "parkly-backend/internal/infrastructure/storage/postgres/dto"
 	repoerrors "parkly-backend/internal/repositories/errors"
 
 	sq "github.com/Masterminds/squirrel"
