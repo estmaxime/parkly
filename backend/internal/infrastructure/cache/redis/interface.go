@@ -3,9 +3,9 @@ package redis
 import (
 	"errors"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/redis/go-redis/v9"
 	"net"
-	"parkly-backend/internal/utils"
 )
 
 import (

@@ -2,8 +2,8 @@ package main
 
 import (
 	"flag"
+	"github.com/PureTeamLead/parkly/internal/app"
 	"log"
-	"parkly-backend/internal/app"
 )
 
 var configPath = flag.String("config", "", "Use to specify path to config file")

@@ -1,22 +1,22 @@
-package repositories
+package repository
 
 import (
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-
-	"parkly-backend/internal/domain/entities"
-	dtos "parkly-backend/internal/infrastructure/storage/postgres/dto"
-	repoerrors "parkly-backend/internal/repositories/errors"
-	helpers "parkly-backend/internal/repositories/helpers"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/dto"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/repository/errs"
+	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/jackc/pgx/v5"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 )
 
 type ParkingPostgresRepo struct {
-	db SQLDB
+	db *postgres.DB
 }
 
 var parkingPostgresQueryBuilder = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
@@ -47,23 +47,23 @@ var parkingColumns = []string{
 	"updated_at",
 }
 
-func NewParkingPostgresRepo(db SQLDB) *ParkingPostgresRepo {
+func NewParkingPostgresRepo(db *postgres.DB) *ParkingPostgresRepo {
 	return &ParkingPostgresRepo{db: db}
 }
 
 func (r *ParkingPostgresRepo) Create(ctx context.Context, parking *entities.Parking) error {
-	dto := dtos.ParkingDBDTOFromEntity(parking)
+	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := parkingPostgresQueryBuilder.
 		Insert("parking").
 		Columns(parkingColumns...).
-		Values(dto.Values()...).
+		Values(parkingDTO.Values()).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("build create parking %s query: %w", parking.ID, err)
 	}
 
-	_, err = r.db.ExecContext(ctx, query, args...)
+	_, err = r.db.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("create parking %s: %w", parking.ID, err)
 	}
@@ -80,15 +80,15 @@ func (r *ParkingPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*entit
 		return nil, fmt.Errorf("build get parking %s query: %w", id, err)
 	}
 
-	row := r.db.QueryRowContext(ctx, query, args...)
-	dto, err := helpers.ScanParkingDTO(row)
+	var parkingDTO *dto.ParkingDBDTO
+	err = r.db.QueryRow(ctx, query, args...).Scan(&parkingDTO)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, repoerrors.NewParkingNotFoundError(id)
+			return nil, errs.ErrParkingNotFound
 		}
 		return nil, fmt.Errorf("get parking %s: %w", id, err)
 	}
-	return dto.ToEntity(), nil
+	return parkingDTO.ToEntity(), nil
 }
 
 func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*entities.Parking, error) {
@@ -101,7 +101,7 @@ func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*entities.Parking, er
 		return nil, fmt.Errorf("build list parkings query: %w", err)
 	}
 
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list parkings: %w", err)
 	}
@@ -109,13 +109,14 @@ func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*entities.Parking, er
 
 	var out []*entities.Parking
 	for rows.Next() {
-		dto, err := helpers.ScanParkingDTO(rows)
+		var parkingDTO *dto.ParkingDBDTO
+		err = rows.Scan(&parkingDTO)
 		if err != nil {
 			return nil, fmt.Errorf("scan parking: %w", err)
 		}
-		out = append(out, dto.ToEntity())
+		out = append(out, parkingDTO.ToEntity())
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate parkings: %w", err)
 	}
 	return out, nil
@@ -132,7 +133,8 @@ func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UU
 		return nil, fmt.Errorf("build list parkings by owner %s query: %w", ownerID, err)
 	}
 
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	var rows pgx.Rows
+	rows, err = r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list parkings by owner %s: %w", ownerID, err)
 	}
@@ -140,11 +142,12 @@ func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UU
 
 	var out []*entities.Parking
 	for rows.Next() {
-		dto, err := helpers.ScanParkingDTO(rows)
+		var parkingDTO *dto.ParkingDBDTO
+		err = rows.Scan(&parkingDTO)
 		if err != nil {
 			return nil, fmt.Errorf("scan parking: %w", err)
 		}
-		out = append(out, dto.ToEntity())
+		out = append(out, parkingDTO.ToEntity())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate parkings by owner: %w", err)
@@ -153,39 +156,39 @@ func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UU
 }
 
 func (r *ParkingPostgresRepo) Update(ctx context.Context, parking *entities.Parking) error {
-	dto := dtos.ParkingDBDTOFromEntity(parking)
+	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := parkingPostgresQueryBuilder.
 		Update("parking").
-		Set("owner_id", dto.OwnerID).
-		Set("title", dto.Title).
-		Set("description", dto.Description).
-		Set("address", dto.Address).
-		Set("latitude", dto.Latitude).
-		Set("longitude", dto.Longitude).
-		Set("spot_type", dto.SpotType).
-		Set("max_vehicle_size", dto.MaxVehicleSize).
-		Set("hourly_rate", dto.HourlyRate).
-		Set("daily_rate", dto.DailyRate).
-		Set("minimum_booking_duration_hours", dto.MinimumBookingDurationHours).
-		Set("rating", dto.Rating).
-		Set("total_bookings", dto.TotalBookings).
-		Set("entry_instructions", dto.EntryInstructions).
-		Set("no_overnight_parking", dto.NoOvernightParking).
-		Set("overnight_removal_time", dto.OvernightRemovalTime).
-		Set("requires_call_before_arrival", dto.RequiresCallBeforeArrival).
-		Set("call_before_arrival_minutes", dto.CallBeforeArrivalMinutes).
-		Set("requires_entry_code", dto.RequiresEntryCode).
-		Set("entry_code", dto.EntryCode).
-		Set("created_at", dto.CreatedAt).
-		Set("updated_at", dto.UpdatedAt).
-		Where(sq.Eq{"id": dto.ID}).
+		Set("owner_id", parkingDTO.OwnerID).
+		Set("title", parkingDTO.Title).
+		Set("description", parkingDTO.Description).
+		Set("address", parkingDTO.Address).
+		Set("latitude", parkingDTO.Latitude).
+		Set("longitude", parkingDTO.Longitude).
+		Set("spot_type", parkingDTO.SpotType).
+		Set("max_vehicle_size", parkingDTO.MaxVehicleSize).
+		Set("hourly_rate", parkingDTO.HourlyRate).
+		Set("daily_rate", parkingDTO.DailyRate).
+		Set("minimum_booking_duration_hours", parkingDTO.MinimumBookingDurationHours).
+		Set("rating", parkingDTO.Rating).
+		Set("total_bookings", parkingDTO.TotalBookings).
+		Set("entry_instructions", parkingDTO.EntryInstructions).
+		Set("no_overnight_parking", parkingDTO.NoOvernightParking).
+		Set("overnight_removal_time", parkingDTO.OvernightRemovalTime).
+		Set("requires_call_before_arrival", parkingDTO.RequiresCallBeforeArrival).
+		Set("call_before_arrival_minutes", parkingDTO.CallBeforeArrivalMinutes).
+		Set("requires_entry_code", parkingDTO.RequiresEntryCode).
+		Set("entry_code", parkingDTO.EntryCode).
+		Set("created_at", parkingDTO.CreatedAt).
+		Set("updated_at", parkingDTO.UpdatedAt).
+		Where(sq.Eq{"id": parkingDTO.ID}).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("build update parking %s query: %w", parking.ID, err)
 	}
 
-	_, err = r.db.ExecContext(ctx, query, args...)
+	_, err = r.db.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("update parking %s: %w", parking.ID, err)
 	}
@@ -201,7 +204,7 @@ func (r *ParkingPostgresRepo) Delete(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("build delete parking %s query: %w", id, err)
 	}
 
-	if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
+	if _, err := r.db.Exec(ctx, query, args...); err != nil {
 		return fmt.Errorf("delete parking %s: %w", id, err)
 	}
 	return nil

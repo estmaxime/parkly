@@ -2,9 +2,8 @@ package dto
 
 import (
 	"database/sql"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"time"
-
-	"parkly-backend/internal/domain/entities"
 
 	"github.com/google/uuid"
 )

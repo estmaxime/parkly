@@ -1,8 +1,8 @@
 package helpers
 
 import (
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"math"
-	"parkly-backend/internal/domain/entities"
 	"sort"
 
 	"github.com/google/uuid"

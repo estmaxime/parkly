@@ -2,20 +2,19 @@ package config
 
 import (
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/cache/redis"
+	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
+	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/ilyakaznacheev/cleanenv"
 	"github.com/joho/godotenv"
 	"log"
-	"parkly-backend/internal/infrastructure/cache/redis"
-	"parkly-backend/pkg/validation"
-
-	httpserver "parkly-backend/internal/transport/http-server"
-	"parkly-backend/pkg/storage"
 )
 
 type Config struct {
 	StorageDriver      string                  `yaml:"storage_driver" env:"STORAGE_DRIVER" env-default:"firestore" validate:"required,oneof=firestore postgres"`
 	FirestoreProjectID string                  `yaml:"firestore_project_id" env:"FIREBASE_PROJECT_ID" validate:"required_if=StorageDriver firestore"`
-	DB                 storage.DBConfig        `yaml:"db" validate:"required"`
+	DB                 postgres.Config         `yaml:"db" validate:"required"`
 	RedisConfig        redis.Config            `yaml:"redis" validate:"required"`
 	SigningKey         string                  `yaml:"signing_key" env:"SIGNING_KEY" validate:"required"`
 	HTTP               httpserver.ServerConfig `yaml:"http_server" validate:"required"`
