@@ -23,14 +23,14 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23.x'
+          go-version: '1.25.1'
           cache: true
 
       - name: Install dependencies
-        run: go mod download
+        run: make deps
 
       - name: Run tests before release
-        run: go test -v ./...
+        run: make test
 
       - name: Build binaries
         run: |

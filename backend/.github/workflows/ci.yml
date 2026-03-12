@@ -25,16 +25,13 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        run: go mod download
+        run: make deps
 
       - name: Verify dependencies
-        run: go mod verify
+        run: make verify
 
       - name: Build
-        run: go build -v ./...
-
-      - name: Run vet
-        run: go vet ./...
+        run: make build
 
       - name: Run tests
         run: go test -v -race -coverprofile=coverage.out ./...
