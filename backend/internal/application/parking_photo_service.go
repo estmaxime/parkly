@@ -1,11 +1,9 @@
-package services
+package application
 
 import (
 	"context"
-
-	"parkly-backend/internal/domain/entities"
-
-	errs "parkly-backend/internal/infrastructure/errs"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 
 	"github.com/google/uuid"
 )
@@ -59,6 +57,7 @@ func (s *ParkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 	return photo, nil
 }
 
+// TODO: many photos returning instead of one
 func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
 	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
 		return err
@@ -66,21 +65,22 @@ func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 
 	photo, err := s.photos.GetByID(ctx, photoID)
 	if err != nil {
-		return errs.ErrPhotoNotFound
+		return errs.ErrParkingPhotoNotFound
 	}
 	if photo.ParkingID != parkingID {
 		return errs.ErrPhotoNotBelonging
 	}
 
 	if isCover != nil && *isCover {
-		existing, err := s.photos.GetByParkingID(ctx, parkingID)
+		var existing []*entities.ParkingPhoto
+		existing, err = s.photos.GetByParkingID(ctx, parkingID)
 		if err != nil {
 			return err
 		}
 		for _, p := range existing {
 			if p.IsCover && p.ID != photoID {
 				p.IsCover = false
-				if err := s.photos.Update(ctx, p); err != nil {
+				if err = s.photos.Update(ctx, p); err != nil {
 					return err
 				}
 			}
@@ -102,7 +102,7 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 
 	photo, err := s.photos.GetByID(ctx, photoID)
 	if err != nil {
-		return errs.ErrPhotoNotFound
+		return errs.ErrParkingPhotoNotFound
 	}
 	if photo.ParkingID != parkingID {
 		return errs.ErrPhotoNotBelonging
@@ -110,7 +110,7 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 
 	wasCover := photo.IsCover
 
-	if err := s.photos.Delete(ctx, photoID); err != nil {
+	if err = s.photos.Delete(ctx, photoID); err != nil {
 		return err
 	}
 

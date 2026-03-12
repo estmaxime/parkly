@@ -1,10 +1,9 @@
 package http_server
 
 import (
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"reflect"
 	"time"
-
-	requestdto "parkly-backend/internal/transport/http-server/dto/request"
 
 	"github.com/go-playground/validator/v10"
 )
@@ -19,10 +18,10 @@ func newCustomValidator() *customValidator {
 	_ = v.RegisterValidation("timeofday", validateTimeOfDay)
 
 	v.RegisterStructValidation(validateAtLeastOneField,
-		requestdto.UpdateParkingDetailsRequest{},
-		requestdto.UpdateParkingPricingRequest{},
-		requestdto.UpdateParkingRulesRequest{},
-		requestdto.UpdateParkingPhotoRequest{},
+		request.UpdateParkingDetailsRequest{},
+		request.UpdateParkingPricingRequest{},
+		request.UpdateParkingRulesRequest{},
+		request.UpdateParkingPhotoRequest{},
 	)
 
 	return &customValidator{v: v}

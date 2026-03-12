@@ -1,8 +1,7 @@
 package dto
 
 import (
-	"parkly-backend/internal/domain/entities"
-
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
 )
 

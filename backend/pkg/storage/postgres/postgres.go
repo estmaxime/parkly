@@ -3,13 +3,21 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"github.com/Masterminds/squirrel"
 	"github.com/golang-migrate/migrate"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-func New(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
+type DB struct {
+	Pool    *pgxpool.Pool
+	Builder squirrel.StatementBuilderType
+}
+
+func New(ctx context.Context, cfg Config) (*DB, error) {
 	connString := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
 		cfg.Username, cfg.Password, cfg.Host, cfg.Port, cfg.Database)
 
@@ -18,16 +26,22 @@ func New(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("unable to parse database connection config: %w", err)
 	}
 
-	pool, err := pgxpool.NewWithConfig(ctx, postgresCfg)
+	var pool *pgxpool.Pool
+	pool, err = pgxpool.NewWithConfig(ctx, postgresCfg)
 	if err != nil {
 		return nil, fmt.Errorf("unable to connect to database: %w", err)
+	}
+
+	db := &DB{
+		Pool:    pool,
+		Builder: squirrel.StatementBuilder.PlaceholderFormat(squirrel.Dollar),
 	}
 
 	if err = doMigrate(connString, cfg.MigPath); err != nil {
 		return nil, err
 	}
 
-	return pool, nil
+	return db, nil
 }
 
 func doMigrate(connStr, migPath string) error {
@@ -41,4 +55,36 @@ func doMigrate(connStr, migPath string) error {
 	}
 
 	return nil
+}
+
+func (db *DB) Exec(ctx context.Context, query string, args ...interface{}) (pgconn.CommandTag, error) {
+	return db.Pool.Exec(ctx, query, args...)
+}
+
+func (db *DB) Query(ctx context.Context, query string, args ...interface{}) (pgx.Rows, error) {
+	return db.Pool.Query(ctx, query, args...)
+}
+
+func (db *DB) QueryRow(ctx context.Context, query string, args ...interface{}) pgx.Row {
+	return db.Pool.QueryRow(ctx, query, args...)
+}
+
+func (db *DB) Close() {
+	db.Pool.Close()
+}
+
+func (db *DB) Ping(ctx context.Context) error {
+	return db.Pool.Ping(ctx)
+}
+
+func (db *DB) Reset() {
+	db.Pool.Reset()
+}
+
+func (db *DB) Stat() *pgxpool.Stat {
+	return db.Pool.Stat()
+}
+
+func (db *DB) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) {
+	return db.Pool.BeginTx(ctx, opts)
 }

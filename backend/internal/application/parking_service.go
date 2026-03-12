@@ -1,16 +1,14 @@
-package services
+package application
 
 import (
 	"context"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
+	"github.com/PureTeamLead/parkly/internal/application/helpers"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"strings"
 	"time"
 
-	"parkly-backend/internal/domain/entities"
-
 	"github.com/google/uuid"
-
-	errs "parkly-backend/internal/infrastructure/errs"
-	helpers "parkly-backend/internal/services/helpers"
 )
 
 type ParkingRepository interface {
@@ -30,10 +28,6 @@ type PhotoReadRepository interface {
 type ReviewReadRepository interface {
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*entities.Review, error)
 }
-
-type ExploreFilter = helpers.ExploreFilter
-
-type ExploreItem = helpers.ExploreItem
 
 type ParkingDetails struct {
 	Parking     *entities.Parking
@@ -95,7 +89,7 @@ func NewParkingService(
 	return &ParkingService{parkings: parkings, photos: photos, reviews: reviews}
 }
 
-func (s *ParkingService) ExploreList(ctx context.Context, f ExploreFilter) ([]ExploreItem, error) {
+func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilter) ([]helpers.ExploreItem, error) {
 	all, err := s.parkings.List(ctx)
 	if err != nil {
 		return nil, err
@@ -105,7 +99,7 @@ func (s *ParkingService) ExploreList(ctx context.Context, f ExploreFilter) ([]Ex
 		f.PricingMode = "hour"
 	}
 
-	var items []ExploreItem
+	var items []helpers.ExploreItem
 	for _, p := range all {
 		if !matchesFilters(p, f) {
 			continue
@@ -374,7 +368,7 @@ func (s *ParkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) 
 	return &id
 }
 
-func matchesFilters(p *entities.Parking, f ExploreFilter) bool {
+func matchesFilters(p *entities.Parking, f helpers.ExploreFilter) bool {
 	if f.Query != "" {
 		q := strings.ToLower(f.Query)
 		titleMatch := strings.Contains(strings.ToLower(p.Title), q)

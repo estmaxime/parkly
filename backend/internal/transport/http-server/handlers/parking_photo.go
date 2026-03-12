@@ -1,17 +1,16 @@
 package handlers
 
 import (
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"net/http"
 	"strings"
-
-	requestdto "parkly-backend/internal/transport/http-server/dto/request"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 )
 
 func (h *Handler) AddParkingPhoto(c echo.Context) error {
-	var req requestdto.AddParkingPhotoRequest
+	var req request.AddParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
@@ -36,7 +35,7 @@ func (h *Handler) AddParkingPhoto(c echo.Context) error {
 }
 
 func (h *Handler) UpdateParkingPhoto(c echo.Context) error {
-	var req requestdto.UpdateParkingPhotoRequest
+	var req request.UpdateParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, "invalid request body")
 	}
@@ -89,4 +88,3 @@ func parseUUIDFromParamOrFallback(c echo.Context, paramName, fallback string) (u
 	}
 	return parseUUIDField(paramName, fallback)
 }
-

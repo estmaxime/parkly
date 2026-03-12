@@ -3,14 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/PureTeamLead/parkly/internal/config"
+	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/handlers"
+	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/PureTeamLead/parkly/pkg/validation"
 	"os"
 	"os/signal"
-	"parkly-backend/internal/config"
-	httpserver "parkly-backend/internal/transport/http-server"
-	"parkly-backend/internal/transport/http-server/handlers"
-	"parkly-backend/pkg/storage/postgres"
-	"parkly-backend/pkg/validation"
 	"syscall"
 	"time"
 
@@ -50,7 +49,7 @@ func InitApp(configPath string) (*App, error) {
 	}
 
 	// TODO: add storage interface
-	var store *pgxpool.Pool
+	var store *postgres.DB
 	store, err = postgres.New(ctx, cfg.DB)
 	if err != nil {
 		return nil, fmt.Errorf("%s: init storage: %w", op, err)

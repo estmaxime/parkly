@@ -1,10 +1,10 @@
-package dto
+package response
 
 import (
+	"github.com/PureTeamLead/parkly/internal/application"
+	"github.com/PureTeamLead/parkly/internal/application/helpers"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"time"
-
-	"parkly-backend/internal/domain/entities"
-	svc "parkly-backend/internal/services"
 )
 
 type ExploreParkingItemResponse struct {
@@ -78,7 +78,7 @@ type ParkingDetailsResponse struct {
 	RatingCount int                    `json:"rating_count"`
 }
 
-func ExploreItemsFromService(items []svc.ExploreItem) []ExploreParkingItemResponse {
+func ExploreItemsFromService(items []helpers.ExploreItem) []ExploreParkingItemResponse {
 	resp := make([]ExploreParkingItemResponse, 0, len(items))
 	for _, item := range items {
 		var coverPhotoID *string
@@ -140,7 +140,7 @@ func ParkingsFromEntities(parkings []*entities.Parking) []ParkingResponse {
 	return resp
 }
 
-func ParkingDetailsFromService(details *svc.ParkingDetails) *ParkingDetailsResponse {
+func ParkingDetailsFromService(details *application.ParkingDetails) *ParkingDetailsResponse {
 	if details == nil || details.Parking == nil {
 		return nil
 	}
