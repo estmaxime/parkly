@@ -8,9 +8,9 @@ import (
 
 // Booking represents a reservation of a parking spot by a user.
 type Booking struct {
-	ID                  uuid.UUID
-	ParkingID           uuid.UUID
-	UserID              uuid.UUID
+	ID      uuid.UUID
+	Parking *Parking
+	//Owner               *User
 	Status              BookingStatus
 	StartTime           time.Time
 	EndTime             time.Time
@@ -22,8 +22,6 @@ type Booking struct {
 }
 
 func NewBooking(
-	parkingID uuid.UUID,
-	userID uuid.UUID,
 	startTime time.Time,
 	endTime time.Time,
 	gateCode *string,
@@ -31,9 +29,9 @@ func NewBooking(
 	totalPrice float64,
 ) *Booking {
 	return &Booking{
-		ID:                  uuid.New(),
-		ParkingID:           parkingID,
-		UserID:              userID,
+		ID:      uuid.New(),
+		Parking: nil,
+		//Owner:               nil,
 		Status:              BookingStatusPending,
 		StartTime:           startTime,
 		EndTime:             endTime,
