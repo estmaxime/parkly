@@ -1,15 +1,20 @@
-GO ?= /usr/local/go/bin/go
-APP_NAME ?= backend
+APP_NAME ?= parkly
 ENV_FILE ?= .env
-COMPOSE_FILE ?= ../docker-compose.yaml
+COMPOSE_FILE ?= docker-compose.yaml
 
-.PHONY: help build test lint run docker-up docker-down migrate-up deps
+.PHONY: help build test lint run docker-up docker-down migrate-up deps verify
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST)
 
 build: ## Build binary
-	go build -o ./cmd/$(APP_NAME)/main.go .
+	go build -o ./bin/$(APP_NAME) ./cmd/$(APP_NAME)/main.go
+
+run: build
+	./bin/$(APP_NAME)
+
+verify:
+	go mod verify
 
 test-coverage: ## Run tests with coverage
 	go test -cover ./...
@@ -28,6 +33,7 @@ docker-down: ## Stop Docker containers
 
 deps:
 	go mod download
+	go mod tidy
 
 migrate-up: ## Run migrations
 	migrate -path migrations -database "$$DB_URL" up
