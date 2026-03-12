@@ -3,14 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
-	"net/http"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"os"
 	"os/signal"
 	"parkly-backend/internal/config"
-	"parkly-backend/internal/services"
 	httpserver "parkly-backend/internal/transport/http-server"
 	"parkly-backend/internal/transport/http-server/handlers"
-	"parkly-backend/pkg/storage"
+	"parkly-backend/pkg/storage/postgres"
+	"parkly-backend/pkg/validation"
 	"syscall"
 	"time"
 
@@ -19,78 +19,86 @@ import (
 
 type App struct {
 	cfg    *config.Config
-	srv    *http.Server
+	srv    *httpserver.Server
 	logger *zap.Logger
-
+	v      validation.Validator
 	// TODO: include here Config, logger, domain services if needed, main app runners, such as CLI, HTTP Server, GRPC server etc.
 }
 
 func InitApp(configPath string) (*App, error) {
-	// TODO: read config, wire dependencies, return ready App struct
-	panic("not implemented")
+	const op = "app.InitApp"
+	ctx := context.Background()
+
+	v, err := validation.NewValidator()
+	if err != nil {
+		return nil, fmt.Errorf("%s: create validator: %w", op, err)
+	}
+
+	var logger *zap.Logger
+	logger, err = zap.NewProduction()
+	if err != nil {
+		return nil, fmt.Errorf("%s: init logger: %w", op, err)
+	}
+	//defer func() {
+	//	_ = logger.Sync()
+	//}()
+
+	var cfg *config.Config
+	cfg, err = config.Load(configPath, v)
+	if err != nil {
+		return nil, fmt.Errorf("%s: load config: %w", op, err)
+	}
+
+	// TODO: add storage interface
+	var store *pgxpool.Pool
+	store, err = postgres.New(ctx, cfg.DB)
+	if err != nil {
+		return nil, fmt.Errorf("%s: init storage: %w", op, err)
+	}
+
+	_ = store
+
+	h := handlers.NewHandler(
+		nil,
+		nil,
+		//parkingService,
+		//parkingPhotoService,
+		logger,
+		cfg.SigningKey,
+	)
+	router := httpserver.NewRouter(h)
+	server := httpserver.NewServer(cfg.HTTP, router, logger)
+
+	return &App{
+		v:      v,
+		srv:    server,
+		logger: logger,
+		cfg:    cfg,
+	}, nil
 }
 
 func (a *App) Run() {
 	// TODO: start main entrypoint of app(HTTP server, GRPC server), crons if needed.
-	logger, err := zap.NewProduction()
-	if err != nil {
-		panic(fmt.Sprintf("create logger: %v", err))
-	}
-	defer func() {
-		_ = logger.Sync()
-	}()
 
-	cfg, err := config.Load()
-	if err != nil {
-		logger.Fatal("load config", zap.Error(err))
-	}
+	// TODO: to shutdown
+	//defer func() {
+	//	if err := store.Close(); err != nil {
+	//		logger.Error("close storage", zap.String("driver", store.Driver()), zap.Error(err))
+	//	}
+	//}()
 
-	ctx := context.Background()
-	store, err := storage.New(ctx, storage.Config{
-		Driver:             cfg.StorageDriver,
-		FirestoreProjectID: cfg.FirestoreProjectID,
-		DB:                 cfg.DB,
-	})
-	if err != nil {
-		logger.Fatal("init storage", zap.Error(err))
-	}
-	defer func() {
-		if err := store.Close(); err != nil {
-			logger.Error("close storage", zap.String("driver", store.Driver()), zap.Error(err))
-		}
-	}()
-
-	logger.Info("storage ready", zap.String("driver", store.Driver()))
-
-	parkingService := services.NewParkingService(
-		store.ParkingRepository(),
-		store.PhotoReadRepository(),
-		noopReviewReadRepository{},
-	)
-	parkingPhotoService := services.NewParkingPhotoService(
-		store.ParkingPhotoRepository(),
-		store.ParkingOwnerChecker(),
-	)
-
-	h := handlers.NewHandler(
-		parkingService,
-		parkingPhotoService,
-		logger,
-		cfg.SigningKey,
-	)
-
-	router := httpserver.NewRouter(h)
-	server := httpserver.NewServer(cfg.HTTP, router, logger)
+	// TODO: populate logs
+	a.logger.Info("storage ready")
 
 	serverDone := make(chan struct{})
 	go func() {
 		defer close(serverDone)
-		logger.Info(
+		a.logger.Info(
 			"starting http server",
-			zap.String("host", cfg.HTTP.Host),
-			zap.String("port", cfg.HTTP.Port),
+			zap.String("host", a.cfg.HTTP.Host),
+			zap.String("port", a.cfg.HTTP.Port),
 		)
-		server.Run()
+		a.srv.Run()
 	}()
 
 	sigCh := make(chan os.Signal, 1)
@@ -99,16 +107,16 @@ func (a *App) Run() {
 
 	select {
 	case sig := <-sigCh:
-		logger.Info("shutdown signal received", zap.String("signal", sig.String()))
+		a.logger.Info("shutdown signal received", zap.String("signal", sig.String()))
 		signal.Stop(sigCh)
-		server.Shutdown()
+		//server.Shutdown()
 		select {
 		case <-serverDone:
 		case <-time.After(5 * time.Second):
-			logger.Warn("server did not stop within timeout after shutdown")
+			a.logger.Warn("server did not stop within timeout after shutdown")
 		}
 	case <-serverDone:
-		logger.Warn("http server stopped")
+		a.logger.Warn("http server stopped")
 	}
 
 	// TODO: call shutdown to shutdown all app dependencies and teardown resources
@@ -117,6 +125,7 @@ func (a *App) Run() {
 }
 
 func (a *App) shutdown() error {
+	// TODO: sync logger
 	// TODO: Use context.Context to stop all app dependencies. All dependencies should be gracefully shutdown using go-native
 	// graceful shutdown idiom with signal.NotifyContext()
 	panic("not implemented")
