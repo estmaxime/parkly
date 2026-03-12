@@ -1,0 +1,13 @@
+$kind: http-request
+name: Get Owner Parking Details
+method: GET
+url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}'
+order: 2000
+description: Owner view of listing details.
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

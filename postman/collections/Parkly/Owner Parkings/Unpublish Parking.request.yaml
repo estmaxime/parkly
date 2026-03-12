@@ -1,0 +1,13 @@
+$kind: http-request
+name: Unpublish Parking
+method: PATCH
+url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/unpublish'
+order: 8000
+description: Unpublish listing.
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
