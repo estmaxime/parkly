@@ -2,8 +2,8 @@ package config
 
 import (
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/cache/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
+	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/ilyakaznacheev/cleanenv"

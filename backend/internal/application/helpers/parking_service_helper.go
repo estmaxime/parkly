@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TODO: resolve, needed at all?
+
 type ExploreFilter struct {
 	Query       string
 	Lat         *float64

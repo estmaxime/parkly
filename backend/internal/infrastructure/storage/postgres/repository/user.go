@@ -39,7 +39,7 @@ func (u *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities.U
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errs.ErrUserNotFound
 	} else if err != nil {
-		return nil, errs.ErrsRefusedToCommunicateWithUsersDB
+		return nil, errs.ErrRefusedToCommunicateWithUsersDB
 	}
 
 	return &user, nil
@@ -79,7 +79,7 @@ func (u *UserRepository) GetByEmail(ctx context.Context, email string) (*entitie
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errs.ErrUserNotFound
 	} else if err != nil {
-		return nil, errs.ErrsRefusedToCommunicateWithUsersDB
+		return nil, errs.ErrRefusedToCommunicateWithUsersDB
 	}
 
 	return &user, nil

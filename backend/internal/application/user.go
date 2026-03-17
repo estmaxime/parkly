@@ -7,6 +7,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// TODO: add validation for services
+// TODO: record already exists pg code add for error handling
+
 type UserRepository interface {
 	Create(ctx context.Context, user *entities.User) (uuid.UUID, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
@@ -15,9 +18,6 @@ type UserRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	GetByEmail(ctx context.Context, email string) (*entities.User, error)
 }
-
-// TODO: user CQRS for better separation of read and write operations, but for now it's simple enough to keep it in one service
-// TODO: add validation for services
 
 type userService struct {
 	repo UserRepository
@@ -40,13 +40,14 @@ func (s *userService) Login(ctx context.Context, email, password string) (*entit
 		return nil, err
 	}
 	if user.Password != password {
-		return nil, errs.ErrWrongPassword
+		return nil, errs.ErrWrongPassword("provided password does not match the stored password")
 	}
 	return user, nil
 }
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	return s.repo.Delete(ctx, id)
+	err := s.repo.Delete(ctx, id)
+	return errs.MapRepoError(err)
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {

@@ -43,7 +43,7 @@ type Router struct {
 
 func NewRouter(handler handlerAbs) *Router {
 	e := echo.New()
-	e.Validator = newCustomValidator()
+	//e.Validator = newCustomValidator()
 
 	r := &Router{
 		e:       e,
@@ -51,7 +51,6 @@ func NewRouter(handler handlerAbs) *Router {
 	}
 
 	r.initRoutes()
-
 	return r
 }
 
