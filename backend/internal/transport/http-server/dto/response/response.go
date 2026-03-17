@@ -7,6 +7,12 @@ import (
 	"time"
 )
 
+type Response struct {
+	Message  string      `json:"message"`
+	Attached interface{} `json:"attached,omitempty"`
+	Error    error       `json:"error,omitempty"`
+}
+
 type ExploreParkingItemResponse struct {
 	ID             string  `json:"id"`
 	Title          string  `json:"title"`
@@ -19,63 +25,6 @@ type ExploreParkingItemResponse struct {
 	RatingCount    int     `json:"rating_count"`
 	DistanceMeters float64 `json:"distance_meters"`
 	CoverPhotoID   *string `json:"cover_photo_id,omitempty"`
-}
-
-type ParkingResponse struct {
-	ID                          string   `json:"id"`
-	OwnerID                     string   `json:"owner_id"`
-	Title                       string   `json:"title"`
-	Description                 *string  `json:"description,omitempty"`
-	Address                     *string  `json:"address,omitempty"`
-	Latitude                    *float64 `json:"latitude,omitempty"`
-	Longitude                   *float64 `json:"longitude,omitempty"`
-	SpotType                    string   `json:"spot_type"`
-	MaxVehicleSize              string   `json:"max_vehicle_size"`
-	HourlyRate                  *float64 `json:"hourly_rate,omitempty"`
-	DailyRate                   *float64 `json:"daily_rate,omitempty"`
-	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours"`
-	Rating                      *float64 `json:"rating,omitempty"`
-	TotalBookings               int      `json:"total_bookings"`
-	EntryInstructions           *string  `json:"entry_instructions,omitempty"`
-	NoOvernightParking          bool     `json:"no_overnight_parking"`
-	OvernightRemovalTime        *string  `json:"overnight_removal_time,omitempty"`
-	RequiresCallBeforeArrival   bool     `json:"requires_call_before_arrival"`
-	CallBeforeArrivalMinutes    *int64   `json:"call_before_arrival_minutes,omitempty"`
-	RequiresEntryCode           bool     `json:"requires_entry_code"`
-	EntryCode                   *string  `json:"entry_code,omitempty"`
-	CreatedAt                   string   `json:"created_at"`
-	UpdatedAt                   string   `json:"updated_at"`
-}
-
-type ParkingPhotoResponse struct {
-	ID        string `json:"id"`
-	ParkingID string `json:"parking_id"`
-	Image     []byte `json:"image"`
-	IsCover   bool   `json:"is_cover"`
-	SortOrder int    `json:"sort_order"`
-}
-
-type ReviewResponse struct {
-	ID              string  `json:"id"`
-	ParkingID       string  `json:"parking_id"`
-	UserID          string  `json:"user_id"`
-	Rating          int     `json:"rating"`
-	ReviewText      *string `json:"review_text,omitempty"`
-	EasyAccess      bool    `json:"easy_access"`
-	Safe            bool    `json:"safe"`
-	AccurateListing bool    `json:"accurate_listing"`
-	GreatHost       bool    `json:"great_host"`
-	Clean           bool    `json:"clean"`
-	CreatedAt       string  `json:"created_at"`
-	UpdatedAt       string  `json:"updated_at"`
-}
-
-type ParkingDetailsResponse struct {
-	Parking     ParkingResponse        `json:"parking"`
-	Photos      []ParkingPhotoResponse `json:"photos"`
-	Reviews     []ReviewResponse       `json:"reviews"`
-	RatingAvg   float64                `json:"rating_avg"`
-	RatingCount int                    `json:"rating_count"`
 }
 
 func ExploreItemsFromService(items []helpers.ExploreItem) []ExploreParkingItemResponse {

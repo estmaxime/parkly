@@ -117,31 +117,3 @@ func (d *ParkingDBDTO) Values() []any {
 		d.UpdatedAt,
 	}
 }
-
-func (d *ParkingDBDTO) ScanDest() []any {
-	return []any{
-		&d.ID,
-		&d.OwnerID,
-		&d.Title,
-		&d.Description,
-		&d.Address,
-		&d.Latitude,
-		&d.Longitude,
-		&d.SpotType,
-		&d.MaxVehicleSize,
-		&d.HourlyRate,
-		&d.DailyRate,
-		&d.MinimumBookingDurationHours,
-		&d.Rating,
-		&d.TotalBookings,
-		&d.EntryInstructions,
-		&d.NoOvernightParking,
-		&d.OvernightRemovalTime,
-		&d.RequiresCallBeforeArrival,
-		&d.CallBeforeArrivalMinutes,
-		&d.RequiresEntryCode,
-		&d.EntryCode,
-		&d.CreatedAt,
-		&d.UpdatedAt,
-	}
-}

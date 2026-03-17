@@ -11,4 +11,5 @@ var (
 	ErrPriceNotPositive      = errors.New("price must be a positive value")
 	ErrMissingRequiredFields = errors.New("missing required fields for parking listing")
 	ErrEntryCodeRequired     = errors.New("entry code is required for this parking listing")
+	ErrWrongPassword         = errors.New("wrong password provided by user")
 )
