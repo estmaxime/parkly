@@ -1,0 +1,9 @@
+name: e2e-test-ios
+
+jobs:
+  build_ios_for_e2e:
+    name: Build iOS app for E2E
+    type: build
+    params:
+      platform: ios
+      profile: e2e-test
