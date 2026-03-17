@@ -1,0 +1,25 @@
+name: e2e-test-ios
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build_ios:
+    name: Build iOS app
+    type: build
+    params:
+      platform: ios
+      profile: e2e-test
+  maestro_test:
+    name: Run Maestro flows
+    needs: [build_ios]
+    type: maestro
+    env:
+      MAESTRO_APP_ID: ${{ needs.build_ios.outputs.app_identifier }}
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      flow_path:
+        - .maestro/flows/app-launch.yaml
+        - .maestro/flows/explore-screen.yaml
+        - .maestro/flows/navigation.yaml

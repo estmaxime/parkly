@@ -1,0 +1,71 @@
+# Flow: Explore Screen
+# Scenario B (partial) — Verify explore screen content and collapsible sections
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - smoke
+  - explore
+
+---
+# Launch app and navigate to Explore
+- runFlow: ../helpers/launch-app.yaml
+
+- tapOn:
+    id: 'tab-explore'
+- waitForAnimationToEnd
+
+# Verify the Explore screen renders
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'explore-title'
+
+# Verify and interact with the first collapsible section
+- scrollUntilVisible:
+    element:
+      id: 'explore-collapsible-routing'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'explore-collapsible-routing'
+- tapOn:
+    id: 'explore-collapsible-routing'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'explore-routing-content'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'explore-routing-content'
+
+# Verify remaining collapsible section titles (scroll as needed)
+- scrollUntilVisible:
+    element:
+      id: 'explore-collapsible-platforms'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'explore-collapsible-platforms'
+- scrollUntilVisible:
+    element:
+      id: 'explore-collapsible-images'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'explore-collapsible-images'
+- scrollUntilVisible:
+    element:
+      id: 'explore-collapsible-theme'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'explore-collapsible-theme'
+- scrollUntilVisible:
+    element:
+      id: 'explore-collapsible-animations'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'explore-collapsible-animations'

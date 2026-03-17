@@ -1,0 +1,47 @@
+# Flow: Tab Navigation
+# Scenario G — Verify bottom tabs work and user can navigate between screens
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - smoke
+  - navigation
+
+---
+# Launch app and wait for home screen
+- runFlow: ../helpers/launch-app.yaml
+
+# Verify we start on the Home tab
+- assertVisible:
+    id: 'home-screen'
+- assertVisible:
+    id: 'home-welcome-title'
+
+# Navigate to Explore tab
+- tapOn:
+    id: 'tab-explore'
+- waitForAnimationToEnd
+
+# Verify Explore screen renders
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'explore-title'
+
+# Navigate back to Home tab
+- tapOn:
+    id: 'tab-home'
+- waitForAnimationToEnd
+
+# Verify Home screen is back
+- assertVisible:
+    id: 'home-screen'
+- assertVisible:
+    id: 'home-welcome-title'
+
+# Navigate to Explore again to confirm stability
+- tapOn:
+    id: 'tab-explore'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'explore-screen'
