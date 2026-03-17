@@ -123,7 +123,7 @@ jobs:
   # ── Job 3: Maestro E2E on every push (Android emulator, no EAS build) ────
   maestro_android_push:
     name: Maestro E2E (Android)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     needs:
       - lint
       - format
@@ -159,45 +159,17 @@ jobs:
       - name: Run Maestro E2E (Android emulator)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 30
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
+          disable-linux-hw-accel: false
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           script: |
-            set -eu
-            cd frontend
-
-            npx expo start --android --non-interactive --port 8081 > /tmp/expo.log 2>&1 &
-            EXPO_PID=$!
-
-            cleanup() {
-              kill "${EXPO_PID}" >/dev/null 2>&1 || true
-            }
-            trap cleanup EXIT
-
-            METRO_READY=0
-            for i in $(seq 1 90); do
-              if curl -fsS http://127.0.0.1:8081/status | grep -q "packager-status:running"; then
-                METRO_READY=1
-                break
-              fi
-              sleep 2
-            done
-
-            if [ "${METRO_READY}" -ne 1 ]; then
-              echo "Metro did not become ready on port 8081." >&2
-              tail -n 200 /tmp/expo.log || true
-              exit 1
-            fi
-
-            if ! timeout 20m maestro test .maestro/flows/ \
-              --env EXPO_DEEPLINK=exp://127.0.0.1:8081 \
-              --env MAESTRO_APP_ID=host.exp.exponent; then
-              tail -n 200 /tmp/expo.log || true
-              exit 1
-            fi
+            bash -lc 'set -eu; cd frontend; npx expo start --android --non-interactive --port 8081 >/tmp/expo.log 2>&1 & EXPO_PID=$!; METRO_READY=0; for i in $(seq 1 90); do if curl -fsS http://127.0.0.1:8081/status | grep -q "packager-status:running"; then METRO_READY=1; break; fi; sleep 2; done; if [ "$METRO_READY" -ne 1 ]; then echo "Metro did not become ready on port 8081." >&2; tail -n 200 /tmp/expo.log || true; kill "$EXPO_PID" >/dev/null 2>&1 || true; exit 1; fi; if ! timeout 20m maestro test .maestro/flows/ --env EXPO_DEEPLINK=exp://127.0.0.1:8081 --env MAESTRO_APP_ID=host.exp.exponent; then tail -n 200 /tmp/expo.log || true; kill "$EXPO_PID" >/dev/null 2>&1 || true; exit 1; fi; kill "$EXPO_PID" >/dev/null 2>&1 || true'
 
       - name: Upload Expo log (always)
         if: always()
