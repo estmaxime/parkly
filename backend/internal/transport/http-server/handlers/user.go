@@ -19,7 +19,7 @@ import (
 
 type UserService interface {
 	Login(ctx context.Context, email, password string) (*entities.User, error)
-	Register(ctx context.Context, username, password, email string, isAdmin bool) (uuid.UUID, error)
+	Register(ctx context.Context, firstname, lastname, password, email string, isAdmin bool) (uuid.UUID, error)
 	DeleteAccount(ctx context.Context, id uuid.UUID, password string) (uuid.UUID, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
 	GetAll(ctx context.Context) ([]*entities.User, error)
@@ -41,12 +41,10 @@ func (h *UserHandler) Login(e echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Login")
 	var r request.Login
 	if err := e.Bind(&r); err != nil {
-		logging.Error("fail on binding request", zap.Error(err))
-		resp := response.NewErrorResponse(errs.ErrBadRequest, "Failed accepting request")
-		return e.JSON(http.StatusBadRequest, resp)
+		return badRequest(e, logging, err, "error on binding login request")
 	}
 
-	user, err := h.service.Login(r.ID, r.Username, r.Password)
+	user, err := h.service.Login(e.Request().Context(), r.Email, r.Password)
 	if err != nil {
 		switch err {
 		case errs.ErrWrongPassword:
@@ -64,11 +62,9 @@ func (h *UserHandler) Login(e echo.Context) error {
 
 	logging.Info("Logged in user", zap.Any("id", r.ID), zap.String("email", user.Email))
 
-	// JWT token
 	if err = h.assignJWT(e, logging, r); err != nil {
 		return err
 	}
-
 	return e.JSON(http.StatusOK, response.NewOkReponse("Successfully logged in, id", r.ID))
 }
 
@@ -77,12 +73,10 @@ func (h *UserHandler) Register(e echo.Context) error {
 
 	var r request.Register
 	if err := e.Bind(&r); err != nil {
-		logging.Error("fail on binding request", zap.Error(err))
-		resp := response.NewErrorResponse(errs.ErrBadRequest, "Failed accepting request")
-		return e.JSON(http.StatusBadRequest, resp)
+		return badRequest(e, logging, err, "error on binding register user request")
 	}
 
-	id, err := h.service.Register(e.Request().Context(), r.Username, r.Password, r.Email, r.IsAdmin)
+	id, err := h.service.Register(e.Request().Context(), r.Firstname, r.Lastname, r.Password, r.Email, r.IsAdmin)
 	if err != nil {
 		logging.Error("failed on service operation", zap.Error(err))
 		resp := response.NewErrorResponse(errs.ErrCreatingUser, "User register process failed")
@@ -98,9 +92,7 @@ func (h *UserHandler) DeleteAccount(e echo.Context) error {
 
 	var r request.DeleteUser
 	if err := e.Bind(&r); err != nil {
-		logging.Error("fail on binding request", zap.Error(err))
-		resp := response.NewErrorResponse(errs.ErrBadRequest, "Failed accepting request")
-		return e.JSON(http.StatusBadRequest, resp)
+		return badRequest(e, logging, err, "error on binding delete user request")
 	}
 
 	id, err := h.service.DeleteAccount(e.Request().Context(), r.ID, r.Password)
@@ -125,9 +117,7 @@ func (h *UserHandler) UserUpdate(e echo.Context) error {
 
 	var req request.UpdateUserInfo
 	if err := e.Bind(&req); err != nil {
-		logging.Error("fail on binding request", zap.Error(err))
-		resp := response.NewErrorResponse(errs.ErrBadRequest, "Failed accepting request")
-		return e.JSON(http.StatusBadRequest, resp)
+		return badRequest(e, logging, err, "error on binding update user info request")
 	}
 
 	user, err := h.service.UpdateInfo(req.ID, req.Username, req.OldPassword, req.NewPassword, req.Email, req.IsAdmin)

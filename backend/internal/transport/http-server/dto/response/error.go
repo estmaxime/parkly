@@ -2,7 +2,7 @@ package response
 
 func NewErrorResponse(err error, errMsg string) Response {
 	return Response{
-		Error: err,
-		Msg:   errMsg,
+		Error:   err,
+		Message: errMsg,
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TODO: add more explainable messages for errors
+
 type ParkingPhotoRepository interface {
 	Create(ctx context.Context, photo *entities.ParkingPhoto) error
 	GetByID(ctx context.Context, id uuid.UUID) (*entities.ParkingPhoto, error)
@@ -26,6 +28,9 @@ type ParkingPhotoService struct {
 	parkings ParkingOwnerChecker
 }
 
+// TODO: maybe move to config
+const maxPhotosPerParking = 5
+
 func NewParkingPhotoService(photos ParkingPhotoRepository, parkings ParkingOwnerChecker) *ParkingPhotoService {
 	return &ParkingPhotoService{photos: photos, parkings: parkings}
 }
@@ -39,8 +44,8 @@ func (s *ParkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 	if err != nil {
 		return nil, err
 	}
-	if count >= 5 {
-		return nil, errs.ErrMaxPhotosReached
+	if count >= maxPhotosPerParking {
+		return nil, errs.ErrMaxPhotosReached("cannot add more than 5 photos for a single parking")
 	}
 
 	photo := &entities.ParkingPhoto{
@@ -65,10 +70,10 @@ func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 
 	photo, err := s.photos.GetByID(ctx, photoID)
 	if err != nil {
-		return errs.ErrParkingPhotoNotFound
+		return errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
 	}
 	if photo.ParkingID != parkingID {
-		return errs.ErrPhotoNotBelonging
+		return errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
 	}
 
 	if isCover != nil && *isCover {
@@ -102,10 +107,10 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 
 	photo, err := s.photos.GetByID(ctx, photoID)
 	if err != nil {
-		return errs.ErrParkingPhotoNotFound
+		return errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
 	}
 	if photo.ParkingID != parkingID {
-		return errs.ErrPhotoNotBelonging
+		return errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
 	}
 
 	wasCover := photo.IsCover
@@ -131,7 +136,7 @@ func (s *ParkingPhotoService) checkOwnership(ctx context.Context, ownerID, parki
 		return err
 	}
 	if p.OwnerID != ownerID {
-		return errs.ErrNotOwner
+		return errs.ErrNotOwner("only the owner of the parking can manage its photos")
 	}
 	return nil
 }

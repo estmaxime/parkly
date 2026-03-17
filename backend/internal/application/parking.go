@@ -257,13 +257,13 @@ func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 
 	if in.HourlyRate != nil {
 		if *in.HourlyRate <= 0 {
-			return errs.ErrPriceNotPositive
+			return errs.ErrPriceNotPositive("hourly rate must be positive")
 		}
 		p.HourlyRate = helpers.Float64Ptr(*in.HourlyRate)
 	}
 	if in.DailyRate != nil {
 		if *in.DailyRate <= 0 {
-			return errs.ErrPriceNotPositive
+			return errs.ErrPriceNotPositive("daily rate must be positive")
 		}
 		p.DailyRate = helpers.Float64Ptr(*in.DailyRate)
 	}
@@ -304,7 +304,7 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 	}
 
 	if p.RequiresEntryCode && !helpers.HasStringValue(p.EntryCode) {
-		return errs.ErrEntryCodeRequired
+		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
 	p.UpdatedAt = time.Now()
@@ -324,10 +324,10 @@ func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 
 	hasPricing := p.HourlyRate != nil || p.DailyRate != nil
 	if p.Title == "" || p.Latitude == nil || p.Longitude == nil || photoCount == 0 || !hasPricing {
-		return errs.ErrMissingRequiredFields
+		return errs.ErrMissingRequiredFields("title, location, photos, and pricing fields are missing")
 	}
 	if p.RequiresEntryCode && !helpers.HasStringValue(p.EntryCode) {
-		return errs.ErrEntryCodeRequired
+		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
 	p.UpdatedAt = time.Now()
@@ -340,7 +340,7 @@ func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uu
 		return nil, err
 	}
 	if p.OwnerID != ownerID {
-		return nil, errs.ErrNotOwner
+		return nil, errs.ErrNotOwner("user does not own this parking spot")
 	}
 	return p, nil
 }
