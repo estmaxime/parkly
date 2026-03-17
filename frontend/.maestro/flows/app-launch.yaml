@@ -1,0 +1,41 @@
+# Flow: App Launch
+# Scenario A — Verify the app launches successfully and the home screen renders
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "host.exp.Exponent"}
+tags:
+  - smoke
+  - launch
+
+---
+# Launch app and wait for home screen
+- runFlow: ../helpers/launch-app.yaml
+
+# Verify the home screen testID is present
+- assertVisible:
+    id: 'home-screen'
+- assertVisible:
+    id: 'home-welcome-title'
+
+# Verify stable elements on the home screen
+- assertVisible: 'Step 1: Try it'
+- scrollUntilVisible:
+    element:
+      id: 'home-step-2'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'home-step-2'
+- scrollUntilVisible:
+    element:
+      id: 'home-step-3'
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: 'home-step-3'
+
+# Verify bottom tab bar is present
+- assertVisible:
+    id: 'tab-home'
+- assertVisible:
+    id: 'tab-explore'

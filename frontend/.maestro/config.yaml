@@ -1,0 +1,16 @@
+# Maestro E2E Test Configuration for Parkly
+# Docs: https://maestro.mobile.dev/
+
+# App identifiers (update these when you set a custom bundle ID)
+# For Expo Go development, the app ID is host.exp.Exponent (iOS) / host.exp.exponent (Android)
+# For custom dev client builds, update to your actual bundle identifier
+appId: host.exp.Exponent
+
+# Tags for organizing and filtering tests
+tags:
+  - parkly
+  - mobile
+
+# Default flow execution settings
+flows:
+  - ".maestro/flows/**"
