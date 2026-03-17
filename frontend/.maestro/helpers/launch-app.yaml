@@ -1,0 +1,36 @@
+# Helper: Launch the Parkly app and wait for it to be ready
+# Usage: runFlow with this file from any test flow
+
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
+
+---
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: false
+
+# Optional Expo Go bootstrap for local development runs
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
+
+# Wait for the home screen to fully render
+- extendedWaitUntil:
+    visible:
+      id: 'home-screen'
+    timeout: 60000

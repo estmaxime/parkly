@@ -1,0 +1,14 @@
+# Helper: Navigate to a specific tab
+# Usage: runFlow with env variable TAB_NAME
+#   - runFlow:
+#       file: ../helpers/navigate-to-tab.yaml
+#       env:
+#         TAB_NAME: "Explore"
+
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+
+---
+- tapOn: ${TAB_NAME}
+- waitForAnimationToEnd
