@@ -157,8 +157,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off -no-metrics
           script: |
-            set -euo pipefail
+            set -eu
             cd frontend
 
             npx expo start --android --non-interactive --port 8081 > /tmp/expo.log 2>&1 &
