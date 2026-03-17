@@ -1,0 +1,35 @@
+package response
+
+type ParkingResponse struct {
+	ID                          string   `json:"id"`
+	OwnerID                     string   `json:"owner_id"`
+	Title                       string   `json:"title"`
+	Description                 *string  `json:"description,omitempty"`
+	Address                     *string  `json:"address,omitempty"`
+	Latitude                    *float64 `json:"latitude,omitempty"`
+	Longitude                   *float64 `json:"longitude,omitempty"`
+	SpotType                    string   `json:"spot_type"`
+	MaxVehicleSize              string   `json:"max_vehicle_size"`
+	HourlyRate                  *float64 `json:"hourly_rate,omitempty"`
+	DailyRate                   *float64 `json:"daily_rate,omitempty"`
+	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours"`
+	Rating                      *float64 `json:"rating,omitempty"`
+	TotalBookings               int      `json:"total_bookings"`
+	EntryInstructions           *string  `json:"entry_instructions,omitempty"`
+	NoOvernightParking          bool     `json:"no_overnight_parking"`
+	OvernightRemovalTime        *string  `json:"overnight_removal_time,omitempty"`
+	RequiresCallBeforeArrival   bool     `json:"requires_call_before_arrival"`
+	CallBeforeArrivalMinutes    *int64   `json:"call_before_arrival_minutes,omitempty"`
+	RequiresEntryCode           bool     `json:"requires_entry_code"`
+	EntryCode                   *string  `json:"entry_code,omitempty"`
+	CreatedAt                   string   `json:"created_at"`
+	UpdatedAt                   string   `json:"updated_at"`
+}
+
+type ParkingDetailsResponse struct {
+	Parking     ParkingResponse        `json:"parking"`
+	Photos      []ParkingPhotoResponse `json:"photos"`
+	Reviews     []ReviewResponse       `json:"reviews"`
+	RatingAvg   float64                `json:"rating_avg"`
+	RatingCount int                    `json:"rating_count"`
+}

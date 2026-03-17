@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+// TODO: clean up
+
 func stringPtrToNullString(v *string) sql.NullString {
 	if v == nil {
 		return sql.NullString{}

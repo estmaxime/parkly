@@ -4,30 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/application/helpers"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"net/http"
-	"strings"
-
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
+	"net/http"
+	"strings"
 )
 
-type ParkingService interface {
-	ExploreList(ctx context.Context, f helpers.ExploreFilter) ([]helpers.ExploreItem, error)
-	GetPublicDetails(ctx context.Context, id uuid.UUID) (*application.ParkingDetails, error)
-	CreateListing(ctx context.Context, ownerID uuid.UUID, in application.CreateListingInput) (*entities.Parking, error)
-	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*entities.Parking, error)
-	GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*application.ParkingDetails, error)
-	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateDetailsInput) error
-	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateLocationInput) error
-	UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdatePricingInput) error
-	UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateRulesInput) error
-	PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error
-}
+// TODO: remake here
 
 type ParkingPhotoService interface {
 	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*entities.ParkingPhoto, error)
@@ -39,25 +25,18 @@ type Handler struct {
 	parkingService      ParkingService
 	parkingPhotoService ParkingPhotoService
 	logger              *zap.Logger
-	signingKey          string
 }
 
 func NewHandler(
 	parkingService ParkingService,
 	parkingPhotoService ParkingPhotoService,
 	logger *zap.Logger,
-	signingKey string,
 ) *Handler {
 	return &Handler{
 		parkingService:      parkingService,
 		parkingPhotoService: parkingPhotoService,
 		logger:              logger,
-		signingKey:          signingKey,
 	}
-}
-
-func (h *Handler) GetSigningKey() string {
-	return h.signingKey
 }
 
 func (h *Handler) handleError(c echo.Context, err error) error {
@@ -89,6 +68,13 @@ func mapError(err error) (int, string) {
 	default:
 		return http.StatusInternalServerError, "internal server error"
 	}
+}
+
+func loggerWithUsecase(l *zap.Logger, useCase string) *zap.Logger {
+	if l == nil {
+		return nil
+	}
+	return l.With(zap.String("Use Case", useCase))
 }
 
 func badRequest(c echo.Context, msg string) error {

@@ -6,6 +6,12 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
+type UserHandler interface {
+	RegisterUser(c echo.Context) error
+	LoginUser(c echo.Context) error
+	DeleteUserAccount(c echo.Context) error
+}
+
 type ParkingHandler interface {
 	GetExploreParkings(c echo.Context) error
 	GetPublicParkingDetails(c echo.Context) error

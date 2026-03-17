@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/helpers"
@@ -14,6 +15,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 )
+
+type ParkingService interface {
+	ExploreList(ctx context.Context, f helpers.ExploreFilter) ([]helpers.ExploreItem, error)
+	GetPublicDetails(ctx context.Context, id uuid.UUID) (*application.ParkingDetails, error)
+	CreateListing(ctx context.Context, ownerID uuid.UUID, in application.CreateListingInput) (*entities.Parking, error)
+	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*entities.Parking, error)
+	GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*application.ParkingDetails, error)
+	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateDetailsInput) error
+	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateLocationInput) error
+	UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdatePricingInput) error
+	UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateRulesInput) error
+	PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error
+}
+
+type ParkingHandler struct {
+	service ParkingService
+}
 
 func (h *Handler) GetExploreParkings(c echo.Context) error {
 	filter, err := parseExploreFilter(c)
