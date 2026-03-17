@@ -6,10 +6,12 @@ This document describes how E2E tests work for the frontend using [Maestro](http
 
 - Flows are stored in `.maestro/flows/`.
 - Helper flows are in `.maestro/helpers/`.
-- Tests target Expo Go by default:
+- Default test target is the built app id: `com.dimondev.parkly`.
+- Expo Go is still supported locally through env overrides:
   - iOS app id: `host.exp.Exponent`
   - Android app id: `host.exp.exponent`
-- Default deep link is `exp://127.0.0.1:8081`.
+  - deep link: `exp://127.0.0.1:8081`
+- EAS E2E workflows run only on `push` to `main` and use `build -> maestro`.
 
 ## Local Prerequisites
 
@@ -31,7 +33,7 @@ maestro --version
 - iOS: Xcode Simulator
 - Android: Android Emulator
 
-4. Start Expo on the same platform:
+4. If you want to run against Expo Go, start Expo on the same platform:
 
 ```bash
 # iOS
@@ -43,7 +45,7 @@ npx expo start --android
 
 ## Run Tests Locally
 
-Run all flows:
+Run all flows against an installed app build (default app id `com.parkly`):
 
 ```bash
 npm run maestro
@@ -61,40 +63,45 @@ Open Maestro Studio:
 npm run maestro:studio
 ```
 
-Override deep link (if you are not on `127.0.0.1:8081`):
+Run against Expo Go (iOS example):
 
 ```bash
-npm run maestro -- --env EXPO_DEEPLINK=exp://<host>:<port>
+npm run maestro -- --env MAESTRO_APP_ID=host.exp.Exponent --env EXPO_DEEPLINK=exp://127.0.0.1:8081
 ```
 
-Override app id (for custom dev client / non-Expo Go):
+Run against Expo Go (Android example):
 
 ```bash
-npm run maestro -- --env MAESTRO_APP_ID=com.yourcompany.parkly
+npm run maestro -- --env MAESTRO_APP_ID=host.exp.exponent --env EXPO_DEEPLINK=exp://127.0.0.1:8081
 ```
 
-## CI Behavior (GitHub Actions)
+Override deep link host/port if needed:
+
+```bash
+npm run maestro -- --env MAESTRO_APP_ID=host.exp.Exponent --env EXPO_DEEPLINK=exp://<host>:<port>
+```
+
+## CI Behavior
 
 Workflow: `.github/workflows/frontend-ci.yml`
 
-- On every `push` affecting `frontend/**`:
+- On `push` and `pull_request` affecting `frontend/**`:
   - ESLint
   - Prettier
-  - Maestro Android E2E (`maestro test .maestro/flows/`) on emulator
-- On `pull_request`:
-  - ESLint
-  - Prettier
-  - Maestro job is not executed
 
-The Maestro CI job is emulator-based and does not use EAS Maestro jobs.
+Workflows:
 
-## EAS and Free Plan Note
+- `frontend/.eas/workflows/e2e-test-android.yml`
+- `frontend/.eas/workflows/e2e-test-ios.yml`
 
-`type: maestro` jobs in EAS Workflows require a paid Expo plan.
+Both EAS workflows run on `push` to `main` and execute:
 
-Because of this, CI uses local emulator Maestro tests in GitHub Actions instead of EAS `maestro` jobs.
+1. `type: build` with profile `e2e-test`
+2. `type: maestro` using the generated `build_id`
 
-`frontend/.eas/workflows/e2e-test-android.yml` and `frontend/.eas/workflows/e2e-test-ios.yml` now contain build jobs only.
+## Plan Note
+
+`type: maestro` jobs in EAS Workflows require an Expo plan that includes Maestro jobs.
 
 ## Project Structure
 
@@ -114,11 +121,11 @@ Because of this, CI uses local emulator Maestro tests in GitHub Actions instead 
 
 - Error: `Running maestro_test jobs requires a paid plan`
   - Cause: trying to use EAS workflow with `type: maestro`.
-  - Fix: run local/CI emulator Maestro tests instead.
+  - Fix: use a plan with Maestro support, or temporarily keep only build jobs.
 
 - Error: app id not found
   - Verify `MAESTRO_APP_ID` for your target app.
   - Expo Go defaults: `host.exp.Exponent` (iOS), `host.exp.exponent` (Android).
 
-- CI Maestro failure
-  - Download `expo-log-*` artifact from the failed workflow run.
+- EAS Maestro failure
+  - Open the failed job in the Expo dashboard and inspect the Maestro logs/recording.

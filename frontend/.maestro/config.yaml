@@ -2,9 +2,9 @@
 # Docs: https://maestro.mobile.dev/
 
 # App identifiers (update these when you set a custom bundle ID)
-# For Expo Go development, the app ID is host.exp.Exponent (iOS) / host.exp.exponent (Android)
-# For custom dev client builds, update to your actual bundle identifier
-appId: host.exp.Exponent
+# Default bundle identifier for EAS-built app binary
+# For Expo Go development, pass MAESTRO_APP_ID and EXPO_DEEPLINK when running tests
+appId: com.dimondev.parkly
 
 # Tags for organizing and filtering tests
 tags:
@@ -13,4 +13,4 @@ tags:
 
 # Default flow execution settings
 flows:
-  - ".maestro/flows/**"
+  - '.maestro/flows/**'

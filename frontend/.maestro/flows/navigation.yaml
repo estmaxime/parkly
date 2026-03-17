@@ -2,7 +2,7 @@
 # Scenario G — Verify bottom tabs work and user can navigate between screens
 appId: ${MAESTRO_APP_ID}
 env:
-  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "host.exp.Exponent"}
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
 tags:
   - smoke
   - navigation

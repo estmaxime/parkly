@@ -5,9 +5,10 @@
 #       env:
 #         TAB_NAME: "Explore"
 
-appId: host.exp.Exponent
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
 
 ---
-
 - tapOn: ${TAB_NAME}
 - waitForAnimationToEnd

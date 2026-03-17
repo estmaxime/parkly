@@ -2,7 +2,7 @@
 # Scenario B (partial) — Verify explore screen content and collapsible sections
 appId: ${MAESTRO_APP_ID}
 env:
-  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "host.exp.Exponent"}
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
 tags:
   - smoke
   - explore

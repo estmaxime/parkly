@@ -3,33 +3,34 @@
 
 appId: ${MAESTRO_APP_ID}
 env:
-  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "host.exp.Exponent"}
-  EXPO_DEEPLINK: ${EXPO_DEEPLINK || "exp://127.0.0.1:8081"}
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
 
 ---
-
 - launchApp:
     appId: ${MAESTRO_APP_ID}
     clearState: false
 
-# Open the specific Expo project running locally
-- openLink: ${EXPO_DEEPLINK}
-
-# Fallback: if openLink didn't work and we are still on Expo Go menu
-# Wait for the project name to appear in "Recently opened"
-- extendedWaitUntil:
-    visible: "frontend"
-    timeout: 5000
-    optional: true
-
-# Tap the exact text "frontend"
-- tapOn:
-    text: "frontend"
-    optional: true
-    index: 0
+# Optional Expo Go bootstrap for local development runs
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
 
 # Wait for the home screen to fully render
 - extendedWaitUntil:
     visible:
-      id: "home-screen"
-    timeout: 15000
+      id: 'home-screen'
+    timeout: 60000
