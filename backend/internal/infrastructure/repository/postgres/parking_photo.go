@@ -1,4 +1,4 @@
-package repository
+package postgres
 
 import (
 	"context"
@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/dto"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/repository/errs"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	pg "github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/jackc/pgx/v5"
 

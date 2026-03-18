@@ -1,4 +1,4 @@
-package repository
+package postgres
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/errs"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/errs"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
