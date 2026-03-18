@@ -1,4 +1,4 @@
-package repository
+package postgres
 
 import (
 	"context"
@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/dto"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/repository/errs"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/errs"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/jackc/pgx/v5"
 
@@ -204,7 +204,7 @@ func (r *ParkingPostgresRepo) Delete(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("build delete parking %s query: %w", id, err)
 	}
 
-	if _, err := r.db.Exec(ctx, query, args...); err != nil {
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
 		return fmt.Errorf("delete parking %s: %w", id, err)
 	}
 	return nil

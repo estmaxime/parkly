@@ -1,15 +1,15 @@
 package entities
 
 import (
+	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	mailValidator "github.com/badoux/checkmail"
 	pswdValidator "github.com/go-passwd/validator"
-	"github.com/google/uuid"
 	"time"
 )
 
 type User struct {
-	ID        uuid.UUID
+	ID        UserID
 	Firstname string
 	Lastname  string
 	Password  string
@@ -20,9 +20,10 @@ type User struct {
 	UpdatedAt time.Time
 }
 
-func NewUser(firstname, lastname string, password string, email string, role UserRole) *User {
-	return &User{
-		ID:        uuid.New(),
+func NewUser(firstname, lastname string, password string, email string, role UserRole) (*User, error) {
+	const op = "entities.NewUser"
+	u := &User{
+		ID:        NewUserID(),
 		Firstname: firstname,
 		Lastname:  lastname,
 		Password:  password,
@@ -31,6 +32,12 @@ func NewUser(firstname, lastname string, password string, email string, role Use
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
+
+	if err := u.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return u, nil
 }
 
 func (u *User) UpdateFirstname(firstname string) {
@@ -50,6 +57,11 @@ func (u *User) UpdateEmail(email string) {
 
 func (u *User) UpdatePassword(password string) {
 	u.Password = password
+	u.UpdatedAt = time.Now()
+}
+
+func (u *User) UpdateAvatar(avatar []byte) {
+	u.Avatar = avatar
 	u.UpdatedAt = time.Now()
 }
 

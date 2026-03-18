@@ -58,9 +58,16 @@ func (s *userService) GetAllUsers(ctx context.Context) ([]entities.User, error) 
 	return s.repo.GetAll(ctx)
 }
 
-func (s *userService) UpdateUser(ctx context.Context, user *entities.User) error {
-	if err := user.Validate(); err != nil {
-		return err
+func (s *userService) GetUserByEmail(ctx context.Context, email string) (*entities.User, error) {
+	return s.repo.GetByEmail(ctx, email)
+}
+
+func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname string, lastname string) error {
+	user, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return errs.MapRepoError(err)
 	}
+	user.UpdateFirstname(firstname)
+	user.UpdateLastname(lastname)
 	return s.repo.Update(ctx, user)
 }

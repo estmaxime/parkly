@@ -2,13 +2,14 @@ package dto
 
 import (
 	"database/sql"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-type ParkingDBDTO struct {
+type ParkingDTO struct {
 	ID                          uuid.UUID       `db:"id"`
 	OwnerID                     uuid.UUID       `db:"owner_id"`
 	Title                       string          `db:"title"`
@@ -21,17 +22,21 @@ type ParkingDBDTO struct {
 	HourlyRate                  sql.NullFloat64 `db:"hourly_rate"`
 	DailyRate                   sql.NullFloat64 `db:"daily_rate"`
 	MinimumBookingDurationHours int             `db:"minimum_booking_duration_hours"`
-	Rating                      sql.NullFloat64 `db:"rating"`
-	TotalBookings               int             `db:"total_bookings"`
-	EntryInstructions           sql.NullString  `db:"entry_instructions"`
-	NoOvernightParking          bool            `db:"no_overnight_parking"`
-	OvernightRemovalTime        sql.NullTime    `db:"overnight_removal_time"`
-	RequiresCallBeforeArrival   bool            `db:"requires_call_before_arrival"`
-	CallBeforeArrivalMinutes    sql.NullInt64   `db:"call_before_arrival_minutes"`
-	RequiresEntryCode           bool            `db:"requires_entry_code"`
-	EntryCode                   sql.NullString  `db:"entry_code"`
-	CreatedAt                   time.Time       `db:"created_at"`
-	UpdatedAt                   time.Time       `db:"updated_at"`
+	//Rating                      sql.NullFloat64 `db:"rating"`
+	//TotalBookings               int             `db:"total_bookings"`
+	EntryInstructions         sql.NullString `db:"entry_instructions"`
+	NoOvernightParking        bool           `db:"no_overnight_parking"`
+	OvernightRemovalTime      sql.NullTime   `db:"overnight_removal_time"`
+	RequiresCallBeforeArrival bool           `db:"requires_call_before_arrival"`
+	CallBeforeArrivalMinutes  sql.NullInt64  `db:"call_before_arrival_minutes"`
+	RequiresEntryCode         bool           `db:"requires_entry_code"`
+	EntryCode                 sql.NullString `db:"entry_code"`
+	CreatedAt                 time.Time      `db:"created_at"`
+	UpdatedAt                 time.Time      `db:"updated_at"`
+}
+
+func (p *ParkingDTO) ToDomain() *aggregates.Parking {
+
 }
 
 func ParkingDBDTOFromEntity(p *entities.Parking) *ParkingDBDTO {
@@ -87,33 +92,5 @@ func (d *ParkingDBDTO) ToEntity() *entities.Parking {
 		EntryCode:                   nullStringToPtr(d.EntryCode),
 		CreatedAt:                   d.CreatedAt,
 		UpdatedAt:                   d.UpdatedAt,
-	}
-}
-
-func (d *ParkingDBDTO) Values() []any {
-	return []any{
-		d.ID,
-		d.OwnerID,
-		d.Title,
-		d.Description,
-		d.Address,
-		d.Latitude,
-		d.Longitude,
-		d.SpotType,
-		d.MaxVehicleSize,
-		d.HourlyRate,
-		d.DailyRate,
-		d.MinimumBookingDurationHours,
-		d.Rating,
-		d.TotalBookings,
-		d.EntryInstructions,
-		d.NoOvernightParking,
-		d.OvernightRemovalTime,
-		d.RequiresCallBeforeArrival,
-		d.CallBeforeArrivalMinutes,
-		d.RequiresEntryCode,
-		d.EntryCode,
-		d.CreatedAt,
-		d.UpdatedAt,
 	}
 }

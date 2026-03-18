@@ -10,6 +10,9 @@ type UserHandler interface {
 	RegisterUser(c echo.Context) error
 	LoginUser(c echo.Context) error
 	DeleteUserAccount(c echo.Context) error
+	GetAllUsers(c echo.Context) error
+	GetUserByID(c echo.Context) error
+	UpdateName(c echo.Context) error
 }
 
 type ParkingHandler interface {
@@ -31,23 +34,22 @@ type ParkingPhotoHandler interface {
 	DeleteParkingPhoto(c echo.Context) error
 }
 
-type handlerAbs interface {
-	ParkingHandler
-	ParkingPhotoHandler
-}
-
 type Router struct {
-	handler handlerAbs
-	e       *echo.Echo
+	parkingHandler      ParkingHandler
+	parkingPhotoHandler ParkingPhotoHandler
+	userHandler         UserHandler
+	e                   *echo.Echo
 }
 
-func NewRouter(handler handlerAbs) *Router {
+func NewRouter(userHandler UserHandler, parkingHandler ParkingHandler, parkingPhotoHandler ParkingPhotoHandler) *Router {
 	e := echo.New()
 	//e.Validator = newCustomValidator()
 
 	r := &Router{
-		e:       e,
-		handler: handler,
+		e:                   e,
+		userHandler:         userHandler,
+		parkingHandler:      parkingHandler,
+		parkingPhotoHandler: parkingPhotoHandler,
 	}
 
 	r.initRoutes()
@@ -64,32 +66,40 @@ func (r *Router) initRoutes() {
 	r.initParkingPhotoRoutes(api)
 }
 
+func (r *Router) initUserRoutes(api *echo.Group) {
+	g := api.Group("/users")
+
+	g.POST("/register", r.userHandler.RegisterUser)
+	g.POST("/login", r.userHandler.LoginUser)
+	g.DELETE("/delete", r.userHandler.DeleteUserAccount)
+}
+
 func (r *Router) initParkingRoutes(api *echo.Group) {
 	g := api.Group("/parkings")
 
-	g.GET("", r.handler.GetExploreParkings)
-	g.GET("/:id", r.handler.GetPublicParkingDetails)
-	g.POST("", r.handler.CreateParkingListing)
+	g.GET("", r.parkingHandler.GetExploreParkings)
+	g.GET("/:id", r.parkingHandler.GetPublicParkingDetails)
+	g.POST("", r.parkingHandler.CreateParkingListing)
 
 	owner := g.Group("/owner/:owner_id")
-	owner.GET("", r.handler.ListOwnerParkings)
-	owner.GET("/:id", r.handler.GetOwnerParkingDetails)
-	owner.PATCH("/:id/details", r.handler.UpdateParkingDetails)
-	owner.PATCH("/:id/location", r.handler.UpdateParkingLocation)
-	owner.PATCH("/:id/pricing", r.handler.UpdateParkingPricing)
-	owner.PATCH("/:id/rules", r.handler.UpdateParkingRules)
-	owner.PATCH("/:id/publish", r.handler.PublishParking)
+	owner.GET("", r.parkingHandler.ListOwnerParkings)
+	owner.GET("/:id", r.parkingHandler.GetOwnerParkingDetails)
+	owner.PATCH("/:id/details", r.parkingHandler.UpdateParkingDetails)
+	owner.PATCH("/:id/location", r.parkingHandler.UpdateParkingLocation)
+	owner.PATCH("/:id/pricing", r.parkingHandler.UpdateParkingPricing)
+	owner.PATCH("/:id/rules", r.parkingHandler.UpdateParkingRules)
+	owner.PATCH("/:id/publish", r.parkingHandler.PublishParking)
 }
 
 func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	g := api.Group("/parkings/:parking_id/photos")
 
-	g.POST("", r.handler.AddParkingPhoto)
-	g.POST("/owner/:owner_id", r.handler.AddParkingPhoto)
+	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
+	g.POST("/owner/:owner_id", r.parkingPhotoHandler.AddParkingPhoto)
 
-	g.PATCH("/:photo_id", r.handler.UpdateParkingPhoto)
-	g.PATCH("/:photo_id/owner/:owner_id", r.handler.UpdateParkingPhoto)
+	g.PATCH("/:photo_id", r.parkingPhotoHandler.UpdateParkingPhoto)
+	g.PATCH("/:photo_id/owner/:owner_id", r.parkingPhotoHandler.UpdateParkingPhoto)
 
-	g.DELETE("/:photo_id", r.handler.DeleteParkingPhoto)
-	g.DELETE("/:photo_id/owner/:owner_id", r.handler.DeleteParkingPhoto)
+	g.DELETE("/:photo_id", r.parkingPhotoHandler.DeleteParkingPhoto)
+	g.DELETE("/:photo_id/owner/:owner_id", r.parkingPhotoHandler.DeleteParkingPhoto)
 }
