@@ -3,8 +3,6 @@ package entities
 import (
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
-	mailValidator "github.com/badoux/checkmail"
-	pswdValidator "github.com/go-passwd/validator"
 	"time"
 )
 
@@ -33,31 +31,35 @@ func NewUser(firstname, lastname string, password string, email string, role Use
 		UpdatedAt: time.Now(),
 	}
 
-	if err := u.Validate(); err != nil {
+	if err := u.validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
 	return u, nil
 }
 
-func (u *User) UpdateFirstname(firstname string) {
+func (u *User) UpdateFirstname(firstname string) error {
 	u.Firstname = firstname
 	u.UpdatedAt = time.Now()
+	return u.validate()
 }
 
-func (u *User) UpdateLastname(lastname string) {
+func (u *User) UpdateLastname(lastname string) error {
 	u.Lastname = lastname
 	u.UpdatedAt = time.Now()
+	return u.validate()
 }
 
-func (u *User) UpdateEmail(email string) {
+func (u *User) UpdateEmail(email string) error {
 	u.Email = email
 	u.UpdatedAt = time.Now()
+	return u.validate()
 }
 
-func (u *User) UpdatePassword(password string) {
+func (u *User) UpdatePassword(password string) error {
 	u.Password = password
 	u.UpdatedAt = time.Now()
+	return u.validate()
 }
 
 func (u *User) UpdateAvatar(avatar []byte) {
@@ -65,14 +67,21 @@ func (u *User) UpdateAvatar(avatar []byte) {
 	u.UpdatedAt = time.Now()
 }
 
-func (u *User) Validate() error {
-	if err := mailValidator.ValidateFormat(u.Email); err != nil {
-		return errs.ErrInvalidEmail
+func (u *User) validate() error {
+	if u.Firstname == "" {
+		return errs.ErrEmptyFirstName
 	}
 
-	passwordValidator := pswdValidator.New(
-		pswdValidator.MinLength(8, errs.ErrLowPasswordLength),
-		pswdValidator.CommonPassword(errs.ErrCommonPassword),
-	)
-	return passwordValidator.Validate(u.Password)
+	if u.Lastname == "" {
+		return errs.ErrEmptyLastName
+	}
+
+	if u.Email == "" {
+		return errs.ErrEmptyEmail
+	}
+
+	if u.Password == "" {
+		return errs.ErrEmptyPasswordHash
+	}
+	return nil
 }

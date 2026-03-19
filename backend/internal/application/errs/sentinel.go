@@ -4,7 +4,7 @@ import "errors"
 
 var (
 	// client errs
-
+	ErrorValidationFailed      = errors.New("validation failed")
 	ErrorMaxPhotosReached      = errors.New("maximum number of photos reached for this parking listing")
 	ErrorParkingPhotoNotFound  = errors.New("parking photo not found")
 	ErrorParkingNotFound       = errors.New("parking listing not found")
@@ -15,6 +15,10 @@ var (
 	ErrorEntryCodeRequired     = errors.New("entry code is required for this parking listing")
 	ErrorWrongPassword         = errors.New("wrong password provided by user")
 	ErrorUserNotFound          = errors.New("user not found")
+	ErrorEmailAlreadyExists    = errors.New("email already exists")
+	ErrorInvalidEmail          = errors.New("invalid email format")
+	ErrorLowPasswordLength     = errors.New("password must be at least 8 characters long")
+	ErrorCommonPassword        = errors.New("password is too common")
 
 	// server errs
 

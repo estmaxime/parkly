@@ -2,20 +2,22 @@ package errs
 
 import (
 	"errors"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/storage/postgres/errs"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 )
 
 func MapRepoError(err error) *AppError {
 	switch {
 	case errors.Is(err, errs.ErrUserNotFound):
 		return ErrUserNotFound("the user with the specified ID does not exist")
-	case errors.Is(err, errs.ErrRefusedToCommunicateWithUsersDB):
-		return ErrInternal("failed to communicate with the users database", err)
-	//case errors.Is(errs.)
+	case errors.Is(err, errs.ErrEmailAlreadyExists):
+		return ErrEmailAlreadyExists("the provided email is already associated with another account")
+	case errors.Is(err, errs.ErrParkingNotFound):
+		return ErrParkingNotFound("the parking with the specified ID does not exist")
+	case errors.Is(err, errs.ErrParkingPhotoNotFound):
+		return ErrParkingPhotoNotFound("the parking photo with the specified ID does not exist")
 	default:
-		return NewAppError(
+		return ErrInternal(
 			"an unexpected error occurred while processing the request",
-			ErrorInternal,
 			err,
 		)
 	}
