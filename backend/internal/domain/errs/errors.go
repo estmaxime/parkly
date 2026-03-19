@@ -2,14 +2,14 @@ package errs
 
 import "errors"
 
-// user registration errors
+// user errors
 var (
-	ErrInvalidEmail      = errors.New("invalid email format")
-	ErrLowPasswordLength = errors.New("password must be at least 8 characters long")
-	ErrCommonPassword    = errors.New("password is too common")
+	ErrInvalidUserRole   = errors.New("invalid user role")
+	ErrEmptyFirstName    = errors.New("first name cannot be empty")
+	ErrEmptyLastName     = errors.New("last name cannot be empty")
+	ErrEmptyEmail        = errors.New("email cannot be empty")
+	ErrEmptyPasswordHash = errors.New("password cannot be empty")
 )
-
-// user login errors
 
 // review errors
 var (

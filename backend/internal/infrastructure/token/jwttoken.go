@@ -24,7 +24,6 @@ func ValidateJWT(tokenGot string, signingKey string) (*jwt.Token, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("wrong signing method on JWT token")
 		}
-
 		return signingKey, nil
 	})
 

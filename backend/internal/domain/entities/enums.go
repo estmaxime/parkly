@@ -1,5 +1,7 @@
 package entities
 
+import "github.com/PureTeamLead/parkly/internal/domain/errs"
+
 type SpotType string
 
 const (
@@ -32,3 +34,42 @@ const (
 	UserRoleRegular UserRole = "normal_user"
 	OwnerRole       UserRole = "parking_owner"
 )
+
+func NewUserRoleFromString(s string) (UserRole, error) {
+	switch s {
+	case string(AdminRole):
+		return AdminRole, nil
+	case string(UserRoleRegular):
+		return UserRoleRegular, nil
+	case string(OwnerRole):
+		return OwnerRole, nil
+	default:
+		return "", errs.ErrInvalidUserRole
+	}
+}
+
+func NewSpotTypeFromString(s string) (SpotType, error) {
+	switch s {
+	case string(SpotTypeDriveway):
+		return SpotTypeDriveway, nil
+	case string(SpotTypeGarage):
+		return SpotTypeGarage, nil
+	case string(SpotTypeStreet):
+		return SpotTypeStreet, nil
+	default:
+		return "", errs.ErrInvalidParkingSpotType
+	}
+}
+
+func NewVehicleSizeFromString(s string) (VehicleSize, error) {
+	switch s {
+	case string(VehicleSizeCompact):
+		return VehicleSizeCompact, nil
+	case string(VehicleSizeSUV):
+		return VehicleSizeSUV, nil
+	case string(VehicleSizeVan):
+		return VehicleSizeVan, nil
+	default:
+		return "", errs.ErrInvalidParkingMaxVehicleSize
+	}
+}

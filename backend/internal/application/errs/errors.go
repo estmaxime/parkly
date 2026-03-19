@@ -43,3 +43,11 @@ func ErrUserNotFound(msg string) *AppError {
 func ErrInternal(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorInternal, err)
 }
+
+func ErrEmailAlreadyExists(msg string) *AppError {
+	return NewAppError(msg, ErrorEmailAlreadyExists, nil)
+}
+
+func ErrInvalidEmail() *AppError {
+	return NewAppError("the provided email is not valid", ErrorInvalidEmail, ErrorInvalidEmail)
+}

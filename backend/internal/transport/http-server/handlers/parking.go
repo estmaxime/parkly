@@ -36,7 +36,7 @@ type ParkingHandler struct {
 func (h *Handler) GetExploreParkings(c echo.Context) error {
 	filter, err := parseExploreFilter(c)
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "failed to parse explore filter")
 	}
 
 	items, err := h.parkingService.ExploreList(c.Request().Context(), filter)
