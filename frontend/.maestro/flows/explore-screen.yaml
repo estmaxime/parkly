@@ -1,16 +1,40 @@
 # Flow: Explore Screen
-# Scenario B (partial) — Verify explore screen content and collapsible sections
+# Scenario B — Verify explore screen content and collapsible sections
 appId: ${MAESTRO_APP_ID}
 env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
 tags:
   - smoke
   - explore
 
 ---
-# Launch app and navigate to Explore
-- runFlow: ../helpers/launch-app.yaml
+# Launch fresh and log in first
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
 
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'home-screen'
+    timeout: 15000
+
+# Navigate to Explore
 - tapOn:
     id: 'tab-explore'
 - waitForAnimationToEnd

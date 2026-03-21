@@ -1,0 +1,99 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { Provider } from 'react-redux';
+
+import LoginScreen from '@/app/(auth)/login';
+import { authReducer } from '@/store/slices/auth-slice';
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ replace: jest.fn() }),
+  useSegments: () => ['(auth)'],
+}));
+
+const mockSignIn = jest.fn();
+jest.mock('@/services/auth', () => ({
+  getAuthRepository: () => ({ signIn: mockSignIn, signOut: jest.fn() }),
+}));
+
+function makeStore() {
+  return configureStore({ reducer: { auth: authReducer } });
+}
+
+function renderLogin() {
+  const store = makeStore();
+  const utils = render(
+    <Provider store={store}>
+      <LoginScreen />
+    </Provider>,
+  );
+  return { ...utils, store };
+}
+
+describe('LoginScreen — form validation', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('renders the login screen', () => {
+    renderLogin();
+    expect(screen.getByTestId('auth-login-screen')).toBeTruthy();
+    expect(screen.getByTestId('auth-submit-button')).toBeTruthy();
+  });
+
+  it('shows email validation error when email is empty', async () => {
+    renderLogin();
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+    await waitFor(() => {
+      expect(screen.getByText('Enter a valid email address')).toBeTruthy();
+    });
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  it('shows password validation error when password is too short', async () => {
+    renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), '12');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+    await waitFor(() => {
+      expect(screen.getByText('Password must be at least 6 characters')).toBeTruthy();
+    });
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  it('does not submit with invalid email format', async () => {
+    renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'not-an-email');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), 'validpassword');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+    await waitFor(() => {
+      expect(screen.getByText('Enter a valid email address')).toBeTruthy();
+    });
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  it('dispatches signIn with valid credentials', async () => {
+    mockSignIn.mockResolvedValueOnce({
+      user: { id: '1', email: 'user@test.com', name: 'Test' },
+      accessToken: 'token',
+      refreshToken: 'refresh',
+    });
+    const { store } = renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), 'validpassword');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+    await waitFor(() => {
+      expect(store.getState().auth.status).toBe('authenticated');
+    });
+  });
+
+  it('shows auth error message on failed login', async () => {
+    mockSignIn.mockRejectedValueOnce(new Error('Invalid credentials'));
+    renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), 'wrongpassword');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-error-message')).toBeTruthy();
+      expect(screen.getByText('Invalid credentials')).toBeTruthy();
+    });
+  });
+});
