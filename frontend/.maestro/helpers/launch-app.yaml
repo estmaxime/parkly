@@ -29,8 +29,8 @@ env:
           optional: true
           index: 0
 
-# Wait for the home screen to fully render
+# Wait for the login screen to render (auth-first startup)
 - extendedWaitUntil:
     visible:
-      id: 'home-screen'
+      id: 'auth-login-screen'
     timeout: 60000

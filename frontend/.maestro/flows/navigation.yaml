@@ -1,15 +1,38 @@
 # Flow: Tab Navigation
-# Scenario G — Verify bottom tabs work and user can navigate between screens
+# Scenario G — Verify bottom tabs work after login
 appId: ${MAESTRO_APP_ID}
 env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
 tags:
   - smoke
   - navigation
 
 ---
-# Launch app and wait for home screen
-- runFlow: ../helpers/launch-app.yaml
+# Launch fresh and log in
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'home-screen'
+    timeout: 15000
 
 # Verify we start on the Home tab
 - assertVisible:

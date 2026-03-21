@@ -1,0 +1,79 @@
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+
+import { getAuthRepository } from '@/services/auth';
+import type { AuthUser, LoginInput } from '@/services/auth/types';
+import { normalizeError } from '@/utils/error';
+
+export interface AuthState {
+  status: 'idle' | 'loading' | 'authenticated' | 'error';
+  user: AuthUser | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  error: string | null;
+  isHydrated: boolean;
+}
+
+const initialState: AuthState = {
+  status: 'idle',
+  user: null,
+  accessToken: null,
+  refreshToken: null,
+  error: null,
+  isHydrated: false,
+};
+
+export const signIn = createAsyncThunk(
+  'auth/signIn',
+  async (input: LoginInput, { rejectWithValue }) => {
+    try {
+      return await getAuthRepository().signIn(input);
+    } catch (error) {
+      return rejectWithValue(normalizeError(error).message);
+    }
+  },
+);
+
+export const signOut = createAsyncThunk('auth/signOut', async () => {
+  await getAuthRepository().signOut();
+});
+
+const authSlice = createSlice({
+  name: 'auth',
+  initialState,
+  reducers: {
+    setHydrated(state) {
+      state.isHydrated = true;
+    },
+    clearError(state) {
+      state.error = null;
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(signIn.pending, (state) => {
+        state.status = 'loading';
+        state.error = null;
+      })
+      .addCase(signIn.fulfilled, (state, action) => {
+        state.status = 'authenticated';
+        state.user = action.payload.user;
+        state.accessToken = action.payload.accessToken;
+        state.refreshToken = action.payload.refreshToken;
+        state.error = null;
+      })
+      .addCase(signIn.rejected, (state, action) => {
+        state.status = 'error';
+        state.error = (action.payload as string) ?? 'Authentication failed';
+      })
+      .addCase(signOut.pending, (state) => {
+        state.status = 'loading';
+      })
+      .addCase(signOut.fulfilled, () => ({
+        ...initialState,
+        isHydrated: true,
+      }));
+  },
+});
+
+export const { setHydrated, clearError } = authSlice.actions;
+export const authReducer = authSlice.reducer;
