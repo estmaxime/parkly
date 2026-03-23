@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/errs"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/jackc/pgx/v5"
 
@@ -51,7 +51,7 @@ func NewParkingPostgresRepo(db *postgres.DB) *ParkingPostgresRepo {
 	return &ParkingPostgresRepo{db: db}
 }
 
-func (r *ParkingPostgresRepo) Create(ctx context.Context, parking *entities.Parking) error {
+func (r *ParkingPostgresRepo) Create(ctx context.Context, parking *aggregates.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := parkingPostgresQueryBuilder.
@@ -70,7 +70,7 @@ func (r *ParkingPostgresRepo) Create(ctx context.Context, parking *entities.Park
 	return nil
 }
 
-func (r *ParkingPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*entities.Parking, error) {
+func (r *ParkingPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
 	query, args, err := parkingPostgresQueryBuilder.
 		Select(parkingColumns...).
 		From("parking").
@@ -91,7 +91,7 @@ func (r *ParkingPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*entit
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*entities.Parking, error) {
+func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*aggregates.Parking, error) {
 	query, args, err := parkingPostgresQueryBuilder.
 		Select(parkingColumns...).
 		From("parking").
@@ -107,7 +107,7 @@ func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*entities.Parking, er
 	}
 	defer rows.Close()
 
-	var out []*entities.Parking
+	var out []*aggregates.Parking
 	for rows.Next() {
 		var parkingDTO *dto.ParkingDBDTO
 		err = rows.Scan(&parkingDTO)
@@ -122,7 +122,7 @@ func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*entities.Parking, er
 	return out, nil
 }
 
-func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*entities.Parking, error) {
+func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
 	query, args, err := parkingPostgresQueryBuilder.
 		Select(parkingColumns...).
 		From("parking").
@@ -140,7 +140,7 @@ func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UU
 	}
 	defer rows.Close()
 
-	var out []*entities.Parking
+	var out []*aggregates.Parking
 	for rows.Next() {
 		var parkingDTO *dto.ParkingDBDTO
 		err = rows.Scan(&parkingDTO)
@@ -155,7 +155,7 @@ func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UU
 	return out, nil
 }
 
-func (r *ParkingPostgresRepo) Update(ctx context.Context, parking *entities.Parking) error {
+func (r *ParkingPostgresRepo) Update(ctx context.Context, parking *aggregates.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := parkingPostgresQueryBuilder.

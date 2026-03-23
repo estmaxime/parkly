@@ -2,70 +2,204 @@ package application
 
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/application/cqrs"
+	"fmt"
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
+	"github.com/PureTeamLead/parkly/pkg/hasher"
 	mailValidator "github.com/badoux/checkmail"
 	pswdValidator "github.com/go-passwd/validator"
 	"github.com/google/uuid"
 )
 
-// TODO: add validation for services
-// TODO: implement other pgerrorcodes
-
 type UserRepository interface {
 	Create(ctx context.Context, user *entities.User) (uuid.UUID, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
-	GetAll(ctx context.Context) ([]entities.User, error)
+	GetAll(ctx context.Context) ([]*entities.User, error)
 	Update(ctx context.Context, user *entities.User) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	GetByEmail(ctx context.Context, email string) (*entities.User, error)
 }
 
+type RefreshTokenRepository interface {
+	Create(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error
+	Validate(ctx context.Context, token string) (uuid.UUID, error)
+	Revoke(ctx context.Context, token string) error
+	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
+}
+
+type OAuthProviderRepository interface {
+	FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error)
+	Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error
+}
+
+type TokenPair struct {
+	AccessToken  string
+	RefreshToken string
+}
+
 type userService struct {
-	repo UserRepository
+	repo                 UserRepository
+	refreshTokenRepo     RefreshTokenRepository
+	oauthProviderRepo    OAuthProviderRepository
+	signingKey           []byte
+	accessTokenDuration  time.Duration
+	refreshTokenDuration time.Duration
 }
 
-func NewUserService(repo UserRepository) *userService {
-	return &userService{repo: repo}
+func NewUserService(
+	repo UserRepository,
+	refreshTokenRepo RefreshTokenRepository,
+	oauthProviderRepo OAuthProviderRepository,
+	signingKey string,
+	accessTokenDuration time.Duration,
+	refreshTokenDuration time.Duration,
+) *userService {
+	return &userService{
+		repo:                 repo,
+		refreshTokenRepo:     refreshTokenRepo,
+		oauthProviderRepo:    oauthProviderRepo,
+		signingKey:           []byte(signingKey),
+		accessTokenDuration:  accessTokenDuration,
+		refreshTokenDuration: refreshTokenDuration,
+	}
 }
 
-func (s *userService) Register(ctx context.Context, cmd *cqrs.CreateUserCommand) (uuid.UUID, error) {
-	// TODO: hash password
-	userRole, err := entities.NewUserRoleFromString(cmd.Role)
+func (s *userService) Register(ctx context.Context, firstname, lastname, password, email, role string) (uuid.UUID, error) {
+	const op = "userService.Register"
+
+	if err := validateEmail(email); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := validatePassword(password); err != nil {
+		return uuid.Nil, errs.NewAppError("password validation failed", errs.ErrorValidationFailed, err)
+	}
+
+	hashed, err := hasher.HashPassword(password)
+	if err != nil {
+		return uuid.Nil, errs.ErrInternal(fmt.Sprintf("%s: hash password", op), err)
+	}
+
+	userRole, err := entities.NewUserRoleFromString(role)
 	if err != nil {
 		return uuid.Nil, errs.NewAppError("invalid user role", errs.ErrorValidationFailed, err)
 	}
 
-	user, err := entities.NewUser(cmd.FirstName, cmd.LastName, cmd.Password, cmd.Email, userRole)
+	user, err := entities.NewUser(firstname, lastname, hashed, email, userRole)
 	if err != nil {
 		return uuid.Nil, errs.NewAppError("failed to validate user", errs.ErrorValidationFailed, err)
 	}
 
-	var id uuid.UUID
-	id, err = s.repo.Create(ctx, user)
+	id, err := s.repo.Create(ctx, user)
 	if err != nil {
 		return uuid.Nil, errs.MapRepoError(err)
 	}
 	return id, nil
 }
 
-func (s *userService) Login(ctx context.Context, email, password string) (*entities.User, error) {
+func (s *userService) Login(ctx context.Context, email, password string) (*TokenPair, error) {
+	const op = "userService.Login"
+
 	user, err := s.repo.GetByEmail(ctx, email)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 
-	// Validate here hash password
-	if user.Password != password {
-		return nil, errs.ErrWrongPassword("provided password does not match the stored password")
+	if user.Password == "" {
+		return nil, errs.ErrWrongPassword("this account uses OAuth login, password login not available")
 	}
-	return user, nil
+
+	if !hasher.CheckPassword(password, user.Password) {
+		return nil, errs.ErrWrongPassword("provided password does not match")
+	}
+
+	tokens, err := s.generateTokenPair(ctx, uuid.UUID(user.ID), string(user.Role))
+	if err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
+	}
+
+	return tokens, nil
+}
+
+func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, providerUserID, email, firstname, lastname string) (*TokenPair, error) {
+	const op = "userService.LoginOrCreateOAuthUser"
+
+	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
+	if err == nil {
+		user, err := s.repo.GetByID(ctx, userID)
+		if err != nil {
+			return nil, errs.MapRepoError(err)
+		}
+		return s.generateTokenPair(ctx, userID, string(user.Role))
+	}
+
+	existingUser, err := s.repo.GetByEmail(ctx, email)
+	if err == nil {
+		if linkErr := s.oauthProviderRepo.Link(ctx, uuid.UUID(existingUser.ID), provider, providerUserID); linkErr != nil {
+			return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
+		}
+		return s.generateTokenPair(ctx, uuid.UUID(existingUser.ID), string(existingUser.Role))
+	}
+
+	user, err := entities.NewOAuthUser(firstname, lastname, email, entities.UserRoleRegular)
+	if err != nil {
+		return nil, errs.NewAppError("failed to create OAuth user", errs.ErrorValidationFailed, err)
+	}
+
+	newID, err := s.repo.Create(ctx, user)
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	if linkErr := s.oauthProviderRepo.Link(ctx, newID, provider, providerUserID); linkErr != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
+	}
+
+	return s.generateTokenPair(ctx, newID, string(entities.UserRoleRegular))
+}
+
+func (s *userService) RefreshTokens(ctx context.Context, refreshToken string) (*TokenPair, error) {
+	const op = "userService.RefreshTokens"
+
+	userID, err := s.refreshTokenRepo.Validate(ctx, refreshToken)
+	if err != nil {
+		return nil, errs.NewAppError("invalid or expired refresh token", errs.ErrorValidationFailed, err)
+	}
+
+	if err = s.refreshTokenRepo.Revoke(ctx, refreshToken); err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: revoke old token", op), err)
+	}
+
+	user, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	tokens, err := s.generateTokenPair(ctx, uuid.UUID(user.ID), string(user.Role))
+	if err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
+	}
+
+	return tokens, nil
+}
+
+func (s *userService) Logout(ctx context.Context, refreshToken string) error {
+	if refreshToken == "" {
+		return nil
+	}
+	return s.refreshTokenRepo.Revoke(ctx, refreshToken)
 }
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
+	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
 	err := s.repo.Delete(ctx, id)
-	return errs.MapRepoError(err)
+	if err != nil {
+		return errs.MapRepoError(err)
+	}
+	return nil
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
@@ -76,7 +210,7 @@ func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.
 	return user, nil
 }
 
-func (s *userService) GetAllUsers(ctx context.Context) ([]entities.User, error) {
+func (s *userService) GetAllUsers(ctx context.Context) ([]*entities.User, error) {
 	users, err := s.repo.GetAll(ctx)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
@@ -84,22 +218,37 @@ func (s *userService) GetAllUsers(ctx context.Context) ([]entities.User, error) 
 	return users, nil
 }
 
-func (s *userService) GetUserByEmail(ctx context.Context, email string) (*entities.User, error) {
-	user, err := s.repo.GetByEmail(ctx, email)
-	if err != nil {
-		return nil, errs.MapRepoError(err)
-	}
-	return user, nil
-}
-
-func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname string, lastname string) error {
+func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
 	user, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
-	user.UpdateFirstname(firstname)
-	user.UpdateLastname(lastname)
+	if err = user.UpdateFirstname(firstname); err != nil {
+		return errs.NewAppError("invalid firstname", errs.ErrorValidationFailed, err)
+	}
+	if err = user.UpdateLastname(lastname); err != nil {
+		return errs.NewAppError("invalid lastname", errs.ErrorValidationFailed, err)
+	}
 	return errs.MapRepoError(s.repo.Update(ctx, user))
+}
+
+func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role string) (*TokenPair, error) {
+	accessToken, err := token.GenerateAccessToken(userID, role, s.signingKey, s.accessTokenDuration)
+	if err != nil {
+		return nil, fmt.Errorf("generateTokenPair: access token: %w", err)
+	}
+
+	refreshToken := token.GenerateRefreshToken()
+	expiresAt := time.Now().Add(s.refreshTokenDuration)
+
+	if err = s.refreshTokenRepo.Create(ctx, userID, refreshToken, expiresAt); err != nil {
+		return nil, fmt.Errorf("generateTokenPair: store refresh token: %w", err)
+	}
+
+	return &TokenPair{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+	}, nil
 }
 
 func validateEmail(email string) error {

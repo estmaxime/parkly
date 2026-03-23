@@ -1,10 +1,9 @@
 package aggregates
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
 )
 
@@ -86,16 +85,4 @@ func (b *Booking) Cancel() {
 
 func (b *Booking) IsActive() bool {
 	return b.Status == entities.BookingStatusActive
-}
-
-func (b *Booking) validate() error {
-	if b.StartTime.After(b.EndTime) {
-		return errs.ErrInvalidBookingTime
-	}
-
-	if b.TotalPrice < 0 {
-		return errs.ErrInvalidBookingPrice
-	}
-
-	return nil
 }

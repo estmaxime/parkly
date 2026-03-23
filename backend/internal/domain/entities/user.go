@@ -67,6 +67,38 @@ func (u *User) UpdateAvatar(avatar []byte) {
 	u.UpdatedAt = time.Now()
 }
 
+func NewOAuthUser(firstname, lastname, email string, role UserRole) (*User, error) {
+	const op = "entities.NewOAuthUser"
+	u := &User{
+		ID:        NewUserID(),
+		Firstname: firstname,
+		Lastname:  lastname,
+		Password:  "",
+		Email:     email,
+		Role:      role,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+
+	if err := u.validateOAuth(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+	return u, nil
+}
+
+func (u *User) validateOAuth() error {
+	if u.Firstname == "" {
+		return errs.ErrEmptyFirstName
+	}
+	if u.Lastname == "" {
+		return errs.ErrEmptyLastName
+	}
+	if u.Email == "" {
+		return errs.ErrEmptyEmail
+	}
+	return nil
+}
+
 func (u *User) validate() error {
 	if u.Firstname == "" {
 		return errs.ErrEmptyFirstName

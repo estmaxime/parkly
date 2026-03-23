@@ -2,22 +2,42 @@ package config
 
 import (
 	"fmt"
+	"log"
+	"time"
+
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/ilyakaznacheev/cleanenv"
 	"github.com/joho/godotenv"
-	"log"
 )
 
+type JWTConfig struct {
+	SigningKey           string        `yaml:"signing_key"            env:"SIGNING_KEY"          validate:"required"`
+	AccessTokenDuration  time.Duration `yaml:"access_token_duration"  env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,min=0"`
+	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,min=0"`
+}
+
+type CookieConfig struct {
+	Secure bool   `yaml:"secure" env:"COOKIE_SECURE" env-default:"false"`
+	Domain string `yaml:"domain" env:"COOKIE_DOMAIN" env-default:""`
+	Path   string `yaml:"path"   env:"COOKIE_PATH"   env-default:"/api"`
+}
+
+type GoogleOAuthConfig struct {
+	ClientID     string `yaml:"client_id"     env:"GOOGLE_CLIENT_ID"`
+	ClientSecret string `yaml:"client_secret" env:"GOOGLE_CLIENT_SECRET"`
+	RedirectURL  string `yaml:"redirect_url"  env:"GOOGLE_REDIRECT_URL" env-default:"http://localhost:8080/api/auth/google/callback"`
+}
+
 type Config struct {
-	StorageDriver      string                  `yaml:"storage_driver" env:"STORAGE_DRIVER" env-default:"firestore" validate:"required,oneof=firestore postgres"`
-	FirestoreProjectID string                  `yaml:"firestore_project_id" env:"FIREBASE_PROJECT_ID" validate:"required_if=StorageDriver firestore"`
-	DB                 postgres.Config         `yaml:"db" validate:"required"`
-	RedisConfig        redis.Config            `yaml:"redis" validate:"required"`
-	SigningKey         string                  `yaml:"signing_key" env:"SIGNING_KEY" validate:"required"`
-	HTTP               httpserver.ServerConfig `yaml:"http_server" validate:"required"`
+	DB          postgres.Config         `yaml:"db" validate:"required"`
+	RedisConfig redis.Config            `yaml:"redis"                validate:"required"`
+	JWT         JWTConfig               `yaml:"jwt"                  validate:"required"`
+	Cookie      CookieConfig            `yaml:"cookie"`
+	GoogleOAuth GoogleOAuthConfig       `yaml:"google_oauth"`
+	HTTP        httpserver.ServerConfig `yaml:"http_server"          validate:"required"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {
@@ -47,7 +67,6 @@ func loadEnvs() error {
 	if err := godotenv.Overload(); err != nil {
 		return fmt.Errorf("error loading environment variables from .env file: %w", err)
 	}
-
 	return nil
 }
 

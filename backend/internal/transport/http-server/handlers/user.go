@@ -2,180 +2,215 @@ package handlers
 
 import (
 	"context"
-	"errors"
+	"net/http"
+	"time"
+
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
-	"net/http"
-	"time"
 )
 
-// TODO: too much code repetition in handlers, need to remake with some kind of middleware for error handling and logging
-
 type UserService interface {
-	Login(ctx context.Context, email, password string) (*entities.User, error)
-	Register(ctx context.Context, firstname, lastname, password, email string, isAdmin bool) (uuid.UUID, error)
-	DeleteAccount(ctx context.Context, id uuid.UUID, password string) (uuid.UUID, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
-	GetAll(ctx context.Context) ([]*entities.User, error)
-	UpdateUser(ctx context.Context) error
+	Register(ctx context.Context, firstname, lastname, password, email, role string) (uuid.UUID, error)
+	Login(ctx context.Context, email, password string) (*application.TokenPair, error)
+	LoginOrCreateOAuthUser(ctx context.Context, provider, providerUserID, email, firstname, lastname string) (*application.TokenPair, error)
+	RefreshTokens(ctx context.Context, refreshToken string) (*application.TokenPair, error)
+	Logout(ctx context.Context, refreshToken string) error
+	DeleteUser(ctx context.Context, id uuid.UUID) error
+	GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
+	GetAllUsers(ctx context.Context) ([]*entities.User, error)
+	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
 }
 
 type UserHandler struct {
-	service     UserService
-	l           *zap.Logger
-	signingKey  string
-	jwtDuration time.Duration
+	service              UserService
+	l                    *zap.Logger
+	cookieSettings       CookieSettings
+	accessTokenDuration  time.Duration
+	refreshTokenDuration time.Duration
 }
 
-func NewUserHandler(service UserService, signingKey string, l *zap.Logger, jwtDuration time.Duration) *UserHandler {
-	return &UserHandler{service: service, signingKey: signingKey, l: l, jwtDuration: jwtDuration}
+func NewUserHandler(
+	service UserService,
+	l *zap.Logger,
+	cookieSettings CookieSettings,
+	accessTokenDuration time.Duration,
+	refreshTokenDuration time.Duration,
+) *UserHandler {
+	return &UserHandler{
+		service:              service,
+		l:                    l,
+		cookieSettings:       cookieSettings,
+		accessTokenDuration:  accessTokenDuration,
+		refreshTokenDuration: refreshTokenDuration,
+	}
 }
 
-func (h *UserHandler) Login(e echo.Context) error {
-	logging := loggerWithUsecase(h.l, "Login")
-	var r request.Login
-	if err := e.Bind(&r); err != nil {
-		return badRequest(e, logging, err, "error on binding login request")
-	}
-
-	user, err := h.service.Login(e.Request().Context(), r.Email, r.Password)
-	if err != nil {
-		switch err {
-		case errs.ErrWrongPassword:
-			logging.Error("wrong password", zap.Error(err))
-			return e.JSON(http.StatusUnauthorized, response.NewErrorResponse(errs.ErrWrongPassword, "Wrong password"))
-		case errs.ErrWrongEmail:
-			logging.Error("wrong email", zap.Error(err))
-			return e.JSON(http.StatusUnauthorized, response.NewErrorResponse(errs.ErrWrongEmail, "Wrong email"))
-		default:
-			logging.Error("failed on service operation", zap.Error(err))
-			resp := response.NewErrorResponse(err, "User login failed")
-			return e.JSON(http.StatusInternalServerError, resp)
-		}
-	}
-
-	logging.Info("Logged in user", zap.Any("id", r.ID), zap.String("email", user.Email))
-
-	if err = h.assignJWT(e, logging, r); err != nil {
-		return err
-	}
-	return e.JSON(http.StatusOK, response.NewOkReponse("Successfully logged in, id", r.ID))
-}
-
-func (h *UserHandler) Register(e echo.Context) error {
+func (h *UserHandler) RegisterUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Register")
 
 	var r request.Register
-	if err := e.Bind(&r); err != nil {
-		return badRequest(e, logging, err, "error on binding register user request")
+	if err := c.Bind(&r); err != nil {
+		return badRequest(c, logging, err, "error on binding register request")
 	}
 
-	id, err := h.service.Register(e.Request().Context(), r.Firstname, r.Lastname, r.Password, r.Email, r.IsAdmin)
+	role := r.Role
+	if role == "" {
+		role = string(entities.UserRoleRegular)
+	}
+
+	id, err := h.service.Register(c.Request().Context(), r.Firstname, r.Lastname, r.Password, r.Email, role)
 	if err != nil {
-		logging.Error("failed on service operation", zap.Error(err))
-		resp := response.NewErrorResponse(errs.ErrCreatingUser, "User register process failed")
-		return e.JSON(http.StatusUnauthorized, resp)
+		return h.handleAppError(c, logging, err, "registration failed")
 	}
 
-	logging.Info("Registered user", zap.Any("id", id))
-	return e.JSON(http.StatusOK, response.NewOkReponse("Successfully registered with id", id))
+	logging.Info("registered user", zap.String("id", id.String()))
+	return c.JSON(http.StatusCreated, map[string]string{
+		"message": "user registered successfully",
+		"user_id": id.String(),
+	})
 }
 
-func (h *UserHandler) DeleteAccount(e echo.Context) error {
-	logging := loggerWithUsecase(h.l, "Delete Account")
+func (h *UserHandler) LoginUser(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "Login")
 
-	var r request.DeleteUser
-	if err := e.Bind(&r); err != nil {
-		return badRequest(e, logging, err, "error on binding delete user request")
+	var r request.Login
+	if err := c.Bind(&r); err != nil {
+		return badRequest(c, logging, err, "error on binding login request")
 	}
 
-	id, err := h.service.DeleteAccount(e.Request().Context(), r.ID, r.Password)
+	tokens, err := h.service.Login(c.Request().Context(), r.Email, r.Password)
 	if err != nil {
-		if errors.Is(err, errs.ErrWrongPassword) {
-			logging.Error("wrong password", zap.Any("id", id), zap.String("password typed", r.Password))
-			resp := response.NewErrorResponse(err, "Wrong password")
-			return e.JSON(http.StatusBadRequest, resp)
-		}
-
-		logging.Error("failed on service operation", zap.Error(err))
-		resp := response.NewErrorResponse(errs.ErrDeletingUser, "Deletion of user account process failed")
-		return e.JSON(http.StatusUnauthorized, resp)
+		return h.handleAppError(c, logging, err, "login failed")
 	}
 
-	logging.Info("Deleted user account", zap.Any("id", id))
-	return e.JSON(http.StatusOK, response.NewOkReponse("Successfully deleted user's account, id:", id))
+	setAuthCookies(c, tokens, h.accessTokenDuration, h.refreshTokenDuration, h.cookieSettings)
+
+	logging.Info("user logged in", zap.String("email", r.Email))
+	return c.JSON(http.StatusOK, map[string]string{
+		"message": "logged in successfully",
+	})
 }
 
-func (h *UserHandler) UserUpdate(e echo.Context) error {
-	logging := h.l.With(zap.String("Use Case", "Update User"))
+func (h *UserHandler) RefreshToken(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "RefreshToken")
 
-	var req request.UpdateUserInfo
-	if err := e.Bind(&req); err != nil {
-		return badRequest(e, logging, err, "error on binding update user info request")
-	}
-
-	user, err := h.service.UpdateInfo(req.ID, req.Username, req.OldPassword, req.NewPassword, req.Email, req.IsAdmin)
+	refreshToken, err := getRefreshTokenFromCookie(c)
 	if err != nil {
-		switch err {
-		case errs.ErrNoUserFound:
-			logging.Error("No user found", zap.Any("id", req.ID))
-			resp := response.NewErrorResponse(err, "No user found with provided ID")
-			return e.JSON(http.StatusBadRequest, resp)
-		case errs.ErrWrongPassword:
-			logging.Error("Wrong password", zap.Any("id", req.ID), zap.String("typed password", req.OldPassword), zap.String("real password", user.Password))
-			resp := response.NewErrorResponse(err, "Wrong password")
-			return e.JSON(http.StatusUnauthorized, resp)
-		default:
-			logging.Error("server-side error", zap.Error(err))
-			resp := response.NewErrorResponse(errs.ErrDB, "Server error")
-			return e.JSON(http.StatusInternalServerError, resp)
-		}
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing refresh token cookie"))
 	}
 
-	logging.Info("Operation success", zap.Any("updated user", user))
-	return e.JSON(http.StatusOK, response.NewOkReponse("user info updated", user))
+	tokens, err := h.service.RefreshTokens(c.Request().Context(), refreshToken)
+	if err != nil {
+		return h.handleAppError(c, logging, err, "token refresh failed")
+	}
+
+	setAuthCookies(c, tokens, h.accessTokenDuration, h.refreshTokenDuration, h.cookieSettings)
+
+	logging.Info("tokens refreshed")
+	return c.JSON(http.StatusOK, map[string]string{
+		"message": "tokens refreshed successfully",
+	})
 }
 
-func (h *UserHandler) GetAllUsers(e echo.Context) error {
-	logging := h.l.With(zap.String("Use Case", "Get All Users"))
+func (h *UserHandler) Logout(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "Logout")
 
-	users, err := h.service.GetAll(e.Request().Context())
-	if err != nil {
-		logging.Error("DB fail", zap.Error(err))
-		return e.JSON(http.StatusInternalServerError, response.NewErrorResponse(errs.ErrDB, "Failed to fetch all users"))
+	refreshToken, _ := getRefreshTokenFromCookie(c)
+	if err := h.service.Logout(c.Request().Context(), refreshToken); err != nil {
+		logging.Warn("failed to revoke refresh token on logout", zap.Error(err))
 	}
 
-	logging.Info("Operation success", zap.Any("users", users))
-	return e.JSON(http.StatusOK, response.NewOkReponse("all users fetched", users))
+	clearAuthCookies(c, h.cookieSettings)
+
+	return c.JSON(http.StatusOK, map[string]string{
+		"message": "logged out successfully",
+	})
 }
 
-func (h *UserHandler) assignJWT(e echo.Context, logging *zap.Logger, r request.Login) error {
-	newToken, err := token.GenerateJWT(r.ID, h.signingKey, h.jwtDuration)
+func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "DeleteAccount")
+
+	id, err := parseUUIDParam(c, "id")
 	if err != nil {
-		logging.Error("generate JWT token", zap.Error(err))
-		resp := response.NewErrorResponse(err, "Failed generating authentication token")
-		return e.JSON(http.StatusInternalServerError, resp)
-	}
-	logging.Info("Generated token", zap.String("token", newToken))
-
-	authCookie := &http.Cookie{
-		Name:     "JWT token", // TODO: make this a constant
-		HttpOnly: true,
-		Value:    newToken,
+		return badRequest(c, logging, err, "invalid user ID")
 	}
 
-	e.SetCookie(authCookie)
-	logging.Info("Generated cookie and set")
-	return nil
+	if err = h.service.DeleteUser(c.Request().Context(), id); err != nil {
+		return h.handleAppError(c, logging, err, "deletion failed")
+	}
+
+	clearAuthCookies(c, h.cookieSettings)
+
+	logging.Info("deleted user", zap.String("id", id.String()))
+	return c.JSON(http.StatusOK, map[string]string{"message": "user deleted"})
 }
 
-func (h *UserHandler) handleError(e echo.Context, err error) error {
-	status, message := mapError(err)
-	return e.JSON(status, response.NewErrorResponse(err, message))
+func (h *UserHandler) GetAllUsers(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetAllUsers")
+
+	users, err := h.service.GetAllUsers(c.Request().Context())
+	if err != nil {
+		return h.handleAppError(c, logging, err, "failed to fetch users")
+	}
+
+	return c.JSON(http.StatusOK, response.NewOkReponse("all users fetched", users))
+}
+
+func (h *UserHandler) GetUserByID(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetUserByID")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+
+	user, err := h.service.GetUserByID(c.Request().Context(), id)
+	if err != nil {
+		return h.handleAppError(c, logging, err, "failed to fetch user")
+	}
+
+	return c.JSON(http.StatusOK, response.NewOkReponse("user fetched", user))
+}
+
+func (h *UserHandler) UpdateName(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateName")
+
+	var r request.UpdateName
+	if err := c.Bind(&r); err != nil {
+		return badRequest(c, logging, err, "error on binding update name request")
+	}
+
+	if err := h.service.UpdateName(c.Request().Context(), r.ID, r.Firstname, r.Lastname); err != nil {
+		return h.handleAppError(c, logging, err, "name update failed")
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "name updated"})
+}
+
+func (h *UserHandler) handleAppError(c echo.Context, l *zap.Logger, err error, msg string) error {
+	appErr, ok := err.(*errs.AppError)
+	if !ok {
+		l.Error(msg, zap.Error(err))
+		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(err, "internal server error"))
+	}
+
+	switch appErr.Err {
+	case errs.ErrorWrongPassword:
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(err, msg))
+	case errs.ErrorUserNotFound:
+		return c.JSON(http.StatusNotFound, response.NewErrorResponse(err, msg))
+	case errs.ErrorEmailAlreadyExists:
+		return c.JSON(http.StatusConflict, response.NewErrorResponse(err, msg))
+	case errs.ErrorValidationFailed:
+		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(err, msg))
+	default:
+		l.Error(msg, zap.Error(err))
+		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(err, "internal server error"))
+	}
 }

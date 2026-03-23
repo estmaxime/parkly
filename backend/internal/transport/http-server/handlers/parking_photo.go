@@ -1,10 +1,11 @@
 package handlers
 
 import (
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
+	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 )
@@ -12,19 +13,19 @@ import (
 func (h *Handler) AddParkingPhoto(c echo.Context) error {
 	var req request.AddParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, "invalid request body")
+		return badRequest(c, h.logger, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, "invalid request body")
+		return badRequest(c, h.logger, err, "invalid request body")
 	}
 
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid parking_id")
 	}
 	ownerID, err := parseUUIDFromParamOrFallback(c, "owner_id", req.OwnerID)
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid owner_id")
 	}
 
 	photo, err := h.parkingPhotoService.AddPhoto(c.Request().Context(), ownerID, parkingID, req.Image)
@@ -37,23 +38,23 @@ func (h *Handler) AddParkingPhoto(c echo.Context) error {
 func (h *Handler) UpdateParkingPhoto(c echo.Context) error {
 	var req request.UpdateParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, "invalid request body")
+		return badRequest(c, h.logger, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, "invalid request body")
+		return badRequest(c, h.logger, err, "invalid request body")
 	}
 
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid parking_id")
 	}
 	photoID, err := parseUUIDParam(c, "photo_id")
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid photo_id")
 	}
 	ownerID, err := parseUUIDFromParamOrFallback(c, "owner_id", req.OwnerID)
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid owner_id")
 	}
 
 	if err := h.parkingPhotoService.UpdatePhoto(c.Request().Context(), ownerID, parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
@@ -65,15 +66,15 @@ func (h *Handler) UpdateParkingPhoto(c echo.Context) error {
 func (h *Handler) DeleteParkingPhoto(c echo.Context) error {
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid parking_id")
 	}
 	photoID, err := parseUUIDParam(c, "photo_id")
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid photo_id")
 	}
 	ownerID, err := parseUUIDFromParamOrFallback(c, "owner_id", c.QueryParam("owner_id"))
 	if err != nil {
-		return badRequest(c, err.Error())
+		return badRequest(c, h.logger, err, "invalid owner_id")
 	}
 
 	if err := h.parkingPhotoService.DeletePhoto(c.Request().Context(), ownerID, parkingID, photoID); err != nil {
@@ -83,8 +84,16 @@ func (h *Handler) DeleteParkingPhoto(c echo.Context) error {
 }
 
 func parseUUIDFromParamOrFallback(c echo.Context, paramName, fallback string) (uuid.UUID, error) {
-	if raw := strings.TrimSpace(c.Param(paramName)); raw != "" {
-		return parseUUIDField(paramName, raw)
+	raw := strings.TrimSpace(c.Param(paramName))
+	if raw == "" {
+		raw = strings.TrimSpace(fallback)
 	}
-	return parseUUIDField(paramName, fallback)
+	if raw == "" {
+		return uuid.Nil, fmt.Errorf("%s is required", paramName)
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%s must be a valid UUID", paramName)
+	}
+	return id, nil
 }
