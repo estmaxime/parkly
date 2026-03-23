@@ -100,7 +100,6 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 	})
 
 	url := h.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOffline)
-	logging.Info("Redirecting to Google OAuth", zap.String("url", url))
 	return c.Redirect(http.StatusTemporaryRedirect, url)
 }
 
