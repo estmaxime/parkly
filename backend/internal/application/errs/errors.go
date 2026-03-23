@@ -48,6 +48,10 @@ func ErrEmailAlreadyExists(msg string) *AppError {
 	return NewAppError(msg, ErrorEmailAlreadyExists, nil)
 }
 
-func ErrInvalidEmail() *AppError {
-	return NewAppError("the provided email is not valid", ErrorInvalidEmail, ErrorInvalidEmail)
+func ErrInvalidEmail(err error) *AppError {
+	return NewAppError("the provided email is not valid", ErrorInvalidEmail, err)
+}
+
+func ErrInvalidRefreshToken(err error) *AppError {
+	return NewAppError("the provided refresh token is not valid", ErrorInvalidRefreshToken, err)
 }

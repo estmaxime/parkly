@@ -12,8 +12,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// TODO: add error struct
-
 type ParkingPhotoService interface {
 	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error)
 	UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
@@ -45,6 +43,8 @@ func (h *Handler) handleError(c echo.Context, err error) error {
 	}
 	return c.JSON(status, map[string]string{"error": message})
 }
+
+// TODO: remake?
 
 func mapError(err error) (int, string) {
 	switch {

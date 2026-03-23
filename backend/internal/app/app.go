@@ -65,7 +65,7 @@ func InitApp(configPath string) (*App, error) {
 	)
 
 	// Cookie settings
-	cookieSettings := handlers.CookieSettings{
+	cookieConfig := handlers.CookieConfig{
 		Secure: cfg.Cookie.Secure,
 		Domain: cfg.Cookie.Domain,
 		Path:   cfg.Cookie.Path,
@@ -75,9 +75,8 @@ func InitApp(configPath string) (*App, error) {
 	userHandler := handlers.NewUserHandler(
 		userService,
 		logger,
-		cookieSettings,
-		cfg.JWT.AccessTokenDuration,
-		cfg.JWT.RefreshTokenDuration,
+		&cookieConfig,
+		&cfg.JWT,
 	)
 
 	// OAuth handler (nil-safe: only created if Google credentials configured)
@@ -90,7 +89,7 @@ func InitApp(configPath string) (*App, error) {
 				ClientID:             cfg.GoogleOAuth.ClientID,
 				ClientSecret:         cfg.GoogleOAuth.ClientSecret,
 				RedirectURL:          cfg.GoogleOAuth.RedirectURL,
-				CookieSettings:       cookieSettings,
+				CookieConfig:         cookieConfig,
 				AccessTokenDuration:  cfg.JWT.AccessTokenDuration,
 				RefreshTokenDuration: cfg.JWT.RefreshTokenDuration,
 			},

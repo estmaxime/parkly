@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"go.uber.org/zap"
 	"net/http"
 	"strconv"
 	"strings"
@@ -30,7 +31,14 @@ type ParkingService interface {
 	PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error
 }
 
-type ParkingHandler struct{}
+type ParkingHandler struct {
+	svc ParkingService
+	l   *zap.Logger
+}
+
+func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
+	return &ParkingHandler{service, l}
+}
 
 func (h *Handler) GetExploreParkings(c echo.Context) error {
 	filter, err := parseExploreFilter(c)

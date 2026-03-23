@@ -25,7 +25,7 @@ type UserRepository interface {
 
 type RefreshTokenRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error
-	Validate(ctx context.Context, token string) (uuid.UUID, error)
+	GetUserByToken(ctx context.Context, token string) (uuid.UUID, error)
 	Revoke(ctx context.Context, token string) error
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
 }
@@ -71,7 +71,7 @@ func (s *userService) Register(ctx context.Context, firstname, lastname, passwor
 	const op = "userService.Register"
 
 	if err := validateEmail(email); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, errs.NewAppError("email validation failed", errs.ErrorValidationFailed, err)
 	}
 
 	if err := validatePassword(password); err != nil {
@@ -129,7 +129,8 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 
 	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
 	if err == nil {
-		user, err := s.repo.GetByID(ctx, userID)
+		var user *entities.User
+		user, err = s.repo.GetByID(ctx, userID)
 		if err != nil {
 			return nil, errs.MapRepoError(err)
 		}
@@ -164,7 +165,7 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 func (s *userService) RefreshTokens(ctx context.Context, refreshToken string) (*TokenPair, error) {
 	const op = "userService.RefreshTokens"
 
-	userID, err := s.refreshTokenRepo.Validate(ctx, refreshToken)
+	userID, err := s.refreshTokenRepo.GetUserByToken(ctx, refreshToken)
 	if err != nil {
 		return nil, errs.NewAppError("invalid or expired refresh token", errs.ErrorValidationFailed, err)
 	}
@@ -253,7 +254,7 @@ func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, r
 
 func validateEmail(email string) error {
 	if err := mailValidator.ValidateFormat(email); err != nil {
-		return errs.ErrInvalidEmail()
+		return errs.ErrInvalidEmail(err)
 	}
 	return nil
 }
