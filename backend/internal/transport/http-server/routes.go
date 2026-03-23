@@ -8,6 +8,8 @@ import (
 	"go.uber.org/zap"
 )
 
+// TODO: add protection for GetAllUsers endpoint
+
 type UserHandler interface {
 	RegisterUser(c echo.Context) error
 	LoginUser(c echo.Context) error
