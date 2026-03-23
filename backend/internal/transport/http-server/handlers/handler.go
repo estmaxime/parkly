@@ -3,20 +3,19 @@ package handlers
 import (
 	"context"
 	"errors"
+	"net/http"
+
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
-	"net/http"
 )
 
 // TODO: add error struct
 
 type ParkingPhotoService interface {
-	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*entities.ParkingPhoto, error)
-	GetPhoto(ctx context.Context, photoID uuid.UUID) (*entities.ParkingPhoto, error)
-	GetParkingPhotos(ctx context.Context, parkingID uuid.UUID) ([]*entities.ParkingPhoto, error)
+	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error)
 	UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
 	DeletePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID) error
 }
@@ -49,21 +48,21 @@ func (h *Handler) handleError(c echo.Context, err error) error {
 
 func mapError(err error) (int, string) {
 	switch {
-	case errors.Is(err, errs.ErrParkingPhotoNotFound):
+	case errors.Is(err, errs.ErrorParkingPhotoNotFound):
 		return http.StatusNotFound, err.Error()
-	case errors.Is(err, errs.ErrParkingNotFound):
+	case errors.Is(err, errs.ErrorParkingNotFound):
 		return http.StatusNotFound, err.Error()
-	case errors.Is(err, errs.ErrNotOwner):
+	case errors.Is(err, errs.ErrorNotOwner):
 		return http.StatusForbidden, err.Error()
-	case errors.Is(err, errs.ErrMaxPhotosReached):
+	case errors.Is(err, errs.ErrorMaxPhotosReached):
 		return http.StatusBadRequest, err.Error()
-	case errors.Is(err, errs.ErrPhotoNotBelonging):
+	case errors.Is(err, errs.ErrorPhotoNotBelonging):
 		return http.StatusBadRequest, err.Error()
-	case errors.Is(err, errs.ErrPriceNotPositive):
+	case errors.Is(err, errs.ErrorPriceNotPositive):
 		return http.StatusBadRequest, err.Error()
-	case errors.Is(err, errs.ErrMissingRequiredFields):
+	case errors.Is(err, errs.ErrorMissingRequiredFields):
 		return http.StatusBadRequest, err.Error()
-	case errors.Is(err, errs.ErrEntryCodeRequired):
+	case errors.Is(err, errs.ErrorEntryCodeRequired):
 		return http.StatusBadRequest, err.Error()
 	default:
 		return http.StatusInternalServerError, "internal server error"

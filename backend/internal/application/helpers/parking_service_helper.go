@@ -1,10 +1,11 @@
 package helpers
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"math"
 	"sort"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
 )
 
@@ -37,15 +38,15 @@ type ExploreItem struct {
 	CoverPhotoID   *uuid.UUID
 }
 
-func PriceFrom(p *entities.Parking, mode string) float64 {
-	if mode == "day" && p.DailyRate != nil {
-		return *p.DailyRate
+func PriceFrom(p *aggregates.Parking, mode string) float64 {
+	if mode == "day" && p.Rate.DailyRate != nil {
+		return *p.Rate.DailyRate
 	}
-	if p.HourlyRate != nil {
-		return *p.HourlyRate
+	if p.Rate.HourlyRate != nil {
+		return *p.Rate.HourlyRate
 	}
-	if p.DailyRate != nil {
-		return *p.DailyRate
+	if p.Rate.DailyRate != nil {
+		return *p.Rate.DailyRate
 	}
 	return 0
 }
@@ -68,7 +69,7 @@ func SortExploreItems(items []ExploreItem, f ExploreFilter) {
 	})
 }
 
-func AvgRating(reviews []*entities.Review) (float64, int) {
+func AvgRating(reviews []*aggregates.Review) (float64, int) {
 	if len(reviews) == 0 {
 		return 0, 0
 	}

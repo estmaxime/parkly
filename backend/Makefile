@@ -22,6 +22,9 @@ test-coverage: ## Run tests with coverage
 test: ## Run tests
 	go test -v ./...
 
+fmt: ## Format code
+	gofmt -s -w .
+
 lint: ## Run linter
 	golangci-lint run
 

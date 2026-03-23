@@ -1,31 +1,36 @@
 package middleware
 
 import (
+	"net/http"
+
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
-	"net/http"
 )
 
-func CheckJWT(next echo.HandlerFunc, jwtCookieName string, signingKey string, logger *zap.Logger) echo.HandlerFunc {
-	return func(e echo.Context) error {
-		authCookie, err := e.Cookie(jwtCookieName)
-		if err != nil {
-			logger.Error("Couldn't get authentication cookie", zap.Error(err))
-			resp := response.NewErrorResponse(err, "Failed to get needed cookie")
-			return e.JSON(http.StatusInternalServerError, resp)
-		}
+const accessCookieName = "parkly_access"
 
-		var retrievedToken *jwt.Token
-		retrievedToken, err = token.ValidateJWT(authCookie.Value, signingKey)
-		if err != nil {
-			logger.Error("Wrong JWT token", zap.Error(err))
-			return e.Redirect(http.StatusUnauthorized, "/user/login")
-		}
+func JWTAuth(signingKey []byte, logger *zap.Logger) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			cookie, err := c.Cookie(accessCookieName)
+			if err != nil {
+				return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing access token"))
+			}
 
-		logger.Info("User got access to protected route", zap.String("user_id", retrievedToken.Claims.(jwt.MapClaims)["user_id"].(string)))
-		return next(e)
+			claims, err := token.ValidateAccessToken(cookie.Value, signingKey)
+			if err != nil {
+				logger.Warn("invalid JWT token", zap.Error(err))
+				return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(err, "invalid or expired token"))
+			}
+
+			ctx := utils.WithUserID(c.Request().Context(), claims.UserID)
+			ctx = utils.WithUserRole(ctx, claims.Role)
+			c.SetRequest(c.Request().WithContext(ctx))
+
+			return next(c)
+		}
 	}
 }

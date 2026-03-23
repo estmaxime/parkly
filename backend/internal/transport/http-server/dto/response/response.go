@@ -1,10 +1,12 @@
 package response
 
 import (
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/helpers"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"time"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/google/uuid"
 )
 
 type Response struct {
@@ -53,35 +55,50 @@ func ExploreItemsFromService(items []helpers.ExploreItem) []ExploreParkingItemRe
 	return resp
 }
 
-func ParkingFromEntity(p *entities.Parking) ParkingResponse {
-	return ParkingResponse{
-		ID:                          p.ID.String(),
-		OwnerID:                     p.OwnerID.String(),
+func ParkingFromEntity(p *aggregates.Parking) ParkingResponse {
+	pr := ParkingResponse{
+		ID:                          uuid.UUID(p.ID).String(),
+		OwnerID:                     uuid.UUID(p.OwnerID).String(),
 		Title:                       p.Title,
 		Description:                 p.Description,
-		Address:                     p.Address,
-		Latitude:                    p.Latitude,
-		Longitude:                   p.Longitude,
 		SpotType:                    string(p.SpotType),
 		MaxVehicleSize:              string(p.MaxVehicleSize),
-		HourlyRate:                  p.HourlyRate,
-		DailyRate:                   p.DailyRate,
-		MinimumBookingDurationHours: p.MinimumBookingDurationHours,
-		Rating:                      p.Rating,
-		TotalBookings:               p.TotalBookings,
-		EntryInstructions:           p.EntryInstructions,
-		NoOvernightParking:          p.NoOvernightParking,
-		OvernightRemovalTime:        p.OvernightRemovalTime,
-		RequiresCallBeforeArrival:   p.RequiresCallBeforeArrival,
-		CallBeforeArrivalMinutes:    p.CallBeforeArrivalMinutes,
-		RequiresEntryCode:           p.RequiresEntryCode,
-		EntryCode:                   p.EntryCode,
+		HourlyRate:                  p.Rate.HourlyRate,
+		DailyRate:                   p.Rate.DailyRate,
+		MinimumBookingDurationHours: p.Rate.MinimumBookingDurationHours,
 		CreatedAt:                   p.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:                   p.UpdatedAt.Format(time.RFC3339),
 	}
+
+	if p.Location != nil {
+		addr := p.Location.Address
+		lat := p.Location.Latitude
+		lng := p.Location.Longitude
+		pr.Address = &addr
+		pr.Latitude = &lat
+		pr.Longitude = &lng
+	}
+
+	if p.Rules != nil {
+		pr.EntryInstructions = p.Rules.EntryInstructions
+		pr.NoOvernightParking = p.Rules.NoOvernightParking
+		if p.Rules.OvernightRemovalTime != nil {
+			t := p.Rules.OvernightRemovalTime.Format(time.RFC3339)
+			pr.OvernightRemovalTime = &t
+		}
+		pr.RequiresCallBeforeArrival = p.Rules.RequiresCallBeforeArrival
+		if p.Rules.CallBeforeArrivalMinutes != nil {
+			v := int64(*p.Rules.CallBeforeArrivalMinutes)
+			pr.CallBeforeArrivalMinutes = &v
+		}
+		pr.RequiresEntryCode = p.Rules.RequiresEntryCode
+		pr.EntryCode = p.Rules.EntryCode
+	}
+
+	return pr
 }
 
-func ParkingsFromEntities(parkings []*entities.Parking) []ParkingResponse {
+func ParkingsFromEntities(parkings []*aggregates.Parking) []ParkingResponse {
 	resp := make([]ParkingResponse, 0, len(parkings))
 	for _, parking := range parkings {
 		resp = append(resp, ParkingFromEntity(parking))
@@ -98,7 +115,7 @@ func ParkingDetailsFromService(details *application.ParkingDetails) *ParkingDeta
 	for _, photo := range details.Photos {
 		photos = append(photos, ParkingPhotoResponse{
 			ID:        photo.ID.String(),
-			ParkingID: photo.ParkingID.String(),
+			ParkingID: uuid.UUID(photo.ParkingID).String(),
 			Image:     photo.Image,
 			IsCover:   photo.IsCover,
 			SortOrder: photo.SortOrder,
@@ -108,16 +125,16 @@ func ParkingDetailsFromService(details *application.ParkingDetails) *ParkingDeta
 	reviews := make([]ReviewResponse, 0, len(details.Reviews))
 	for _, review := range details.Reviews {
 		reviews = append(reviews, ReviewResponse{
-			ID:              review.ID.String(),
-			ParkingID:       review.ParkingID.String(),
-			UserID:          review.UserID.String(),
+			ID:              uuid.UUID(review.ID).String(),
+			ParkingID:       uuid.UUID(review.ParkingID).String(),
+			UserID:          uuid.UUID(review.UserID).String(),
 			Rating:          review.Rating,
-			ReviewText:      review.ReviewText,
-			EasyAccess:      review.EasyAccess,
-			Safe:            review.Safe,
-			AccurateListing: review.AccurateListing,
-			GreatHost:       review.GreatHost,
-			Clean:           review.Clean,
+			ReviewText:      review.Description,
+			EasyAccess:      review.Perks.EasyAccess,
+			Safe:            review.Perks.Safe,
+			AccurateListing: review.Perks.AccurateListing,
+			GreatHost:       review.Perks.GreatHost,
+			Clean:           review.Perks.Clean,
 			CreatedAt:       review.CreatedAt.Format(time.RFC3339),
 			UpdatedAt:       review.UpdatedAt.Format(time.RFC3339),
 		})

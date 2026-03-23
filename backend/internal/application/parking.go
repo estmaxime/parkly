@@ -2,37 +2,38 @@ package application
 
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/application/helpers"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"strings"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application/errs"
+	"github.com/PureTeamLead/parkly/internal/application/helpers"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
 )
 
 type ParkingRepository interface {
-	Create(ctx context.Context, parking *entities.Parking) error
-	GetByID(ctx context.Context, id uuid.UUID) (*entities.Parking, error)
-	List(ctx context.Context) ([]*entities.Parking, error)
-	ListByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*entities.Parking, error)
-	Update(ctx context.Context, parking *entities.Parking) error
+	Create(ctx context.Context, parking *aggregates.Parking) error
+	GetByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
+	List(ctx context.Context) ([]*aggregates.Parking, error)
+	ListByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
+	Update(ctx context.Context, parking *aggregates.Parking) error
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 type PhotoReadRepository interface {
-	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*entities.ParkingPhoto, error)
+	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error)
 	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
 }
 
 type ReviewReadRepository interface {
-	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*entities.Review, error)
+	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error)
 }
 
 type ParkingDetails struct {
-	Parking     *entities.Parking
-	Photos      []*entities.ParkingPhoto
-	Reviews     []*entities.Review
+	Parking     *aggregates.Parking
+	Photos      []*aggregates.ParkingPhoto
+	Reviews     []*aggregates.Review
 	RatingAvg   float64
 	RatingCount int
 }
@@ -105,23 +106,27 @@ func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilte
 			continue
 		}
 
+		if p.Location == nil {
+			continue
+		}
+
 		var dist float64
-		if f.Lat != nil && f.Lng != nil && p.Latitude != nil && p.Longitude != nil {
-			dist = helpers.HaversineMeters(*f.Lat, *f.Lng, *p.Latitude, *p.Longitude)
+		if f.Lat != nil && f.Lng != nil {
+			dist = helpers.HaversineMeters(*f.Lat, *f.Lng, p.Location.Latitude, p.Location.Longitude)
 			if f.RadiusM > 0 && dist > f.RadiusM {
 				continue
 			}
 		}
 
-		avg, cnt := s.parkingRating(ctx, p.ID)
-		coverID := s.coverPhotoID(ctx, p.ID)
+		avg, cnt := s.parkingRating(ctx, uuid.UUID(p.ID))
+		coverID := s.coverPhotoID(ctx, uuid.UUID(p.ID))
 
 		items = append(items, helpers.ExploreItem{
-			ID:             p.ID,
+			ID:             uuid.UUID(p.ID),
 			Title:          p.Title,
-			AddressShort:   helpers.StringValue(p.Address),
-			Lat:            helpers.Float64Value(p.Latitude),
-			Lng:            helpers.Float64Value(p.Longitude),
+			AddressShort:   p.Location.Address,
+			Lat:            p.Location.Latitude,
+			Lng:            p.Location.Longitude,
 			PriceFrom:      helpers.PriceFrom(p, f.PricingMode),
 			PricingMode:    f.PricingMode,
 			RatingAvg:      avg,
@@ -141,12 +146,12 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*P
 		return nil, err
 	}
 
-	photos, err := s.photos.GetByParkingID(ctx, p.ID)
+	photos, err := s.photos.GetByParkingID(ctx, uuid.UUID(p.ID))
 	if err != nil {
 		return nil, err
 	}
 
-	reviews, err := s.reviews.GetByParkingID(ctx, p.ID)
+	reviews, err := s.reviews.GetByParkingID(ctx, uuid.UUID(p.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -161,20 +166,22 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*P
 	}, nil
 }
 
-func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in CreateListingInput) (*entities.Parking, error) {
+func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in CreateListingInput) (*aggregates.Parking, error) {
 	now := time.Now()
-	p := &entities.Parking{
-		ID:                          uuid.New(),
-		OwnerID:                     ownerID,
-		Title:                       in.Title,
-		Description:                 helpers.ToStringPtr(in.Description),
-		SpotType:                    in.SpotType,
-		MaxVehicleSize:              in.MaxVehicleSize,
-		HourlyRate:                  in.HourlyRate,
-		DailyRate:                   in.DailyRate,
-		MinimumBookingDurationHours: 1,
-		CreatedAt:                   now,
-		UpdatedAt:                   now,
+	p := &aggregates.Parking{
+		ID:             entities.NewParkingID(),
+		OwnerID:        entities.UserID(ownerID),
+		Title:          in.Title,
+		Description:    helpers.ToStringPtr(in.Description),
+		SpotType:       in.SpotType,
+		MaxVehicleSize: in.MaxVehicleSize,
+		Rate: entities.ParkingRate{
+			HourlyRate:                  in.HourlyRate,
+			DailyRate:                   in.DailyRate,
+			MinimumBookingDurationHours: 1,
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
 	if err := s.parkings.Create(ctx, p); err != nil {
@@ -183,7 +190,7 @@ func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	return p, nil
 }
 
-func (s *ParkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*entities.Parking, error) {
+func (s *ParkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
 	return s.parkings.ListByOwnerID(ctx, ownerID)
 }
 
@@ -193,12 +200,12 @@ func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.
 		return nil, err
 	}
 
-	photos, err := s.photos.GetByParkingID(ctx, p.ID)
+	photos, err := s.photos.GetByParkingID(ctx, uuid.UUID(p.ID))
 	if err != nil {
 		return nil, err
 	}
 
-	reviews, err := s.reviews.GetByParkingID(ctx, p.ID)
+	reviews, err := s.reviews.GetByParkingID(ctx, uuid.UUID(p.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -242,9 +249,11 @@ func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID 
 		return err
 	}
 
-	p.Address = helpers.ToStringPtr(in.Address)
-	p.Latitude = helpers.Float64Ptr(in.Latitude)
-	p.Longitude = helpers.Float64Ptr(in.Longitude)
+	p.Location = &entities.Location{
+		Address:   in.Address,
+		Latitude:  in.Latitude,
+		Longitude: in.Longitude,
+	}
 	p.UpdatedAt = time.Now()
 	return s.parkings.Update(ctx, p)
 }
@@ -259,16 +268,16 @@ func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 		if *in.HourlyRate <= 0 {
 			return errs.ErrPriceNotPositive("hourly rate must be positive")
 		}
-		p.HourlyRate = helpers.Float64Ptr(*in.HourlyRate)
+		p.Rate.HourlyRate = helpers.Float64Ptr(*in.HourlyRate)
 	}
 	if in.DailyRate != nil {
 		if *in.DailyRate <= 0 {
 			return errs.ErrPriceNotPositive("daily rate must be positive")
 		}
-		p.DailyRate = helpers.Float64Ptr(*in.DailyRate)
+		p.Rate.DailyRate = helpers.Float64Ptr(*in.DailyRate)
 	}
 	if in.MinimumBookingDurationHours != nil {
-		p.MinimumBookingDurationHours = *in.MinimumBookingDurationHours
+		p.Rate.MinimumBookingDurationHours = *in.MinimumBookingDurationHours
 	}
 
 	p.UpdatedAt = time.Now()
@@ -281,29 +290,39 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 		return err
 	}
 
-	if in.NoOvernightParking != nil {
-		p.NoOvernightParking = *in.NoOvernightParking
-	}
-	if in.OvernightRemovalTime != nil {
-		p.OvernightRemovalTime = helpers.ToStringPtr(*in.OvernightRemovalTime)
-	}
-	if in.RequiresCallBeforeArrival != nil {
-		p.RequiresCallBeforeArrival = *in.RequiresCallBeforeArrival
-	}
-	if in.CallBeforeArrivalMinutes != nil {
-		p.CallBeforeArrivalMinutes = helpers.Int64Ptr(*in.CallBeforeArrivalMinutes)
-	}
-	if in.EntryInstructions != nil {
-		p.EntryInstructions = helpers.ToStringPtr(*in.EntryInstructions)
-	}
-	if in.RequiresEntryCode != nil {
-		p.RequiresEntryCode = *in.RequiresEntryCode
-	}
-	if in.EntryCode != nil {
-		p.EntryCode = helpers.ToStringPtr(*in.EntryCode)
+	if p.Rules == nil {
+		p.Rules = &entities.AccessRules{}
 	}
 
-	if p.RequiresEntryCode && !helpers.HasStringValue(p.EntryCode) {
+	if in.NoOvernightParking != nil {
+		p.Rules.NoOvernightParking = *in.NoOvernightParking
+	}
+	if in.OvernightRemovalTime != nil {
+		for _, layout := range []string{"15:04:05", "15:04"} {
+			if t, parseErr := time.Parse(layout, *in.OvernightRemovalTime); parseErr == nil {
+				p.Rules.OvernightRemovalTime = &t
+				break
+			}
+		}
+	}
+	if in.RequiresCallBeforeArrival != nil {
+		p.Rules.RequiresCallBeforeArrival = *in.RequiresCallBeforeArrival
+	}
+	if in.CallBeforeArrivalMinutes != nil {
+		v := int(*in.CallBeforeArrivalMinutes)
+		p.Rules.CallBeforeArrivalMinutes = &v
+	}
+	if in.EntryInstructions != nil {
+		p.Rules.EntryInstructions = helpers.ToStringPtr(*in.EntryInstructions)
+	}
+	if in.RequiresEntryCode != nil {
+		p.Rules.RequiresEntryCode = *in.RequiresEntryCode
+	}
+	if in.EntryCode != nil {
+		p.Rules.EntryCode = helpers.ToStringPtr(*in.EntryCode)
+	}
+
+	if p.Rules.RequiresEntryCode && !helpers.HasStringValue(p.Rules.EntryCode) {
 		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
@@ -317,16 +336,16 @@ func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 		return err
 	}
 
-	photoCount, err := s.photos.CountByParkingID(ctx, p.ID)
+	photoCount, err := s.photos.CountByParkingID(ctx, uuid.UUID(p.ID))
 	if err != nil {
 		return err
 	}
 
-	hasPricing := p.HourlyRate != nil || p.DailyRate != nil
-	if p.Title == "" || p.Latitude == nil || p.Longitude == nil || photoCount == 0 || !hasPricing {
+	hasPricing := p.Rate.HourlyRate != nil || p.Rate.DailyRate != nil
+	if p.Title == "" || p.Location == nil || photoCount == 0 || !hasPricing {
 		return errs.ErrMissingRequiredFields("title, location, photos, and pricing fields are missing")
 	}
-	if p.RequiresEntryCode && !helpers.HasStringValue(p.EntryCode) {
+	if p.Rules != nil && p.Rules.RequiresEntryCode && !helpers.HasStringValue(p.Rules.EntryCode) {
 		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
@@ -334,12 +353,12 @@ func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 	return s.parkings.Update(ctx, p)
 }
 
-func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*entities.Parking, error) {
+func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregates.Parking, error) {
 	p, err := s.parkings.GetByID(ctx, parkingID)
 	if err != nil {
 		return nil, err
 	}
-	if p.OwnerID != ownerID {
+	if uuid.UUID(p.OwnerID) != ownerID {
 		return nil, errs.ErrNotOwner("user does not own this parking spot")
 	}
 	return p, nil
@@ -368,11 +387,11 @@ func (s *ParkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) 
 	return &id
 }
 
-func matchesFilters(p *entities.Parking, f helpers.ExploreFilter) bool {
+func matchesFilters(p *aggregates.Parking, f helpers.ExploreFilter) bool {
 	if f.Query != "" {
 		q := strings.ToLower(f.Query)
 		titleMatch := strings.Contains(strings.ToLower(p.Title), q)
-		addrMatch := p.Address != nil && strings.Contains(strings.ToLower(*p.Address), q)
+		addrMatch := p.Location != nil && strings.Contains(strings.ToLower(p.Location.Address), q)
 		if !titleMatch && !addrMatch {
 			return false
 		}

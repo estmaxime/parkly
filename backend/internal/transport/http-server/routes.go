@@ -3,16 +3,25 @@ package http_server
 import (
 	"net/http"
 
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
 	"github.com/labstack/echo/v4"
+	"go.uber.org/zap"
 )
 
 type UserHandler interface {
 	RegisterUser(c echo.Context) error
 	LoginUser(c echo.Context) error
+	RefreshToken(c echo.Context) error
+	Logout(c echo.Context) error
 	DeleteUserAccount(c echo.Context) error
 	GetAllUsers(c echo.Context) error
 	GetUserByID(c echo.Context) error
 	UpdateName(c echo.Context) error
+}
+
+type OAuthHandlerInterface interface {
+	GoogleLogin(c echo.Context) error
+	GoogleCallback(c echo.Context) error
 }
 
 type ParkingHandler interface {
@@ -38,18 +47,30 @@ type Router struct {
 	parkingHandler      ParkingHandler
 	parkingPhotoHandler ParkingPhotoHandler
 	userHandler         UserHandler
+	oauthHandler        OAuthHandlerInterface
 	e                   *echo.Echo
+	signingKey          []byte
+	logger              *zap.Logger
 }
 
-func NewRouter(userHandler UserHandler, parkingHandler ParkingHandler, parkingPhotoHandler ParkingPhotoHandler) *Router {
+func NewRouter(
+	userHandler UserHandler,
+	oauthHandler OAuthHandlerInterface,
+	parkingHandler ParkingHandler,
+	parkingPhotoHandler ParkingPhotoHandler,
+	signingKey []byte,
+	logger *zap.Logger,
+) *Router {
 	e := echo.New()
-	//e.Validator = newCustomValidator()
 
 	r := &Router{
 		e:                   e,
 		userHandler:         userHandler,
+		oauthHandler:        oauthHandler,
 		parkingHandler:      parkingHandler,
 		parkingPhotoHandler: parkingPhotoHandler,
+		signingKey:          signingKey,
+		logger:              logger,
 	}
 
 	r.initRoutes()
@@ -62,26 +83,57 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 func (r *Router) initRoutes() {
 	api := r.e.Group("/api")
-	r.initParkingRoutes(api)
-	r.initParkingPhotoRoutes(api)
+
+	r.initUserRoutes(api)
+	r.initAuthRoutes(api)
+
+	if r.parkingHandler != nil {
+		r.initParkingRoutes(api)
+	}
+	if r.parkingPhotoHandler != nil {
+		r.initParkingPhotoRoutes(api)
+	}
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
 	g := api.Group("/users")
 
+	// Public
 	g.POST("/register", r.userHandler.RegisterUser)
 	g.POST("/login", r.userHandler.LoginUser)
-	g.DELETE("/delete", r.userHandler.DeleteUserAccount)
+	g.POST("/refresh", r.userHandler.RefreshToken)
+	g.POST("/logout", r.userHandler.Logout)
+
+	// Protected
+	auth := g.Group("", middleware.JWTAuth(r.signingKey, r.logger))
+	auth.GET("", r.userHandler.GetAllUsers)
+	auth.GET("/:id", r.userHandler.GetUserByID)
+	auth.PATCH("/name", r.userHandler.UpdateName)
+	auth.DELETE("/:id", r.userHandler.DeleteUserAccount)
+}
+
+func (r *Router) initAuthRoutes(api *echo.Group) {
+	if r.oauthHandler == nil {
+		return
+	}
+
+	g := api.Group("/auth")
+	g.GET("/google", r.oauthHandler.GoogleLogin)
+	g.GET("/google/callback", r.oauthHandler.GoogleCallback)
 }
 
 func (r *Router) initParkingRoutes(api *echo.Group) {
 	g := api.Group("/parkings")
 
+	// Public
 	g.GET("", r.parkingHandler.GetExploreParkings)
 	g.GET("/:id", r.parkingHandler.GetPublicParkingDetails)
-	g.POST("", r.parkingHandler.CreateParkingListing)
 
-	owner := g.Group("/owner/:owner_id")
+	// Protected
+	auth := g.Group("", middleware.JWTAuth(r.signingKey, r.logger))
+	auth.POST("", r.parkingHandler.CreateParkingListing)
+
+	owner := auth.Group("/owner/:owner_id")
 	owner.GET("", r.parkingHandler.ListOwnerParkings)
 	owner.GET("/:id", r.parkingHandler.GetOwnerParkingDetails)
 	owner.PATCH("/:id/details", r.parkingHandler.UpdateParkingDetails)
@@ -92,14 +144,9 @@ func (r *Router) initParkingRoutes(api *echo.Group) {
 }
 
 func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
-	g := api.Group("/parkings/:parking_id/photos")
+	g := api.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
 
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
-	g.POST("/owner/:owner_id", r.parkingPhotoHandler.AddParkingPhoto)
-
 	g.PATCH("/:photo_id", r.parkingPhotoHandler.UpdateParkingPhoto)
-	g.PATCH("/:photo_id/owner/:owner_id", r.parkingPhotoHandler.UpdateParkingPhoto)
-
 	g.DELETE("/:photo_id", r.parkingPhotoHandler.DeleteParkingPhoto)
-	g.DELETE("/:photo_id/owner/:owner_id", r.parkingPhotoHandler.DeleteParkingPhoto)
 }
