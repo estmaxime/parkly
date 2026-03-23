@@ -19,6 +19,7 @@ var (
 	ErrorInvalidEmail          = errors.New("invalid email format")
 	ErrorLowPasswordLength     = errors.New("password must be at least 8 characters long")
 	ErrorCommonPassword        = errors.New("password is too common")
+	ErrorInvalidRefreshToken   = errors.New("invalid refresh token")
 
 	// server errs
 

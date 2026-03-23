@@ -10,6 +10,8 @@ import (
 	"go.uber.org/zap"
 )
 
+// TODO: add TLS for http server
+
 type ServerConfig struct {
 	Host        string        `yaml:"host"         env:"HTTP_HOST"         env-default:"0.0.0.0" validate:"required,hostname_rfc1123|ip"`
 	Port        string        `yaml:"port"         env:"HTTP_PORT"         env-default:"8080"    validate:"required"`

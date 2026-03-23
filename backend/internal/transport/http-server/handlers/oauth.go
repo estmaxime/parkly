@@ -17,18 +17,25 @@ import (
 )
 
 const (
-	OAuthStateCookieName = "oauth_state"
+	oAuthUserInfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
-	OAuthUserInfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
+	// State cookie
+	oAuthStateCookieName = "oauth_state"
+	oAuthStateCookieAge  = 300 // 5 minutes
+	oAuthStateCookiePath = "/api/auth"
+
+	// Default config values
+	defaultAccessTokenDuration  = time.Hour           // 1 hour
+	defaultRefreshTokenDuration = 16 * 24 * time.Hour // 2 weeks
 )
 
 type OAuthHandlerConfig struct {
-	ClientID             string
-	ClientSecret         string
-	RedirectURL          string
-	CookieSettings       CookieSettings
-	AccessTokenDuration  time.Duration
-	RefreshTokenDuration time.Duration
+	ClientID             string        `yaml:"client_id" env:"GOOGLE_CLIENT_ID" validate:"required"`
+	ClientSecret         string        `yaml:"client_secret" env:"GOOGLE_CLIENT_SECRET" validate:"required"`
+	RedirectURL          string        `yaml:"redirect_url" env:"GOOGLE_REDIRECT_URL" env-default:"http://localhost:8080/api/auth/google/callback" validate:"required,url"`
+	CookieConfig         CookieConfig  `yaml:"cookie_settings" validate:"required"`
+	AccessTokenDuration  time.Duration `yaml:"access_token_duration"`
+	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration"`
 }
 
 type GoogleUserInfo struct {
@@ -59,6 +66,13 @@ func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerCo
 		Endpoint: google.Endpoint,
 	}
 
+	if cfg.RefreshTokenDuration == 0 {
+		cfg.RefreshTokenDuration = defaultRefreshTokenDuration
+	}
+	if cfg.AccessTokenDuration == 0 {
+		cfg.AccessTokenDuration = defaultAccessTokenDuration
+	}
+
 	return &OAuthHandler{
 		oauthConfig: oauthConfig,
 		userService: userService,
@@ -68,23 +82,25 @@ func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerCo
 }
 
 func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GoogleLogin")
 	state, err := generateState()
 	if err != nil {
-		h.l.Error("failed to generate OAuth state", zap.Error(err))
+		logging.Error("failed to generate OAuth state", zap.Error(err))
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 	}
 
 	c.SetCookie(&http.Cookie{
-		Name:     OAuthStateCookieName,
+		Name:     oAuthStateCookieName,
 		Value:    state,
-		Path:     "/api/auth",
-		MaxAge:   300,
+		Path:     oAuthStateCookiePath,
+		MaxAge:   oAuthStateCookieAge,
 		HttpOnly: true,
-		Secure:   h.cfg.CookieSettings.Secure,
+		Secure:   h.cfg.CookieConfig.Secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 
 	url := h.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOffline)
+	logging.Info("Redirecting to Google OAuth", zap.String("url", url))
 	return c.Redirect(http.StatusTemporaryRedirect, url)
 }
 
@@ -97,15 +113,17 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid OAuth state"})
 	}
 
+	// Clearing cookie to prevent reuse
 	c.SetCookie(&http.Cookie{
-		Name:   OAuthStateCookieName,
+		Name:   oAuthStateCookieName,
 		Value:  "",
-		Path:   "/api/auth",
+		Path:   oAuthStateCookiePath,
 		MaxAge: -1,
 	})
 
 	code := c.QueryParam("code")
 	if code == "" {
+		logging.Debug("missing authorization code in callback")
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "missing authorization code"})
 	}
 
@@ -122,6 +140,7 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 	}
 
 	if !userInfo.VerifiedEmail {
+		logging.Debug("Google email not verified", zap.String("email", userInfo.Email))
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Google email not verified"})
 	}
 
@@ -138,7 +157,7 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to process login"})
 	}
 
-	setAuthCookies(c, tokens, h.cfg.AccessTokenDuration, h.cfg.RefreshTokenDuration, h.cfg.CookieSettings)
+	setAuthCookies(c, tokens, h.cfg.AccessTokenDuration, h.cfg.RefreshTokenDuration, &h.cfg.CookieConfig)
 
 	logging.Info("OAuth login successful", zap.String("email", userInfo.Email))
 	return c.JSON(http.StatusOK, map[string]string{
@@ -150,7 +169,7 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 func (h *OAuthHandler) getGoogleUserInfo(token *oauth2.Token) (*GoogleUserInfo, error) {
 	const op = "handlers.(OAuthHandler).getGoogleUserInfo"
 	client := h.oauthConfig.Client(context.Background(), token)
-	resp, err := client.Get(OAuthUserInfoURL)
+	resp, err := client.Get(oAuthUserInfoURL)
 	if err != nil {
 		return nil, fmt.Errorf("%s: request: %w", op, err)
 	}

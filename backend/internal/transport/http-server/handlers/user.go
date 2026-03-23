@@ -2,9 +2,7 @@ package handlers
 
 import (
 	"context"
-	"net/http"
-	"time"
-
+	"errors"
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
@@ -13,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
+	"net/http"
 )
 
 type UserService interface {
@@ -28,26 +27,23 @@ type UserService interface {
 }
 
 type UserHandler struct {
-	service              UserService
-	l                    *zap.Logger
-	cookieSettings       CookieSettings
-	accessTokenDuration  time.Duration
-	refreshTokenDuration time.Duration
+	service      UserService
+	l            *zap.Logger
+	cookieConfig *CookieConfig
+	jwtConfig    *JWTConfig
 }
 
 func NewUserHandler(
 	service UserService,
 	l *zap.Logger,
-	cookieSettings CookieSettings,
-	accessTokenDuration time.Duration,
-	refreshTokenDuration time.Duration,
+	cookieConfig *CookieConfig,
+	jwtConfig *JWTConfig,
 ) *UserHandler {
 	return &UserHandler{
-		service:              service,
-		l:                    l,
-		cookieSettings:       cookieSettings,
-		accessTokenDuration:  accessTokenDuration,
-		refreshTokenDuration: refreshTokenDuration,
+		service:      service,
+		l:            l,
+		cookieConfig: cookieConfig,
+		jwtConfig:    jwtConfig,
 	}
 }
 
@@ -89,7 +85,7 @@ func (h *UserHandler) LoginUser(c echo.Context) error {
 		return h.handleAppError(c, logging, err, "login failed")
 	}
 
-	setAuthCookies(c, tokens, h.accessTokenDuration, h.refreshTokenDuration, h.cookieSettings)
+	setAuthCookies(c, tokens, h.jwtConfig.AccessTokenDuration, h.jwtConfig.RefreshTokenDuration, h.cookieConfig)
 
 	logging.Info("user logged in", zap.String("email", r.Email))
 	return c.JSON(http.StatusOK, map[string]string{
@@ -110,7 +106,7 @@ func (h *UserHandler) RefreshToken(c echo.Context) error {
 		return h.handleAppError(c, logging, err, "token refresh failed")
 	}
 
-	setAuthCookies(c, tokens, h.accessTokenDuration, h.refreshTokenDuration, h.cookieSettings)
+	setAuthCookies(c, tokens, h.jwtConfig.AccessTokenDuration, h.jwtConfig.RefreshTokenDuration, h.cookieConfig)
 
 	logging.Info("tokens refreshed")
 	return c.JSON(http.StatusOK, map[string]string{
@@ -126,7 +122,7 @@ func (h *UserHandler) Logout(c echo.Context) error {
 		logging.Warn("failed to revoke refresh token on logout", zap.Error(err))
 	}
 
-	clearAuthCookies(c, h.cookieSettings)
+	clearAuthCookies(c, h.cookieConfig)
 
 	return c.JSON(http.StatusOK, map[string]string{
 		"message": "logged out successfully",
@@ -145,7 +141,7 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 		return h.handleAppError(c, logging, err, "deletion failed")
 	}
 
-	clearAuthCookies(c, h.cookieSettings)
+	clearAuthCookies(c, h.cookieConfig)
 
 	logging.Info("deleted user", zap.String("id", id.String()))
 	return c.JSON(http.StatusOK, map[string]string{"message": "user deleted"})
@@ -194,21 +190,22 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 }
 
 func (h *UserHandler) handleAppError(c echo.Context, l *zap.Logger, err error, msg string) error {
-	appErr, ok := err.(*errs.AppError)
+	var appErr *errs.AppError
+	ok := errors.As(err, &appErr)
 	if !ok {
 		l.Error(msg, zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(err, "internal server error"))
+		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(err, "unknown error encountered"))
 	}
 
-	switch appErr.Err {
-	case errs.ErrorWrongPassword:
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(err, msg))
-	case errs.ErrorUserNotFound:
-		return c.JSON(http.StatusNotFound, response.NewErrorResponse(err, msg))
-	case errs.ErrorEmailAlreadyExists:
-		return c.JSON(http.StatusConflict, response.NewErrorResponse(err, msg))
-	case errs.ErrorValidationFailed:
-		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(err, msg))
+	switch {
+	case errors.Is(appErr.Err, errs.ErrorWrongPassword):
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(appErr.Unwrap(), msg))
+	case errors.Is(appErr.Err, errs.ErrorUserNotFound):
+		return c.JSON(http.StatusNotFound, response.NewErrorResponse(appErr.Unwrap(), msg))
+	case errors.Is(appErr.Err, errs.ErrorEmailAlreadyExists):
+		return c.JSON(http.StatusConflict, response.NewErrorResponse(appErr.Unwrap(), msg))
+	case errors.Is(appErr.Err, errs.ErrorValidationFailed):
+		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(appErr.Unwrap(), msg))
 	default:
 		l.Error(msg, zap.Error(err))
 		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(err, "internal server error"))

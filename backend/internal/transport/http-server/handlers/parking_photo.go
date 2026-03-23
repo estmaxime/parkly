@@ -48,16 +48,18 @@ func (h *Handler) UpdateParkingPhoto(c echo.Context) error {
 	if err != nil {
 		return badRequest(c, h.logger, err, "invalid parking_id")
 	}
+
 	photoID, err := parseUUIDParam(c, "photo_id")
 	if err != nil {
 		return badRequest(c, h.logger, err, "invalid photo_id")
 	}
+
 	ownerID, err := parseUUIDFromParamOrFallback(c, "owner_id", req.OwnerID)
 	if err != nil {
 		return badRequest(c, h.logger, err, "invalid owner_id")
 	}
 
-	if err := h.parkingPhotoService.UpdatePhoto(c.Request().Context(), ownerID, parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
+	if err = h.parkingPhotoService.UpdatePhoto(c.Request().Context(), ownerID, parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
 		return h.handleError(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking photo updated"})
@@ -77,7 +79,7 @@ func (h *Handler) DeleteParkingPhoto(c echo.Context) error {
 		return badRequest(c, h.logger, err, "invalid owner_id")
 	}
 
-	if err := h.parkingPhotoService.DeletePhoto(c.Request().Context(), ownerID, parkingID, photoID); err != nil {
+	if err = h.parkingPhotoService.DeletePhoto(c.Request().Context(), ownerID, parkingID, photoID); err != nil {
 		return h.handleError(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking photo deleted"})
