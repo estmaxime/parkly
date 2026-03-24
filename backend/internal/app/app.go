@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/PureTeamLead/parkly/pkg/logger"
 	"os"
 	"os/signal"
 	"syscall"
@@ -18,11 +20,17 @@ import (
 	"go.uber.org/zap"
 )
 
+const (
+	shutdownTimeout           = 15 * time.Second
+	httpServerShutdownTimeout = 10 * time.Second
+)
+
 type App struct {
 	cfg    *config.Config
 	srv    *httpserver.Server
-	store  *pgstore.DB
 	logger *zap.Logger
+	db     *pgstore.DB
+	cache  *redis.RedisClient
 }
 
 func InitApp(configPath string) (*App, error) {
@@ -34,10 +42,7 @@ func InitApp(configPath string) (*App, error) {
 		return nil, fmt.Errorf("%s: create validator: %w", op, err)
 	}
 
-	logger, err := zap.NewProduction()
-	if err != nil {
-		return nil, fmt.Errorf("%s: init logger: %w", op, err)
-	}
+	l := logger.InitLogger()
 
 	cfg, err := config.Load(configPath, v)
 	if err != nil {
@@ -46,13 +51,21 @@ func InitApp(configPath string) (*App, error) {
 
 	store, err := pgstore.New(ctx, cfg.DB)
 	if err != nil {
-		return nil, fmt.Errorf("%s: init storage: %w", op, err)
+		return nil, fmt.Errorf("%s: init postgres storage: %w", op, err)
+	}
+
+	rds, err := redis.NewClient(ctx, &cfg.RedisConfig)
+	if err != nil {
+		return nil, fmt.Errorf("%s: init redis client: %w", op, err)
 	}
 
 	// Repositories
 	userRepo := postgres.NewUserRepository(store)
 	refreshTokenRepo := postgres.NewRefreshTokenRepository(store)
 	oauthProviderRepo := postgres.NewOAuthProviderRepository(store)
+	parkingRepo := postgres.NewParkingRepository(store)
+	parkingPhotoRepo := postgres.NewParkingPhotoRepository(store)
+	reviewRepo := postgres.NewReviewRepository(store)
 
 	// Services
 	userService := application.NewUserService(
@@ -64,6 +77,10 @@ func InitApp(configPath string) (*App, error) {
 		cfg.JWT.RefreshTokenDuration,
 	)
 
+	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo)
+	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo)
+	reviewService := application.NewReviewService(reviewRepo)
+
 	// Cookie settings
 	cookieConfig := handlers.CookieConfig{
 		Secure: cfg.Cookie.Secure,
@@ -74,37 +91,36 @@ func InitApp(configPath string) (*App, error) {
 	// Handlers
 	userHandler := handlers.NewUserHandler(
 		userService,
-		logger,
+		l,
 		&cookieConfig,
 		&cfg.JWT,
 	)
 
-	// OAuth handler (nil-safe: only created if Google credentials configured)
+	// TODO: implement parking service and pass it here
+	parkingHandler := handlers.NewParkingHandler(parkingService, l)
+	parkingPhotoHandler := handlers.NewParkingPhotoHandler(parkingPhotoService, l)
+	reviewHandler := handlers.NewReviewHandler(reviewService, l)
+
 	var oauthHandler *handlers.OAuthHandler
 	if cfg.GoogleOAuth.ClientID != "" && cfg.GoogleOAuth.ClientSecret != "" {
 		oauthHandler = handlers.NewOAuthHandler(
 			userService,
-			logger,
-			&handlers.OAuthHandlerConfig{
-				ClientID:             cfg.GoogleOAuth.ClientID,
-				ClientSecret:         cfg.GoogleOAuth.ClientSecret,
-				RedirectURL:          cfg.GoogleOAuth.RedirectURL,
-				CookieConfig:         cookieConfig,
-				AccessTokenDuration:  cfg.JWT.AccessTokenDuration,
-				RefreshTokenDuration: cfg.JWT.RefreshTokenDuration,
-			},
+			l,
+			&cfg.GoogleOAuth,
+			&cookieConfig,
 		)
 	}
 
 	signingKey := []byte(cfg.JWT.SigningKey)
-	router := httpserver.NewRouter(userHandler, oauthHandler, nil, nil, signingKey, logger)
-	server := httpserver.NewServer(cfg.HTTP, router, logger)
+	router := httpserver.NewRouter(userHandler, oauthHandler, parkingHandler, parkingPhotoHandler, reviewHandler, signingKey, l)
+	server := httpserver.NewServer(cfg.HTTP, router, l)
 
 	return &App{
 		cfg:    cfg,
 		srv:    server,
-		store:  store,
-		logger: logger,
+		logger: l,
+		db:     store,
+		cache:  rds,
 	}, nil
 }
 
@@ -132,19 +148,34 @@ func (a *App) Run() {
 		a.srv.Shutdown()
 		select {
 		case <-serverDone:
-		case <-time.After(5 * time.Second):
+		case <-time.After(httpServerShutdownTimeout):
 			a.logger.Warn("server did not stop within timeout")
 		}
 	case <-serverDone:
 		a.logger.Warn("http server stopped unexpectedly")
 	}
 
-	a.shutdown()
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	a.shutdown(ctx)
 }
 
-func (a *App) shutdown() {
-	if a.store != nil {
-		a.store.Close()
+func (a *App) shutdown(ctx context.Context) {
+	if a.srv != nil {
+		a.srv.Shutdown()
+	}
+
+	if a.db != nil {
+		a.db.Close()
+		a.logger.Info("database connection closed")
+	}
+
+	if a.cache != nil {
+		if err := a.cache.Close(ctx); err != nil {
+			a.logger.Error("failed to close redis client", zap.Error(err))
+		} else {
+			a.logger.Info("redis client closed")
+		}
 	}
 	_ = a.logger.Sync()
 	a.logger.Info("app shutdown complete")

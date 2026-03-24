@@ -1,50 +1,24 @@
 package handlers
 
 import (
-	"context"
 	"errors"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
 
-type ParkingPhotoService interface {
-	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error)
-	UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
-	DeletePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID) error
-}
+// TODO: remake error handling in handlers
 
-type Handler struct {
-	parkingService      ParkingService
-	parkingPhotoService ParkingPhotoService
-	logger              *zap.Logger
-}
-
-func NewHandler(
-	parkingService ParkingService,
-	parkingPhotoService ParkingPhotoService,
-	logger *zap.Logger,
-) *Handler {
-	return &Handler{
-		parkingService:      parkingService,
-		parkingPhotoService: parkingPhotoService,
-		logger:              logger,
-	}
-}
-
-func (h *Handler) handleError(c echo.Context, err error) error {
+func handleError(c echo.Context, err error, l *zap.Logger) error {
 	status, message := mapError(err)
-	if status >= http.StatusInternalServerError && h.logger != nil {
-		h.logger.Error("http handler error", zap.Error(err))
+	if status >= http.StatusInternalServerError && l != nil {
+		l.Error("http handler error", zap.Error(err))
 	}
-	return c.JSON(status, map[string]string{"error": message})
+	return c.JSON(status, response.NewErrorResponse(err, message))
 }
-
-// TODO: remake?
 
 func mapError(err error) (int, string) {
 	switch {

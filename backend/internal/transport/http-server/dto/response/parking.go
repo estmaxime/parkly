@@ -1,5 +1,11 @@
 package response
 
+import (
+	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/google/uuid"
+	"time"
+)
+
 type ParkingResponse struct {
 	ID                          string   `json:"id"`
 	OwnerID                     string   `json:"owner_id"`
@@ -32,4 +38,55 @@ type ParkingDetailsResponse struct {
 	Reviews     []ReviewResponse       `json:"reviews"`
 	RatingAvg   float64                `json:"rating_avg"`
 	RatingCount int                    `json:"rating_count"`
+}
+
+func ParkingFromEntity(p *aggregates.Parking) ParkingResponse {
+	pr := ParkingResponse{
+		ID:                          uuid.UUID(p.ID).String(),
+		OwnerID:                     uuid.UUID(p.OwnerID).String(),
+		Title:                       p.Title,
+		Description:                 p.Description,
+		SpotType:                    string(p.SpotType),
+		MaxVehicleSize:              string(p.MaxVehicleSize),
+		HourlyRate:                  p.Rate.HourlyRate,
+		DailyRate:                   p.Rate.DailyRate,
+		MinimumBookingDurationHours: p.Rate.MinimumBookingDurationHours,
+		CreatedAt:                   p.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:                   p.UpdatedAt.Format(time.RFC3339),
+	}
+
+	if p.Location != nil {
+		addr := p.Location.Address
+		lat := p.Location.Latitude
+		lng := p.Location.Longitude
+		pr.Address = &addr
+		pr.Latitude = &lat
+		pr.Longitude = &lng
+	}
+
+	if p.Rules != nil {
+		pr.EntryInstructions = p.Rules.EntryInstructions
+		pr.NoOvernightParking = p.Rules.NoOvernightParking
+		if p.Rules.OvernightRemovalTime != nil {
+			t := p.Rules.OvernightRemovalTime.Format(time.RFC3339)
+			pr.OvernightRemovalTime = &t
+		}
+		pr.RequiresCallBeforeArrival = p.Rules.RequiresCallBeforeArrival
+		if p.Rules.CallBeforeArrivalMinutes != nil {
+			v := int64(*p.Rules.CallBeforeArrivalMinutes)
+			pr.CallBeforeArrivalMinutes = &v
+		}
+		pr.RequiresEntryCode = p.Rules.RequiresEntryCode
+		pr.EntryCode = p.Rules.EntryCode
+	}
+
+	return pr
+}
+
+func ParkingsFromEntities(parkings []*aggregates.Parking) []ParkingResponse {
+	resp := make([]ParkingResponse, 0, len(parkings))
+	for _, parking := range parkings {
+		resp = append(resp, ParkingFromEntity(parking))
+	}
+	return resp
 }

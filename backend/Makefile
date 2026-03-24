@@ -1,6 +1,7 @@
-APP_NAME ?= parkly
+APP_NAME ?= web
 ENV_FILE ?= .env
 COMPOSE_FILE ?= docker-compose.yaml
+CONFIG_PATH ?= ./configs/config.yaml
 
 .PHONY: help build test lint run docker-up docker-down migrate-up deps verify
 
@@ -11,7 +12,7 @@ build: ## Build binary
 	go build -o ./bin/$(APP_NAME) ./cmd/$(APP_NAME)/main.go
 
 run: build
-	./bin/$(APP_NAME)
+	./bin/$(APP_NAME) -config $(CONFIG_PATH)
 
 verify:
 	go mod verify

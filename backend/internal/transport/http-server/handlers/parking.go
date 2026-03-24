@@ -3,13 +3,12 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"go.uber.org/zap"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/PureTeamLead/parkly/internal/application"
-	"github.com/PureTeamLead/parkly/internal/application/helpers"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
@@ -19,16 +18,17 @@ import (
 )
 
 type ParkingService interface {
-	ExploreList(ctx context.Context, f helpers.ExploreFilter) ([]helpers.ExploreItem, error)
-	GetPublicDetails(ctx context.Context, id uuid.UUID) (*application.ParkingDetails, error)
-	CreateListing(ctx context.Context, ownerID uuid.UUID, in application.CreateListingInput) (*aggregates.Parking, error)
+	ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error)
+	GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error)
+	CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregates.Parking, error)
 	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
-	GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*application.ParkingDetails, error)
-	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateDetailsInput) error
-	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateLocationInput) error
-	UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdatePricingInput) error
-	UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in application.UpdateRulesInput) error
+	GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*dto.ParkingDetails, error)
+	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error
+	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateLocationInput) error
+	UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error
+	UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error
 	PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error
+	DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error
 }
 
 type ParkingHandler struct {
@@ -40,52 +40,53 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 	return &ParkingHandler{service, l}
 }
 
-func (h *Handler) GetExploreParkings(c echo.Context) error {
+func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 	filter, err := parseExploreFilter(c)
 	if err != nil {
-		return badRequest(c, h.logger, err, "failed to parse explore filter")
+		return badRequest(c, h.l, err, "failed to parse explore filter")
 	}
 
-	items, err := h.parkingService.ExploreList(c.Request().Context(), filter)
+	var items []dto.ExploreItem
+	items, err = h.svc.ExploreList(c.Request().Context(), filter)
 	if err != nil {
-		return h.handleError(c, err)
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, response.ExploreItemsFromService(items))
 }
 
-func (h *Handler) GetPublicParkingDetails(c echo.Context) error {
+func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 	id, err := parseUUIDParam(c, "id")
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid parking id")
+		return badRequest(c, h.l, err, "invalid parking id")
 	}
 
-	details, err := h.parkingService.GetPublicDetails(c.Request().Context(), id)
+	details, err := h.svc.GetPublicDetails(c.Request().Context(), id)
 	if err != nil {
-		return h.handleError(c, err)
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, response.ParkingDetailsFromService(details))
 }
 
-func (h *Handler) CreateParkingListing(c echo.Context) error {
+func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	var req request.CreateParkingRequest
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 
 	ownerID, err := uuid.Parse(strings.TrimSpace(req.OwnerID))
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid owner_id")
+		return badRequest(c, h.l, err, "invalid owner_id")
 	}
 
 	if !atLeastOneRateProvided(req.HourlyRate, req.DailyRate) {
-		err := fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
-		return badRequest(c, h.logger, err, err.Error())
+		err = fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
+		return badRequest(c, h.l, err, err.Error())
 	}
 
-	in := application.CreateListingInput{
+	in := dto.CreateListingInput{
 		Title:          strings.TrimSpace(req.Title),
 		Description:    strings.TrimSpace(req.Description),
 		SpotType:       req.SpotType,
@@ -94,58 +95,58 @@ func (h *Handler) CreateParkingListing(c echo.Context) error {
 		DailyRate:      req.DailyRate,
 	}
 
-	parking, err := h.parkingService.CreateListing(c.Request().Context(), ownerID, in)
+	parking, err := h.svc.CreateListing(c.Request().Context(), ownerID, in)
 	if err != nil {
-		return h.handleError(c, err)
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusCreated, response.ParkingFromEntity(parking))
 }
 
-func (h *Handler) ListOwnerParkings(c echo.Context) error {
+func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid owner_id")
+		return badRequest(c, h.l, err, "invalid owner_id")
 	}
 
-	parkings, err := h.parkingService.ListMySpots(c.Request().Context(), ownerID)
+	parkings, err := h.svc.ListMySpots(c.Request().Context(), ownerID)
 	if err != nil {
-		return h.handleError(c, err)
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, response.ParkingsFromEntities(parkings))
 }
 
-func (h *Handler) GetOwnerParkingDetails(c echo.Context) error {
+func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid owner_id")
+		return badRequest(c, h.l, err, "invalid owner_id")
 	}
 	parkingID, err := parseUUIDParam(c, "id")
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid parking id")
+		return badRequest(c, h.l, err, "invalid parking id")
 	}
 
-	details, err := h.parkingService.GetMySpot(c.Request().Context(), ownerID, parkingID)
+	details, err := h.svc.GetMySpot(c.Request().Context(), ownerID, parkingID)
 	if err != nil {
-		return h.handleError(c, err)
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, response.ParkingDetailsFromService(details))
 }
 
-func (h *Handler) UpdateParkingDetails(c echo.Context) error {
+func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid path params")
+		return badRequest(c, h.l, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingDetailsRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 
-	in := application.UpdateDetailsInput{
+	in := dto.UpdateDetailsInput{
 		Title:       req.Title,
 		Description: req.Description,
 	}
@@ -159,79 +160,79 @@ func (h *Handler) UpdateParkingDetails(c echo.Context) error {
 		in.MaxVehicleSize = &vehicleSize
 	}
 
-	if err := h.parkingService.UpdateSpotDetails(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return h.handleError(c, err)
+	if err = h.svc.UpdateSpotDetails(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking details updated"})
 }
 
-func (h *Handler) UpdateParkingLocation(c echo.Context) error {
+func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid path params")
+		return badRequest(c, h.l, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingLocationRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 
-	in := application.UpdateLocationInput{
+	in := dto.UpdateLocationInput{
 		Address:   strings.TrimSpace(req.Address),
 		Latitude:  req.Latitude,
 		Longitude: req.Longitude,
 	}
 
-	if err = h.parkingService.UpdateLocation(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return h.handleError(c, err)
+	if err = h.svc.UpdateLocation(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking location updated"})
 }
 
-func (h *Handler) UpdateParkingPricing(c echo.Context) error {
+func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid path params")
+		return badRequest(c, h.l, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingPricingRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 
-	in := application.UpdatePricingInput{
+	in := dto.UpdatePricingInput{
 		HourlyRate:                  req.HourlyRate,
 		DailyRate:                   req.DailyRate,
 		MinimumBookingDurationHours: req.MinimumBookingDurationHours,
 	}
 
-	if err := h.parkingService.UpdatePricing(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return h.handleError(c, err)
+	if err = h.svc.UpdatePricing(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking pricing updated"})
 }
 
-func (h *Handler) UpdateParkingRules(c echo.Context) error {
+func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid path params")
+		return badRequest(c, h.l, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingRulesRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.logger, err, "invalid request body")
+		return badRequest(c, h.l, err, "invalid request body")
 	}
 
-	in := application.UpdateRulesInput{
+	in := dto.UpdateRulesInput{
 		NoOvernightParking:        req.NoOvernightParking,
 		OvernightRemovalTime:      req.OvernightRemovalTime,
 		RequiresCallBeforeArrival: req.RequiresCallBeforeArrival,
@@ -241,22 +242,27 @@ func (h *Handler) UpdateParkingRules(c echo.Context) error {
 		EntryInstructions:         req.EntryInstructions,
 	}
 
-	if err := h.parkingService.UpdateRules(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return h.handleError(c, err)
+	if err = h.svc.UpdateRules(c.Request().Context(), ownerID, parkingID, in); err != nil {
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking rules updated"})
 }
 
-func (h *Handler) PublishParking(c echo.Context) error {
+func (h *ParkingHandler) PublishParking(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.logger, err, "invalid path params")
+		return badRequest(c, h.l, err, "invalid path params")
 	}
 
-	if err := h.parkingService.PublishListing(c.Request().Context(), ownerID, parkingID); err != nil {
-		return h.handleError(c, err)
+	if err = h.svc.PublishListing(c.Request().Context(), ownerID, parkingID); err != nil {
+		return handleError(c, err, h.l)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking listing published"})
+}
+
+func (h *ParkingHandler) DeleteParking(c echo.Context) error {
+	// TODO
+	return nil
 }
 
 func parseOwnerParkingIDs(c echo.Context) (uuid.UUID, uuid.UUID, error) {
@@ -271,8 +277,8 @@ func parseOwnerParkingIDs(c echo.Context) (uuid.UUID, uuid.UUID, error) {
 	return ownerID, parkingID, nil
 }
 
-func parseExploreFilter(c echo.Context) (helpers.ExploreFilter, error) {
-	filter := helpers.ExploreFilter{
+func parseExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
+	filter := dto.ExploreFilter{
 		Query:       strings.TrimSpace(c.QueryParam("q")),
 		VehicleType: strings.TrimSpace(c.QueryParam("vehicle_type")),
 		SpotType:    strings.TrimSpace(c.QueryParam("spot_type")),
