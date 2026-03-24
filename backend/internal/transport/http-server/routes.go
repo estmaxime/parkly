@@ -1,6 +1,7 @@
 package http_server
 
 import (
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
@@ -8,7 +9,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// TODO: add protection for GetAllUsers endpoint
+// TODO: add reviews endpoints
 
 type UserHandler interface {
 	RegisterUser(c echo.Context) error
@@ -37,6 +38,7 @@ type ParkingHandler interface {
 	UpdateParkingPricing(c echo.Context) error
 	UpdateParkingRules(c echo.Context) error
 	PublishParking(c echo.Context) error
+	DeleteParking(c echo.Context) error
 }
 
 type ParkingPhotoHandler interface {
@@ -45,11 +47,16 @@ type ParkingPhotoHandler interface {
 	DeleteParkingPhoto(c echo.Context) error
 }
 
+type ReviewHandler interface {
+	DeleteReview(c echo.Context) error
+}
+
 type Router struct {
 	parkingHandler      ParkingHandler
 	parkingPhotoHandler ParkingPhotoHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandlerInterface
+	reviewHandler       ReviewHandler
 	e                   *echo.Echo
 	signingKey          []byte
 	logger              *zap.Logger
@@ -60,6 +67,7 @@ func NewRouter(
 	oauthHandler OAuthHandlerInterface,
 	parkingHandler ParkingHandler,
 	parkingPhotoHandler ParkingPhotoHandler,
+	reviewHandler ReviewHandler,
 	signingKey []byte,
 	logger *zap.Logger,
 ) *Router {
@@ -71,6 +79,7 @@ func NewRouter(
 		oauthHandler:        oauthHandler,
 		parkingHandler:      parkingHandler,
 		parkingPhotoHandler: parkingPhotoHandler,
+		reviewHandler:       reviewHandler,
 		signingKey:          signingKey,
 		logger:              logger,
 	}
@@ -84,54 +93,53 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 func (r *Router) initRoutes() {
-	api := r.e.Group("/api")
+	api := r.e.Group("/api", middleware.IncludeLogger(r.logger), middleware.RequestID())
 
 	r.initUserRoutes(api)
-	r.initAuthRoutes(api)
-
-	if r.parkingHandler != nil {
-		r.initParkingRoutes(api)
-	}
-	if r.parkingPhotoHandler != nil {
-		r.initParkingPhotoRoutes(api)
-	}
+	r.initOAuthRoutes(api)
+	r.initParkingRoutes(api)
+	r.initParkingPhotoRoutes(api)
+	r.initAdminRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
-	g := api.Group("/users")
+	publicUserGroup := api.Group("")
 
 	// Public
-	g.POST("/register", r.userHandler.RegisterUser)
-	g.POST("/login", r.userHandler.LoginUser)
-	g.POST("/refresh", r.userHandler.RefreshToken)
-	g.POST("/logout", r.userHandler.Logout)
+	publicUserGroup.POST("/register", r.userHandler.RegisterUser)
+	publicUserGroup.POST("/login", r.userHandler.LoginUser)
+	publicUserGroup.POST("/refresh", r.userHandler.RefreshToken)
+	publicUserGroup.POST("/logout", r.userHandler.Logout)
 
 	// Protected
-	auth := g.Group("", middleware.JWTAuth(r.signingKey, r.logger))
-	auth.GET("", r.userHandler.GetAllUsers)
-	auth.GET("/:id", r.userHandler.GetUserByID)
-	auth.PATCH("/name", r.userHandler.UpdateName)
-	auth.DELETE("/:id", r.userHandler.DeleteUserAccount)
+	userManagementGroup := api.Group("/users", middleware.JWTAuth(r.signingKey, r.logger))
+	userManagementGroup.GET("/:id", r.userHandler.GetUserByID)
+	userManagementGroup.PATCH("/name", r.userHandler.UpdateName)
+	userManagementGroup.DELETE("/:id", r.userHandler.DeleteUserAccount)
 }
 
-func (r *Router) initAuthRoutes(api *echo.Group) {
+func (r *Router) initOAuthRoutes(api *echo.Group) {
 	if r.oauthHandler == nil {
 		return
 	}
 
-	g := api.Group("/auth")
+	g := api.Group("/oauth")
 	g.GET("/google", r.oauthHandler.GoogleLogin)
 	g.GET("/google/callback", r.oauthHandler.GoogleCallback)
 }
 
 func (r *Router) initParkingRoutes(api *echo.Group) {
+	if r.parkingHandler == nil {
+		return
+	}
+
 	g := api.Group("/parkings")
 
 	// Public
 	g.GET("", r.parkingHandler.GetExploreParkings)
 	g.GET("/:id", r.parkingHandler.GetPublicParkingDetails)
 
-	// Protected
+	// Protected (owner endpoints)
 	auth := g.Group("", middleware.JWTAuth(r.signingKey, r.logger))
 	auth.POST("", r.parkingHandler.CreateParkingListing)
 
@@ -145,10 +153,26 @@ func (r *Router) initParkingRoutes(api *echo.Group) {
 	owner.PATCH("/:id/publish", r.parkingHandler.PublishParking)
 }
 
-func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
-	g := api.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
+func (r *Router) initParkingPhotoRoutes(parkings *echo.Group) {
+	if r.parkingPhotoHandler == nil {
+		return
+	}
+
+	g := parkings.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
 
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
 	g.PATCH("/:photo_id", r.parkingPhotoHandler.UpdateParkingPhoto)
 	g.DELETE("/:photo_id", r.parkingPhotoHandler.DeleteParkingPhoto)
+}
+
+func (r *Router) initAdminRoutes(api *echo.Group) {
+	admin := api.Group("/admin", middleware.JWTAuth(r.signingKey, r.logger), middleware.RequireRole(string(entities.AdminRole)))
+
+	// users
+	users := admin.Group("/users")
+	users.GET("", r.userHandler.GetAllUsers)
+	users.DELETE("/:id", r.userHandler.DeleteUserAccount)
+
+	parkings := admin.Group("/parkings")
+	parkings.DELETE("/:id", r.parkingHandler.DeleteParking)
 }

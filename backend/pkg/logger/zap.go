@@ -2,8 +2,7 @@ package logger
 
 import (
 	"context"
-	"fmt"
-	"log"
+	"go.uber.org/zap/zapcore"
 	"os"
 	"sync"
 
@@ -11,56 +10,23 @@ import (
 	"go.uber.org/zap"
 )
 
-const (
-	DevEnv  = "dev"
-	ProdEnv = "prod"
-
-	timeKey = "timestamp"
-)
-
-type Config struct {
-	Env           string `json:"env" validate:"required,oneof=dev prod"`
-	LogFilename   string `json:"log_filename" validate:"required,filepath"`
-	MaxSize       int    `json:"max_size" validate:"required,gt=0"`
-	MaxBackups    int    `json:"max_backups" validate:"required,gte=0"`
-	MaxAge        int    `json:"max_age" validate:"required,gt=0"`
-	ErrorFilename string `json:"error_filename" validate:"required,filepath,nefield=LogFilename"`
-}
-
 type ctxKey struct{}
 
 var once = &sync.Once{}
 
-func Init(cfg Config) *zap.Logger {
+func InitLogger() *zap.Logger {
 	var logger *zap.Logger
 	once.Do(func() {
-		appVersion := os.Getenv("VERSION")
-		goVersion := os.Getenv("GO_VERSION")
-
-		switch cfg.Env {
-		case ProdEnv:
-			logger = prodLogger(cfg, appVersion, goVersion)
-			zap.ReplaceGlobals(logger)
-		case DevEnv:
-			logger = devLogger()
-			zap.ReplaceGlobals(logger)
-		default:
-			log.Fatal("wrong environment specified in the config of program: ", cfg.Env)
-		}
+		logger = buildLogger()
 	})
 	return logger
 }
 
-func Get() *zap.Logger {
-	return zap.L()
-}
-
-func FromCtx(ctx context.Context) (*zap.Logger, error) {
+func FromCtx(ctx context.Context) (*zap.Logger, bool) {
 	if l, ok := ctx.Value(ctxKey{}).(*zap.Logger); ok {
-		return l, nil
+		return l, true
 	}
-
-	return nil, fmt.Errorf("logger not found in ctx variable")
+	return nil, false
 }
 
 func WithCtx(ctx context.Context, l *zap.Logger) context.Context {
@@ -73,12 +39,44 @@ func WithCtx(ctx context.Context, l *zap.Logger) context.Context {
 	return context.WithValue(ctx, ctxKey{}, l)
 }
 
-func WithRequestID(ctx context.Context, requestID uuid.UUID) (context.Context, error) {
-	l, err := FromCtx(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to assign request ID: logger is empty")
+func WithRequestID(ctx context.Context, requestID uuid.UUID) context.Context {
+	l, ok := FromCtx(ctx)
+	if !ok {
+		return ctx
 	}
 
 	lWithID := l.With(zap.String("Request ID", requestID.String()))
-	return WithCtx(ctx, lWithID), nil
+	return WithCtx(ctx, lWithID)
+}
+
+func buildLogger() *zap.Logger {
+	stdout := zapcore.AddSync(os.Stdout)
+	stderr := zapcore.AddSync(os.Stderr)
+
+	stdoutCfg := zap.NewDevelopmentEncoderConfig()
+	stdoutCfg.StacktraceKey = "stack"
+	stdoutCfg.CallerKey = "caller"
+	stdoutCfg.LevelKey = "lvl"
+	stdoutCfg.MessageKey = "msg"
+	stdoutCfg.EncodeCaller = zapcore.ShortCallerEncoder
+	stdoutCfg.EncodeLevel = zapcore.CapitalColorLevelEncoder
+	stdoutCfg.EncodeDuration = zapcore.MillisDurationEncoder
+	stdoutCfg.EncodeTime = zapcore.ISO8601TimeEncoder
+
+	consoleEncoder := zapcore.NewConsoleEncoder(stdoutCfg)
+
+	debugLevel := zap.LevelEnablerFunc(func(l zapcore.Level) bool {
+		return l < zapcore.ErrorLevel
+	})
+
+	errorLevel := zap.LevelEnablerFunc(func(l zapcore.Level) bool {
+		return l >= zapcore.ErrorLevel
+	})
+
+	core := zapcore.NewTee(
+		zapcore.NewCore(consoleEncoder, stdout, debugLevel),
+		zapcore.NewCore(consoleEncoder, stderr, errorLevel),
+	)
+
+	return zap.New(core, zap.AddStacktrace(zapcore.ErrorLevel), zap.AddCaller()).With(zap.String("env", "development"))
 }

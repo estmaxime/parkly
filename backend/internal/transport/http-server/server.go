@@ -11,6 +11,7 @@ import (
 )
 
 // TODO: add TLS for http server
+// TODO: shutdown all handlers gracefully on server shutdown
 
 type ServerConfig struct {
 	Host        string        `yaml:"host"         env:"HTTP_HOST"         env-default:"0.0.0.0" validate:"required,hostname_rfc1123|ip"`

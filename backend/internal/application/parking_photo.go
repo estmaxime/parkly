@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// TODO: add more explainable messages for errors
+const maxPhotosPerParking = 5
 
 type ParkingPhotoRepository interface {
 	Create(ctx context.Context, photo *aggregates.ParkingPhoto) error
@@ -21,16 +21,13 @@ type ParkingPhotoRepository interface {
 }
 
 type ParkingOwnerChecker interface {
-	GetByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
 }
 
 type ParkingPhotoService struct {
 	photos   ParkingPhotoRepository
 	parkings ParkingOwnerChecker
 }
-
-// TODO: maybe move to config
-const maxPhotosPerParking = 5
 
 func NewParkingPhotoService(photos ParkingPhotoRepository, parkings ParkingOwnerChecker) *ParkingPhotoService {
 	return &ParkingPhotoService{photos: photos, parkings: parkings}
@@ -132,7 +129,7 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 }
 
 func (s *ParkingPhotoService) checkOwnership(ctx context.Context, ownerID, parkingID uuid.UUID) error {
-	p, err := s.parkings.GetByID(ctx, parkingID)
+	p, err := s.parkings.GetParkingByID(ctx, parkingID)
 	if err != nil {
 		return err
 	}

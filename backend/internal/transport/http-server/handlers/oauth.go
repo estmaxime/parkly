@@ -22,7 +22,7 @@ const (
 	// State cookie
 	oAuthStateCookieName = "oauth_state"
 	oAuthStateCookieAge  = 300 // 5 minutes
-	oAuthStateCookiePath = "/api/auth"
+	oAuthStateCookiePath = "/api/oauth/google"
 
 	// Default config values
 	defaultAccessTokenDuration  = time.Hour           // 1 hour
@@ -32,8 +32,7 @@ const (
 type OAuthHandlerConfig struct {
 	ClientID             string        `yaml:"client_id" env:"GOOGLE_CLIENT_ID" validate:"required"`
 	ClientSecret         string        `yaml:"client_secret" env:"GOOGLE_CLIENT_SECRET" validate:"required"`
-	RedirectURL          string        `yaml:"redirect_url" env:"GOOGLE_REDIRECT_URL" env-default:"http://localhost:8080/api/auth/google/callback" validate:"required,url"`
-	CookieConfig         CookieConfig  `yaml:"cookie_settings" validate:"required"`
+	RedirectURL          string        `yaml:"redirect_url" env:"GOOGLE_REDIRECT_URL" env-default:"http://localhost:8080/api/oauth/google/callback" validate:"required,url"`
 	AccessTokenDuration  time.Duration `yaml:"access_token_duration"`
 	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration"`
 }
@@ -48,13 +47,14 @@ type GoogleUserInfo struct {
 }
 
 type OAuthHandler struct {
-	oauthConfig *oauth2.Config
-	userService UserService
-	l           *zap.Logger
-	cfg         *OAuthHandlerConfig
+	oauthConfig  *oauth2.Config
+	userService  UserService
+	l            *zap.Logger
+	cfg          *OAuthHandlerConfig
+	cookieConfig *CookieConfig
 }
 
-func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerConfig) *OAuthHandler {
+func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerConfig, cookieConfig *CookieConfig) *OAuthHandler {
 	oauthConfig := &oauth2.Config{
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
@@ -74,10 +74,11 @@ func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerCo
 	}
 
 	return &OAuthHandler{
-		oauthConfig: oauthConfig,
-		userService: userService,
-		l:           l,
-		cfg:         cfg,
+		oauthConfig:  oauthConfig,
+		userService:  userService,
+		l:            l,
+		cfg:          cfg,
+		cookieConfig: cookieConfig,
 	}
 }
 
@@ -95,7 +96,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 		Path:     oAuthStateCookiePath,
 		MaxAge:   oAuthStateCookieAge,
 		HttpOnly: true,
-		Secure:   h.cfg.CookieConfig.Secure,
+		Secure:   h.cookieConfig.Secure,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -113,12 +114,12 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 	}
 
 	// Clearing cookie to prevent reuse
-	c.SetCookie(&http.Cookie{
-		Name:   oAuthStateCookieName,
-		Value:  "",
-		Path:   oAuthStateCookiePath,
-		MaxAge: -1,
-	})
+	//c.SetCookie(&http.Cookie{
+	//	Name:  oAuthStateCookieName,
+	//	Value: "",
+	//	Path:  oAuthStateCookiePath,
+	//	MaxAge: -1,
+	//})
 
 	code := c.QueryParam("code")
 	if code == "" {
@@ -156,7 +157,7 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to process login"})
 	}
 
-	setAuthCookies(c, tokens, h.cfg.AccessTokenDuration, h.cfg.RefreshTokenDuration, &h.cfg.CookieConfig)
+	setAuthCookies(c, tokens, h.cfg.AccessTokenDuration, h.cfg.RefreshTokenDuration, h.cookieConfig)
 
 	logging.Info("OAuth login successful", zap.String("email", userInfo.Email))
 	return c.JSON(http.StatusOK, map[string]string{

@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 )
 
-type ParkingPostgresRepo struct {
+type parkingPostgresRepo struct {
 	db *postgres.DB
 }
 
@@ -47,11 +47,11 @@ var parkingColumns = []string{
 	"updated_at",
 }
 
-func NewParkingPostgresRepo(db *postgres.DB) *ParkingPostgresRepo {
-	return &ParkingPostgresRepo{db: db}
+func NewParkingRepository(db *postgres.DB) *parkingPostgresRepo {
+	return &parkingPostgresRepo{db: db}
 }
 
-func (r *ParkingPostgresRepo) Create(ctx context.Context, parking *aggregates.Parking) error {
+func (r *parkingPostgresRepo) CreateParking(ctx context.Context, parking *aggregates.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := parkingPostgresQueryBuilder.
@@ -70,7 +70,7 @@ func (r *ParkingPostgresRepo) Create(ctx context.Context, parking *aggregates.Pa
 	return nil
 }
 
-func (r *ParkingPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
+func (r *parkingPostgresRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
 	query, args, err := parkingPostgresQueryBuilder.
 		Select(parkingColumns...).
 		From("parking").
@@ -91,7 +91,7 @@ func (r *ParkingPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggre
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*aggregates.Parking, error) {
+func (r *parkingPostgresRepo) ListParkings(ctx context.Context) ([]*aggregates.Parking, error) {
 	query, args, err := parkingPostgresQueryBuilder.
 		Select(parkingColumns...).
 		From("parking").
@@ -122,7 +122,7 @@ func (r *ParkingPostgresRepo) List(ctx context.Context) ([]*aggregates.Parking, 
 	return out, nil
 }
 
-func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
+func (r *parkingPostgresRepo) ListParkingsByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
 	query, args, err := parkingPostgresQueryBuilder.
 		Select(parkingColumns...).
 		From("parking").
@@ -155,7 +155,7 @@ func (r *ParkingPostgresRepo) ListByOwnerID(ctx context.Context, ownerID uuid.UU
 	return out, nil
 }
 
-func (r *ParkingPostgresRepo) Update(ctx context.Context, parking *aggregates.Parking) error {
+func (r *parkingPostgresRepo) UpdateParking(ctx context.Context, parking *aggregates.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := parkingPostgresQueryBuilder.
@@ -195,7 +195,7 @@ func (r *ParkingPostgresRepo) Update(ctx context.Context, parking *aggregates.Pa
 	return nil
 }
 
-func (r *ParkingPostgresRepo) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *parkingPostgresRepo) DeleteParking(ctx context.Context, id uuid.UUID) error {
 	query, args, err := parkingPostgresQueryBuilder.
 		Delete("parking").
 		Where(sq.Eq{"id": id}).

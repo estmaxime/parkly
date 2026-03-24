@@ -20,7 +20,8 @@ func JWTAuth(signingKey []byte, logger *zap.Logger) echo.MiddlewareFunc {
 				return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing access token"))
 			}
 
-			claims, err := token.ValidateAccessToken(cookie.Value, signingKey)
+			var claims *token.UserClaims
+			claims, err = token.ValidateAccessToken(cookie.Value, signingKey)
 			if err != nil {
 				logger.Warn("invalid JWT token", zap.Error(err))
 				return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(err, "invalid or expired token"))
@@ -29,7 +30,6 @@ func JWTAuth(signingKey []byte, logger *zap.Logger) echo.MiddlewareFunc {
 			ctx := utils.WithUserID(c.Request().Context(), claims.UserID)
 			ctx = utils.WithUserRole(ctx, claims.Role)
 			c.SetRequest(c.Request().WithContext(ctx))
-
 			return next(c)
 		}
 	}

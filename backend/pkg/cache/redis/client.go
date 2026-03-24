@@ -3,7 +3,6 @@ package redis
 import (
 	"context"
 	"fmt"
-	"github.com/redis/go-redis/v9/maintnotifications"
 	"net"
 	"strconv"
 	"time"
@@ -20,11 +19,11 @@ func NewClient(ctx context.Context, cfg *Config) (*RedisClient, error) {
 
 	client := redis.NewClient(&redis.Options{
 		Addr:            net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
-		Username:        cfg.Username, // use your Redis user. More info https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/
-		Password:        cfg.Password, // use your Redis password
+		Username:        cfg.Username,
+		Password:        cfg.Password,
 		MaxRetries:      cfg.Retries,
-		Protocol:        cfg.Protocol, // Redis Protocol used, could be 2 or 3
-		DB:              cfg.Database, // Number of database used, should be of type int
+		Protocol:        cfg.Protocol,
+		DB:              cfg.Database,
 		MinRetryBackoff: cfg.MinRetryBackoff,
 		MaxRetryBackoff: cfg.MaxRetryBackoff,
 		DialTimeout:     cfg.DialTimeout,
@@ -32,15 +31,6 @@ func NewClient(ctx context.Context, cfg *Config) (*RedisClient, error) {
 		WriteTimeout:    cfg.WriteTimeout,
 		PoolSize:        cfg.PoolSize,
 		MinIdleConns:    cfg.MinIdleConns,
-		// Specifically for Redis maintenance
-		MaintNotificationsConfig: &maintnotifications.Config{
-			Mode:                       maintnotifications.ModeEnabled,
-			EndpointType:               maintnotifications.EndpointTypeExternalIP,
-			HandoffTimeout:             10 * time.Second,
-			RelaxedTimeout:             10 * time.Second,
-			PostHandoffRelaxedDuration: 10 * time.Second,
-			MaxHandoffRetries:          5,
-		},
 	})
 
 	c := &RedisClient{client}

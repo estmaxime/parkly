@@ -2,23 +2,24 @@ package application
 
 import (
 	"context"
+	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"strings"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/application/helpers"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
 )
 
 type ParkingRepository interface {
-	Create(ctx context.Context, parking *aggregates.Parking) error
-	GetByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
-	List(ctx context.Context) ([]*aggregates.Parking, error)
-	ListByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
-	Update(ctx context.Context, parking *aggregates.Parking) error
-	Delete(ctx context.Context, id uuid.UUID) error
+	CreateParking(ctx context.Context, parking *aggregates.Parking) error
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
+	ListParkings(ctx context.Context) ([]*aggregates.Parking, error)
+	ListParkingsByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
+	UpdateParking(ctx context.Context, parking *aggregates.Parking) error
+	DeleteParking(ctx context.Context, id uuid.UUID) error
 }
 
 type PhotoReadRepository interface {
@@ -28,52 +29,6 @@ type PhotoReadRepository interface {
 
 type ReviewReadRepository interface {
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error)
-}
-
-type ParkingDetails struct {
-	Parking     *aggregates.Parking
-	Photos      []*aggregates.ParkingPhoto
-	Reviews     []*aggregates.Review
-	RatingAvg   float64
-	RatingCount int
-}
-
-type CreateListingInput struct {
-	Title          string
-	Description    string
-	SpotType       entities.SpotType
-	MaxVehicleSize entities.VehicleSize
-	HourlyRate     *float64
-	DailyRate      *float64
-}
-
-type UpdateDetailsInput struct {
-	Title          *string
-	Description    *string
-	SpotType       *entities.SpotType
-	MaxVehicleSize *entities.VehicleSize
-}
-
-type UpdateLocationInput struct {
-	Address   string
-	Latitude  float64
-	Longitude float64
-}
-
-type UpdatePricingInput struct {
-	HourlyRate                  *float64
-	DailyRate                   *float64
-	MinimumBookingDurationHours *int
-}
-
-type UpdateRulesInput struct {
-	NoOvernightParking        *bool
-	OvernightRemovalTime      *string
-	RequiresCallBeforeArrival *bool
-	CallBeforeArrivalMinutes  *int64
-	RequiresEntryCode         *bool
-	EntryCode                 *string
-	EntryInstructions         *string
 }
 
 type ParkingService struct {
@@ -90,8 +45,8 @@ func NewParkingService(
 	return &ParkingService{parkings: parkings, photos: photos, reviews: reviews}
 }
 
-func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilter) ([]helpers.ExploreItem, error) {
-	all, err := s.parkings.List(ctx)
+func (s *ParkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error) {
+	all, err := s.parkings.ListParkings(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +55,7 @@ func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilte
 		f.PricingMode = "hour"
 	}
 
-	var items []helpers.ExploreItem
+	var items []dto.ExploreItem
 	for _, p := range all {
 		if !matchesFilters(p, f) {
 			continue
@@ -112,7 +67,7 @@ func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilte
 
 		var dist float64
 		if f.Lat != nil && f.Lng != nil {
-			dist = helpers.HaversineMeters(*f.Lat, *f.Lng, p.Location.Latitude, p.Location.Longitude)
+			dist = utils.HaversineMeters(*f.Lat, *f.Lng, p.Location.Latitude, p.Location.Longitude)
 			if f.RadiusM > 0 && dist > f.RadiusM {
 				continue
 			}
@@ -121,13 +76,13 @@ func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilte
 		avg, cnt := s.parkingRating(ctx, uuid.UUID(p.ID))
 		coverID := s.coverPhotoID(ctx, uuid.UUID(p.ID))
 
-		items = append(items, helpers.ExploreItem{
+		items = append(items, dto.ExploreItem{
 			ID:             uuid.UUID(p.ID),
 			Title:          p.Title,
 			AddressShort:   p.Location.Address,
 			Lat:            p.Location.Latitude,
 			Lng:            p.Location.Longitude,
-			PriceFrom:      helpers.PriceFrom(p, f.PricingMode),
+			PriceFrom:      dto.PriceFrom(p, f.PricingMode),
 			PricingMode:    f.PricingMode,
 			RatingAvg:      avg,
 			RatingCount:    cnt,
@@ -136,12 +91,12 @@ func (s *ParkingService) ExploreList(ctx context.Context, f helpers.ExploreFilte
 		})
 	}
 
-	helpers.SortExploreItems(items, f)
+	dto.SortExploreItems(items, f)
 	return items, nil
 }
 
-func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*ParkingDetails, error) {
-	p, err := s.parkings.GetByID(ctx, id)
+func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error) {
+	p, err := s.parkings.GetParkingByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +111,8 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*P
 		return nil, err
 	}
 
-	avg, cnt := helpers.AvgRating(reviews)
-	return &ParkingDetails{
+	avg, cnt := dto.AvgRating(reviews)
+	return &dto.ParkingDetails{
 		Parking:     p,
 		Photos:      photos,
 		Reviews:     reviews,
@@ -166,13 +121,13 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*P
 	}, nil
 }
 
-func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in CreateListingInput) (*aggregates.Parking, error) {
+func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregates.Parking, error) {
 	now := time.Now()
 	p := &aggregates.Parking{
 		ID:             entities.NewParkingID(),
 		OwnerID:        entities.UserID(ownerID),
 		Title:          in.Title,
-		Description:    helpers.ToStringPtr(in.Description),
+		Description:    utils.ToStringPtr(in.Description),
 		SpotType:       in.SpotType,
 		MaxVehicleSize: in.MaxVehicleSize,
 		Rate: entities.ParkingRate{
@@ -184,17 +139,17 @@ func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 		UpdatedAt: now,
 	}
 
-	if err := s.parkings.Create(ctx, p); err != nil {
+	if err := s.parkings.CreateParking(ctx, p); err != nil {
 		return nil, err
 	}
 	return p, nil
 }
 
 func (s *ParkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
-	return s.parkings.ListByOwnerID(ctx, ownerID)
+	return s.parkings.ListParkingsByOwnerID(ctx, ownerID)
 }
 
-func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*ParkingDetails, error) {
+func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*dto.ParkingDetails, error) {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return nil, err
@@ -210,8 +165,8 @@ func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.
 		return nil, err
 	}
 
-	avg, cnt := helpers.AvgRating(reviews)
-	return &ParkingDetails{
+	avg, cnt := dto.AvgRating(reviews)
+	return &dto.ParkingDetails{
 		Parking:     p,
 		Photos:      photos,
 		Reviews:     reviews,
@@ -220,7 +175,7 @@ func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.
 	}, nil
 }
 
-func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in UpdateDetailsInput) error {
+func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -230,7 +185,7 @@ func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parking
 		p.Title = *in.Title
 	}
 	if in.Description != nil {
-		p.Description = helpers.ToStringPtr(*in.Description)
+		p.Description = utils.ToStringPtr(*in.Description)
 	}
 	if in.SpotType != nil {
 		p.SpotType = *in.SpotType
@@ -240,10 +195,10 @@ func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parking
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.Update(ctx, p)
+	return s.parkings.UpdateParking(ctx, p)
 }
 
-func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in UpdateLocationInput) error {
+func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateLocationInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -255,10 +210,10 @@ func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID 
 		Longitude: in.Longitude,
 	}
 	p.UpdatedAt = time.Now()
-	return s.parkings.Update(ctx, p)
+	return s.parkings.UpdateParking(ctx, p)
 }
 
-func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in UpdatePricingInput) error {
+func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -268,23 +223,23 @@ func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 		if *in.HourlyRate <= 0 {
 			return errs.ErrPriceNotPositive("hourly rate must be positive")
 		}
-		p.Rate.HourlyRate = helpers.Float64Ptr(*in.HourlyRate)
+		p.Rate.HourlyRate = utils.Float64Ptr(*in.HourlyRate)
 	}
 	if in.DailyRate != nil {
 		if *in.DailyRate <= 0 {
 			return errs.ErrPriceNotPositive("daily rate must be positive")
 		}
-		p.Rate.DailyRate = helpers.Float64Ptr(*in.DailyRate)
+		p.Rate.DailyRate = utils.Float64Ptr(*in.DailyRate)
 	}
 	if in.MinimumBookingDurationHours != nil {
 		p.Rate.MinimumBookingDurationHours = *in.MinimumBookingDurationHours
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.Update(ctx, p)
+	return s.parkings.UpdateParking(ctx, p)
 }
 
-func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in UpdateRulesInput) error {
+func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -297,6 +252,7 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 	if in.NoOvernightParking != nil {
 		p.Rules.NoOvernightParking = *in.NoOvernightParking
 	}
+
 	if in.OvernightRemovalTime != nil {
 		for _, layout := range []string{"15:04:05", "15:04"} {
 			if t, parseErr := time.Parse(layout, *in.OvernightRemovalTime); parseErr == nil {
@@ -305,6 +261,7 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 			}
 		}
 	}
+
 	if in.RequiresCallBeforeArrival != nil {
 		p.Rules.RequiresCallBeforeArrival = *in.RequiresCallBeforeArrival
 	}
@@ -313,21 +270,29 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 		p.Rules.CallBeforeArrivalMinutes = &v
 	}
 	if in.EntryInstructions != nil {
-		p.Rules.EntryInstructions = helpers.ToStringPtr(*in.EntryInstructions)
+		p.Rules.EntryInstructions = utils.ToStringPtr(*in.EntryInstructions)
 	}
 	if in.RequiresEntryCode != nil {
 		p.Rules.RequiresEntryCode = *in.RequiresEntryCode
 	}
 	if in.EntryCode != nil {
-		p.Rules.EntryCode = helpers.ToStringPtr(*in.EntryCode)
+		p.Rules.EntryCode = utils.ToStringPtr(*in.EntryCode)
 	}
 
-	if p.Rules.RequiresEntryCode && !helpers.HasStringValue(p.Rules.EntryCode) {
+	if p.Rules.RequiresEntryCode && !utils.HasStringValue(p.Rules.EntryCode) {
 		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.Update(ctx, p)
+	return s.parkings.UpdateParking(ctx, p)
+}
+
+func (s *ParkingService) DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error {
+	p, err := s.ownerParking(ctx, ownerID, parkingID)
+	if err != nil {
+		return err
+	}
+	return s.parkings.DeleteParking(ctx, uuid.UUID(p.ID))
 }
 
 func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error {
@@ -345,16 +310,16 @@ func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 	if p.Title == "" || p.Location == nil || photoCount == 0 || !hasPricing {
 		return errs.ErrMissingRequiredFields("title, location, photos, and pricing fields are missing")
 	}
-	if p.Rules != nil && p.Rules.RequiresEntryCode && !helpers.HasStringValue(p.Rules.EntryCode) {
+	if p.Rules != nil && p.Rules.RequiresEntryCode && !utils.HasStringValue(p.Rules.EntryCode) {
 		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.Update(ctx, p)
+	return s.parkings.UpdateParking(ctx, p)
 }
 
 func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregates.Parking, error) {
-	p, err := s.parkings.GetByID(ctx, parkingID)
+	p, err := s.parkings.GetParkingByID(ctx, parkingID)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +334,7 @@ func (s *ParkingService) parkingRating(ctx context.Context, parkingID uuid.UUID)
 	if err != nil {
 		return 0, 0
 	}
-	return helpers.AvgRating(reviews)
+	return dto.AvgRating(reviews)
 }
 
 func (s *ParkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) *uuid.UUID {
@@ -387,7 +352,7 @@ func (s *ParkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) 
 	return &id
 }
 
-func matchesFilters(p *aggregates.Parking, f helpers.ExploreFilter) bool {
+func matchesFilters(p *aggregates.Parking, f dto.ExploreFilter) bool {
 	if f.Query != "" {
 		q := strings.ToLower(f.Query)
 		titleMatch := strings.Contains(strings.ToLower(p.Title), q)
@@ -398,7 +363,7 @@ func matchesFilters(p *aggregates.Parking, f helpers.ExploreFilter) bool {
 	}
 
 	if f.VehicleType != "" {
-		if helpers.VehicleSizeRank(entities.VehicleSize(f.VehicleType)) > helpers.VehicleSizeRank(p.MaxVehicleSize) {
+		if dto.VehicleSizeRank(entities.VehicleSize(f.VehicleType)) > dto.VehicleSizeRank(p.MaxVehicleSize) {
 			return false
 		}
 	}
@@ -407,7 +372,7 @@ func matchesFilters(p *aggregates.Parking, f helpers.ExploreFilter) bool {
 		return false
 	}
 
-	price := helpers.PriceFrom(p, f.PricingMode)
+	price := dto.PriceFrom(p, f.PricingMode)
 	if f.PriceMin != nil && price < *f.PriceMin {
 		return false
 	}

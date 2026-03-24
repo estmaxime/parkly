@@ -17,17 +17,17 @@ import (
 
 // TODO: remake queries, delete parkingPhotoColumns
 
-type ParkingPhotoPostgresRepo struct {
+type parkingPhotoRepo struct {
 	db *pg.DB
 }
 
 var parkingPhotoColumns = []string{"id", "parking_id", "image", "is_cover", "sort_order"}
 
-func NewParkingPhotoPostgresRepo(db *pg.DB) *ParkingPhotoPostgresRepo {
-	return &ParkingPhotoPostgresRepo{db: db}
+func NewParkingPhotoRepository(db *pg.DB) *parkingPhotoRepo {
+	return &parkingPhotoRepo{db: db}
 }
 
-func (r *ParkingPhotoPostgresRepo) Create(ctx context.Context, photo *aggregates.ParkingPhoto) error {
+func (r *parkingPhotoRepo) Create(ctx context.Context, photo *aggregates.ParkingPhoto) error {
 	photoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
 
 	query, args, err := r.db.Builder.
@@ -46,7 +46,7 @@ func (r *ParkingPhotoPostgresRepo) Create(ctx context.Context, photo *aggregates
 	return nil
 }
 
-func (r *ParkingPhotoPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregates.ParkingPhoto, error) {
+func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregates.ParkingPhoto, error) {
 	query, args, err := r.db.Builder.
 		Select(parkingPhotoColumns...).
 		From("parking_photos").
@@ -68,7 +68,7 @@ func (r *ParkingPhotoPostgresRepo) GetByID(ctx context.Context, id uuid.UUID) (*
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *ParkingPhotoPostgresRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error) {
+func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error) {
 	query, args, err := r.db.Builder.
 		Select(parkingPhotoColumns...).
 		From("parking_photos").
@@ -101,7 +101,7 @@ func (r *ParkingPhotoPostgresRepo) GetByParkingID(ctx context.Context, parkingID
 	return out, nil
 }
 
-func (r *ParkingPhotoPostgresRepo) Update(ctx context.Context, photo *aggregates.ParkingPhoto) error {
+func (r *parkingPhotoRepo) Update(ctx context.Context, photo *aggregates.ParkingPhoto) error {
 	parkingPhotoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
 
 	query, args, err := r.db.Builder.
@@ -123,7 +123,7 @@ func (r *ParkingPhotoPostgresRepo) Update(ctx context.Context, photo *aggregates
 	return nil
 }
 
-func (r *ParkingPhotoPostgresRepo) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *parkingPhotoRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	query, args, err := r.db.Builder.
 		Delete("parking_photos").
 		Where(sq.Eq{"id": id}).
@@ -138,7 +138,7 @@ func (r *ParkingPhotoPostgresRepo) Delete(ctx context.Context, id uuid.UUID) err
 	return nil
 }
 
-func (r *ParkingPhotoPostgresRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
+func (r *parkingPhotoRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
 	query, args, err := r.db.Builder.
 		Select("count(*)").
 		From("parking_photos").
