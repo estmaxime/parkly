@@ -21,6 +21,7 @@ WORKDIR /go/src/parkly
 
 COPY --from=builder /go/src/parkly/bin/parkly ./bin/parkly
 COPY --from=builder /go/src/parkly/configs ./configs
+COPY --from=builder /go/src/parkly/db ./db
 
 RUN addgroup -g 1001 nonroot && \
     adduser -D -u 1001 -G nonroot nonroot && \
