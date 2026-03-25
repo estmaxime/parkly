@@ -31,10 +31,10 @@ const (
 
 type OAuthHandlerConfig struct {
 	ClientID             string        `yaml:"client_id" env:"GOOGLE_CLIENT_ID" validate:"required"`
-	ClientSecret         string        `yaml:"client_secret" env:"GOOGLE_CLIENT_SECRET" validate:"required"`
-	RedirectURL          string        `yaml:"redirect_url" env:"GOOGLE_REDIRECT_URL" env-default:"http://localhost:8080/api/oauth/google/callback" validate:"required,url"`
-	AccessTokenDuration  time.Duration `yaml:"access_token_duration"`
-	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration"`
+	ClientSecret         string        `env:"GOOGLE_CLIENT_SECRET" validate:"required"`
+	RedirectURL          string        `yaml:"redirect_url" env:"GOOGLE_REDIRECT_URL" env-default:"http://localhost:8080/api/oauth/google/callback" validate:"url"`
+	AccessTokenDuration  time.Duration `yaml:"access_token_duration" env-default:"15m" validate:"gt=0"`
+	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration" env-default:"168h" validate:"gt=0"`
 }
 
 type GoogleUserInfo struct {

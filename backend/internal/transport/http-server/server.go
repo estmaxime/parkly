@@ -29,11 +29,12 @@ func NewServer(cfg ServerConfig, handler http.Handler, logger *zap.Logger) *Serv
 	addr := fmt.Sprintf("%s:%s", cfg.Host, cfg.Port)
 	return &Server{
 		srv: &http.Server{
-			Addr:         addr,
-			Handler:      handler,
-			ReadTimeout:  cfg.RWTimeout,
-			WriteTimeout: cfg.RWTimeout,
-			IdleTimeout:  cfg.IdleTimeout,
+			Addr:              addr,
+			Handler:           handler,
+			ReadHeaderTimeout: cfg.RWTimeout,
+			ReadTimeout:       cfg.RWTimeout,
+			WriteTimeout:      cfg.RWTimeout,
+			IdleTimeout:       cfg.IdleTimeout,
 		},
 		logger: logger,
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
 	"github.com/labstack/echo/v4"
+	echomiddleware "github.com/labstack/echo/v4/middleware"
 	"go.uber.org/zap"
 )
 
@@ -93,6 +94,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 func (r *Router) initRoutes() {
+	r.e.Use(echomiddleware.Recover())
 	api := r.e.Group("/api", middleware.IncludeLogger(r.logger), middleware.RequestID())
 
 	r.initUserRoutes(api)
