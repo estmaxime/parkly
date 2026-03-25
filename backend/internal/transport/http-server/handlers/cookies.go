@@ -14,9 +14,9 @@ const (
 )
 
 type JWTConfig struct {
-	SigningKey           string        `yaml:"signing_key"            env:"SIGNING_KEY"          validate:"required"`
-	AccessTokenDuration  time.Duration `yaml:"access_token_duration"  env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,min=0"`
-	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,min=0"`
+	SigningKey           string        `env:"SIGNING_KEY"          validate:"required"`
+	AccessTokenDuration  time.Duration `yaml:"access_token_duration"  env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"gt=0"`
+	RefreshTokenDuration time.Duration `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"gt=0"`
 }
 
 type CookieConfig struct {

@@ -38,6 +38,7 @@ func HasStringValue(value *string) bool {
 	return value != nil && *value != ""
 }
 
+// HaversineMeters calculates the distance in meters between two points specified by their latitude and longitude using the Haversine formula.
 func HaversineMeters(lat1, lng1, lat2, lng2 float64) float64 {
 	const R = 6_371_000
 	dLat := degToRad(lat2 - lat1)

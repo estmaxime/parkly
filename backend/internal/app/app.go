@@ -95,8 +95,7 @@ func InitApp(configPath string) (*App, error) {
 		&cookieConfig,
 		&cfg.JWT,
 	)
-
-	// TODO: implement parking service and pass it here
+	
 	parkingHandler := handlers.NewParkingHandler(parkingService, l)
 	parkingPhotoHandler := handlers.NewParkingPhotoHandler(parkingPhotoService, l)
 	reviewHandler := handlers.NewReviewHandler(reviewService, l)

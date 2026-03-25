@@ -12,15 +12,13 @@ import (
 	"log"
 )
 
-// TODO: migrations with go-migrate
-
 type Config struct {
-	DB          postgres.Config             `yaml:"db"`
-	RedisConfig redis.Config                `yaml:"redis"             `
-	JWT         handlers.JWTConfig          `yaml:"jwt"                 `
+	DB          postgres.Config             `yaml:"db" validate:"required"`
+	RedisConfig redis.Config                `yaml:"redis" validate:"required"`
+	JWT         handlers.JWTConfig          `yaml:"jwt" validate:"required"`
 	Cookie      handlers.CookieConfig       `yaml:"cookie"`
-	GoogleOAuth handlers.OAuthHandlerConfig `yaml:"google_oauth"`
-	HTTP        httpserver.ServerConfig     `yaml:"http_server"         `
+	GoogleOAuth handlers.OAuthHandlerConfig `yaml:"google_oauth" validate:"required"`
+	HTTP        httpserver.ServerConfig     `yaml:"http_server" validate:"required"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {

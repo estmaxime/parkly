@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-parkly}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-parkly}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -44,28 +44,8 @@ services:
         condition: service_healthy
     ports:
       - "${HTTP_PORT:-8080}:8080"
-    environment:
-      # Postgres
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:-parkly}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      POSTGRES_MIN_CONNS: ${POSTGRES_MIN_CONNS:-2}
-      POSTGRES_MAX_CONNS: ${POSTGRES_MAX_CONNS:-10}
-      POSTGRES_MIG_PATH: /go/src/parkly/db/migrations
-      # Redis
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-      # Auth
-      SIGNING_KEY: ${SIGNING_KEY:?SIGNING_KEY is required}
-      # Google OAuth (optional)
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      # HTTP server — bind on all interfaces inside the container
-      HTTP_HOST: 0.0.0.0
-      HTTP_PORT: "8080"
+    env_file:
+      - .env
 
 volumes:
   postgres_data:
