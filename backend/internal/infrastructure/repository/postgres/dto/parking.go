@@ -47,8 +47,8 @@ func (p *ParkingDBDTO) Values() []any {
 
 func ParkingDBDTOFromEntity(p *aggregates.Parking) *ParkingDBDTO {
 	d := &ParkingDBDTO{
-		ID:                          uuid.UUID(p.ID),
-		OwnerID:                     uuid.UUID(p.OwnerID),
+		ID:                          p.ID.UUID(),
+		OwnerID:                     p.OwnerID.UUID(),
 		Title:                       p.Title,
 		Description:                 stringPtrToNullString(p.Description),
 		SpotType:                    string(p.SpotType),

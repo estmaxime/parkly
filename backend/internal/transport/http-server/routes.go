@@ -49,6 +49,9 @@ type ParkingPhotoHandler interface {
 }
 
 type ReviewHandler interface {
+	CreateReview(c echo.Context) error
+	GetReviewByID(c echo.Context) error
+	GetReviewsByParkingID(c echo.Context) error
 	DeleteReview(c echo.Context) error
 }
 
@@ -102,6 +105,7 @@ func (r *Router) initRoutes() {
 	r.initParkingRoutes(api)
 	r.initParkingPhotoRoutes(api)
 	r.initAdminRoutes(api)
+	r.initReviewRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -177,4 +181,16 @@ func (r *Router) initAdminRoutes(api *echo.Group) {
 
 	parkings := admin.Group("/parkings")
 	parkings.DELETE("/:id", r.parkingHandler.DeleteParking)
+}
+
+func (r *Router) initReviewRoutes(api *echo.Group) {
+	if r.reviewHandler == nil {
+		return
+	}
+
+	g := api.Group("/reviews", middleware.JWTAuth(r.signingKey, r.logger))
+	g.DELETE("/:id", r.reviewHandler.DeleteReview)
+	g.GET("/:id", r.reviewHandler.GetReviewByID)
+	g.GET("/parking/:parking_id", r.reviewHandler.GetReviewsByParkingID)
+	g.POST("", r.reviewHandler.CreateReview)
 }

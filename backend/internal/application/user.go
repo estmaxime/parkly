@@ -23,6 +23,12 @@ type UserRepository interface {
 	GetByEmail(ctx context.Context, email string) (*entities.User, error)
 }
 
+type UserCache interface {
+	SetUser(ctx context.Context, user *entities.User) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
+	DeleteUser(ctx context.Context, id uuid.UUID) error
+}
+
 type RefreshTokenRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error
 	GetUserByToken(ctx context.Context, token string) (uuid.UUID, error)
@@ -42,6 +48,7 @@ type TokenPair struct {
 
 type userService struct {
 	repo                 UserRepository
+	cache                UserCache
 	refreshTokenRepo     RefreshTokenRepository
 	oauthProviderRepo    OAuthProviderRepository
 	signingKey           []byte
@@ -53,6 +60,7 @@ func NewUserService(
 	repo UserRepository,
 	refreshTokenRepo RefreshTokenRepository,
 	oauthProviderRepo OAuthProviderRepository,
+	cache UserCache,
 	signingKey string,
 	accessTokenDuration time.Duration,
 	refreshTokenDuration time.Duration,
@@ -60,6 +68,7 @@ func NewUserService(
 	return &userService{
 		repo:                 repo,
 		refreshTokenRepo:     refreshTokenRepo,
+		cache:                cache,
 		oauthProviderRepo:    oauthProviderRepo,
 		signingKey:           []byte(signingKey),
 		accessTokenDuration:  accessTokenDuration,
@@ -116,7 +125,7 @@ func (s *userService) Login(ctx context.Context, email, password string) (*Token
 		return nil, errs.ErrWrongPassword("provided password does not match")
 	}
 
-	tokens, err := s.generateTokenPair(ctx, uuid.UUID(user.ID), string(user.Role))
+	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), string(user.Role))
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
 	}
@@ -139,10 +148,10 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 
 	existingUser, err := s.repo.GetByEmail(ctx, email)
 	if err == nil {
-		if linkErr := s.oauthProviderRepo.Link(ctx, uuid.UUID(existingUser.ID), provider, providerUserID); linkErr != nil {
+		if linkErr := s.oauthProviderRepo.Link(ctx, existingUser.ID.UUID(), provider, providerUserID); linkErr != nil {
 			return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
 		}
-		return s.generateTokenPair(ctx, uuid.UUID(existingUser.ID), string(existingUser.Role))
+		return s.generateTokenPair(ctx, existingUser.ID.UUID(), string(existingUser.Role))
 	}
 
 	user, err := entities.NewOAuthUser(firstname, lastname, email, entities.UserRoleRegular)
@@ -179,7 +188,7 @@ func (s *userService) RefreshTokens(ctx context.Context, refreshToken string) (*
 		return nil, errs.MapRepoError(err)
 	}
 
-	tokens, err := s.generateTokenPair(ctx, uuid.UUID(user.ID), string(user.Role))
+	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), string(user.Role))
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
 	}
@@ -196,17 +205,27 @@ func (s *userService) Logout(ctx context.Context, refreshToken string) error {
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
-	err := s.repo.Delete(ctx, id)
-	if err != nil {
+	if err := s.repo.Delete(ctx, id); err != nil {
 		return errs.MapRepoError(err)
+	}
+	if s.cache != nil {
+		_ = s.cache.DeleteUser(ctx, id)
 	}
 	return nil
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
+	if s.cache != nil {
+		if cached, err := s.cache.GetByID(ctx, id); err == nil {
+			return cached, nil
+		}
+	}
 	user, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
+	}
+	if s.cache != nil {
+		_ = s.cache.SetUser(ctx, user)
 	}
 	return user, nil
 }
@@ -230,7 +249,13 @@ func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 	if err = user.UpdateLastname(lastname); err != nil {
 		return errs.NewAppError("invalid lastname", errs.ErrorValidationFailed, err)
 	}
-	return errs.MapRepoError(s.repo.Update(ctx, user))
+	if err = errs.MapRepoError(s.repo.Update(ctx, user)); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.DeleteUser(ctx, id)
+	}
+	return nil
 }
 
 func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role string) (*TokenPair, error) {

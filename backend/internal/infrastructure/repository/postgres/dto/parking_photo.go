@@ -17,7 +17,7 @@ type ParkingPhotoDBDTO struct {
 func ParkingPhotoDBDTOFromEntity(p *aggregates.ParkingPhoto) *ParkingPhotoDBDTO {
 	return &ParkingPhotoDBDTO{
 		ID:        p.ID,
-		ParkingID: uuid.UUID(p.ParkingID),
+		ParkingID: p.ParkingID.UUID(),
 		Image:     p.Image,
 		IsCover:   p.IsCover,
 		SortOrder: p.SortOrder,

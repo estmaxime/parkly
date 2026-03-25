@@ -13,6 +13,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
+	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handlers"
 	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -67,19 +68,26 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoRepo := postgres.NewParkingPhotoRepository(store)
 	reviewRepo := postgres.NewReviewRepository(store)
 
+	// Cache repositories
+	userCacheRepo := redisrepo.NewUserRepository(rds, cfg.CacheTTL.User)
+	parkingCacheRepo := redisrepo.NewParkingRepository(rds, cfg.CacheTTL.Parking)
+	photoCacheRepo := redisrepo.NewParkingPhotoRepository(rds, cfg.CacheTTL.ParkingPhoto)
+	reviewCacheRepo := redisrepo.NewReviewRepository(rds, cfg.CacheTTL.Review)
+
 	// Services
 	userService := application.NewUserService(
 		userRepo,
 		refreshTokenRepo,
 		oauthProviderRepo,
+		userCacheRepo,
 		cfg.JWT.SigningKey,
 		cfg.JWT.AccessTokenDuration,
 		cfg.JWT.RefreshTokenDuration,
 	)
 
-	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo)
-	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo)
-	reviewService := application.NewReviewService(reviewRepo)
+	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo, parkingCacheRepo)
+	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo, photoCacheRepo)
+	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)
 
 	// Cookie settings
 	cookieConfig := handlers.CookieConfig{
@@ -95,7 +103,6 @@ func InitApp(configPath string) (*App, error) {
 		&cookieConfig,
 		&cfg.JWT,
 	)
-	
 	parkingHandler := handlers.NewParkingHandler(parkingService, l)
 	parkingPhotoHandler := handlers.NewParkingPhotoHandler(parkingPhotoService, l)
 	reviewHandler := handlers.NewReviewHandler(reviewService, l)

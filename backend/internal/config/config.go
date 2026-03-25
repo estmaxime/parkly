@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handlers"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
@@ -19,6 +20,7 @@ type Config struct {
 	Cookie      handlers.CookieConfig       `yaml:"cookie"`
 	GoogleOAuth handlers.OAuthHandlerConfig `yaml:"google_oauth" validate:"required"`
 	HTTP        httpserver.ServerConfig     `yaml:"http_server" validate:"required"`
+	CacheTTL    redisRepo.TTL               `yaml:"cache_ttl" validate:"required"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {

@@ -19,3 +19,27 @@ func NewParkingID() ParkingID {
 func NewReviewID() ReviewID {
 	return ReviewID(uuid.New())
 }
+
+func (u UserID) String() string {
+	return uuid.UUID(u).String()
+}
+
+func (p ParkingID) String() string {
+	return uuid.UUID(p).String()
+}
+
+func (r ReviewID) String() string {
+	return uuid.UUID(r).String()
+}
+
+func (u UserID) UUID() uuid.UUID {
+	return uuid.UUID(u)
+}
+
+func (p ParkingID) UUID() uuid.UUID {
+	return uuid.UUID(p)
+}
+
+func (r ReviewID) UUID() uuid.UUID {
+	return uuid.UUID(r)
+}

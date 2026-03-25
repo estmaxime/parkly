@@ -103,6 +103,5 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	if err = h.service.DeletePhoto(c.Request().Context(), ownerID, parkingID, photoID); err != nil {
 		return handleError(c, err, h.l)
 	}
-	
 	return c.JSON(http.StatusOK, map[string]string{"message": "parking photo deleted"})
 }
