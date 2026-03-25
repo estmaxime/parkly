@@ -7,4 +7,5 @@ var (
 	ErrCacheUnavailable = errors.New("redis is unavailable, network error")
 	ErrOpTimeout        = errors.New("operation timeout")
 	ErrInvalidCmd       = errors.New("invalid command provided, abort")
+	ErrUnknown          = errors.New("unknown error occurred")
 )

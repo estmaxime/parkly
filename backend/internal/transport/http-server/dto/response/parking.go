@@ -2,7 +2,6 @@ package response
 
 import (
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/google/uuid"
 	"time"
 )
 
@@ -42,8 +41,8 @@ type ParkingDetailsResponse struct {
 
 func ParkingFromEntity(p *aggregates.Parking) ParkingResponse {
 	pr := ParkingResponse{
-		ID:                          uuid.UUID(p.ID).String(),
-		OwnerID:                     uuid.UUID(p.OwnerID).String(),
+		ID:                          p.ID.String(),
+		OwnerID:                     p.OwnerID.String(),
 		Title:                       p.Title,
 		Description:                 p.Description,
 		SpotType:                    string(p.SpotType),

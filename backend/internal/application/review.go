@@ -13,28 +13,77 @@ type ReviewRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-type ReviewService struct {
-	repo ReviewRepository
+type ReviewCache interface {
+	GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error)
+	SetReview(ctx context.Context, review *aggregates.Review) error
+	GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error)
+	SetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID, reviews []*aggregates.Review) error
+	DeleteReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) error
+	InvalidateReview(ctx context.Context, reviewID uuid.UUID, parkingID uuid.UUID) error
 }
 
-func NewReviewService(repo ReviewRepository) *ReviewService {
-	return &ReviewService{
-		repo: repo,
+type reviewService struct {
+	repo  ReviewRepository
+	cache ReviewCache
+}
+
+func NewReviewService(repo ReviewRepository, cache ReviewCache) *reviewService {
+	return &reviewService{repo: repo, cache: cache}
+}
+
+func (s *reviewService) CreateReview(ctx context.Context, review *aggregates.Review) (uuid.UUID, error) {
+	id, err := s.repo.Create(ctx, review)
+	if err != nil {
+		return uuid.Nil, err
 	}
+	if s.cache != nil {
+		_ = s.cache.DeleteReviewsByParkingID(ctx, review.ParkingID.UUID())
+	}
+	return id, nil
 }
 
-func (s *ReviewService) CreateReview(ctx context.Context, review *aggregates.Review) (uuid.UUID, error) {
-	return s.repo.Create(ctx, review)
+func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error) {
+	if s.cache != nil {
+		if cached, err := s.cache.GetReviewByID(ctx, id); err == nil {
+			return cached, nil
+		}
+	}
+	review, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.SetReview(ctx, review)
+	}
+	return review, nil
 }
 
-func (s *ReviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error) {
-	return s.repo.GetByID(ctx, id)
+func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error) {
+	if s.cache != nil {
+		if cached, err := s.cache.GetReviewsByParkingID(ctx, parkingID); err == nil {
+			return cached, nil
+		}
+	}
+	reviews, err := s.repo.GetByParkingID(ctx, parkingID)
+	if err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.SetReviewsByParkingID(ctx, parkingID, reviews)
+	}
+	return reviews, nil
 }
 
-func (s *ReviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error) {
-	return s.repo.GetByParkingID(ctx, parkingID)
-}
-
-func (s *ReviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
-	return s.repo.Delete(ctx, id)
+func (s *reviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
+	review, err := s.GetReviewByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err = s.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateReview(ctx, id, review.ParkingID.UUID())
+	}
+	return nil
 }

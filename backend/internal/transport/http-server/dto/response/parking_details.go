@@ -2,7 +2,6 @@ package response
 
 import (
 	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/google/uuid"
 	"time"
 )
 
@@ -55,7 +54,7 @@ func ParkingDetailsFromService(details *dto.ParkingDetails) *ParkingDetailsRespo
 	for _, photo := range details.Photos {
 		photos = append(photos, ParkingPhotoResponse{
 			ID:        photo.ID.String(),
-			ParkingID: uuid.UUID(photo.ParkingID).String(),
+			ParkingID: photo.ParkingID.String(),
 			Image:     photo.Image,
 			IsCover:   photo.IsCover,
 			SortOrder: photo.SortOrder,
@@ -65,9 +64,9 @@ func ParkingDetailsFromService(details *dto.ParkingDetails) *ParkingDetailsRespo
 	reviews := make([]ReviewResponse, 0, len(details.Reviews))
 	for _, review := range details.Reviews {
 		reviews = append(reviews, ReviewResponse{
-			ID:              uuid.UUID(review.ID).String(),
-			ParkingID:       uuid.UUID(review.ParkingID).String(),
-			UserID:          uuid.UUID(review.UserID).String(),
+			ID:              review.ID.String(),
+			ParkingID:       review.ParkingID.String(),
+			UserID:          review.UserID.String(),
 			Rating:          review.Rating,
 			ReviewText:      review.Description,
 			EasyAccess:      review.Perks.EasyAccess,

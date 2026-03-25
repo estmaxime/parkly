@@ -31,24 +31,53 @@ type ReviewReadRepository interface {
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error)
 }
 
-type ParkingService struct {
+type ParkingCache interface {
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
+	SetParking(ctx context.Context, parking *aggregates.Parking) error
+	GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
+	SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*aggregates.Parking) error
+	DeleteParkingList(ctx context.Context, ownerID uuid.UUID) error
+	GetExploreList(ctx context.Context) ([]*aggregates.Parking, error)
+	SetExploreList(ctx context.Context, parkings []*aggregates.Parking, ttl time.Duration) error
+	DeleteExploreList(ctx context.Context) error
+	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
+}
+
+const exploreListTTL = 5 * time.Minute
+
+type parkingService struct {
 	parkings ParkingRepository
 	photos   PhotoReadRepository
 	reviews  ReviewReadRepository
+	cache    ParkingCache
 }
 
 func NewParkingService(
 	parkings ParkingRepository,
 	photos PhotoReadRepository,
 	reviews ReviewReadRepository,
-) *ParkingService {
-	return &ParkingService{parkings: parkings, photos: photos, reviews: reviews}
+	cache ParkingCache,
+) *parkingService {
+	return &parkingService{parkings: parkings, photos: photos, reviews: reviews, cache: cache}
 }
 
-func (s *ParkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error) {
-	all, err := s.parkings.ListParkings(ctx)
-	if err != nil {
-		return nil, err
+func (s *parkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error) {
+	var all []*aggregates.Parking
+
+	if s.cache != nil {
+		if cached, err := s.cache.GetExploreList(ctx); err == nil {
+			all = cached
+		}
+	}
+	if all == nil {
+		var err error
+		all, err = s.parkings.ListParkings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if s.cache != nil {
+			_ = s.cache.SetExploreList(ctx, all, exploreListTTL)
+		}
 	}
 
 	if f.PricingMode == "" {
@@ -73,11 +102,11 @@ func (s *ParkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) (
 			}
 		}
 
-		avg, cnt := s.parkingRating(ctx, uuid.UUID(p.ID))
-		coverID := s.coverPhotoID(ctx, uuid.UUID(p.ID))
+		avg, cnt := s.parkingRating(ctx, p.ID.UUID())
+		coverID := s.coverPhotoID(ctx, p.ID.UUID())
 
 		items = append(items, dto.ExploreItem{
-			ID:             uuid.UUID(p.ID),
+			ID:             p.ID.UUID(),
 			Title:          p.Title,
 			AddressShort:   p.Location.Address,
 			Lat:            p.Location.Latitude,
@@ -95,18 +124,18 @@ func (s *ParkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) (
 	return items, nil
 }
 
-func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error) {
-	p, err := s.parkings.GetParkingByID(ctx, id)
+func (s *parkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error) {
+	p, err := s.cachedParking(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
-	photos, err := s.photos.GetByParkingID(ctx, uuid.UUID(p.ID))
+	photos, err := s.photos.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
 		return nil, err
 	}
 
-	reviews, err := s.reviews.GetByParkingID(ctx, uuid.UUID(p.ID))
+	reviews, err := s.reviews.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +150,7 @@ func (s *ParkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*d
 	}, nil
 }
 
-func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregates.Parking, error) {
+func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregates.Parking, error) {
 	now := time.Now()
 	p := &aggregates.Parking{
 		ID:             entities.NewParkingID(),
@@ -142,25 +171,41 @@ func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	if err := s.parkings.CreateParking(ctx, p); err != nil {
 		return nil, err
 	}
+	if s.cache != nil {
+		_ = s.cache.DeleteParkingList(ctx, ownerID)
+		_ = s.cache.DeleteExploreList(ctx)
+	}
 	return p, nil
 }
 
-func (s *ParkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
-	return s.parkings.ListParkingsByOwnerID(ctx, ownerID)
+func (s *parkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
+	if s.cache != nil {
+		if cached, err := s.cache.GetParkingList(ctx, ownerID); err == nil {
+			return cached, nil
+		}
+	}
+	parkings, err := s.parkings.ListParkingsByOwnerID(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.SetParkingList(ctx, ownerID, parkings)
+	}
+	return parkings, nil
 }
 
-func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*dto.ParkingDetails, error) {
+func (s *parkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*dto.ParkingDetails, error) {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return nil, err
 	}
 
-	photos, err := s.photos.GetByParkingID(ctx, uuid.UUID(p.ID))
+	photos, err := s.photos.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
 		return nil, err
 	}
 
-	reviews, err := s.reviews.GetByParkingID(ctx, uuid.UUID(p.ID))
+	reviews, err := s.reviews.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +220,7 @@ func (s *ParkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.
 	}, nil
 }
 
-func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error {
+func (s *parkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -195,10 +240,16 @@ func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parking
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.UpdateParking(ctx, p)
+	if err = s.parkings.UpdateParking(ctx, p); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
+	return nil
 }
 
-func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateLocationInput) error {
+func (s *parkingService) UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateLocationInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -210,10 +261,16 @@ func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID 
 		Longitude: in.Longitude,
 	}
 	p.UpdatedAt = time.Now()
-	return s.parkings.UpdateParking(ctx, p)
+	if err = s.parkings.UpdateParking(ctx, p); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
+	return nil
 }
 
-func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error {
+func (s *parkingService) UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -236,10 +293,16 @@ func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.UpdateParking(ctx, p)
+	if err = s.parkings.UpdateParking(ctx, p); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
+	return nil
 }
 
-func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error {
+func (s *parkingService) UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -284,24 +347,36 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.UpdateParking(ctx, p)
+	if err = s.parkings.UpdateParking(ctx, p); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
+	return nil
 }
 
-func (s *ParkingService) DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error {
+func (s *parkingService) DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
 	}
-	return s.parkings.DeleteParking(ctx, uuid.UUID(p.ID))
+	if err = s.parkings.DeleteParking(ctx, p.ID.UUID()); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, p.ID.UUID(), ownerID)
+	}
+	return nil
 }
 
-func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error {
+func (s *parkingService) PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
 	}
 
-	photoCount, err := s.photos.CountByParkingID(ctx, uuid.UUID(p.ID))
+	photoCount, err := s.photos.CountByParkingID(ctx, p.ID.UUID())
 	if err != nil {
 		return err
 	}
@@ -315,21 +390,44 @@ func (s *ParkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 	}
 
 	p.UpdatedAt = time.Now()
-	return s.parkings.UpdateParking(ctx, p)
+	if err = s.parkings.UpdateParking(ctx, p); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
+	return nil
 }
 
-func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregates.Parking, error) {
-	p, err := s.parkings.GetParkingByID(ctx, parkingID)
+// cachedParking tries cache first, falls back to DB, populates cache on miss.
+func (s *parkingService) cachedParking(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
+	if s.cache != nil {
+		if cached, err := s.cache.GetParkingByID(ctx, id); err == nil {
+			return cached, nil
+		}
+	}
+	p, err := s.parkings.GetParkingByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if uuid.UUID(p.OwnerID) != ownerID {
+	if s.cache != nil {
+		_ = s.cache.SetParking(ctx, p)
+	}
+	return p, nil
+}
+
+func (s *parkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregates.Parking, error) {
+	p, err := s.cachedParking(ctx, parkingID)
+	if err != nil {
+		return nil, err
+	}
+	if p.OwnerID.UUID() != ownerID {
 		return nil, errs.ErrNotOwner("user does not own this parking spot")
 	}
 	return p, nil
 }
 
-func (s *ParkingService) parkingRating(ctx context.Context, parkingID uuid.UUID) (float64, int) {
+func (s *parkingService) parkingRating(ctx context.Context, parkingID uuid.UUID) (float64, int) {
 	reviews, err := s.reviews.GetByParkingID(ctx, parkingID)
 	if err != nil {
 		return 0, 0
@@ -337,7 +435,7 @@ func (s *ParkingService) parkingRating(ctx context.Context, parkingID uuid.UUID)
 	return dto.AvgRating(reviews)
 }
 
-func (s *ParkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) *uuid.UUID {
+func (s *parkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) *uuid.UUID {
 	photos, err := s.photos.GetByParkingID(ctx, parkingID)
 	if err != nil || len(photos) == 0 {
 		return nil

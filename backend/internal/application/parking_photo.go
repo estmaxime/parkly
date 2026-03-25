@@ -24,16 +24,22 @@ type ParkingOwnerChecker interface {
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
 }
 
-type ParkingPhotoService struct {
+type ParkingPhotoCache interface {
+	DeletePhotosByParkingID(ctx context.Context, parkingID uuid.UUID) error
+	InvalidatePhoto(ctx context.Context, photoID uuid.UUID, parkingID uuid.UUID) error
+}
+
+type parkingPhotoService struct {
 	photos   ParkingPhotoRepository
 	parkings ParkingOwnerChecker
+	cache    ParkingPhotoCache
 }
 
-func NewParkingPhotoService(photos ParkingPhotoRepository, parkings ParkingOwnerChecker) *ParkingPhotoService {
-	return &ParkingPhotoService{photos: photos, parkings: parkings}
+func NewParkingPhotoService(photos ParkingPhotoRepository, parkings ParkingOwnerChecker, cache ParkingPhotoCache) *parkingPhotoService {
+	return &parkingPhotoService{photos: photos, parkings: parkings, cache: cache}
 }
 
-func (s *ParkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error) {
+func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error) {
 	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
 		return nil, err
 	}
@@ -54,14 +60,17 @@ func (s *ParkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 		SortOrder: count + 1,
 	}
 
-	if err := s.photos.Create(ctx, photo); err != nil {
+	if err = s.photos.Create(ctx, photo); err != nil {
 		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
 	}
 	return photo, nil
 }
 
 // TODO: many photos returning instead of one
-func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
+func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
 	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
 		return err
 	}
@@ -70,7 +79,7 @@ func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 	if err != nil {
 		return errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
 	}
-	if uuid.UUID(photo.ParkingID) != parkingID {
+	if photo.ParkingID.UUID() != parkingID {
 		return errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
 	}
 
@@ -95,10 +104,16 @@ func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 		photo.SortOrder = *sortOrder
 	}
 
-	return s.photos.Update(ctx, photo)
+	if err = s.photos.Update(ctx, photo); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
+	}
+	return nil
 }
 
-func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID) error {
+func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID) error {
 	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
 		return err
 	}
@@ -107,7 +122,7 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 	if err != nil {
 		return errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
 	}
-	if uuid.UUID(photo.ParkingID) != parkingID {
+	if photo.ParkingID.UUID() != parkingID {
 		return errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
 	}
 
@@ -115,6 +130,9 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 
 	if err = s.photos.Delete(ctx, photoID); err != nil {
 		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
 	}
 
 	if wasCover {
@@ -128,12 +146,12 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 	return nil
 }
 
-func (s *ParkingPhotoService) checkOwnership(ctx context.Context, ownerID, parkingID uuid.UUID) error {
+func (s *parkingPhotoService) checkOwnership(ctx context.Context, ownerID, parkingID uuid.UUID) error {
 	p, err := s.parkings.GetParkingByID(ctx, parkingID)
 	if err != nil {
 		return err
 	}
-	if uuid.UUID(p.OwnerID) != ownerID {
+	if p.OwnerID.UUID() != ownerID {
 		return errs.ErrNotOwner("only the owner of the parking can manage its photos")
 	}
 	return nil
