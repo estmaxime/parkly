@@ -68,6 +68,7 @@ func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggreg
 	return parkingDTO.ToEntity(), nil
 }
 
+// TODO: add filter handling
 func (r *parkingRepo) ListParkings(ctx context.Context, filter *application.ParkingFilter, limit, offset uint64) ([]*aggregates.Parking, error) {
 	const op = "postgres.(parkingRepository).ListParkings"
 	query, args, err := r.db.Builder.
