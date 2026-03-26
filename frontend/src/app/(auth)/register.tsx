@@ -36,6 +36,20 @@ const registerSchema = z
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
+function splitFullName(value: string): { firstName: string; lastName: string } {
+  const normalized = value.trim().replace(/\s+/g, ' ');
+  const separatorIndex = normalized.indexOf(' ');
+
+  if (separatorIndex === -1) {
+    return { firstName: normalized, lastName: '' };
+  }
+
+  return {
+    firstName: normalized.slice(0, separatorIndex),
+    lastName: normalized.slice(separatorIndex + 1),
+  };
+}
+
 function handleUnavailable(): void {
   Alert.alert('Not available yet', 'Registration is not connected yet.');
 }
@@ -63,10 +77,12 @@ export default function RegisterScreen() {
   });
 
   const onSubmit = async (values: RegisterFormValues): Promise<void> => {
+    const { firstName, lastName } = splitFullName(values.fullName);
     dispatch(clearError());
     await dispatch(
       signUp({
-        fullname: values.fullName,
+        firstname: firstName,
+        lastname: lastName,
         email: values.email,
         password: values.password,
       }),

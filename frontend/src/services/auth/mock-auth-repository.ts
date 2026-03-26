@@ -17,7 +17,8 @@ export class MockAuthRepository implements AuthRepository {
       user: {
         ...MOCK_USER,
         email: input.email,
-        fullname: input.fullname,
+        firstname: input.firstname,
+        lastname: input.lastname,
       },
       accessToken: 'mock-access-token',
       refreshToken: 'mock-refresh-token',
@@ -27,7 +28,7 @@ export class MockAuthRepository implements AuthRepository {
   async signIn(input: LoginInput): Promise<AuthSession> {
     await delay(MOCK_DELAY_MS);
 
-    if (input.email !== MOCK_USER.email || input.password.length < 6) {
+    if (input.email !== MOCK_USER.email || input.password.length < 8) {
       throw new Error('Invalid credentials');
     }
 
