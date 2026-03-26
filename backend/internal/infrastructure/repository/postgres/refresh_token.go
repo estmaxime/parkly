@@ -2,15 +2,16 @@ package postgres
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
+	sq "github.com/Masterminds/squirrel"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"time"
 
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
+
+// TODO: hash token in service
 
 type RefreshTokenRepository struct {
 	db *postgres.DB
@@ -20,36 +21,60 @@ func NewRefreshTokenRepository(db *postgres.DB) *RefreshTokenRepository {
 	return &RefreshTokenRepository{db: db}
 }
 
-func (r *RefreshTokenRepository) Create(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error {
-	const query = `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3);`
+func (r *RefreshTokenRepository) Create(ctx context.Context, userID uuid.UUID, hashedToken string, expiresAt time.Time) error {
+	const op = "postgres.(RefreshTokenRepository).Create"
 
-	_, err := r.db.Exec(ctx, query, userID, hashToken(token), expiresAt)
+	query, args, err := r.db.Builder.Insert(refreshTokenTable).
+		Columns(userIDColumn, tokenHashColumn, expiresAtColumn).
+		Values(userID, hashedToken, expiresAt).
+		ToSql()
 	if err != nil {
-		return fmt.Errorf("refreshTokenRepo.Create: %w", err)
+		return fmt.Errorf("%s: %w", op, err)
+	}
+
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil
 }
 
-func (r *RefreshTokenRepository) GetUserByToken(ctx context.Context, token string) (uuid.UUID, error) {
-	const query = `SELECT user_id FROM refresh_tokens WHERE token_hash = $1 AND revoked = false AND expires_at > now();`
+func (r *RefreshTokenRepository) GetUserByToken(ctx context.Context, hashedToken string) (uuid.UUID, error) {
+	const op = "postgres.(RefreshTokenRepository).GetUserByToken"
+
+	var where sq.And
+	where = append(where, sq.Eq{tokenHashColumn: hashedToken}, sq.Eq{"revoked": false}, sq.Gt{expiresAtColumn: time.Now()})
+	query, args, err := r.db.Builder.Select(userIDColumn).
+		From(refreshTokenTable).
+		Where(where).
+		ToSql()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%s: %w", op, err)
+	}
 
 	var userID uuid.UUID
-	err := r.db.QueryRow(ctx, query, hashToken(token)).Scan(&userID)
-	if err != nil {
+	if err = r.db.QueryRow(ctx, query, args...).Scan(&userID); err != nil {
 		if postgres.NoRowsFound(err) {
 			return uuid.Nil, errs.ErrUserNotFoundByRefreshToken
 		}
-		return uuid.Nil, fmt.Errorf("refreshTokenRepo.Validate: %w", err)
+		return uuid.Nil, fmt.Errorf("%s: failed to execute select query: %w", op, err)
 	}
+
 	return userID, nil
 }
 
-func (r *RefreshTokenRepository) Revoke(ctx context.Context, token string) error {
-	const query = `UPDATE refresh_tokens SET revoked = true WHERE token_hash = $1;`
-
-	tag, err := r.db.Exec(ctx, query, hashToken(token))
+func (r *RefreshTokenRepository) Revoke(ctx context.Context, hashedToken string) error {
+	const op = "postgres.(RefreshTokenRepository).Revoke"
+	query, args, err := r.db.Builder.Update(refreshTokenTable).
+		Set(revokedColumn, true).
+		Where(sq.Eq{tokenHashColumn: hashedToken}).
+		ToSql()
 	if err != nil {
-		return fmt.Errorf("refreshTokenRepo.Revoke: %w", err)
+		return fmt.Errorf("%s: failed to build update query: %w", op, err)
+	}
+
+	tag, err := r.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: failed to execute update query: %w", op, err)
 	}
 
 	if tag.RowsAffected() == 0 {
@@ -59,20 +84,22 @@ func (r *RefreshTokenRepository) Revoke(ctx context.Context, token string) error
 }
 
 func (r *RefreshTokenRepository) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
-	const query = `UPDATE refresh_tokens SET revoked = true WHERE user_id = $1 AND revoked = false;`
-
-	tag, err := r.db.Exec(ctx, query, userID)
+	const op = "postgres.(RefreshTokenRepository).RevokeAllForUser"
+	query, args, err := r.db.Builder.Update(refreshTokenTable).
+		Set(revokedColumn, true).
+		Where(sq.Eq{userIDColumn: userID, revokedColumn: false}).
+		ToSql()
 	if err != nil {
-		return fmt.Errorf("refreshTokenRepo.RevokeAllForUser: %w", err)
+		return fmt.Errorf("%s: failed to build update query: %w", op, err)
+	}
+
+	tag, err := r.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: failed to execute update query: %w", op, err)
 	}
 
 	if tag.RowsAffected() == 0 {
 		return errs.ErrUserNotFoundByRefreshToken
 	}
 	return nil
-}
-
-func hashToken(token string) string {
-	h := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(h[:])
 }

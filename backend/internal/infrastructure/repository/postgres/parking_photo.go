@@ -21,6 +21,8 @@ type parkingPhotoRepo struct {
 	db *pg.DB
 }
 
+const parkingPhotoTable = "parking_photos"
+
 var parkingPhotoColumns = []string{"id", "parking_id", "image", "is_cover", "sort_order"}
 
 func NewParkingPhotoRepository(db *pg.DB) *parkingPhotoRepo {
@@ -31,7 +33,7 @@ func (r *parkingPhotoRepo) Create(ctx context.Context, photo *aggregates.Parking
 	photoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
 
 	query, args, err := r.db.Builder.
-		Insert("parking_photos").
+		Insert(parkingPhotoTable).
 		Columns(parkingPhotoColumns...).
 		Values(photoDTO.ID, photoDTO.ParkingID, photoDTO.Image, photoDTO.IsCover, photoDTO.SortOrder).
 		ToSql()
@@ -49,7 +51,7 @@ func (r *parkingPhotoRepo) Create(ctx context.Context, photo *aggregates.Parking
 func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregates.ParkingPhoto, error) {
 	query, args, err := r.db.Builder.
 		Select(parkingPhotoColumns...).
-		From("parking_photos").
+		From(parkingPhotoTable).
 		Where(sq.Eq{"id": id}).
 		ToSql()
 	if err != nil {
@@ -71,7 +73,7 @@ func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregat
 func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error) {
 	query, args, err := r.db.Builder.
 		Select(parkingPhotoColumns...).
-		From("parking_photos").
+		From(parkingPhotoTable).
 		Where(sq.Eq{"parking_id": parkingID}).
 		OrderBy("sort_order asc", "id asc").
 		ToSql()
@@ -105,7 +107,7 @@ func (r *parkingPhotoRepo) Update(ctx context.Context, photo *aggregates.Parking
 	parkingPhotoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
 
 	query, args, err := r.db.Builder.
-		Update("parking_photos").
+		Update(parkingPhotoTable).
 		Set("parking_id", parkingPhotoDTO.ParkingID).
 		Set("image", parkingPhotoDTO.Image).
 		Set("is_cover", parkingPhotoDTO.IsCover).
@@ -125,7 +127,7 @@ func (r *parkingPhotoRepo) Update(ctx context.Context, photo *aggregates.Parking
 
 func (r *parkingPhotoRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	query, args, err := r.db.Builder.
-		Delete("parking_photos").
+		Delete(parkingPhotoTable).
 		Where(sq.Eq{"id": id}).
 		ToSql()
 	if err != nil {
@@ -141,7 +143,7 @@ func (r *parkingPhotoRepo) Delete(ctx context.Context, id uuid.UUID) error {
 func (r *parkingPhotoRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
 	query, args, err := r.db.Builder.
 		Select("count(*)").
-		From("parking_photos").
+		From(parkingPhotoTable).
 		Where(sq.Eq{"parking_id": parkingID}).
 		ToSql()
 	if err != nil {

@@ -16,6 +16,8 @@ import (
 	"golang.org/x/oauth2/google"
 )
 
+// TODO: save states somewhere
+
 const (
 	oAuthUserInfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
@@ -114,12 +116,12 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 	}
 
 	// Clearing cookie to prevent reuse
-	//c.SetCookie(&http.Cookie{
-	//	Name:  oAuthStateCookieName,
-	//	Value: "",
-	//	Path:  oAuthStateCookiePath,
-	//	MaxAge: -1,
-	//})
+	c.SetCookie(&http.Cookie{
+		Name:   oAuthStateCookieName,
+		Value:  "",
+		Path:   oAuthStateCookiePath,
+		MaxAge: -1,
+	})
 
 	code := c.QueryParam("code")
 	if code == "" {

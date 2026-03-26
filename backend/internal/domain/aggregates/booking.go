@@ -1,25 +1,20 @@
 package aggregates
 
 import (
+	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
-	"github.com/google/uuid"
 )
-
-// TODO: do we need gate code and parking instructions here?
-// They are already present in parking, which the booking references
 
 // Booking represents a reservation of a parking spot by a user.
 type Booking struct {
-	ID        uuid.UUID
-	ParkingID entities.ParkingID
-	OwnerID   entities.UserID
-	Status    entities.BookingStatus
-	StartTime time.Time
-	EndTime   time.Time
-	//GateCode            *string
-	//ParkingInstructions *string
+	ID         entities.BookingID
+	ParkingID  entities.ParkingID
+	UserID     entities.UserID
+	Status     entities.BookingStatus
+	StartTime  time.Time
+	EndTime    time.Time
 	TotalPrice float64
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -27,17 +22,15 @@ type Booking struct {
 
 func NewBooking(
 	parkingID entities.ParkingID,
-	ownerID entities.UserID,
+	userID entities.UserID,
 	startTime time.Time,
 	endTime time.Time,
-	//gateCode *string,
-	//parkingInstructions *string,
 	totalPrice float64,
-) *Booking {
-	return &Booking{
-		ID:         uuid.New(),
+) (*Booking, error) {
+	b := &Booking{
+		ID:         entities.NewBookingID(),
 		ParkingID:  parkingID,
-		OwnerID:    ownerID,
+		UserID:     userID,
 		Status:     entities.BookingStatusPending,
 		StartTime:  startTime,
 		EndTime:    endTime,
@@ -45,6 +38,11 @@ func NewBooking(
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
+
+	if err := b.validate(); err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 func (b *Booking) UpdateStatus() {
@@ -75,6 +73,7 @@ func (b *Booking) MarkEnded(endTime time.Time) {
 
 func (b *Booking) MarkStarted(startTime time.Time) {
 	b.Status = entities.BookingStatusActive
+	b.StartTime = startTime
 	b.UpdatedAt = time.Now()
 }
 
@@ -85,4 +84,14 @@ func (b *Booking) Cancel() {
 
 func (b *Booking) IsActive() bool {
 	return b.Status == entities.BookingStatusActive
+}
+
+func (b *Booking) validate() error {
+	if b.StartTime.After(b.EndTime) {
+		return errs.ErrInvalidBookingTime
+	}
+	if b.TotalPrice < 0 {
+		return errs.ErrInvalidBookingPrice
+	}
+	return nil
 }

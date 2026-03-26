@@ -5,79 +5,56 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
-	"github.com/jackc/pgx/v5"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 )
 
-type parkingPostgresRepo struct {
+// TODO: add search by name for parkings in filters
+
+type parkingRepo struct {
 	db *postgres.DB
 }
 
-var parkingPostgresQueryBuilder = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
-
-var parkingColumns = []string{
-	"id",
-	"owner_id",
-	"title",
-	"description",
-	"address",
-	"latitude",
-	"longitude",
-	"spot_type",
-	"max_vehicle_size",
-	"hourly_rate",
-	"daily_rate",
-	"minimum_booking_duration_hours",
-	"rating",
-	"total_bookings",
-	"entry_instructions",
-	"no_overnight_parking",
-	"overnight_removal_time",
-	"requires_call_before_arrival",
-	"call_before_arrival_minutes",
-	"requires_entry_code",
-	"entry_code",
-	"created_at",
-	"updated_at",
+func NewParkingRepository(db *postgres.DB) *parkingRepo {
+	return &parkingRepo{db: db}
 }
 
-func NewParkingRepository(db *postgres.DB) *parkingPostgresRepo {
-	return &parkingPostgresRepo{db: db}
-}
-
-func (r *parkingPostgresRepo) CreateParking(ctx context.Context, parking *aggregates.Parking) error {
+func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregates.Parking) error {
+	const op = "postgres.(parkingRepository).CreateParking"
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
-	query, args, err := parkingPostgresQueryBuilder.
-		Insert("parking").
+	query, args, err := r.db.Builder.
+		Insert(parkingTable).
 		Columns(parkingColumns...).
 		Values(parkingDTO.Values()).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("build create parking %s query: %w", parking.ID, err)
+		return fmt.Errorf("%s: build create parking %s query: %w", op, parking.ID, err)
 	}
 
 	_, err = r.db.Exec(ctx, query, args...)
 	if err != nil {
-		return fmt.Errorf("create parking %s: %w", parking.ID, err)
+		return fmt.Errorf("%s: create parking %s: %w", op, parking.ID, err)
 	}
 	return nil
 }
 
-func (r *parkingPostgresRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
-	query, args, err := parkingPostgresQueryBuilder.
+func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
+	const op = "postgres.(parkingRepository).GetParkingByID"
+	query, args, err := r.db.Builder.
 		Select(parkingColumns...).
-		From("parking").
+		From(parkingTable).
 		Where(sq.Eq{"id": id}).
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("build get parking %s query: %w", id, err)
+		return nil, fmt.Errorf("%s: build get parking %s query: %w", op, id, err)
 	}
 
 	var parkingDTO *dto.ParkingDBDTO
@@ -86,24 +63,27 @@ func (r *parkingPostgresRepo) GetParkingByID(ctx context.Context, id uuid.UUID) 
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrParkingNotFound
 		}
-		return nil, fmt.Errorf("get parking %s: %w", id, err)
+		return nil, fmt.Errorf("%s: get parking %s: %w", op, id, err)
 	}
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *parkingPostgresRepo) ListParkings(ctx context.Context) ([]*aggregates.Parking, error) {
-	query, args, err := parkingPostgresQueryBuilder.
+func (r *parkingRepo) ListParkings(ctx context.Context, filter *application.ParkingFilter, limit, offset uint64) ([]*aggregates.Parking, error) {
+	const op = "postgres.(parkingRepository).ListParkings"
+	query, args, err := r.db.Builder.
 		Select(parkingColumns...).
-		From("parking").
+		From(parkingTable).
 		OrderBy("created_at desc").
+		Limit(limit).
+		Offset(offset).
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("build list parkings query: %w", err)
+		return nil, fmt.Errorf("%s: build list parkings query: %w", op, err)
 	}
 
 	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list parkings: %w", err)
+		return nil, fmt.Errorf("%s: list parkings: %w", op, err)
 	}
 	defer rows.Close()
 
@@ -112,54 +92,21 @@ func (r *parkingPostgresRepo) ListParkings(ctx context.Context) ([]*aggregates.P
 		var parkingDTO *dto.ParkingDBDTO
 		err = rows.Scan(&parkingDTO)
 		if err != nil {
-			return nil, fmt.Errorf("scan parking: %w", err)
+			return nil, fmt.Errorf("%s: scan parking: %w", op, err)
 		}
 		out = append(out, parkingDTO.ToEntity())
 	}
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate parkings: %w", err)
+		return nil, fmt.Errorf("%s: iterate parkings: %w", op, err)
 	}
 	return out, nil
 }
 
-func (r *parkingPostgresRepo) ListParkingsByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
-	query, args, err := parkingPostgresQueryBuilder.
-		Select(parkingColumns...).
-		From("parking").
-		Where(sq.Eq{"owner_id": ownerID}).
-		OrderBy("created_at desc").
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("build list parkings by owner %s query: %w", ownerID, err)
-	}
-
-	var rows pgx.Rows
-	rows, err = r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("list parkings by owner %s: %w", ownerID, err)
-	}
-	defer rows.Close()
-
-	var out []*aggregates.Parking
-	for rows.Next() {
-		var parkingDTO *dto.ParkingDBDTO
-		err = rows.Scan(&parkingDTO)
-		if err != nil {
-			return nil, fmt.Errorf("scan parking: %w", err)
-		}
-		out = append(out, parkingDTO.ToEntity())
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate parkings by owner: %w", err)
-	}
-	return out, nil
-}
-
-func (r *parkingPostgresRepo) UpdateParking(ctx context.Context, parking *aggregates.Parking) error {
+func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregates.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
-	query, args, err := parkingPostgresQueryBuilder.
-		Update("parking").
+	query, args, err := r.db.Builder.
+		Update(parkingTable).
 		Set("owner_id", parkingDTO.OwnerID).
 		Set("title", parkingDTO.Title).
 		Set("description", parkingDTO.Description).
@@ -195,17 +142,19 @@ func (r *parkingPostgresRepo) UpdateParking(ctx context.Context, parking *aggreg
 	return nil
 }
 
-func (r *parkingPostgresRepo) DeleteParking(ctx context.Context, id uuid.UUID) error {
-	query, args, err := parkingPostgresQueryBuilder.
-		Delete("parking").
+func (r *parkingRepo) DeleteParking(ctx context.Context, id uuid.UUID) error {
+	const op = "postgres.(parkingRepository).DeleteParking"
+	query, args, err := r.db.Builder.
+		Update(parkingTable).
+		Set("deleted_at", time.Now()).
 		Where(sq.Eq{"id": id}).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("build delete parking %s query: %w", id, err)
+		return fmt.Errorf("%s: query init: %w", op, err)
 	}
 
 	if _, err = r.db.Exec(ctx, query, args...); err != nil {
-		return fmt.Errorf("delete parking %s: %w", id, err)
+		return fmt.Errorf("%s: delete parking: %w", op, err)
 	}
 	return nil
 }
