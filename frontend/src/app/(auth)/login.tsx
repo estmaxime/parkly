@@ -1,5 +1,6 @@
-import { AntDesign } from '@expo/vector-icons';
+import { AntDesign, Feather } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -17,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
+import { ParklyTheme } from '@/constants/theme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn } from '@/store/slices/auth-slice';
 
@@ -32,6 +34,7 @@ function handleUnavailable(): void {
 }
 
 export default function LoginScreen() {
+  const router = useRouter();
   const dispatch = useAppDispatch();
   const { status, error: authError } = useAppSelector((s) => s.auth);
   const isLoading = status === 'loading';
@@ -124,7 +127,9 @@ export default function LoginScreen() {
                   <View
                     className={`h-[58px] flex-row items-center rounded-parkly border bg-parkly-input-bg pl-3 pr-[14px] ${errors.email ? 'border-parkly-error' : 'border-parkly-input-border'}`}
                   >
-                    <Text className="mr-[10px] w-6 text-center text-base opacity-50">✉</Text>
+                    <View className="mr-[10px] w-6 items-center">
+                      <Feather name="mail" size={16} color={ParklyTheme.textSecondary} />
+                    </View>
                     <TextInput
                       testID="auth-email-input"
                       className="h-full flex-1 text-base text-white"
@@ -158,7 +163,9 @@ export default function LoginScreen() {
                   <View
                     className={`h-[58px] flex-row items-center rounded-parkly border bg-parkly-input-bg pl-3 pr-[14px] ${errors.password ? 'border-parkly-error' : 'border-parkly-input-border'}`}
                   >
-                    <Text className="mr-[10px] w-6 text-center text-base opacity-50">🔒</Text>
+                    <View className="mr-[10px] w-6 items-center">
+                      <Feather name="lock" size={16} color={ParklyTheme.textSecondary} />
+                    </View>
                     <TextInput
                       testID="auth-password-input"
                       className="h-full flex-1 text-base text-white"
@@ -174,7 +181,11 @@ export default function LoginScreen() {
                       onPress={() => setShowPassword((v) => !v)}
                       className="ml-1 p-[6px]"
                     >
-                      <Text className="text-[18px] opacity-50">{showPassword ? '👁' : '👁‍🗨'}</Text>
+                      <Feather
+                        name={showPassword ? 'eye' : 'eye-off'}
+                        size={18}
+                        color={ParklyTheme.textSecondary}
+                      />
                     </TouchableOpacity>
                   </View>
                 )}
@@ -245,7 +256,7 @@ export default function LoginScreen() {
           {/* Footer */}
           <View className="flex-row items-center justify-center">
             <Text className="text-sm text-parkly-text-secondary">New to Parkly? </Text>
-            <TouchableOpacity testID="auth-sign-up" onPress={handleUnavailable}>
+            <TouchableOpacity testID="auth-sign-up" onPress={() => router.push('/(auth)/register')}>
               <Text className="text-sm font-bold text-parkly-accent">Sign up</Text>
             </TouchableOpacity>
           </View>

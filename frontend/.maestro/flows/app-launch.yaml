@@ -50,3 +50,11 @@ tags:
     visible:
       id: 'auth-submit-button'
     timeout: 5000
+
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'auth-sign-up'

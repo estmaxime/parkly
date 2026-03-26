@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { getAuthRepository } from '@/services/auth';
-import type { AuthUser, LoginInput } from '@/services/auth/types';
+import type { AuthUser, LoginInput, RegisterInput } from '@/services/auth/types';
 import { normalizeError } from '@/utils/error';
 
 export interface AuthState {
@@ -27,6 +27,17 @@ export const signIn = createAsyncThunk(
   async (input: LoginInput, { rejectWithValue }) => {
     try {
       return await getAuthRepository().signIn(input);
+    } catch (error) {
+      return rejectWithValue(normalizeError(error).message);
+    }
+  },
+);
+
+export const signUp = createAsyncThunk(
+  'auth/signUp',
+  async (input: RegisterInput, { rejectWithValue }) => {
+    try {
+      return await getAuthRepository().signUp(input);
     } catch (error) {
       return rejectWithValue(normalizeError(error).message);
     }
@@ -64,6 +75,21 @@ const authSlice = createSlice({
       .addCase(signIn.rejected, (state, action) => {
         state.status = 'error';
         state.error = (action.payload as string) ?? 'Authentication failed';
+      })
+      .addCase(signUp.pending, (state) => {
+        state.status = 'loading';
+        state.error = null;
+      })
+      .addCase(signUp.fulfilled, (state, action) => {
+        state.status = 'authenticated';
+        state.user = action.payload.user;
+        state.accessToken = action.payload.accessToken;
+        state.refreshToken = action.payload.refreshToken;
+        state.error = null;
+      })
+      .addCase(signUp.rejected, (state, action) => {
+        state.status = 'error';
+        state.error = (action.payload as string) ?? 'Registration failed';
       })
       .addCase(signOut.pending, (state) => {
         state.status = 'loading';

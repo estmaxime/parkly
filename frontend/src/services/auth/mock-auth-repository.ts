@@ -1,11 +1,29 @@
 import { MOCK_DELAY_MS, MOCK_USER } from './constants';
-import type { AuthRepository, AuthSession, LoginInput, RefreshInput } from './types';
+import type { AuthRepository, AuthSession, LoginInput, RefreshInput, RegisterInput } from './types';
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export class MockAuthRepository implements AuthRepository {
+  async signUp(input: RegisterInput): Promise<AuthSession> {
+    await delay(MOCK_DELAY_MS);
+
+    if (input.password.length < 6) {
+      throw new Error('Password must be at least 6 characters');
+    }
+
+    return {
+      user: {
+        ...MOCK_USER,
+        email: input.email,
+        full_name: input.full_name,
+      },
+      accessToken: 'mock-access-token',
+      refreshToken: 'mock-refresh-token',
+    };
+  }
+
   async signIn(input: LoginInput): Promise<AuthSession> {
     await delay(MOCK_DELAY_MS);
 

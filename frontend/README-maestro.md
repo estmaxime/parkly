@@ -109,6 +109,8 @@ Both EAS workflows run on `push` to `main` and execute:
 .maestro/
 ├── config.yaml
 ├── flows/
+│   ├── auth-register.yaml
+│   ├── auth.yaml
 │   ├── app-launch.yaml
 │   ├── explore-screen.yaml
 │   └── navigation.yaml

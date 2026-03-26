@@ -3,6 +3,12 @@ export interface LoginInput {
   password: string;
 }
 
+export interface RegisterInput {
+  full_name: string;
+  email: string;
+  password: string;
+}
+
 export interface RefreshInput {
   refreshToken: string;
 }
@@ -26,6 +32,7 @@ export interface ApiError {
 }
 
 export interface AuthRepository {
+  signUp(input: RegisterInput): Promise<AuthSession>;
   signIn(input: LoginInput): Promise<AuthSession>;
   refresh(input: RefreshInput): Promise<AuthSession>;
   signOut(): Promise<void>;

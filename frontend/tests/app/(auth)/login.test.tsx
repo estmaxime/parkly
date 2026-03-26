@@ -7,13 +7,14 @@ import LoginScreen from '@/app/(auth)/login';
 import { authReducer } from '@/store/slices/auth-slice';
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: jest.fn() }),
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
   useSegments: () => ['(auth)'],
 }));
 
 const mockSignIn = jest.fn();
+const mockSignUp = jest.fn();
 jest.mock('@/services/auth', () => ({
-  getAuthRepository: () => ({ signIn: mockSignIn, signOut: jest.fn() }),
+  getAuthRepository: () => ({ signIn: mockSignIn, signUp: mockSignUp, signOut: jest.fn() }),
 }));
 
 function makeStore() {

@@ -1,14 +1,23 @@
 import { configureStore } from '@reduxjs/toolkit';
 
 import type { AuthState } from '@/store/slices/auth-slice';
-import { authReducer, clearError, setHydrated, signIn, signOut } from '@/store/slices/auth-slice';
+import {
+  authReducer,
+  clearError,
+  setHydrated,
+  signIn,
+  signOut,
+  signUp,
+} from '@/store/slices/auth-slice';
 
 const mockSignIn = jest.fn();
+const mockSignUp = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock('@/services/auth', () => ({
   getAuthRepository: () => ({
     signIn: mockSignIn,
+    signUp: mockSignUp,
     signOut: mockSignOut,
   }),
 }));
@@ -102,6 +111,65 @@ describe('authSlice — reducer transitions', () => {
     expect(state.error).toBe('Invalid credentials');
   });
 
+  it('signUp.pending → status loading, error cleared', () => {
+    const state = authReducer(
+      {
+        status: 'error',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        error: 'old',
+        isHydrated: true,
+      },
+      signUp.pending('', { full_name: 'Test User', email: '', password: '' }),
+    );
+    expect(state.status).toBe('loading');
+    expect(state.error).toBeNull();
+  });
+
+  it('signUp.fulfilled → status authenticated, session written', () => {
+    const state = authReducer(
+      {
+        status: 'loading',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        error: null,
+        isHydrated: true,
+      },
+      signUp.fulfilled(MOCK_SESSION, '', {
+        full_name: 'Test User',
+        email: 'test@parkly.app',
+        password: 'secret123',
+      }),
+    );
+    expect(state.status).toBe('authenticated');
+    expect(state.user).toEqual(MOCK_SESSION.user);
+    expect(state.accessToken).toBe('access-token');
+    expect(state.refreshToken).toBe('refresh-token');
+  });
+
+  it('signUp.rejected → status error, message stored', () => {
+    const state = authReducer(
+      {
+        status: 'loading',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        error: null,
+        isHydrated: true,
+      },
+      signUp.rejected(
+        null,
+        '',
+        { full_name: 'Test User', email: 'test@parkly.app', password: 'secret123' },
+        'Email already exists',
+      ),
+    );
+    expect(state.status).toBe('error');
+    expect(state.error).toBe('Email already exists');
+  });
+
   it('signOut.fulfilled → resets to initial state (isHydrated stays true)', () => {
     const authenticatedState: AuthState = {
       status: 'authenticated',
@@ -140,5 +208,27 @@ describe('authSlice — thunk integration', () => {
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
     expect(auth.error).toBe('Invalid credentials');
+  });
+
+  it('successful mock registration → authenticated state', async () => {
+    mockSignUp.mockResolvedValueOnce(MOCK_SESSION);
+    const store = makeStore();
+    await store.dispatch(
+      signUp({ full_name: 'Test User', email: 'test@parkly.app', password: 'secret123' }),
+    );
+    const { auth } = store.getState();
+    expect(auth.status).toBe('authenticated');
+    expect(auth.accessToken).toBe('access-token');
+  });
+
+  it('failed registration → error state with message', async () => {
+    mockSignUp.mockRejectedValueOnce(new Error('Email already exists'));
+    const store = makeStore();
+    await store.dispatch(
+      signUp({ full_name: 'Test User', email: 'test@parkly.app', password: 'secret123' }),
+    );
+    const { auth } = store.getState();
+    expect(auth.status).toBe('error');
+    expect(auth.error).toBe('Email already exists');
   });
 });
