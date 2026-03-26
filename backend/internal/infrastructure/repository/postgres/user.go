@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	sq "github.com/Masterminds/squirrel"
+	application "github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
+	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
@@ -12,105 +16,262 @@ import (
 	"github.com/google/uuid"
 )
 
-type UserRepository struct {
+type userRepository struct {
 	db *postgres.DB
 }
 
-func NewUserRepository(db *postgres.DB) *UserRepository {
-	return &UserRepository{db: db}
+func NewUserRepository(db *postgres.DB) *userRepository {
+	return &userRepository{db: db}
 }
 
-func (u *UserRepository) Create(ctx context.Context, user *entities.User) (uuid.UUID, error) {
-	var id uuid.UUID
-	const query = `INSERT INTO users(id, first_name, last_name, password, email, role, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id;`
+func (u *userRepository) Create(ctx context.Context, user *entities.User) (uuid.UUID, error) {
+	const op = "postgres.(userRepository).Create"
 
-	err := u.db.QueryRow(ctx, query, user.ID, user.Firstname, user.Lastname, user.Password, user.Email, user.Role, user.CreatedAt, user.UpdatedAt).Scan(&id)
+	userDTO := dto.FromUserEntity(user)
+
+	query, args, err := u.db.Builder.
+		Insert(userTable).
+		Columns(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
+			emailColumn, avatarColumn, roleColumn,
+			createdAtColumn, updatedAtColumn).
+		Values(userDTO.ID, userDTO.FirstName, userDTO.LastName, userDTO.Password,
+			userDTO.Email, userDTO.Avatar, userDTO.Role, userDTO.CreatedAt, userDTO.UpdatedAt).
+		Suffix("RETURNING id").
+		ToSql()
 	if err != nil {
-		if postgres.UniqueConstraintViolation(err) {
-			return uuid.Nil, errs.ErrEmailAlreadyExists
-		}
-		return uuid.Nil, fmt.Errorf("userRepo.Create: %w", err)
+		return uuid.Nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	var id uuid.UUID
+	row := u.db.QueryRow(ctx, query, args...)
+	err = row.Scan(&id)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 
 	return id, nil
 }
 
-func (u *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
-	var user entities.User
-	const query = `SELECT id, first_name, last_name, password, email, role, created_at, updated_at FROM users WHERE id = $1;`
+func (u *userRepository) GetByID(ctx context.Context, userID entities.UserID) (*entities.User, error) {
+	const op = "postgres.(userRepository).GetByID"
+	var userDTO dto.UserDTO
+	query, args, err := u.db.Builder.
+		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
+			emailColumn, roleColumn, avatarColumn,
+			createdAtColumn, updatedAtColumn, deletedAtColumn).
+		From(userTable).
+		Where(sq.Eq{"id": userID.UUID()}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
 
-	err := u.db.QueryRow(ctx, query, id).Scan(&user.ID, &user.Firstname, &user.Lastname, &user.Password, &user.Email, &user.Role, &user.CreatedAt, &user.UpdatedAt)
+	err = u.db.QueryRow(ctx, query, args...).Scan(
+		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
+		&userDTO.Password, &userDTO.Email, &userDTO.Avatar,
+		&userDTO.Role, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
 		}
-		return nil, fmt.Errorf("userRepo.GetByID: %w", err)
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	return &user, nil
+	if userDTO.DeletedAt.Valid {
+		return nil, errs.ErrUserNotFound
+	}
+
+	user, err := userDTO.ToEntity()
+	if err != nil {
+		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
+	}
+
+	return user, nil
 }
 
-func (u *UserRepository) GetAll(ctx context.Context) ([]*entities.User, error) {
-	var users []*entities.User
-	const query = `SELECT id, first_name, last_name, password, email, role, created_at, updated_at FROM users;`
+func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFilter, limit, offset uint64) ([]*entities.User, error) {
+	const op = "postgres.(userRepository).GetAll"
 
-	rows, err := u.db.Query(ctx, query)
+	f := dto.UserFilterDTOFromApplicationFilter(filter)
+	where := sq.And{}
+	if f.SearchQuery != nil {
+		where = append(where, sq.Expr("search_vector @@ websearch_to_tsquery('english', ?)", *f.SearchQuery))
+	}
+
+	if f.Role != nil {
+		where = append(where, sq.Eq{"role": *f.Role})
+	}
+
+	query, args, err := u.db.Builder.
+		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
+			emailColumn, roleColumn, avatarColumn,
+			createdAtColumn, updatedAtColumn, deletedAtColumn).
+		From(userTable).
+		Where(where).
+		OrderBy(createdAtColumn + " desc").
+		Limit(limit).
+		Offset(offset).
+		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("userRepo.GetAll: %w", err)
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := u.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 	defer rows.Close()
 
+	var users []*entities.User
 	for rows.Next() {
-		var user entities.User
-		err = rows.Scan(&user.ID, &user.Firstname, &user.Lastname, &user.Password, &user.Email, &user.Role, &user.CreatedAt, &user.UpdatedAt)
+		var userDTO dto.UserDTO
+		err = rows.Scan(
+			&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
+			&userDTO.Password, &userDTO.Email, &userDTO.Avatar,
+			&userDTO.Role, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 		if err != nil {
-			return nil, fmt.Errorf("userRepo.GetAll: scan: %w", err)
+			return nil, fmt.Errorf("%s: scan row: %w", op, err)
 		}
-		users = append(users, &user)
+
+		if userDTO.DeletedAt.Valid {
+			continue
+		}
+
+		var user *entities.User
+		user, err = userDTO.ToEntity()
+		if err != nil {
+			return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
+		}
+		users = append(users, user)
 	}
 
-	if rows.Err() != nil {
-		return nil, fmt.Errorf("userRepo.GetAll: iterate: %w", rows.Err())
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate rows: %w", op, err)
 	}
 
 	return users, nil
 }
 
-func (u *UserRepository) GetByEmail(ctx context.Context, email string) (*entities.User, error) {
-	var user entities.User
-	const query = `SELECT id, first_name, last_name, password, email, role, created_at, updated_at FROM users WHERE email = $1;`
+func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entities.User, error) {
+	const op = "postgres.(userRepository).GetByEmail"
+	var userDTO dto.UserDTO
+	query, args, err := u.db.Builder.
+		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
+			emailColumn, roleColumn, avatarColumn,
+			createdAtColumn, updatedAtColumn, deletedAtColumn).
+		From(userTable).
+		Where(sq.Eq{"email": email}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
 
-	err := u.db.QueryRow(ctx, query, email).Scan(&user.ID, &user.Firstname, &user.Lastname, &user.Password, &user.Email, &user.Role, &user.CreatedAt, &user.UpdatedAt)
+	err = u.db.QueryRow(ctx, query, args...).Scan(
+		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
+		&userDTO.Password, &userDTO.Email, &userDTO.Avatar,
+		&userDTO.Role, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
 		}
-		return nil, fmt.Errorf("userRepo.GetByEmail: %w", err)
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	return &user, nil
+	if userDTO.DeletedAt.Valid {
+		return nil, errs.ErrUserNotFound
+	}
+
+	user, err := userDTO.ToEntity()
+	if err != nil {
+		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
+	}
+
+	return user, nil
 }
 
-func (u *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	var returnedID uuid.UUID
-	const query = `DELETE FROM users WHERE id = $1 RETURNING id;`
+func (u *userRepository) Delete(ctx context.Context, userID entities.UserID) error {
+	const op = "postgres.(userRepository).Delete"
+	query, args, err := u.db.Builder.
+		Update(userTable).
+		Set(deletedAtColumn, time.Now()).
+		Where(sq.Eq{"id": userID.UUID()}).
+		ToSql()
 
-	err := u.db.QueryRow(ctx, query, id).Scan(&returnedID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return errs.ErrUserNotFound
-		}
-		return fmt.Errorf("userRepo.Delete: %w", err)
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	tag, err := u.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errs.ErrUserNotFound
+	}
+
+	return nil
+}
+
+func (u *userRepository) UpdateName(ctx context.Context, userID entities.UserID, firstName, lastName string) error {
+	const op = "postgres.(userRepository).UpdateName"
+	query, args, err := u.db.Builder.
+		Update(userTable).
+		Set(firstNameColumn, firstName).
+		Set(lastNameColumn, lastName).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.Eq{"id": userID.UUID()}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	result, err := u.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+	if result.RowsAffected() == 0 {
+		return errs.ErrUserNotFound
 	}
 	return nil
 }
 
-func (u *UserRepository) Update(ctx context.Context, user *entities.User) error {
-	const query = `UPDATE users SET first_name = $1, last_name = $2, password = $3, email = $4, role = $5, updated_at = $6 WHERE id = $7;`
-
-	result, err := u.db.Exec(ctx, query, user.Firstname, user.Lastname, user.Password, user.Email, user.Role, user.UpdatedAt, user.ID)
+func (u *userRepository) UpdateAvatar(ctx context.Context, userID entities.UserID, newAvatar []byte) error {
+	const op = "postgres.(userRepository).UpdateAvatar"
+	query, args, err := u.db.Builder.
+		Update(userTable).
+		Set(avatarColumn, newAvatar).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.Eq{"id": userID.UUID()}).
+		ToSql()
 	if err != nil {
-		return fmt.Errorf("userRepo.Update: %w", err)
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	result, err := u.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+	if result.RowsAffected() == 0 {
+		return errs.ErrUserNotFound
+	}
+	return nil
+}
+
+func (u *userRepository) UpdatePassword(ctx context.Context, userID entities.UserID, newPassword string) error {
+	const op = "postgres.(userRepository).UpdatePassword"
+	query, args, err := u.db.Builder.
+		Update(userTable).
+		Set(passwordColumn, newPassword).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.Eq{"id": userID.UUID()}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	result, err := u.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
 	}
 	if result.RowsAffected() == 0 {
 		return errs.ErrUserNotFound

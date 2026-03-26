@@ -10,8 +10,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// TODO: add reviews endpoints
-
 type UserHandler interface {
 	RegisterUser(c echo.Context) error
 	LoginUser(c echo.Context) error

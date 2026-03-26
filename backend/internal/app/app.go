@@ -32,6 +32,7 @@ type App struct {
 	logger *zap.Logger
 	db     *pgstore.DB
 	cache  *redis.RedisClient
+	// payment service
 }
 
 func InitApp(configPath string) (*App, error) {
@@ -60,7 +61,7 @@ func InitApp(configPath string) (*App, error) {
 		return nil, fmt.Errorf("%s: init redis client: %w", op, err)
 	}
 
-	// Repositories
+	// Postgres Repositories
 	userRepo := postgres.NewUserRepository(store)
 	refreshTokenRepo := postgres.NewRefreshTokenRepository(store)
 	oauthProviderRepo := postgres.NewOAuthProviderRepository(store)
@@ -84,7 +85,6 @@ func InitApp(configPath string) (*App, error) {
 		cfg.JWT.AccessTokenDuration,
 		cfg.JWT.RefreshTokenDuration,
 	)
-
 	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo, parkingCacheRepo)
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo, photoCacheRepo)
 	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)

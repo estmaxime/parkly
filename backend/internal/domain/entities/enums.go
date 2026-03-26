@@ -73,3 +73,15 @@ func NewVehicleSizeFromString(s string) (VehicleSize, error) {
 		return "", errs.ErrInvalidParkingMaxVehicleSize
 	}
 }
+
+func (role UserRole) String() string {
+	return string(role)
+}
+
+func (s SpotType) String() string {
+	return string(s)
+}
+
+func (v VehicleSize) String() string {
+	return string(v)
+}

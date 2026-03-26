@@ -1,0 +1,72 @@
+package postgres
+
+// Shared
+const (
+	idColumn        = "id"
+	createdAtColumn = "created_at"
+	updatedAtColumn = "updated_at"
+	deletedAtColumn = "deleted_at"
+	expiresAtColumn = "expires_at"
+	userIDColumn    = "user_id"
+)
+
+// Booking domain
+const (
+	bookingTable     = "bookings"
+	parkingIDColumn  = "parking_id"
+	startTimeColumn  = "start_time"
+	endTimeColumn    = "end_time"
+	statusColumn     = "status"
+	totalPriceColumn = "total_price"
+)
+
+// User domain
+const (
+	userTable       = "users"
+	firstNameColumn = "first_name"
+	lastNameColumn  = "last_name"
+	passwordColumn  = "password"
+	emailColumn     = "email"
+	avatarColumn    = "avatar"
+	roleColumn      = "role"
+
+	refreshTokenTable = "refresh_tokens"
+	tokenHashColumn   = "token_hash"
+	revokedColumn     = "revoked"
+)
+
+// OAuth
+const (
+	oauthTable           = "oauth_accounts"
+	providerColumn       = "provider"
+	providerUserIDColumn = "provider_user_id"
+)
+
+// Parking domain
+const parkingTable = "parking"
+
+var parkingColumns = []string{
+	"id",
+	"owner_id",
+	"title",
+	"description",
+	"address",
+	"latitude",
+	"longitude",
+	"spot_type",
+	"max_vehicle_size",
+	"hourly_rate",
+	"daily_rate",
+	"minimum_booking_duration_hours",
+	"rating",
+	"total_bookings",
+	"entry_instructions",
+	"no_overnight_parking",
+	"overnight_removal_time",
+	"requires_call_before_arrival",
+	"call_before_arrival_minutes",
+	"requires_entry_code",
+	"entry_code",
+	"created_at",
+	"updated_at",
+}

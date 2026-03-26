@@ -7,6 +7,8 @@ import (
 	"sort"
 )
 
+type ParkingFilter struct{}
+
 type ExploreFilter struct {
 	Query       string
 	Lat         *float64

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	sq "github.com/Masterminds/squirrel"
 
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -20,26 +21,43 @@ func NewOAuthProviderRepository(db *pgstore.DB) *OAuthProviderRepository {
 }
 
 func (r *OAuthProviderRepository) FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error) {
-	const query = `SELECT user_id FROM oauth_providers WHERE provider = $1 AND provider_user_id = $2;`
+	const op = "postgres.(OAuthProviderRepository).FindUserByProvider"
+	query, args, err := r.db.Builder.
+		Select(userIDColumn).
+		From(oauthTable).
+		Where(sq.Eq{providerColumn: provider, providerUserID: providerUserID}).
+		ToSql()
+
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
 
 	var userID uuid.UUID
-	err := r.db.QueryRow(ctx, query, provider, providerUserID).Scan(&userID)
+	err = r.db.QueryRow(ctx, query, args...).Scan(&userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return uuid.Nil, repoerrs.ErrUserNotFound
+			return uuid.Nil, repoerrs.ErrUserNotFoundByOAuthProvider
 		}
-		return uuid.Nil, fmt.Errorf("oauthProviderRepo.FindUserByProvider: %w", err)
+		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 	return userID, nil
 }
 
 func (r *OAuthProviderRepository) Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error {
-	const query = `INSERT INTO oauth_providers (user_id, provider, provider_user_id) VALUES ($1, $2, $3)
-		ON CONFLICT (provider, provider_user_id) DO NOTHING;`
+	const op = "postgres.(OAuthProviderRepository).Link"
 
-	_, err := r.db.Exec(ctx, query, userID, provider, providerUserID)
+	query, args, err := r.db.Builder.
+		Insert(oauthTable).
+		Columns(userIDColumn, providerColumn, providerUserIDColumn).
+		Values(userID, provider, providerUserID).
+		ToSql()
 	if err != nil {
-		return fmt.Errorf("oauthProviderRepo.Link: %w", err)
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	_, err = r.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
 	}
 	return nil
 }
