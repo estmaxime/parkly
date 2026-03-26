@@ -41,7 +41,12 @@ describe('HttpAuthRepository — contract', () => {
 
     const repo = new HttpAuthRepository(mockDispatch as never);
     await expect(
-      repo.signUp({ fullname: 'Test User', email: 'a@b.com', password: 'pass123' }),
+      repo.signUp({
+        firstname: 'Test',
+        lastname: 'User',
+        email: 'a@b.com',
+        password: 'pass123',
+      }),
     ).rejects.toThrow('Email already exists');
   });
 
@@ -98,7 +103,8 @@ describe('MockAuthRepository', () => {
 
   it('registers a new user when signUp input is valid', async () => {
     const promise = repo.signUp({
-      fullname: 'New User',
+      firstname: 'New',
+      lastname: 'User',
       email: 'new@parkly.app',
       password: 'password123',
     });
@@ -106,12 +112,14 @@ describe('MockAuthRepository', () => {
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('new@parkly.app');
-    expect(session.user.fullname).toBe('New User');
+    expect(session.user.firstname).toBe('New');
+    expect(session.user.lastname).toBe('User');
   });
 
   it('rejects signUp when password is shorter than 8 characters', async () => {
     const promise = repo.signUp({
-      fullname: 'New User',
+      firstname: 'New',
+      lastname: 'User',
       email: 'new@parkly.app',
       password: '12345',
     });

@@ -76,7 +76,7 @@ describe('RegisterScreen — form validation', () => {
 
   it('dispatches signUp when form is valid', async () => {
     mockSignUp.mockResolvedValueOnce({
-      user: { id: '1', email: 'user@test.com', fullname: 'Test User' },
+      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
       accessToken: 'token',
       refreshToken: 'refresh',
     });
@@ -96,7 +96,8 @@ describe('RegisterScreen — form validation', () => {
       expect(store.getState().auth.status).toBe('authenticated');
     });
     expect(mockSignUp).toHaveBeenCalledWith({
-      fullname: 'Test User',
+      firstname: 'Test',
+      lastname: 'User',
       email: 'user@test.com',
       password: 'validpassword',
     });
