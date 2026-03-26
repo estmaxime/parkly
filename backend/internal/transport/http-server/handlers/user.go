@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/PureTeamLead/parkly/internal/application"
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
@@ -22,7 +23,7 @@ type UserService interface {
 	Logout(ctx context.Context, refreshToken string) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
-	GetAllUsers(ctx context.Context) ([]*entities.User, error)
+	GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entities.User, error)
 	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
 }
 
@@ -150,7 +151,7 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAllUsers")
 
-	users, err := h.service.GetAllUsers(c.Request().Context())
+	users, err := h.service.GetUsers(c.Request().Context(), nil, 0, 0)
 	if err != nil {
 		return h.handleAppError(c, logging, err, "failed to fetch users")
 	}

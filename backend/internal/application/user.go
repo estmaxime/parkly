@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
@@ -16,10 +17,12 @@ import (
 
 type UserRepository interface {
 	Create(ctx context.Context, user *entities.User) (uuid.UUID, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
-	GetAll(ctx context.Context) ([]*entities.User, error)
-	Update(ctx context.Context, user *entities.User) error
-	Delete(ctx context.Context, id uuid.UUID) error
+	GetByID(ctx context.Context, userID entities.UserID) (*entities.User, error)
+	GetAll(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entities.User, error)
+	UpdateName(ctx context.Context, userID entities.UserID, firstName, lastName string) error
+	UpdateAvatar(ctx context.Context, userID entities.UserID, newAvatar []byte) error
+	UpdatePassword(ctx context.Context, userID entities.UserID, newPassword string) error
+	Delete(ctx context.Context, userID entities.UserID) error
 	GetByEmail(ctx context.Context, email string) (*entities.User, error)
 }
 
@@ -125,7 +128,7 @@ func (s *userService) Login(ctx context.Context, email, password string) (*Token
 		return nil, errs.ErrWrongPassword("provided password does not match")
 	}
 
-	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), string(user.Role))
+	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), user.Role)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
 	}
@@ -139,11 +142,11 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
 	if err == nil {
 		var user *entities.User
-		user, err = s.repo.GetByID(ctx, userID)
+		user, err = s.repo.GetByID(ctx, entities.UserID(userID))
 		if err != nil {
 			return nil, errs.MapRepoError(err)
 		}
-		return s.generateTokenPair(ctx, userID, string(user.Role))
+		return s.generateTokenPair(ctx, userID, user.Role)
 	}
 
 	existingUser, err := s.repo.GetByEmail(ctx, email)
@@ -151,7 +154,7 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		if linkErr := s.oauthProviderRepo.Link(ctx, existingUser.ID.UUID(), provider, providerUserID); linkErr != nil {
 			return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
 		}
-		return s.generateTokenPair(ctx, existingUser.ID.UUID(), string(existingUser.Role))
+		return s.generateTokenPair(ctx, existingUser.ID.UUID(), existingUser.Role)
 	}
 
 	user, err := entities.NewOAuthUser(firstname, lastname, email, entities.UserRoleRegular)
@@ -168,7 +171,7 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
 	}
 
-	return s.generateTokenPair(ctx, newID, string(entities.UserRoleRegular))
+	return s.generateTokenPair(ctx, newID, entities.UserRoleRegular)
 }
 
 func (s *userService) RefreshTokens(ctx context.Context, refreshToken string) (*TokenPair, error) {
@@ -183,12 +186,12 @@ func (s *userService) RefreshTokens(ctx context.Context, refreshToken string) (*
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: revoke old token", op), err)
 	}
 
-	user, err := s.repo.GetByID(ctx, userID)
+	user, err := s.repo.GetByID(ctx, entities.UserID(userID))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 
-	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), string(user.Role))
+	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), user.Role)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
 	}
@@ -205,33 +208,29 @@ func (s *userService) Logout(ctx context.Context, refreshToken string) error {
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if err := s.repo.Delete(ctx, entities.UserID(id)); err != nil {
 		return errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.DeleteUser(ctx, id)
-	}
+	_ = s.cache.DeleteUser(ctx, id)
+
 	return nil
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
-	if s.cache != nil {
-		if cached, err := s.cache.GetByID(ctx, id); err == nil {
-			return cached, nil
-		}
+
+	if cached, err := s.cache.GetByID(ctx, id); err == nil {
+		return cached, nil
 	}
-	user, err := s.repo.GetByID(ctx, id)
+	user, err := s.repo.GetByID(ctx, entities.UserID(id))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.SetUser(ctx, user)
-	}
+	_ = s.cache.SetUser(ctx, user)
 	return user, nil
 }
 
-func (s *userService) GetAllUsers(ctx context.Context) ([]*entities.User, error) {
-	users, err := s.repo.GetAll(ctx)
+func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entities.User, error) {
+	users, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
@@ -239,27 +238,42 @@ func (s *userService) GetAllUsers(ctx context.Context) ([]*entities.User, error)
 }
 
 func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
-	user, err := s.repo.GetByID(ctx, id)
+	user, err := s.repo.GetByID(ctx, entities.UserID(id))
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
+
 	if err = user.UpdateFirstname(firstname); err != nil {
 		return errs.NewAppError("invalid firstname", errs.ErrorValidationFailed, err)
 	}
+
 	if err = user.UpdateLastname(lastname); err != nil {
 		return errs.NewAppError("invalid lastname", errs.ErrorValidationFailed, err)
 	}
-	if err = errs.MapRepoError(s.repo.Update(ctx, user)); err != nil {
-		return err
-	}
-	if s.cache != nil {
-		_ = s.cache.DeleteUser(ctx, id)
-	}
+
+	_ = s.cache.DeleteUser(ctx, id)
 	return nil
 }
 
-func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role string) (*TokenPair, error) {
-	accessToken, err := token.GenerateAccessToken(userID, role, s.signingKey, s.accessTokenDuration)
+func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar []byte) error {
+	user, err := s.repo.GetByID(ctx, entities.UserID(id))
+	if err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	user.UpdateAvatar(newAvatar)
+
+	if err = s.repo.UpdateAvatar(ctx, entities.UserID(id), newAvatar); err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.DeleteUser(ctx, id)
+
+	return nil
+}
+
+func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entities.UserRole) (*TokenPair, error) {
+	accessToken, err := token.GenerateAccessToken(userID, string(role), s.signingKey, s.accessTokenDuration)
 	if err != nil {
 		return nil, fmt.Errorf("generateTokenPair: access token: %w", err)
 	}

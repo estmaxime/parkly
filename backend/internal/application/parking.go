@@ -13,11 +13,12 @@ import (
 	"github.com/google/uuid"
 )
 
+// TODO: fix ListParkings
+
 type ParkingRepository interface {
 	CreateParking(ctx context.Context, parking *aggregates.Parking) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
-	ListParkings(ctx context.Context) ([]*aggregates.Parking, error)
-	ListParkingsByOwnerID(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
+	ListParkings(ctx context.Context, filter *dto.ParkingFilter, limit, offset uint64) ([]*aggregates.Parking, error)
 	UpdateParking(ctx context.Context, parking *aggregates.Parking) error
 	DeleteParking(ctx context.Context, id uuid.UUID) error
 }
@@ -70,7 +71,7 @@ func (s *parkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) (
 
 	if all == nil {
 		var err error
-		all, err = s.parkings.ListParkings(ctx)
+		all, err = s.parkings.ListParkings(ctx, nil, 0, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -181,7 +182,7 @@ func (s *parkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]
 		return cached, nil
 	}
 
-	parkings, err := s.parkings.ListParkingsByOwnerID(ctx, ownerID)
+	parkings, err := s.parkings.ListParkings(ctx, nil, 0, 0)
 	if err != nil {
 		return nil, err
 	}
