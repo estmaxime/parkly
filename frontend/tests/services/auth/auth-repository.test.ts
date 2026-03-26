@@ -30,6 +30,21 @@ describe('getAuthRepository — mode selection', () => {
 });
 
 describe('HttpAuthRepository — contract', () => {
+  it('signUp throws with server message when RTK returns an HTTP error', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const mockDispatch = jest.fn().mockResolvedValue({
+      error: { status: 409, data: { message: 'Email already exists' } },
+    });
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await expect(
+      repo.signUp({ full_name: 'Test User', email: 'a@b.com', password: 'pass123' }),
+    ).rejects.toThrow('Email already exists');
+  });
+
   it('throws with server message when RTK returns an HTTP error', async () => {
     const { HttpAuthRepository } = jest.requireActual(
       '@/services/auth/http-auth-repository',
@@ -79,6 +94,29 @@ describe('MockAuthRepository', () => {
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('test@parkly.app');
+  });
+
+  it('registers a new user when signUp input is valid', async () => {
+    const promise = repo.signUp({
+      full_name: 'New User',
+      email: 'new@parkly.app',
+      password: 'password123',
+    });
+    jest.runAllTimersAsync();
+    const session = await promise;
+    expect(session.accessToken).toBe('mock-access-token');
+    expect(session.user.email).toBe('new@parkly.app');
+    expect(session.user.full_name).toBe('New User');
+  });
+
+  it('rejects signUp when password is shorter than 6 characters', async () => {
+    const promise = repo.signUp({
+      full_name: 'New User',
+      email: 'new@parkly.app',
+      password: '12345',
+    });
+    jest.runAllTimersAsync();
+    await expect(promise).rejects.toThrow('Password must be at least 6 characters');
   });
 
   it('rejects when password is shorter than 6 characters', async () => {
