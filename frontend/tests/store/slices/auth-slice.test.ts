@@ -27,7 +27,7 @@ function makeStore() {
 }
 
 const MOCK_SESSION = {
-  user: { id: '1', email: 'test@parkly.app', full_name: 'Test User' },
+  user: { id: '1', email: 'test@parkly.app', fullname: 'Test User' },
   accessToken: 'access-token',
   refreshToken: 'refresh-token',
 };
@@ -121,7 +121,7 @@ describe('authSlice — reducer transitions', () => {
         error: 'old',
         isHydrated: true,
       },
-      signUp.pending('', { full_name: 'Test User', email: '', password: '' }),
+      signUp.pending('', { fullname: 'Test User', email: '', password: '' }),
     );
     expect(state.status).toBe('loading');
     expect(state.error).toBeNull();
@@ -138,7 +138,7 @@ describe('authSlice — reducer transitions', () => {
         isHydrated: true,
       },
       signUp.fulfilled(MOCK_SESSION, '', {
-        full_name: 'Test User',
+        fullname: 'Test User',
         email: 'test@parkly.app',
         password: 'secret123',
       }),
@@ -162,7 +162,7 @@ describe('authSlice — reducer transitions', () => {
       signUp.rejected(
         null,
         '',
-        { full_name: 'Test User', email: 'test@parkly.app', password: 'secret123' },
+        { fullname: 'Test User', email: 'test@parkly.app', password: 'secret123' },
         'Email already exists',
       ),
     );
@@ -214,7 +214,7 @@ describe('authSlice — thunk integration', () => {
     mockSignUp.mockResolvedValueOnce(MOCK_SESSION);
     const store = makeStore();
     await store.dispatch(
-      signUp({ full_name: 'Test User', email: 'test@parkly.app', password: 'secret123' }),
+      signUp({ fullname: 'Test User', email: 'test@parkly.app', password: 'secret123' }),
     );
     const { auth } = store.getState();
     expect(auth.status).toBe('authenticated');
@@ -225,7 +225,7 @@ describe('authSlice — thunk integration', () => {
     mockSignUp.mockRejectedValueOnce(new Error('Email already exists'));
     const store = makeStore();
     await store.dispatch(
-      signUp({ full_name: 'Test User', email: 'test@parkly.app', password: 'secret123' }),
+      signUp({ fullname: 'Test User', email: 'test@parkly.app', password: 'secret123' }),
     );
     const { auth } = store.getState();
     expect(auth.status).toBe('error');

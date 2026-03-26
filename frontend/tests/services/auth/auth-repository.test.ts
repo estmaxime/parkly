@@ -41,7 +41,7 @@ describe('HttpAuthRepository — contract', () => {
 
     const repo = new HttpAuthRepository(mockDispatch as never);
     await expect(
-      repo.signUp({ full_name: 'Test User', email: 'a@b.com', password: 'pass123' }),
+      repo.signUp({ fullname: 'Test User', email: 'a@b.com', password: 'pass123' }),
     ).rejects.toThrow('Email already exists');
   });
 
@@ -98,7 +98,7 @@ describe('MockAuthRepository', () => {
 
   it('registers a new user when signUp input is valid', async () => {
     const promise = repo.signUp({
-      full_name: 'New User',
+      fullname: 'New User',
       email: 'new@parkly.app',
       password: 'password123',
     });
@@ -106,20 +106,20 @@ describe('MockAuthRepository', () => {
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('new@parkly.app');
-    expect(session.user.full_name).toBe('New User');
+    expect(session.user.fullname).toBe('New User');
   });
 
-  it('rejects signUp when password is shorter than 6 characters', async () => {
+  it('rejects signUp when password is shorter than 8 characters', async () => {
     const promise = repo.signUp({
-      full_name: 'New User',
+      fullname: 'New User',
       email: 'new@parkly.app',
       password: '12345',
     });
     jest.runAllTimersAsync();
-    await expect(promise).rejects.toThrow('Password must be at least 6 characters');
+    await expect(promise).rejects.toThrow('Password must be at least 8 characters');
   });
 
-  it('rejects when password is shorter than 6 characters', async () => {
+  it('rejects when password is shorter than 8 characters', async () => {
     const promise = repo.signIn({ email: 'test@parkly.app', password: '12345' });
     jest.runAllTimersAsync();
     await expect(promise).rejects.toThrow('Invalid credentials');
