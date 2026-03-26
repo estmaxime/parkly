@@ -66,7 +66,7 @@ export default function RegisterScreen() {
     dispatch(clearError());
     await dispatch(
       signUp({
-        full_name: values.fullName,
+        fullname: values.fullName,
         email: values.email,
         password: values.password,
       }),

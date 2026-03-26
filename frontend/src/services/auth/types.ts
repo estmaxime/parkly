@@ -4,7 +4,7 @@ export interface LoginInput {
 }
 
 export interface RegisterInput {
-  full_name: string;
+  fullname: string;
   email: string;
   password: string;
 }
@@ -16,7 +16,7 @@ export interface RefreshInput {
 export interface AuthUser {
   id: string;
   email: string;
-  full_name: string;
+  fullname: string;
 }
 
 export interface AuthSession {

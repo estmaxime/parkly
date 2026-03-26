@@ -9,15 +9,15 @@ export class MockAuthRepository implements AuthRepository {
   async signUp(input: RegisterInput): Promise<AuthSession> {
     await delay(MOCK_DELAY_MS);
 
-    if (input.password.length < 6) {
-      throw new Error('Password must be at least 6 characters');
+    if (input.password.length < 8) {
+      throw new Error('Password must be at least 8 characters');
     }
 
     return {
       user: {
         ...MOCK_USER,
         email: input.email,
-        full_name: input.full_name,
+        fullname: input.fullname,
       },
       accessToken: 'mock-access-token',
       refreshToken: 'mock-refresh-token',
