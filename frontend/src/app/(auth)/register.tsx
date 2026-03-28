@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import { ParklyTheme } from '@/constants/theme';
+import { useDevice } from '@/hooks/use-device';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signUp } from '@/store/slices/auth-slice';
 
@@ -61,6 +62,20 @@ export default function RegisterScreen() {
   const isLoading = status === 'loading';
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const { isTablet, screenWidth } = useDevice();
+
+  const orbTopSize = Math.round(screenWidth * 0.38);
+  const orbBottomSize = Math.round(screenWidth * 0.29);
+
+  const ts = {
+    maxWidth: isTablet ? 600 : undefined,
+    titleFontSize: isTablet ? 52 : 32,
+    labelFontSize: isTablet ? 20 : 14,
+    inputHeight: isTablet ? 62 : 48,
+    inputFontSize: isTablet ? 20 : 14,
+    buttonHeight: isTablet ? 62 : 48,
+    buttonFontSize: isTablet ? 20 : 16,
+  };
 
   const {
     control,
@@ -96,11 +111,23 @@ export default function RegisterScreen() {
       <View className="absolute inset-0" pointerEvents="none">
         <View
           className="absolute rounded-full bg-parkly-accent opacity-[0.07]"
-          style={{ right: -128, top: -128, width: 256, height: 256, borderRadius: 128 }}
+          style={{
+            right: -orbTopSize * 0.5,
+            top: -orbTopSize * 0.5,
+            width: orbTopSize,
+            height: orbTopSize,
+            borderRadius: orbTopSize / 2,
+          }}
         />
         <View
           className="absolute rounded-full bg-parkly-accent opacity-[0.07]"
-          style={{ left: -48, bottom: -96, width: 192, height: 192, borderRadius: 96 }}
+          style={{
+            left: -orbBottomSize * 0.25,
+            bottom: -orbBottomSize * 0.5,
+            width: orbBottomSize,
+            height: orbBottomSize,
+            borderRadius: orbBottomSize / 2,
+          }}
         />
       </View>
 
@@ -111,246 +138,286 @@ export default function RegisterScreen() {
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
-            paddingHorizontal: 24,
+            paddingHorizontal: isTablet ? 40 : 24,
             paddingTop: 24,
             paddingBottom: 32,
+            alignItems: isTablet ? 'center' : undefined,
+            justifyContent: isTablet ? 'center' : undefined,
           }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text
-            className="text-[32px] font-extrabold text-white"
-            style={{ letterSpacing: -0.6, lineHeight: 40 }}
-          >
-            Create account
-          </Text>
-
-          <View
-            className="mt-6 rounded-parkly border border-parkly-surface-border bg-parkly-surface px-[25px] py-[24px]"
-            style={{
-              shadowColor: '#000000',
-              shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.2,
-              shadowRadius: 16,
-              elevation: 10,
-            }}
-          >
-            <View className="mb-5">
-              <Text className="mb-2 text-[14px] font-medium text-parkly-text-secondary">
-                Full Name
-              </Text>
-              <Controller
-                control={control}
-                name="fullName"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View
-                    className={`h-12 flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.fullName ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
-                  >
-                    <Feather name="user" size={16} color={ParklyTheme.textSecondary} />
-                    <TextInput
-                      testID="auth-register-full-name-input"
-                      className="ml-3 h-full flex-1 text-[14px] font-medium text-white"
-                      value={value}
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      placeholder="Enter your full name"
-                      placeholderTextColor={ParklyTheme.textSecondary}
-                      autoCapitalize="words"
-                    />
-                  </View>
-                )}
-              />
-              {!!errors.fullName && (
-                <Text className="mt-1 text-xs text-parkly-error">{errors.fullName.message}</Text>
-              )}
-            </View>
-
-            <View className="mb-5">
-              <Text className="mb-2 text-[14px] font-medium text-parkly-text-secondary">
-                Email Address
-              </Text>
-              <Controller
-                control={control}
-                name="email"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View
-                    className={`h-12 flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.email ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
-                  >
-                    <Feather name="mail" size={16} color={ParklyTheme.textSecondary} />
-                    <TextInput
-                      testID="auth-register-email-input"
-                      className="ml-3 h-full flex-1 text-[14px] font-medium text-white"
-                      value={value}
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      placeholder="name@example.com"
-                      placeholderTextColor={ParklyTheme.textSecondary}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      autoComplete="email"
-                    />
-                  </View>
-                )}
-              />
-              {!!errors.email && (
-                <Text className="mt-1 text-xs text-parkly-error">{errors.email.message}</Text>
-              )}
-            </View>
-
-            <View className="mb-5">
-              <Text className="mb-2 text-[14px] font-medium text-parkly-text-secondary">
-                Password
-              </Text>
-              <Controller
-                control={control}
-                name="password"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View
-                    className={`h-12 flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.password ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
-                  >
-                    <Feather name="lock" size={16} color={ParklyTheme.textSecondary} />
-                    <TextInput
-                      testID="auth-register-password-input"
-                      className="ml-3 h-full flex-1 text-[14px] font-medium text-white"
-                      value={value}
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      placeholder="Create a password"
-                      placeholderTextColor={ParklyTheme.textSecondary}
-                      autoCapitalize="none"
-                      secureTextEntry={!showPassword}
-                      autoComplete="new-password"
-                    />
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      className="ml-2 p-1"
-                      onPress={() => setShowPassword((prev) => !prev)}
-                    >
-                      <Feather
-                        name={showPassword ? 'eye' : 'eye-off'}
-                        size={18}
-                        color={ParklyTheme.textSecondary}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                )}
-              />
-              {!!errors.password && (
-                <Text className="mt-1 text-xs text-parkly-error">{errors.password.message}</Text>
-              )}
-            </View>
-
-            <View className="mb-5">
-              <Text className="mb-2 text-[14px] font-medium text-parkly-text-secondary">
-                Confirm Password
-              </Text>
-              <Controller
-                control={control}
-                name="confirmPassword"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View
-                    className={`h-12 flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.confirmPassword ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
-                  >
-                    <MaterialCommunityIcons
-                      name="lock-check-outline"
-                      size={18}
-                      color={ParklyTheme.textSecondary}
-                    />
-                    <TextInput
-                      testID="auth-register-confirm-password-input"
-                      className="ml-3 h-full flex-1 text-[14px] font-medium text-white"
-                      value={value}
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      placeholder="Confirm your password"
-                      placeholderTextColor={ParklyTheme.textSecondary}
-                      autoCapitalize="none"
-                      secureTextEntry={!showConfirmPassword}
-                      autoComplete="new-password"
-                    />
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      className="ml-2 p-1"
-                      onPress={() => setShowConfirmPassword((prev) => !prev)}
-                    >
-                      <Feather
-                        name={showConfirmPassword ? 'eye' : 'eye-off'}
-                        size={18}
-                        color={ParklyTheme.textSecondary}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                )}
-              />
-              {!!errors.confirmPassword && (
-                <Text className="mt-1 text-xs text-parkly-error">
-                  {errors.confirmPassword.message}
-                </Text>
-              )}
-            </View>
-
-            <TouchableOpacity
-              testID="auth-register-submit-button"
-              className={`h-12 items-center justify-center rounded-lg bg-parkly-accent${isLoading ? ' opacity-60' : ''}`}
-              activeOpacity={0.85}
-              onPress={handleSubmit(onSubmit)}
-              disabled={isLoading}
+          <View style={isTablet ? { width: '100%', maxWidth: ts.maxWidth } : undefined}>
+            <Text
+              className={`font-extrabold text-white${isTablet ? ' text-center' : ''}`}
               style={{
-                shadowColor: '#19E66F',
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: 0.3,
-                shadowRadius: 15,
-                elevation: 6,
+                fontSize: ts.titleFontSize,
+                letterSpacing: -0.6,
+                lineHeight: isTablet ? 52 : 40,
               }}
             >
-              {isLoading ? (
-                <ActivityIndicator color={ParklyTheme.accentText} />
-              ) : (
-                <Text className="text-[16px] font-bold text-parkly-accent-text">
-                  Create Account
+              Create account
+            </Text>
+
+            <View
+              className="mt-6 rounded-parkly border border-parkly-surface-border bg-parkly-surface px-[25px] py-[24px]"
+              style={{
+                shadowColor: '#000000',
+                shadowOffset: { width: 0, height: 8 },
+                shadowOpacity: 0.2,
+                shadowRadius: 16,
+                elevation: 10,
+              }}
+            >
+              <View className="mb-5">
+                <Text
+                  className="mb-2 font-medium text-parkly-text-secondary"
+                  style={{ fontSize: ts.labelFontSize }}
+                >
+                  Full Name
+                </Text>
+                <Controller
+                  control={control}
+                  name="fullName"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View
+                      className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.fullName ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
+                      style={{ height: ts.inputHeight }}
+                    >
+                      <Feather name="user" size={16} color={ParklyTheme.textSecondary} />
+                      <TextInput
+                        testID="auth-register-full-name-input"
+                        className="ml-3 h-full flex-1 font-medium text-white"
+                        style={{ fontSize: ts.inputFontSize }}
+                        value={value}
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        placeholder="Enter your full name"
+                        placeholderTextColor={ParklyTheme.textSecondary}
+                        autoCapitalize="words"
+                      />
+                    </View>
+                  )}
+                />
+                {!!errors.fullName && (
+                  <Text className="mt-1 text-xs text-parkly-error">{errors.fullName.message}</Text>
+                )}
+              </View>
+
+              <View className="mb-5">
+                <Text
+                  className="mb-2 font-medium text-parkly-text-secondary"
+                  style={{ fontSize: ts.labelFontSize }}
+                >
+                  Email Address
+                </Text>
+                <Controller
+                  control={control}
+                  name="email"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View
+                      className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.email ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
+                      style={{ height: ts.inputHeight }}
+                    >
+                      <Feather name="mail" size={16} color={ParklyTheme.textSecondary} />
+                      <TextInput
+                        testID="auth-register-email-input"
+                        className="ml-3 h-full flex-1 font-medium text-white"
+                        style={{ fontSize: ts.inputFontSize }}
+                        value={value}
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        placeholder="name@example.com"
+                        placeholderTextColor={ParklyTheme.textSecondary}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoComplete="email"
+                      />
+                    </View>
+                  )}
+                />
+                {!!errors.email && (
+                  <Text className="mt-1 text-xs text-parkly-error">{errors.email.message}</Text>
+                )}
+              </View>
+
+              <View className="mb-5">
+                <Text
+                  className="mb-2 font-medium text-parkly-text-secondary"
+                  style={{ fontSize: ts.labelFontSize }}
+                >
+                  Password
+                </Text>
+                <Controller
+                  control={control}
+                  name="password"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View
+                      className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.password ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
+                      style={{ height: ts.inputHeight }}
+                    >
+                      <Feather name="lock" size={16} color={ParklyTheme.textSecondary} />
+                      <TextInput
+                        testID="auth-register-password-input"
+                        className="ml-3 h-full flex-1 font-medium text-white"
+                        style={{ fontSize: ts.inputFontSize }}
+                        value={value}
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        placeholder="Create a password"
+                        placeholderTextColor={ParklyTheme.textSecondary}
+                        autoCapitalize="none"
+                        secureTextEntry={!showPassword}
+                        autoComplete="new-password"
+                      />
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        className="ml-2 p-1"
+                        onPress={() => setShowPassword((prev) => !prev)}
+                      >
+                        <Feather
+                          name={showPassword ? 'eye' : 'eye-off'}
+                          size={18}
+                          color={ParklyTheme.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                />
+                {!!errors.password && (
+                  <Text className="mt-1 text-xs text-parkly-error">{errors.password.message}</Text>
+                )}
+              </View>
+
+              <View className="mb-5">
+                <Text
+                  className="mb-2 font-medium text-parkly-text-secondary"
+                  style={{ fontSize: ts.labelFontSize }}
+                >
+                  Confirm Password
+                </Text>
+                <Controller
+                  control={control}
+                  name="confirmPassword"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View
+                      className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.confirmPassword ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
+                      style={{ height: ts.inputHeight }}
+                    >
+                      <MaterialCommunityIcons
+                        name="lock-check-outline"
+                        size={18}
+                        color={ParklyTheme.textSecondary}
+                      />
+                      <TextInput
+                        testID="auth-register-confirm-password-input"
+                        className="ml-3 h-full flex-1 font-medium text-white"
+                        style={{ fontSize: ts.inputFontSize }}
+                        value={value}
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        placeholder="Confirm your password"
+                        placeholderTextColor={ParklyTheme.textSecondary}
+                        autoCapitalize="none"
+                        secureTextEntry={!showConfirmPassword}
+                        autoComplete="new-password"
+                      />
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        className="ml-2 p-1"
+                        onPress={() => setShowConfirmPassword((prev) => !prev)}
+                      >
+                        <Feather
+                          name={showConfirmPassword ? 'eye' : 'eye-off'}
+                          size={18}
+                          color={ParklyTheme.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                />
+                {!!errors.confirmPassword && (
+                  <Text className="mt-1 text-xs text-parkly-error">
+                    {errors.confirmPassword.message}
+                  </Text>
+                )}
+              </View>
+
+              <TouchableOpacity
+                testID="auth-register-submit-button"
+                className={`items-center justify-center rounded-lg bg-parkly-accent${isLoading ? ' opacity-60' : ''}`}
+                activeOpacity={0.85}
+                onPress={handleSubmit(onSubmit)}
+                disabled={isLoading}
+                style={{
+                  height: ts.buttonHeight,
+                  shadowColor: '#19E66F',
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: 0.3,
+                  shadowRadius: 15,
+                  elevation: 6,
+                }}
+              >
+                {isLoading ? (
+                  <ActivityIndicator color={ParklyTheme.accentText} />
+                ) : (
+                  <Text
+                    className="font-bold text-parkly-accent-text"
+                    style={{ fontSize: ts.buttonFontSize }}
+                  >
+                    Create Account
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              {!!authError && (
+                <Text
+                  testID="auth-register-error-message"
+                  className="mt-3 text-center text-[13px] text-parkly-error"
+                >
+                  {authError}
                 </Text>
               )}
-            </TouchableOpacity>
 
-            {!!authError && (
-              <Text
-                testID="auth-register-error-message"
-                className="mt-3 text-center text-[13px] text-parkly-error"
-              >
-                {authError}
-              </Text>
-            )}
+              <View className="my-6 flex-row items-center">
+                <View className="h-px flex-1 bg-parkly-surface-border" />
+                <Text
+                  className="mx-4 text-xs font-medium uppercase text-parkly-text-secondary"
+                  style={{ letterSpacing: 0.6 }}
+                >
+                  Or continue with
+                </Text>
+                <View className="h-px flex-1 bg-parkly-surface-border" />
+              </View>
 
-            <View className="my-6 flex-row items-center">
-              <View className="h-px flex-1 bg-parkly-surface-border" />
-              <Text
-                className="mx-4 text-xs font-medium uppercase text-parkly-text-secondary"
-                style={{ letterSpacing: 0.6 }}
+              <TouchableOpacity
+                testID="auth-register-google-button"
+                className="flex-row items-center justify-center gap-3 rounded-lg border border-[#0f5c1a] bg-[#051606]"
+                style={{ height: ts.buttonHeight }}
+                onPress={handleUnavailable}
+                activeOpacity={0.85}
               >
-                Or continue with
-              </Text>
-              <View className="h-px flex-1 bg-parkly-surface-border" />
+                <AntDesign name="google" size={isTablet ? 24 : 20} color="#EA4335" />
+                <Text className="font-semibold text-white" style={{ fontSize: ts.buttonFontSize }}>
+                  Sign up with Google
+                </Text>
+              </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              testID="auth-register-google-button"
-              className="h-12 flex-row items-center justify-center gap-3 rounded-lg border border-[#0f5c1a] bg-[#051606]"
-              onPress={handleUnavailable}
-              activeOpacity={0.85}
-            >
-              <AntDesign name="google" size={20} color="#EA4335" />
-              <Text className="text-[16px] font-semibold text-white">Sign up with Google</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View className="mt-8 flex-row items-center justify-center">
-            <Text className="text-[14px] text-parkly-text-secondary">
-              Already have an account?{' '}
-            </Text>
-            <TouchableOpacity testID="auth-go-login" onPress={() => router.push('/(auth)/login')}>
-              <Text className="text-[14px] font-bold text-parkly-accent">Log in</Text>
-            </TouchableOpacity>
+            <View className="mt-8 flex-row items-center justify-center">
+              <Text className="text-parkly-text-secondary" style={{ fontSize: ts.labelFontSize }}>
+                Already have an account?{' '}
+              </Text>
+              <TouchableOpacity testID="auth-go-login" onPress={() => router.push('/(auth)/login')}>
+                <Text
+                  className="font-bold text-parkly-accent"
+                  style={{ fontSize: ts.labelFontSize }}
+                >
+                  Log in
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
