@@ -2,23 +2,20 @@ package application
 
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/utils"
-	"strings"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 )
-
-// TODO: fix ListParkings
 
 type ParkingRepository interface {
 	CreateParking(ctx context.Context, parking *aggregates.Parking) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
-	ListParkings(ctx context.Context, filter *dto.ParkingFilter, limit, offset uint64) ([]*aggregates.Parking, error)
+	ListParkings(ctx context.Context, filter *dto.ListingFilter, limit, offset uint64) ([]*aggregates.Parking, error)
 	UpdateParking(ctx context.Context, parking *aggregates.Parking) error
 	DeleteParking(ctx context.Context, id uuid.UUID) error
 }
@@ -63,64 +60,64 @@ func NewParkingService(
 }
 
 func (s *parkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error) {
-	var all []*aggregates.Parking
-
-	if cached, err := s.cache.GetExploreList(ctx); err == nil {
-		all = cached
+	baseFilter := f.ToListingFilter()
+	all, err := s.loadExploreSource(ctx, baseFilter)
+	if err != nil {
+		return nil, err
 	}
 
-	if all == nil {
-		var err error
-		all, err = s.parkings.ListParkings(ctx, nil, 0, 0)
-		if err != nil {
-			return nil, err
-		}
-
-		_ = s.cache.SetExploreList(ctx, all, exploreListTTL)
-	}
-
-	if f.PricingMode == "" {
-		f.PricingMode = "hour"
-	}
-
-	var items []dto.ExploreItem
+	items := make([]dto.ExploreItem, 0, len(all))
 	for _, p := range all {
-		if !matchesFilters(p, f) {
-			continue
-		}
-
 		if p.Location == nil {
 			continue
 		}
 
-		var dist float64
-		if f.Lat != nil && f.Lng != nil {
-			dist = utils.HaversineMeters(*f.Lat, *f.Lng, p.Location.Latitude, p.Location.Longitude)
-			if f.RadiusM > 0 && dist > f.RadiusM {
-				continue
-			}
+		distance, withinRadius := distanceFromFilter(f, p)
+		if !withinRadius {
+			continue
 		}
 
 		avg, cnt := s.parkingRating(ctx, p.ID.UUID())
 		coverID := s.coverPhotoID(ctx, p.ID.UUID())
-
 		items = append(items, dto.ExploreItem{
 			ID:             p.ID.UUID(),
 			Title:          p.Title,
 			AddressShort:   p.Location.Address,
 			Lat:            p.Location.Latitude,
 			Lng:            p.Location.Longitude,
-			PriceFrom:      dto.PriceFrom(p, f.PricingMode),
-			PricingMode:    f.PricingMode,
+			PriceFrom:      dto.PriceFrom(p, baseFilter.PricingMode),
+			PricingMode:    baseFilter.PricingMode,
 			RatingAvg:      avg,
 			RatingCount:    cnt,
-			DistanceMeters: dist,
+			DistanceMeters: distance,
 			CoverPhotoID:   coverID,
 		})
 	}
 
 	dto.SortExploreItems(items, f)
 	return items, nil
+}
+
+func (s *parkingService) loadExploreSource(ctx context.Context, filter dto.ListingFilter) ([]*aggregates.Parking, error) {
+	if canUseExploreCache(filter) && s.cache != nil {
+		if cached, err := s.cache.GetExploreList(ctx); err == nil {
+			return cached, nil
+		}
+	}
+
+	all, err := s.parkings.ListParkings(ctx, &filter, 0, 0)
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	if canUseExploreCache(filter) && s.cache != nil {
+		_ = s.cache.SetExploreList(ctx, all, exploreListTTL)
+	}
+	return all, nil
+}
+
+func canUseExploreCache(filter dto.ListingFilter) bool {
+	return filter.OwnerID == nil && filter.Query == "" && filter.VehicleType == "" && filter.SpotType == "" && filter.PriceMin == nil && filter.PriceMax == nil
 }
 
 func (s *parkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error) {
@@ -131,12 +128,12 @@ func (s *parkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*d
 
 	photos, err := s.photos.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
 	reviews, err := s.reviews.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
 	avg, cnt := dto.AvgRating(reviews)
@@ -168,27 +165,33 @@ func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	}
 
 	if err := s.parkings.CreateParking(ctx, p); err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
-	_ = s.cache.DeleteParkingList(ctx, ownerID)
-	_ = s.cache.DeleteExploreList(ctx)
+	if s.cache != nil {
+		_ = s.cache.DeleteParkingList(ctx, ownerID)
+		_ = s.cache.DeleteExploreList(ctx)
+	}
 
 	return p, nil
 }
 
 func (s *parkingService) ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
-	if cached, err := s.cache.GetParkingList(ctx, ownerID); err == nil {
-		return cached, nil
+	if s.cache != nil {
+		if cached, err := s.cache.GetParkingList(ctx, ownerID); err == nil {
+			return cached, nil
+		}
 	}
 
-	parkings, err := s.parkings.ListParkings(ctx, nil, 0, 0)
+	filter := dto.ListingFilter{OwnerID: &ownerID}
+	parkings, err := s.parkings.ListParkings(ctx, &filter, 0, 0)
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
-	_ = s.cache.SetParkingList(ctx, ownerID, parkings)
-
+	if s.cache != nil {
+		_ = s.cache.SetParkingList(ctx, ownerID, parkings)
+	}
 	return parkings, nil
 }
 
@@ -200,12 +203,12 @@ func (s *parkingService) GetMySpot(ctx context.Context, ownerID, parkingID uuid.
 
 	photos, err := s.photos.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
 	reviews, err := s.reviews.GetByParkingID(ctx, p.ID.UUID())
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
 	avg, cnt := dto.AvgRating(reviews)
@@ -239,10 +242,12 @@ func (s *parkingService) UpdateSpotDetails(ctx context.Context, ownerID, parking
 
 	p.UpdatedAt = time.Now()
 	if err = s.parkings.UpdateParking(ctx, p); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
 
 	return nil
 }
@@ -260,10 +265,12 @@ func (s *parkingService) UpdateLocation(ctx context.Context, ownerID, parkingID 
 	}
 	p.UpdatedAt = time.Now()
 	if err = s.parkings.UpdateParking(ctx, p); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
 
 	return nil
 }
@@ -292,10 +299,12 @@ func (s *parkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 
 	p.UpdatedAt = time.Now()
 	if err = s.parkings.UpdateParking(ctx, p); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
 
 	return nil
 }
@@ -346,10 +355,12 @@ func (s *parkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 
 	p.UpdatedAt = time.Now()
 	if err = s.parkings.UpdateParking(ctx, p); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
 
 	return nil
 }
@@ -360,10 +371,12 @@ func (s *parkingService) DeleteParking(ctx context.Context, ownerID, parkingID u
 		return err
 	}
 	if err = s.parkings.DeleteParking(ctx, p.ID.UUID()); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateParking(ctx, p.ID.UUID(), ownerID)
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, p.ID.UUID(), ownerID)
+	}
 
 	return nil
 }
@@ -376,7 +389,7 @@ func (s *parkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 
 	photoCount, err := s.photos.CountByParkingID(ctx, p.ID.UUID())
 	if err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
 	hasPricing := p.Rate.HourlyRate != nil || p.Rate.DailyRate != nil
@@ -389,27 +402,31 @@ func (s *parkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 
 	p.UpdatedAt = time.Now()
 	if err = s.parkings.UpdateParking(ctx, p); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
-
+	if s.cache != nil {
+		_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
+	}
 	return nil
 }
 
 // cachedParking tries cache first, falls back to DB, populates cache on miss.
 func (s *parkingService) cachedParking(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
-	if cached, err := s.cache.GetParkingByID(ctx, id); err == nil {
-		return cached, nil
+	if s.cache != nil {
+		if cached, err := s.cache.GetParkingByID(ctx, id); err == nil {
+			return cached, nil
+		}
 	}
 
 	p, err := s.parkings.GetParkingByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 
-	_ = s.cache.SetParking(ctx, p)
-
+	if s.cache != nil {
+		_ = s.cache.SetParking(ctx, p)
+	}
 	return p, nil
 }
 
@@ -447,33 +464,14 @@ func (s *parkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) 
 	return &id
 }
 
-func matchesFilters(p *aggregates.Parking, f dto.ExploreFilter) bool {
-	if f.Query != "" {
-		q := strings.ToLower(f.Query)
-		titleMatch := strings.Contains(strings.ToLower(p.Title), q)
-		addrMatch := p.Location != nil && strings.Contains(strings.ToLower(p.Location.Address), q)
-		if !titleMatch && !addrMatch {
-			return false
-		}
+func distanceFromFilter(f dto.ExploreFilter, p *aggregates.Parking) (float64, bool) {
+	if f.Lat == nil || f.Lng == nil || p.Location == nil {
+		return 0, true
 	}
 
-	if f.VehicleType != "" {
-		if dto.VehicleSizeRank(entities.VehicleSize(f.VehicleType)) > dto.VehicleSizeRank(p.MaxVehicleSize) {
-			return false
-		}
+	distance := utils.HaversineMeters(*f.Lat, *f.Lng, p.Location.Latitude, p.Location.Longitude)
+	if f.RadiusM > 0 && distance > f.RadiusM {
+		return distance, false
 	}
-
-	if f.SpotType != "" && entities.SpotType(f.SpotType) != p.SpotType {
-		return false
-	}
-
-	price := dto.PriceFrom(p, f.PricingMode)
-	if f.PriceMin != nil && price < *f.PriceMin {
-		return false
-	}
-	if f.PriceMax != nil && price > *f.PriceMax {
-		return false
-	}
-
-	return true
+	return distance, true
 }

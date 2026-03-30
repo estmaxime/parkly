@@ -3,13 +3,18 @@
 .PHONY: clean docker-up docker-down generate_mocks help
 .PHONY: swagger swagger-check swagger-download swagger-markdown swagger-docx
 
+POSTGRES_USER ?= parkkly
+POSTGRES_PASSWORD ?=
+POSTGRES_DB ?= parkly
+POSTGRES_HOST ?= localhost
+
 APP ?= parkly
 ENV_FILE ?= .env
 COMPOSE_FILE ?= docker-compose.yaml
 CONFIG_PATH ?= ./configs/config.yaml
 WEB=$(APP)-web
 MIGRATIONS_PATH=./db/migrations
-DB_URL ?= "postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=disable"
+DB_URL ?= postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/$(POSTGRES_DB)?sslmode=disable
 CLI=$(APP)-cli
 WEB_APP_EXECUTABLE="./out/$(WEB)"
 CLI_APP_EXECUTABLE="./out/$(CLI)"
@@ -41,10 +46,10 @@ check-quality: ## runs code quality checks
 	make vet
 
 migrate-up: ## Run migrations
-	migrate -path $(MIGRATIONS_PATH) -database "$$DB_URL" up
+	migrate -path $(MIGRATIONS_PATH) -database $(DB_URL) up
 
 migrate-down: ## Rollback migrations
-	migrate -path $(MIGRATIONS_PATH) -database "$$DB_URL" down
+	migrate -path $(MIGRATIONS_PATH) -database $(DB_URL) down
 
 lint: ##Append || true below if blocking local developement. Update and use specific lint tool and options
 	$(GOLANGCI_LINT) run

@@ -17,6 +17,10 @@ func MapRepoError(err error) *AppError {
 		return ErrParkingPhotoNotFound("the parking photo with the specified ID does not exist")
 	case errors.Is(err, errs.ErrUserNotFoundByRefreshToken):
 		return ErrInvalidRefreshToken(err)
+	case errors.Is(err, errs.ErrUserNotFoundByOAuthProvider):
+		return ErrUserNotFound("user not found by oauth provider")
+	case errors.Is(err, errs.ErrBookingNotFound):
+		return ErrBookingNotFound("the booking with the specified ID does not exist")
 	default:
 		return ErrInternal(
 			"an unexpected error occurred while processing the request",

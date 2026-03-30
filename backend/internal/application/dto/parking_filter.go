@@ -1,13 +1,25 @@
 package dto
 
 import (
+	"sort"
+	"strings"
+
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
-	"sort"
 )
 
 type ParkingFilter struct{}
+
+type ListingFilter struct {
+	Query       string
+	VehicleType string
+	SpotType    string
+	PriceMin    *float64
+	PriceMax    *float64
+	PricingMode string
+	OwnerID     *uuid.UUID
+}
 
 type ExploreFilter struct {
 	Query       string
@@ -34,6 +46,21 @@ type ExploreItem struct {
 	RatingCount    int
 	DistanceMeters float64
 	CoverPhotoID   *uuid.UUID
+}
+
+func (f ExploreFilter) ToListingFilter() ListingFilter {
+	mode := strings.TrimSpace(f.PricingMode)
+	if mode == "" {
+		mode = "hour"
+	}
+	return ListingFilter{
+		Query:       strings.TrimSpace(f.Query),
+		VehicleType: strings.TrimSpace(f.VehicleType),
+		SpotType:    strings.TrimSpace(f.SpotType),
+		PriceMin:    f.PriceMin,
+		PriceMax:    f.PriceMax,
+		PricingMode: mode,
+	}
 }
 
 func PriceFrom(p *aggregates.Parking, mode string) float64 {

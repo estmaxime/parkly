@@ -9,16 +9,16 @@ import (
 )
 
 type UserDTO struct {
-	ID        uuid.UUID    `db:"id"`
-	Email     string       `db:"email"`
-	Password  string       `db:"password"`
-	FirstName string       `db:"first_name"`
-	LastName  string       `db:"last_name"`
-	Role      string       `db:"role"`
-	Avatar    []byte       `db:"avatar"`
-	CreatedAt time.Time    `db:"created_at"`
-	UpdatedAt time.Time    `db:"updated_at"`
-	DeletedAt sql.NullTime `db:"deleted_at"`
+	ID        uuid.UUID              `db:"id"`
+	Email     string                 `db:"email"`
+	Password  string                 `db:"password"`
+	FirstName string                 `db:"first_name"`
+	LastName  string                 `db:"last_name"`
+	Role      string                 `db:"role"`
+	Avatar    sql.Null[sql.RawBytes] `db:"avatar"`
+	CreatedAt time.Time              `db:"created_at"`
+	UpdatedAt time.Time              `db:"updated_at"`
+	DeletedAt sql.NullTime           `db:"deleted_at"`
 }
 
 type UserFilterDTO struct {
@@ -33,7 +33,8 @@ func FromUserEntity(u *entities.User) *UserDTO {
 		Password:  u.Password,
 		FirstName: u.Firstname,
 		LastName:  u.Lastname,
-		Avatar:    u.Avatar,
+		Role:      u.Role.String(),
+		Avatar:    sql.Null[sql.RawBytes]{Valid: len(u.Avatar) > 0, V: u.Avatar},
 		CreatedAt: u.CreatedAt,
 		UpdatedAt: u.UpdatedAt,
 	}
@@ -52,7 +53,7 @@ func (u *UserDTO) ToEntity() (*entities.User, error) {
 		Firstname: u.FirstName,
 		Role:      role,
 		Lastname:  u.LastName,
-		Avatar:    u.Avatar,
+		Avatar:    u.Avatar.V,
 		CreatedAt: u.CreatedAt,
 		UpdatedAt: u.UpdatedAt,
 	}, nil

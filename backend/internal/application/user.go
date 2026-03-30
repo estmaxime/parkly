@@ -2,12 +2,14 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/pkg/hasher"
 	mailValidator "github.com/badoux/checkmail"
@@ -33,20 +35,16 @@ type UserCache interface {
 }
 
 type RefreshTokenRepository interface {
-	Create(ctx context.Context, userID uuid.UUID, token string, expiresAt time.Time) error
-	GetUserByToken(ctx context.Context, token string) (uuid.UUID, error)
-	Revoke(ctx context.Context, token string) error
+	Create(ctx context.Context, userID uuid.UUID, token string, deviceID string, expiresAt time.Time) error
+	GetActiveSessionsByDeviceID(ctx context.Context, deviceID string) ([]entities.Session, error)
+	RevokeByID(ctx context.Context, id uuid.UUID) error
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
+	RevokeByUserDevice(ctx context.Context, userID uuid.UUID, deviceID string) error
 }
 
 type OAuthProviderRepository interface {
 	FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error)
 	Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error
-}
-
-type TokenPair struct {
-	AccessToken  string
-	RefreshToken string
 }
 
 type userService struct {
@@ -79,40 +77,51 @@ func NewUserService(
 	}
 }
 
-func (s *userService) Register(ctx context.Context, firstname, lastname, password, email, role string) (uuid.UUID, error) {
+func (s *userService) Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*dto.AuthResult, error) {
 	const op = "userService.Register"
 
 	if err := validateEmail(email); err != nil {
-		return uuid.Nil, errs.NewAppError("email validation failed", errs.ErrorValidationFailed, err)
+		return nil, errs.NewAppError("email validation failed", errs.ErrorValidationFailed, err)
 	}
 
 	if err := validatePassword(password); err != nil {
-		return uuid.Nil, errs.NewAppError("password validation failed", errs.ErrorValidationFailed, err)
+		return nil, errs.NewAppError("password validation failed", errs.ErrorValidationFailed, err)
 	}
 
-	hashed, err := hasher.HashPassword(password)
+	hashed, err := hasher.HashStr(password)
 	if err != nil {
-		return uuid.Nil, errs.ErrInternal(fmt.Sprintf("%s: hash password", op), err)
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: hash password", op), err)
 	}
 
 	userRole, err := entities.NewUserRoleFromString(role)
 	if err != nil {
-		return uuid.Nil, errs.NewAppError("invalid user role", errs.ErrorValidationFailed, err)
+		return nil, errs.NewAppError("invalid user role", errs.ErrorValidationFailed, err)
 	}
 
 	user, err := entities.NewUser(firstname, lastname, hashed, email, userRole)
 	if err != nil {
-		return uuid.Nil, errs.NewAppError("failed to validate user", errs.ErrorValidationFailed, err)
+		return nil, errs.NewAppError("failed to validate user", errs.ErrorValidationFailed, err)
 	}
 
 	id, err := s.repo.Create(ctx, user)
 	if err != nil {
-		return uuid.Nil, errs.MapRepoError(err)
+		return nil, errs.MapRepoError(err)
 	}
-	return id, nil
+
+	user, err = s.repo.GetByID(ctx, entities.UserID(id))
+	if err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: get created user", op), err)
+	}
+
+	authResult, err := s.issueAuthResult(ctx, id, user.Role, deviceID)
+	if err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
+	}
+
+	return authResult, nil
 }
 
-func (s *userService) Login(ctx context.Context, email, password string) (*TokenPair, error) {
+func (s *userService) Login(ctx context.Context, email, password, deviceID string) (*dto.AuthResult, error) {
 	const op = "userService.Login"
 
 	user, err := s.repo.GetByEmail(ctx, email)
@@ -124,19 +133,19 @@ func (s *userService) Login(ctx context.Context, email, password string) (*Token
 		return nil, errs.ErrWrongPassword("this account uses OAuth login, password login not available")
 	}
 
-	if !hasher.CheckPassword(password, user.Password) {
+	if !hasher.CheckStr(password, user.Password) {
 		return nil, errs.ErrWrongPassword("provided password does not match")
 	}
 
-	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), user.Role)
+	authResult, err := s.issueAuthResult(ctx, user.ID.UUID(), user.Role, deviceID)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
 	}
 
-	return tokens, nil
+	return authResult, nil
 }
 
-func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, providerUserID, email, firstname, lastname string) (*TokenPair, error) {
+func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, providerUserID, email, firstname, lastname, deviceID string) (*dto.AuthResult, error) {
 	const op = "userService.LoginOrCreateOAuthUser"
 
 	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
@@ -146,7 +155,10 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		if err != nil {
 			return nil, errs.MapRepoError(err)
 		}
-		return s.generateTokenPair(ctx, userID, user.Role)
+		return s.issueAuthResult(ctx, userID, user.Role, deviceID)
+	}
+	if !errors.Is(err, repoerrs.ErrUserNotFoundByOAuthProvider) {
+		return nil, errs.EnsureAppError(fmt.Sprintf("%s: find user by provider", op), err)
 	}
 
 	existingUser, err := s.repo.GetByEmail(ctx, email)
@@ -154,7 +166,10 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		if linkErr := s.oauthProviderRepo.Link(ctx, existingUser.ID.UUID(), provider, providerUserID); linkErr != nil {
 			return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
 		}
-		return s.generateTokenPair(ctx, existingUser.ID.UUID(), existingUser.Role)
+		return s.issueAuthResult(ctx, existingUser.ID.UUID(), existingUser.Role, deviceID)
+	}
+	if !errors.Is(err, repoerrs.ErrUserNotFound) {
+		return nil, errs.MapRepoError(err)
 	}
 
 	user, err := entities.NewOAuthUser(firstname, lastname, email, entities.UserRoleRegular)
@@ -171,39 +186,48 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
 	}
 
-	return s.generateTokenPair(ctx, newID, entities.UserRoleRegular)
+	return s.issueAuthResult(ctx, newID, entities.UserRoleRegular, deviceID)
 }
 
-func (s *userService) RefreshTokens(ctx context.Context, refreshToken string) (*TokenPair, error) {
+func (s *userService) RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*dto.AuthResult, error) {
 	const op = "userService.RefreshTokens"
 
-	userID, err := s.refreshTokenRepo.GetUserByToken(ctx, refreshToken)
+	session, err := s.resolveRefreshToken(ctx, refreshToken, deviceID)
 	if err != nil {
 		return nil, errs.NewAppError("invalid or expired refresh token", errs.ErrorValidationFailed, err)
 	}
 
-	if err = s.refreshTokenRepo.Revoke(ctx, refreshToken); err != nil {
+	if err = s.refreshTokenRepo.RevokeByID(ctx, session.ID); err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: revoke old token", op), err)
 	}
 
-	user, err := s.repo.GetByID(ctx, entities.UserID(userID))
+	user, err := s.repo.GetByID(ctx, entities.UserID(session.UserID))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 
-	tokens, err := s.generateTokenPair(ctx, user.ID.UUID(), user.Role)
+	authResult, err := s.issueAuthResult(ctx, user.ID.UUID(), user.Role, deviceID)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
 	}
 
-	return tokens, nil
+	return authResult, nil
 }
 
-func (s *userService) Logout(ctx context.Context, refreshToken string) error {
-	if refreshToken == "" {
+func (s *userService) Logout(ctx context.Context, refreshToken, deviceID string) error {
+	if refreshToken == "" || deviceID == "" {
 		return nil
 	}
-	return s.refreshTokenRepo.Revoke(ctx, refreshToken)
+
+	tokenRecord, err := s.resolveRefreshToken(ctx, refreshToken, deviceID)
+	if err != nil {
+		return nil
+	}
+
+	if err = s.refreshTokenRepo.RevokeByID(ctx, tokenRecord.ID); err != nil {
+		return errs.EnsureAppError("logout failed", err)
+	}
+	return nil
 }
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
@@ -211,21 +235,27 @@ func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	if err := s.repo.Delete(ctx, entities.UserID(id)); err != nil {
 		return errs.MapRepoError(err)
 	}
-	_ = s.cache.DeleteUser(ctx, id)
+	if s.cache != nil {
+		_ = s.cache.DeleteUser(ctx, id)
+	}
 
 	return nil
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
-
-	if cached, err := s.cache.GetByID(ctx, id); err == nil {
-		return cached, nil
+	if s.cache != nil {
+		if cached, err := s.cache.GetByID(ctx, id); err == nil {
+			return cached, nil
+		}
 	}
+
 	user, err := s.repo.GetByID(ctx, entities.UserID(id))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	_ = s.cache.SetUser(ctx, user)
+	if s.cache != nil {
+		_ = s.cache.SetUser(ctx, user)
+	}
 	return user, nil
 }
 
@@ -251,7 +281,9 @@ func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 		return errs.NewAppError("invalid lastname", errs.ErrorValidationFailed, err)
 	}
 
-	_ = s.cache.DeleteUser(ctx, id)
+	if s.cache != nil {
+		_ = s.cache.DeleteUser(ctx, id)
+	}
 	return nil
 }
 
@@ -267,28 +299,65 @@ func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar 
 		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.DeleteUser(ctx, id)
-
+	if s.cache != nil {
+		_ = s.cache.DeleteUser(ctx, id)
+	}
 	return nil
 }
 
-func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entities.UserRole) (*TokenPair, error) {
+func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entities.UserRole, deviceID string) (*dto.AuthResult, error) {
+	tokens, err := s.generateTokenPair(ctx, userID, role, deviceID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &dto.AuthResult{
+		TokenPair: *tokens,
+		UserID:    userID,
+		Role:      string(role),
+	}, nil
+}
+
+func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entities.UserRole, deviceID string) (*dto.TokenPair, error) {
 	accessToken, err := token.GenerateAccessToken(userID, string(role), s.signingKey, s.accessTokenDuration)
 	if err != nil {
 		return nil, fmt.Errorf("generateTokenPair: access token: %w", err)
 	}
 
-	refreshToken := token.GenerateRefreshToken()
-	expiresAt := time.Now().Add(s.refreshTokenDuration)
+	if err = s.refreshTokenRepo.RevokeByUserDevice(ctx, userID, deviceID); err != nil {
+		return nil, fmt.Errorf("generateTokenPair: revoke old device token: %w", err)
+	}
 
-	if err = s.refreshTokenRepo.Create(ctx, userID, refreshToken, expiresAt); err != nil {
+	refreshToken := token.GenerateRefreshToken()
+	hashedRefreshToken, err := hasher.HashStr(refreshToken)
+	if err != nil {
+		return nil, fmt.Errorf("generateTokenPair: hash refresh token: %w", err)
+	}
+
+	expiresAt := time.Now().Add(s.refreshTokenDuration)
+	if err = s.refreshTokenRepo.Create(ctx, userID, hashedRefreshToken, deviceID, expiresAt); err != nil {
 		return nil, fmt.Errorf("generateTokenPair: store refresh token: %w", err)
 	}
 
-	return &TokenPair{
+	return &dto.TokenPair{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 	}, nil
+}
+
+func (s *userService) resolveRefreshToken(ctx context.Context, plainToken, deviceID string) (*entities.Session, error) {
+	records, err := s.refreshTokenRepo.GetActiveSessionsByDeviceID(ctx, deviceID)
+	if err != nil {
+		return nil, errs.EnsureAppError("failed to load active sessions", err)
+	}
+
+	for i := range records {
+		if hasher.CheckStr(plainToken, records[i].TokenHash) {
+			return &records[i], nil
+		}
+	}
+
+	return nil, errs.ErrInvalidRefreshToken(fmt.Errorf("session token not found"))
 }
 
 func validateEmail(email string) error {

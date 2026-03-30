@@ -68,8 +68,8 @@ func (u *userRepository) GetByID(ctx context.Context, userID entities.UserID) (*
 
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
-		&userDTO.Password, &userDTO.Email, &userDTO.Avatar,
-		&userDTO.Role, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+		&userDTO.Password, &userDTO.Email, &userDTO.Role,
+		&userDTO.Avatar, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
@@ -95,11 +95,16 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 	f := dto.UserFilterDTOFromApplicationFilter(filter)
 	where := sq.And{}
 	if f.SearchQuery != nil {
-		where = append(where, sq.Expr("search_vector @@ websearch_to_tsquery('english', ?)", *f.SearchQuery))
+		pattern := "%" + *f.SearchQuery + "%"
+		where = append(where, sq.Or{
+			sq.ILike{firstNameColumn: pattern},
+			sq.ILike{lastNameColumn: pattern},
+			sq.Like{emailColumn: pattern},
+		})
 	}
 
 	if f.Role != nil {
-		where = append(where, sq.Eq{"role": *f.Role})
+		where = append(where, sq.Eq{roleColumn: *f.Role})
 	}
 
 	query, args, err := u.db.Builder.
@@ -168,8 +173,8 @@ func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entitie
 
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
-		&userDTO.Password, &userDTO.Email, &userDTO.Avatar,
-		&userDTO.Role, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+		&userDTO.Password, &userDTO.Email, &userDTO.Role,
+		&userDTO.Avatar, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound

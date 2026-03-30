@@ -13,7 +13,8 @@ create table users (
     avatar bytea,
     role user_role not null default 'normal_user',
     created_at timestamp with time zone not null default now(),
-    updated_at timestamp with time zone not null default now()
+    updated_at timestamp with time zone not null default now(),
+    deleted_at timestamp with time zone
 );
 
 create table conversations (
@@ -105,13 +106,15 @@ create table bookings (
     total_price numeric(10, 2) not null check (total_price >= 0),
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
+    deleted_at timestamp with time zone,
     constraint booking_end_after_start check (end_time > start_time)
 );
 
-create table refresh_tokens (
+create table sessions (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references users(id) on delete cascade,
     token_hash text not null unique,
+    device_id text not null default '',
     expires_at timestamp with time zone not null,
     created_at timestamp with time zone not null default now(),
     revoked boolean not null default false
@@ -139,6 +142,7 @@ create index index_bookings_parking on bookings(parking_id);
 create index index_bookings_user on bookings(user_id);
 create index index_bookings_status on bookings(status);
 create index index_bookings_times on bookings(start_time, end_time);
-create index index_refresh_tokens_user on refresh_tokens(user_id);
-create index index_refresh_tokens_hash on refresh_tokens(token_hash);
+create index index_sessions_user on sessions(user_id);
+create index index_sessions_hash on sessions(token_hash);
+create index index_sessions_user_device on sessions(user_id, device_id);
 create index index_oauth_providers_user on oauth_providers(user_id);

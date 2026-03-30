@@ -3,6 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"log"
+	"time"
+
 	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handlers"
@@ -16,14 +19,15 @@ import (
 )
 
 type Config struct {
-	DB          postgres.Config             `yaml:"db" validate:"required"`
-	RedisConfig redis.Config                `yaml:"redis" validate:"required"`
-	JWT         handlers.JWTConfig          `yaml:"jwt" validate:"required"`
-	Cookie      handlers.CookieConfig       `yaml:"cookie"`
-	GoogleOAuth handlers.OAuthHandlerConfig `yaml:"google_oauth" validate:"required"`
-	HTTP        httpserver.ServerConfig     `yaml:"http_server" validate:"required"`
+	DB                   postgres.Config             `yaml:"db"                    validate:"required"`
+	RedisConfig          redis.Config                `yaml:"redis"                 validate:"required"`
+	SigningKey           string                      `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
+	AccessTokenDuration  time.Duration               `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
+	RefreshTokenDuration time.Duration               `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`
+	GoogleOAuth          handlers.OAuthHandlerConfig `yaml:"google_oauth"          validate:"required"`
+	HTTP                 httpserver.ServerConfig     `yaml:"http_server"           validate:"required"`
+	CacheTTL             redisRepo.TTL               `yaml:"cache_ttl"             validate:"required"`
 	Swagger     httpserver.SwaggerConfig    `yaml:"swagger"`
-	CacheTTL    redisRepo.TTL               `yaml:"cache_ttl" validate:"required"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {

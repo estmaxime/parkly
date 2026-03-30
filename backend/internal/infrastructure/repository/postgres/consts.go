@@ -30,9 +30,10 @@ const (
 	avatarColumn    = "avatar"
 	roleColumn      = "role"
 
-	refreshTokenTable = "refresh_tokens"
-	tokenHashColumn   = "token_hash"
-	revokedColumn     = "revoked"
+	sessionTable    = "sessions"
+	tokenHashColumn = "token_hash"
+	deviceIDColumn  = "device_id"
+	revokedColumn   = "revoked"
 )
 
 // OAuth

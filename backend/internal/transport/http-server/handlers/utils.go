@@ -2,12 +2,13 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
+	"strings"
+
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
-	"net/http"
-	"strings"
 )
 
 func loggerWithUsecase(l *zap.Logger, useCase string) *zap.Logger {
@@ -18,8 +19,10 @@ func loggerWithUsecase(l *zap.Logger, useCase string) *zap.Logger {
 }
 
 func badRequest(e echo.Context, l *zap.Logger, err error, msg string) error {
-	l.Error("failed to parse request", zap.String("reason", msg), zap.Error(err))
-	return e.JSON(http.StatusBadRequest, response.NewErrorResponse(err, msg))
+	if l != nil {
+		l.Error("failed to parse request", zap.String("reason", msg), zap.Error(err))
+	}
+	return e.JSON(http.StatusBadRequest, response.NewErrorResponse(nil, msg))
 }
 
 func parseUUIDParam(e echo.Context, key string) (uuid.UUID, error) {

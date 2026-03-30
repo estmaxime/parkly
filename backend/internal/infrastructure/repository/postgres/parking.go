@@ -5,18 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	application "github.com/PureTeamLead/parkly/internal/application/dto"
+	"time"
+
+	sq "github.com/Masterminds/squirrel"
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
-	"time"
-
-	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 )
-
-// TODO: add search by name for parkings in filters
 
 type parkingRepo struct {
 	db *postgres.DB
@@ -51,14 +49,14 @@ func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggreg
 	query, args, err := r.db.Builder.
 		Select(parkingColumns...).
 		From(parkingTable).
-		Where(sq.Eq{"id": id}).
+		Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(deletedAtColumn + " IS NULL")}).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build get parking %s query: %w", op, id, err)
 	}
 
-	var parkingDTO *dto.ParkingDBDTO
-	err = r.db.QueryRow(ctx, query, args...).Scan(&parkingDTO)
+	row := r.db.QueryRow(ctx, query, args...)
+	parkingDTO, err := scanParkingRow(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrParkingNotFound
@@ -68,16 +66,24 @@ func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggreg
 	return parkingDTO.ToEntity(), nil
 }
 
-// TODO: add filter handling
-func (r *parkingRepo) ListParkings(ctx context.Context, filter *application.ParkingFilter, limit, offset uint64) ([]*aggregates.Parking, error) {
+func (r *parkingRepo) ListParkings(ctx context.Context, filter *appdto.ListingFilter, limit, offset uint64) ([]*aggregates.Parking, error) {
 	const op = "postgres.(parkingRepository).ListParkings"
-	query, args, err := r.db.Builder.
+
+	where := buildListingWhere(filter)
+	builder := r.db.Builder.
 		Select(parkingColumns...).
 		From(parkingTable).
-		OrderBy("created_at desc").
-		Limit(limit).
-		Offset(offset).
-		ToSql()
+		Where(where).
+		OrderBy(createdAtColumn + " desc")
+
+	if limit > 0 {
+		builder = builder.Limit(limit)
+	}
+	if offset > 0 {
+		builder = builder.Offset(offset)
+	}
+
+	query, args, err := builder.ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build list parkings query: %w", op, err)
 	}
@@ -88,12 +94,11 @@ func (r *parkingRepo) ListParkings(ctx context.Context, filter *application.Park
 	}
 	defer rows.Close()
 
-	var out []*aggregates.Parking
+	out := make([]*aggregates.Parking, 0, 32)
 	for rows.Next() {
-		var parkingDTO *dto.ParkingDBDTO
-		err = rows.Scan(&parkingDTO)
-		if err != nil {
-			return nil, fmt.Errorf("%s: scan parking: %w", op, err)
+		parkingDTO, scanErr := scanParkingRow(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("%s: scan parking: %w", op, scanErr)
 		}
 		out = append(out, parkingDTO.ToEntity())
 	}
@@ -158,4 +163,84 @@ func (r *parkingRepo) DeleteParking(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("%s: delete parking: %w", op, err)
 	}
 	return nil
+}
+
+func buildListingWhere(filter *appdto.ListingFilter) sq.And {
+	where := sq.And{sq.Expr(deletedAtColumn + " IS NULL")}
+	if filter == nil {
+		return where
+	}
+
+	if filter.OwnerID != nil {
+		where = append(where, sq.Eq{"owner_id": *filter.OwnerID})
+	}
+	if filter.Query != "" {
+		pattern := "%" + filter.Query + "%"
+		where = append(where, sq.Or{
+			sq.ILike{"title": pattern},
+			sq.Like{"address": pattern},
+		})
+	}
+	if filter.SpotType != "" {
+		where = append(where, sq.Eq{"spot_type": filter.SpotType})
+	}
+	if filter.VehicleType != "" {
+		where = append(where, sq.Expr("(CASE "+
+			"WHEN max_vehicle_size='compact' THEN 1 "+
+			"WHEN max_vehicle_size='suv' THEN 2 "+
+			"WHEN max_vehicle_size='van' THEN 3 ELSE 0 END) >= "+
+			"(CASE WHEN ?='compact' THEN 1 WHEN ?='suv' THEN 2 WHEN ?='van' THEN 3 ELSE 0 END)",
+			filter.VehicleType, filter.VehicleType, filter.VehicleType))
+	}
+
+	pricingMode := filter.PricingMode
+	if pricingMode == "" {
+		pricingMode = "hour"
+	}
+	priceExpr := "COALESCE(CASE WHEN ? = 'day' THEN daily_rate ELSE hourly_rate END, hourly_rate, daily_rate, 0)"
+	if filter.PriceMin != nil {
+		where = append(where, sq.Expr(priceExpr+" >= ?", pricingMode, *filter.PriceMin))
+	}
+	if filter.PriceMax != nil {
+		where = append(where, sq.Expr(priceExpr+" <= ?", pricingMode, *filter.PriceMax))
+	}
+
+	return where
+}
+
+type parkingScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanParkingRow(s parkingScanner) (*dto.ParkingDBDTO, error) {
+	parkingDTO := &dto.ParkingDBDTO{}
+	err := s.Scan(
+		&parkingDTO.ID,
+		&parkingDTO.OwnerID,
+		&parkingDTO.Title,
+		&parkingDTO.Description,
+		&parkingDTO.Address,
+		&parkingDTO.Latitude,
+		&parkingDTO.Longitude,
+		&parkingDTO.SpotType,
+		&parkingDTO.MaxVehicleSize,
+		&parkingDTO.HourlyRate,
+		&parkingDTO.DailyRate,
+		&parkingDTO.MinimumBookingDurationHours,
+		&parkingDTO.Rating,
+		&parkingDTO.TotalBookings,
+		&parkingDTO.EntryInstructions,
+		&parkingDTO.NoOvernightParking,
+		&parkingDTO.OvernightRemovalTime,
+		&parkingDTO.RequiresCallBeforeArrival,
+		&parkingDTO.CallBeforeArrivalMinutes,
+		&parkingDTO.RequiresEntryCode,
+		&parkingDTO.EntryCode,
+		&parkingDTO.CreatedAt,
+		&parkingDTO.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return parkingDTO, nil
 }

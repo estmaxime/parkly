@@ -1,6 +1,8 @@
 package http_server
 
 import (
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/pkg/validation"
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
@@ -56,9 +58,20 @@ type ReviewHandler interface {
 	DeleteReview(c echo.Context) error
 }
 
+type BookingHandler interface {
+	CreateBooking(c echo.Context) error
+	GetBookingByID(c echo.Context) error
+	GetBookingsByUserID(c echo.Context) error
+	GetAllBookings(c echo.Context) error
+	DeleteBooking(c echo.Context) error
+	CancelBooking(c echo.Context) error
+	ChangeBookingStatus(c echo.Context) error
+}
+
 type Router struct {
 	parkingHandler      ParkingHandler
 	parkingPhotoHandler ParkingPhotoHandler
+	bookingHandler      BookingHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandlerInterface
 	reviewHandler       ReviewHandler
@@ -67,6 +80,7 @@ type Router struct {
 	swaggerEnabled      bool
 	openAPIDoc          func() string
 	logger              *zap.Logger
+	corsCfg             CORSConfig
 }
 
 type echoValidatorAdapter struct {
@@ -83,15 +97,17 @@ func NewRouter(
 	parkingHandler ParkingHandler,
 	parkingPhotoHandler ParkingPhotoHandler,
 	reviewHandler ReviewHandler,
+	bookingHandler BookingHandler,
+	v validation.Validator,
 	signingKey []byte,
-	validator validation.Validator,
 	swaggerEnabled bool,
 	openAPIDoc func() string,
 	logger *zap.Logger,
+	corsCfg CORSConfig,
 ) *Router {
 	e := echo.New()
-	if validator != nil {
-		e.Validator = &echoValidatorAdapter{validator: validator}
+	if v != nil {
+		e.Validator = &echoValidatorAdapter{validator: v}
 	}
 
 	r := &Router{
@@ -101,10 +117,12 @@ func NewRouter(
 		parkingHandler:      parkingHandler,
 		parkingPhotoHandler: parkingPhotoHandler,
 		reviewHandler:       reviewHandler,
+		bookingHandler:      bookingHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
 		openAPIDoc:          openAPIDoc,
 		logger:              logger,
+		corsCfg:             corsCfg,
 	}
 
 	r.initRoutes()
@@ -117,6 +135,15 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 func (r *Router) initRoutes() {
 	r.e.Use(echomiddleware.Recover())
+	r.e.Use(echomiddleware.CORSWithConfig(echomiddleware.CORSConfig{
+		AllowOrigins:     r.corsCfg.AllowedOrigins,
+		AllowMethods:     r.corsCfg.AllowedMethods,
+		AllowHeaders:     r.corsCfg.AllowedHeaders,
+		ExposeHeaders:    r.corsCfg.ExposedHeaders,
+		AllowCredentials: r.corsCfg.AllowCredentials,
+		MaxAge:           r.corsCfg.MaxAgeSeconds,
+	}))
+
 	api := r.e.Group("/api", middleware.IncludeLogger(r.logger), middleware.RequestID())
 
 	r.initUserRoutes(api)
@@ -126,18 +153,19 @@ func (r *Router) initRoutes() {
 	r.initAdminRoutes(api)
 	r.initReviewRoutes(api)
 	r.initSwaggerRoutes(api)
+	r.initBookingRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
-	publicUserGroup := api.Group("")
+	auth := api.Group("/auth")
 
-	// Public
-	publicUserGroup.POST("/register", r.userHandler.RegisterUser)
-	publicUserGroup.POST("/login", r.userHandler.LoginUser)
-	publicUserGroup.POST("/refresh", r.userHandler.RefreshToken)
-	publicUserGroup.POST("/logout", r.userHandler.Logout)
+	// Public auth endpoints
+	auth.POST("/register", r.userHandler.RegisterUser)
+	auth.POST("/login", r.userHandler.LoginUser)
+	auth.POST("/refresh", r.userHandler.RefreshToken)
+	auth.POST("/logout", r.userHandler.Logout)
 
-	// Protected
+	// Protected profile endpoints
 	userManagementGroup := api.Group("/users", middleware.JWTAuth(r.signingKey, r.logger))
 	userManagementGroup.GET("/:id", r.userHandler.GetUserByID)
 	userManagementGroup.PATCH("/name", r.userHandler.UpdateName)
@@ -150,8 +178,7 @@ func (r *Router) initOAuthRoutes(api *echo.Group) {
 	}
 
 	g := api.Group("/oauth")
-	g.GET("/google", r.oauthHandler.GoogleLogin)
-	g.GET("/google/callback", r.oauthHandler.GoogleCallback)
+	g.POST("/google", r.oauthHandler.GoogleLogin)
 }
 
 func (r *Router) initParkingRoutes(api *echo.Group) {
@@ -201,18 +228,27 @@ func (r *Router) initAdminRoutes(api *echo.Group) {
 
 	parkings := admin.Group("/parkings")
 	parkings.DELETE("/:id", r.parkingHandler.DeleteParking)
+
+	bookings := admin.Group("/bookings")
+	bookings.GET("", r.bookingHandler.GetAllBookings)
 }
 
 func (r *Router) initReviewRoutes(api *echo.Group) {
-	if r.reviewHandler == nil {
-		return
-	}
-
 	g := api.Group("/reviews", middleware.JWTAuth(r.signingKey, r.logger))
 	g.DELETE("/:id", r.reviewHandler.DeleteReview)
 	g.GET("/:id", r.reviewHandler.GetReviewByID)
 	g.GET("/parking/:parking_id", r.reviewHandler.GetReviewsByParkingID)
 	g.POST("", r.reviewHandler.CreateReview)
+}
+
+func (r *Router) initBookingRoutes(api *echo.Group) {
+	g := api.Group("/bookings", middleware.JWTAuth(r.signingKey, r.logger))
+	g.POST("", r.bookingHandler.CreateBooking)
+	g.GET("/user/:user_id", r.bookingHandler.GetBookingsByUserID)
+	g.GET("/:id", r.bookingHandler.GetBookingByID)
+	g.DELETE("/:id", r.bookingHandler.DeleteBooking)
+	g.PATCH("/:id/cancel", r.bookingHandler.CancelBooking)
+	g.PATCH("/:id/status", r.bookingHandler.ChangeBookingStatus)
 }
 
 func (r *Router) initSwaggerRoutes(api *echo.Group) {

@@ -1,5 +1,7 @@
 package errs
 
+import "errors"
+
 type AppError struct {
 	Message    string
 	Err        error
@@ -26,4 +28,17 @@ func (e *AppError) Unwrap() error {
 		return e.Err
 	}
 	return e.ServiceErr
+}
+
+func EnsureAppError(message string, err error) *AppError {
+	if err == nil {
+		return nil
+	}
+
+	var appErr *AppError
+	if errors.As(err, &appErr) {
+		return appErr
+	}
+
+	return ErrInternal(message, err)
 }

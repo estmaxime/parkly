@@ -3,14 +3,16 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
+
 	sq "github.com/Masterminds/squirrel"
 	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
-	"time"
 )
 
 type bookingRepository struct {
@@ -55,9 +57,9 @@ func (r *bookingRepository) GetByID(ctx context.Context, bookingID entities.Book
 	query, args, err := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			statusColumn, startTimeColumn, endTimeColumn,
-			totalPriceColumn, createdAtColumn, updatedAtColumn).
+			totalPriceColumn, createdAtColumn, updatedAtColumn, deletedAtColumn).
 		From(bookingTable).
-		Where(sq.Eq{idColumn: bookingID.String()}).
+		Where(sq.And{sq.Eq{idColumn: bookingID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
 		ToSql()
 
 	if err != nil {
@@ -66,10 +68,10 @@ func (r *bookingRepository) GetByID(ctx context.Context, bookingID entities.Book
 
 	err = r.db.QueryRow(ctx, query, args...).Scan(&bookingDTO.ID, &bookingDTO.ParkingID, &bookingDTO.UserID,
 		&bookingDTO.Status, &bookingDTO.StartTime, &bookingDTO.EndTime,
-		&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt)
+		&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt, &bookingDTO.DeletedAt)
 	if err != nil {
 		if postgres.NoRowsFound(err) {
-			return nil, fmt.Errorf("%s: booking not found: %w", op, err)
+			return nil, repoerrs.ErrBookingNotFound
 		}
 		return nil, fmt.Errorf("%s: failed to execute query: %w", op, err)
 	}
@@ -81,21 +83,32 @@ func (r *bookingRepository) GetByID(ctx context.Context, bookingID entities.Book
 	return booking, nil
 }
 
-func (r *bookingRepository) GetAllFilter(ctx context.Context, filter *application.BookingFilter, limit, offset uint64) ([]*aggregates.Booking, error) {
-	const op = "postgres.(bookingRepository).GetAllFilter"
+func (r *bookingRepository) GetByUserID(ctx context.Context, userID entities.UserID, limit, offset uint64) ([]*aggregates.Booking, error) {
+	filter := &application.BookingFilter{UserID: &userID}
+	return r.GetAll(ctx, filter, limit, offset)
+}
 
-	f := buildSQLFilter(filter)
+func (r *bookingRepository) GetAll(ctx context.Context, filter *application.BookingFilter, limit, offset uint64) ([]*aggregates.Booking, error) {
+	const op = "postgres.(bookingRepository).GetAll"
 
-	query, args, err := r.db.Builder.
+	where := buildBookingSQLFilter(filter)
+	where = append(where, sq.Expr(deletedAtColumn+" IS NULL"))
+	builder := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			statusColumn, startTimeColumn, endTimeColumn,
-			totalPriceColumn, createdAtColumn, updatedAtColumn).
+			totalPriceColumn, createdAtColumn, updatedAtColumn, deletedAtColumn).
 		From(bookingTable).
-		OrderBy("created_at desc").
-		Where(f).
-		Limit(limit).
-		Offset(offset).
-		ToSql()
+		OrderBy(createdAtColumn + " desc").
+		Where(where)
+
+	if limit > 0 {
+		builder = builder.Limit(limit)
+	}
+	if offset > 0 {
+		builder = builder.Offset(offset)
+	}
+
+	query, args, err := builder.ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: failed to init query: %w", op, err)
 	}
@@ -106,20 +119,19 @@ func (r *bookingRepository) GetAllFilter(ctx context.Context, filter *applicatio
 	}
 	defer rows.Close()
 
-	var bookings []*aggregates.Booking
+	bookings := make([]*aggregates.Booking, 0, 32)
 	for rows.Next() {
 		var bookingDTO dto.BookingDTO
 		err = rows.Scan(&bookingDTO.ID, &bookingDTO.ParkingID, &bookingDTO.UserID,
 			&bookingDTO.Status, &bookingDTO.StartTime, &bookingDTO.EndTime,
-			&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt)
+			&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt, &bookingDTO.DeletedAt)
 		if err != nil {
 			return nil, fmt.Errorf("%s: scan: %w", op, err)
 		}
 
-		var booking *aggregates.Booking
-		booking, err = bookingDTO.ToEntity()
-		if err != nil {
-			return nil, fmt.Errorf("%s: failed to convert to entity: %w", op, err)
+		booking, toEntityErr := bookingDTO.ToEntity()
+		if toEntityErr != nil {
+			return nil, fmt.Errorf("%s: failed to convert to entity: %w", op, toEntityErr)
 		}
 		bookings = append(bookings, booking)
 	}
@@ -131,66 +143,70 @@ func (r *bookingRepository) GetAllFilter(ctx context.Context, filter *applicatio
 	return bookings, nil
 }
 
-func (r *bookingRepository) UpdateStatus(ctx context.Context, bookingID entities.BookingID, status entities.BookingStatus) error {
-	const op = "postgres.(bookingRepository).UpdateStatus"
+func (r *bookingRepository) Delete(ctx context.Context, bookingID entities.BookingID) error {
+	const op = "postgres.(bookingRepository).Delete"
+	query, args, err := r.db.Builder.
+		Update(bookingTable).
+		Set(deletedAtColumn, time.Now()).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.And{sq.Eq{idColumn: bookingID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: failed to init query: %w", op, err)
+	}
+
+	tag, err := r.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: failed to execute query: %w", op, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return repoerrs.ErrBookingNotFound
+	}
+	return nil
+}
+
+func (r *bookingRepository) ChangeStatus(ctx context.Context, bookingID entities.BookingID, status entities.BookingStatus) error {
+	const op = "postgres.(bookingRepository).ChangeStatus"
 	query, args, err := r.db.Builder.
 		Update(bookingTable).
 		Set(statusColumn, status).
 		Set(updatedAtColumn, time.Now()).
-		Where(sq.Eq{idColumn: bookingID.String()}).
+		Where(sq.And{sq.Eq{idColumn: bookingID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
 		ToSql()
 
 	if err != nil {
 		return fmt.Errorf("%s: failed to init query: %w", op, err)
 	}
 
-	_, err = r.db.Exec(ctx, query, args...)
+	tag, err := r.db.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%s: failed to execute query: %w", op, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return repoerrs.ErrBookingNotFound
 	}
 	return nil
 }
 
-func (r *bookingRepository) UpdateEndTime(ctx context.Context, bookingID entities.BookingID, endTime time.Time) error {
-	const op = "postgres.(bookingRepository).UpdateEndTime"
-	query, args, err := r.db.Builder.
-		Update(bookingTable).
-		Set(endTimeColumn, endTime).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.Eq{idColumn: bookingID.String()}).
-		ToSql()
-
-	if err != nil {
-		return fmt.Errorf("%s: failed to init query: %w", op, err)
+func buildBookingSQLFilter(f *application.BookingFilter) sq.And {
+	where := sq.And{}
+	if f == nil {
+		return where
 	}
-
-	_, err = r.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: failed to execute query: %w", op, err)
-	}
-	return nil
-}
-
-func buildSQLFilter(f *application.BookingFilter) sq.And {
-	var basic sq.And
 	if f.Status != nil {
-		basic = append(basic, sq.Eq{statusColumn: *f.Status})
+		where = append(where, sq.Eq{statusColumn: *f.Status})
 	}
-
 	if f.StartTime != nil {
-		basic = append(basic, sq.GtOrEq{startTimeColumn: *f.StartTime})
+		where = append(where, sq.GtOrEq{startTimeColumn: *f.StartTime})
 	}
-
 	if f.EndTime != nil {
-		basic = append(basic, sq.LtOrEq{endTimeColumn: *f.EndTime})
+		where = append(where, sq.LtOrEq{endTimeColumn: *f.EndTime})
 	}
-
 	if f.UserID != nil {
-		basic = append(basic, sq.Eq{userIDColumn: f.UserID.String()})
+		where = append(where, sq.Eq{userIDColumn: f.UserID.UUID()})
 	}
-
 	if f.ParkingID != nil {
-		basic = append(basic, sq.Eq{parkingIDColumn: f.ParkingID.String()})
+		where = append(where, sq.Eq{parkingIDColumn: f.ParkingID.UUID()})
 	}
-	return basic
+	return where
 }
