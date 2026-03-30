@@ -7,12 +7,17 @@ create type booking_status as enum ('pending', 'active', 'completed', 'cancelled
 create table users (
     id uuid primary key default gen_random_uuid(),
     email text not null unique,
-    password varchar(20) not null check (char_length(password) >= 6 and char_length(password) <= 20),
-    full_name text not null,
+    password text,
+    first_name text not null,
+    last_name text not null,
     avatar bytea,
     role user_role not null default 'normal_user',
     created_at timestamp with time zone not null default now(),
-    updated_at timestamp with time zone not null default now()
+    updated_at timestamp with time zone not null default now(),
+    deleted_at timestamp with time zone,
+    search_vector tsvector generated always as (
+    to_tsvector('english', coalesce(first_name, '') || ' ' || coalesce(last_name, '') || ' ' || coalesce(email, ''))
+    ) stored
 );
 
 create table conversations (
@@ -24,7 +29,6 @@ create table conversations (
     constraint conversation_users_ordered check (user1_id < user2_id),
     constraint conversation_unique unique (user1_id, user2_id)
 );
-
 
 create table messages (
     id uuid primary key default gen_random_uuid(),
@@ -66,6 +70,7 @@ create table parking (
     entry_code varchar(4),
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
+    deleted_at timestamp with time zone,
     constraint at_least_one_rate check (hourly_rate is not null or daily_rate is not null)
 );
 
@@ -90,6 +95,7 @@ create table reviews (
     clean boolean not null default false,
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
+    deleted_at timestamp with time zone,
     constraint one_review_per_user_per_parking unique (user_id, parking_id)
 );
 
@@ -100,14 +106,34 @@ create table bookings (
     status booking_status not null default 'pending',
     start_time timestamp with time zone not null,
     end_time timestamp with time zone not null,
-    gate_code varchar(10),
-    parking_instructions text,
+--     gate_code varchar(10),
+--     parking_instructions text,
     total_price numeric(10, 2) not null check (total_price >= 0),
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
     constraint booking_end_after_start check (end_time > start_time)
 );
 
+create table refresh_tokens (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references users(id) on delete cascade,
+    token_hash text not null unique,
+    device_id text not null,
+    expires_at timestamp with time zone not null,
+    created_at timestamp with time zone not null default now(),
+    revoked boolean not null default false
+);
+
+create table oauth_providers (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references users(id) on delete cascade,
+    provider text not null,
+    provider_user_id text not null,
+    created_at timestamp with time zone not null default now(),
+    constraint oauth_provider_unique unique (provider, provider_user_id)
+);
+
+create index users_search_idx on users using GIN (search_vector);
 create index index_conversations_user1 on conversations(user1_id);
 create index index_conversations_user2 on conversations(user2_id);
 create index index_messages_conversation_sent on messages(conversation_id, sent_at);
@@ -121,3 +147,7 @@ create index index_bookings_parking on bookings(parking_id);
 create index index_bookings_user on bookings(user_id);
 create index index_bookings_status on bookings(status);
 create index index_bookings_times on bookings(start_time, end_time);
+create index index_refresh_tokens_user on refresh_tokens(user_id);
+create index index_refresh_tokens_hash on refresh_tokens(token_hash);
+create index index_refresh_tokens_user_device on refresh_tokens(user_id, device_id);
+create index index_oauth_providers_user on oauth_providers(user_id);

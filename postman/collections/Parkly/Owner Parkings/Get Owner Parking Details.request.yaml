@@ -3,7 +3,10 @@ name: Get Owner Parking Details
 method: GET
 url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}'
 order: 2000
-description: Owner view of listing details.
+description: Get owner parking details.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
 scripts:
   - type: afterResponse
     language: text/javascript
