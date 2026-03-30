@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"io"
 	"net/http"
 	"time"
@@ -84,12 +85,21 @@ func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerCo
 	}
 }
 
+// GoogleLogin godoc
+//
+//	@Summary		Google OAuth login
+//	@Description	Starts Google OAuth flow and redirects to Google's consent screen.
+//	@Tags			OAuth
+//	@Produce		plain
+//	@Success		307	{string}	string						"Temporary Redirect"
+//	@Failure		500	{object}	response.OAuthErrorResponse	"Internal server error"
+//	@Router			/oauth/google [get]
 func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GoogleLogin")
 	state, err := generateState()
 	if err != nil {
 		logging.Error("failed to generate OAuth state", zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		return c.JSON(http.StatusInternalServerError, response.NewOAuthErrorResponse("internal server error"))
 	}
 
 	c.SetCookie(&http.Cookie{
@@ -106,13 +116,25 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 	return c.Redirect(http.StatusTemporaryRedirect, url)
 }
 
+// GoogleCallback godoc
+//
+//	@Summary		Google OAuth callback
+//	@Description	Finishes Google OAuth flow, issues Parkly auth cookies.
+//	@Tags			OAuth
+//	@Produce		json
+//	@Param			state	query		string							true	"OAuth state"
+//	@Param			code	query		string							true	"Google authorization code"
+//	@Success		200		{object}	response.OAuthCallbackResponse	"Logged in via Google"
+//	@Failure		400		{object}	response.OAuthErrorResponse		"Bad request"
+//	@Failure		500		{object}	response.OAuthErrorResponse		"Internal server error"
+//	@Router			/oauth/google/callback [get]
 func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GoogleCallback")
 
 	stateCookie, err := c.Cookie("oauth_state")
 	if err != nil || stateCookie.Value != c.QueryParam("state") {
 		logging.Warn("OAuth state mismatch")
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid OAuth state"})
+		return c.JSON(http.StatusBadRequest, response.NewOAuthErrorResponse("invalid OAuth state"))
 	}
 
 	// Clearing cookie to prevent reuse
@@ -126,24 +148,24 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 	code := c.QueryParam("code")
 	if code == "" {
 		logging.Debug("missing authorization code in callback")
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "missing authorization code"})
+		return c.JSON(http.StatusBadRequest, response.NewOAuthErrorResponse("missing authorization code"))
 	}
 
 	googleToken, err := h.oauthConfig.Exchange(context.Background(), code)
 	if err != nil {
 		logging.Error("failed to exchange OAuth code", zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "OAuth exchange failed"})
+		return c.JSON(http.StatusInternalServerError, response.NewOAuthErrorResponse("OAuth exchange failed"))
 	}
 
 	userInfo, err := h.getGoogleUserInfo(googleToken)
 	if err != nil {
 		logging.Error("failed to get Google user info", zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to get user info from Google"})
+		return c.JSON(http.StatusInternalServerError, response.NewOAuthErrorResponse("failed to get user info from Google"))
 	}
 
 	if !userInfo.VerifiedEmail {
 		logging.Debug("Google email not verified", zap.String("email", userInfo.Email))
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Google email not verified"})
+		return c.JSON(http.StatusBadRequest, response.NewOAuthErrorResponse("Google email not verified"))
 	}
 
 	tokens, err := h.userService.LoginOrCreateOAuthUser(
@@ -156,16 +178,13 @@ func (h *OAuthHandler) GoogleCallback(c echo.Context) error {
 	)
 	if err != nil {
 		logging.Error("failed to process OAuth user", zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to process login"})
+		return c.JSON(http.StatusInternalServerError, response.NewOAuthErrorResponse("failed to process login"))
 	}
 
 	setAuthCookies(c, tokens, h.cfg.AccessTokenDuration, h.cfg.RefreshTokenDuration, h.cookieConfig)
 
 	logging.Info("OAuth login successful", zap.String("email", userInfo.Email))
-	return c.JSON(http.StatusOK, map[string]string{
-		"message": "logged in successfully via Google",
-		"email":   userInfo.Email,
-	})
+	return c.JSON(http.StatusOK, response.NewOAuthCallbackResponse("logged in successfully via Google", userInfo.Email))
 }
 
 func (h *OAuthHandler) getGoogleUserInfo(token *oauth2.Token) (*GoogleUserInfo, error) {

@@ -48,6 +48,18 @@ func NewUserHandler(
 	}
 }
 
+// RegisterUser godoc
+//
+//	@Summary		Register a user
+//	@Description	Creates a new user account.
+//	@Tags			Auth
+//	@Produce		json
+//	@Param			request	body		request.Register				true	"User registration payload"
+//	@Success		201		{object}	response.RegisterUserResponse	"Created"
+//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		409		{object}	response.APIErrorResponse		"Email already exists"
+//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/register [post]
 func (h *UserHandler) RegisterUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Register")
 
@@ -67,12 +79,22 @@ func (h *UserHandler) RegisterUser(c echo.Context) error {
 	}
 
 	logging.Info("registered user", zap.String("id", id.String()))
-	return c.JSON(http.StatusCreated, map[string]string{
-		"message": "user registered successfully",
-		"user_id": id.String(),
-	})
+	return c.JSON(http.StatusCreated, response.NewRegisterUserResponse("user registered successfully", id.String()))
 }
 
+// LoginUser godoc
+//
+//	@Summary		Login
+//	@Description	Authenticates a user and sets auth cookies.
+//	@Tags			Auth
+//	@Produce		json
+//	@Param			request	body		request.Login				true	"User login payload"
+//	@Success		200		{object}	response.MessageResponse	"Logged in"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/login [post]
 func (h *UserHandler) LoginUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Login")
 
@@ -89,11 +111,20 @@ func (h *UserHandler) LoginUser(c echo.Context) error {
 	setAuthCookies(c, tokens, h.jwtConfig.AccessTokenDuration, h.jwtConfig.RefreshTokenDuration, h.cookieConfig)
 
 	logging.Info("user logged in", zap.String("email", r.Email))
-	return c.JSON(http.StatusOK, map[string]string{
-		"message": "logged in successfully",
-	})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("logged in successfully"))
 }
 
+// RefreshToken godoc
+//
+//	@Summary		Refresh tokens
+//	@Description	Rotates access and refresh cookies using the refresh cookie.
+//	@Tags			Auth
+//	@Produce		json
+//	@Param			Cookie	header		string						true	"Cookie header with parkly_refresh token"
+//	@Success		200	{object}	response.MessageResponse	"Tokens refreshed"
+//	@Failure		401	{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/refresh [post]
 func (h *UserHandler) RefreshToken(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "RefreshToken")
 
@@ -110,11 +141,18 @@ func (h *UserHandler) RefreshToken(c echo.Context) error {
 	setAuthCookies(c, tokens, h.jwtConfig.AccessTokenDuration, h.jwtConfig.RefreshTokenDuration, h.cookieConfig)
 
 	logging.Info("tokens refreshed")
-	return c.JSON(http.StatusOK, map[string]string{
-		"message": "tokens refreshed successfully",
-	})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("tokens refreshed successfully"))
 }
 
+// Logout godoc
+//
+//	@Summary		Logout
+//	@Description	Clears auth cookies and revokes refresh token if present.
+//	@Tags			Auth
+//	@Produce		json
+//	@Success		200	{object}	response.MessageResponse	"Logged out"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/logout [post]
 func (h *UserHandler) Logout(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Logout")
 
@@ -125,9 +163,7 @@ func (h *UserHandler) Logout(c echo.Context) error {
 
 	clearAuthCookies(c, h.cookieConfig)
 
-	return c.JSON(http.StatusOK, map[string]string{
-		"message": "logged out successfully",
-	})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("logged out successfully"))
 }
 
 func (h *UserHandler) DeleteUserAccount(c echo.Context) error {

@@ -46,6 +46,7 @@ docker-compose_NODB.yaml
 
 # out directory
 out/
+docs/export/
 
 # logs
 ./logs

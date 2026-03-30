@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
@@ -11,6 +12,7 @@ import (
 	"github.com/ilyakaznacheev/cleanenv"
 	"github.com/joho/godotenv"
 	"log"
+	"os"
 )
 
 type Config struct {
@@ -20,6 +22,7 @@ type Config struct {
 	Cookie      handlers.CookieConfig       `yaml:"cookie"`
 	GoogleOAuth handlers.OAuthHandlerConfig `yaml:"google_oauth" validate:"required"`
 	HTTP        httpserver.ServerConfig     `yaml:"http_server" validate:"required"`
+	Swagger     httpserver.SwaggerConfig    `yaml:"swagger"`
 	CacheTTL    redisRepo.TTL               `yaml:"cache_ttl" validate:"required"`
 }
 
@@ -48,6 +51,9 @@ func Load(path string, v validation.Validator) (*Config, error) {
 
 func loadEnvs() error {
 	if err := godotenv.Overload(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		return fmt.Errorf("error loading environment variables from .env file: %w", err)
 	}
 	return nil

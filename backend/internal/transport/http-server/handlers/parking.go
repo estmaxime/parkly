@@ -40,6 +40,26 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 	return &ParkingHandler{service, l}
 }
 
+// GetExploreParkings godoc
+//
+//	@Summary		Explore parkings
+//	@Description	Returns public parking listings for explore page.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Param			q				query		string									false	"Search query"
+//	@Param			vehicle_type	query		string									false	"Vehicle type"
+//	@Param			spot_type		query		string									false	"Spot type"
+//	@Param			pricing_mode	query		string									false	"Pricing mode"
+//	@Param			sort_by			query		string									false	"Sort field"
+//	@Param			lat				query		number									false	"Latitude"
+//	@Param			lng				query		number									false	"Longitude"
+//	@Param			radius_m		query		number									false	"Search radius meters"
+//	@Param			price_min		query		number									false	"Minimum price"
+//	@Param			price_max		query		number									false	"Maximum price"
+//	@Success		200				{array}		response.ExploreParkingItemResponse		"Explore parkings"
+//	@Failure		400				{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		500				{object}	response.APIErrorResponse				"Internal server error"
+//	@Router			/parkings [get]
 func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 	filter, err := parseExploreFilter(c)
 	if err != nil {
@@ -54,6 +74,18 @@ func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.ExploreItemsFromService(items))
 }
 
+// GetPublicParkingDetails godoc
+//
+//	@Summary		Public parking details
+//	@Description	Returns public details for one parking listing.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Param			id	path		string							true	"Parking ID (UUID)"
+//	@Success		200	{object}	response.ParkingDetailsResponse	"Parking details"
+//	@Failure		400	{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse		"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/parkings/{id} [get]
 func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 	id, err := parseUUIDParam(c, "id")
 	if err != nil {
@@ -67,6 +99,19 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.ParkingDetailsFromService(details))
 }
 
+// CreateParkingListing godoc
+//
+//	@Summary		Create parking listing
+//	@Description	Creates a new parking listing for an owner.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.CreateParkingRequest	true	"Create parking payload"
+//	@Success		201		{object}	response.ParkingResponse		"Created"
+//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse		"Unauthorized"
+//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/parkings [post]
 func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	var req request.CreateParkingRequest
 	if err := c.Bind(&req); err != nil {
@@ -115,6 +160,21 @@ func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.ParkingsFromEntities(parkings))
 }
 
+// GetOwnerParkingDetails godoc
+//
+//	@Summary		Owner parking details
+//	@Description	Returns full parking details for a specific owner's listing.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			owner_id	path		string							true	"Owner ID (UUID)"
+//	@Param			id			path		string							true	"Parking ID (UUID)"
+//	@Success		200			{object}	response.ParkingDetailsResponse	"Parking details"
+//	@Failure		400			{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		401			{object}	response.APIErrorResponse		"Unauthorized"
+//	@Failure		404			{object}	response.APIErrorResponse		"Not found"
+//	@Failure		500			{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/parkings/owner/{owner_id}/{id} [get]
 func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
@@ -132,6 +192,23 @@ func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.ParkingDetailsFromService(details))
 }
 
+// UpdateParkingDetails godoc
+//
+//	@Summary		Update parking details
+//	@Description	Updates title, description, and classification fields.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			owner_id	path		string									true	"Owner ID (UUID)"
+//	@Param			id			path		string									true	"Parking ID (UUID)"
+//	@Param			request		body		request.UpdateParkingDetailsRequest		true	"Update details payload"
+//	@Success		200			{object}	response.MessageResponse				"Updated"
+//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
+//	@Failure		403			{object}	response.APIErrorResponse				"Forbidden"
+//	@Failure		404			{object}	response.APIErrorResponse				"Not found"
+//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
+//	@Router			/parkings/owner/{owner_id}/{id}/details [patch]
 func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
@@ -163,9 +240,26 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	if err = h.svc.UpdateSpotDetails(c.Request().Context(), ownerID, parkingID, in); err != nil {
 		return handleError(c, err, h.l)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking details updated"})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("parking details updated"))
 }
 
+// UpdateParkingLocation godoc
+//
+//	@Summary		Update parking location
+//	@Description	Updates parking location fields.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			owner_id	path		string									true	"Owner ID (UUID)"
+//	@Param			id			path		string									true	"Parking ID (UUID)"
+//	@Param			request		body		request.UpdateParkingLocationRequest	true	"Update location payload"
+//	@Success		200			{object}	response.MessageResponse				"Updated"
+//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
+//	@Failure		403			{object}	response.APIErrorResponse				"Forbidden"
+//	@Failure		404			{object}	response.APIErrorResponse				"Not found"
+//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
+//	@Router			/parkings/owner/{owner_id}/{id}/location [patch]
 func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
@@ -189,9 +283,26 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 	if err = h.svc.UpdateLocation(c.Request().Context(), ownerID, parkingID, in); err != nil {
 		return handleError(c, err, h.l)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking location updated"})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("parking location updated"))
 }
 
+// UpdateParkingPricing godoc
+//
+//	@Summary		Update parking pricing
+//	@Description	Updates parking rates and booking duration constraints.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			owner_id	path		string									true	"Owner ID (UUID)"
+//	@Param			id			path		string									true	"Parking ID (UUID)"
+//	@Param			request		body		request.UpdateParkingPricingRequest		true	"Update pricing payload"
+//	@Success		200			{object}	response.MessageResponse				"Updated"
+//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
+//	@Failure		403			{object}	response.APIErrorResponse				"Forbidden"
+//	@Failure		404			{object}	response.APIErrorResponse				"Not found"
+//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
+//	@Router			/parkings/owner/{owner_id}/{id}/pricing [patch]
 func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
@@ -215,9 +326,26 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 	if err = h.svc.UpdatePricing(c.Request().Context(), ownerID, parkingID, in); err != nil {
 		return handleError(c, err, h.l)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking pricing updated"})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("parking pricing updated"))
 }
 
+// UpdateParkingRules godoc
+//
+//	@Summary		Update parking rules
+//	@Description	Updates parking access and house rules.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			owner_id	path		string									true	"Owner ID (UUID)"
+//	@Param			id			path		string									true	"Parking ID (UUID)"
+//	@Param			request		body		request.UpdateParkingRulesRequest		true	"Update rules payload"
+//	@Success		200			{object}	response.MessageResponse				"Updated"
+//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
+//	@Failure		403			{object}	response.APIErrorResponse				"Forbidden"
+//	@Failure		404			{object}	response.APIErrorResponse				"Not found"
+//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
+//	@Router			/parkings/owner/{owner_id}/{id}/rules [patch]
 func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
@@ -245,9 +373,25 @@ func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	if err = h.svc.UpdateRules(c.Request().Context(), ownerID, parkingID, in); err != nil {
 		return handleError(c, err, h.l)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking rules updated"})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("parking rules updated"))
 }
 
+// PublishParking godoc
+//
+//	@Summary		Publish parking listing
+//	@Description	Publishes a parking listing so it appears in explore results.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			owner_id	path		string							true	"Owner ID (UUID)"
+//	@Param			id			path		string							true	"Parking ID (UUID)"
+//	@Success		200			{object}	response.MessageResponse		"Published"
+//	@Failure		400			{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		401			{object}	response.APIErrorResponse		"Unauthorized"
+//	@Failure		403			{object}	response.APIErrorResponse		"Forbidden"
+//	@Failure		404			{object}	response.APIErrorResponse		"Not found"
+//	@Failure		500			{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/parkings/owner/{owner_id}/{id}/publish [patch]
 func (h *ParkingHandler) PublishParking(c echo.Context) error {
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
@@ -257,7 +401,7 @@ func (h *ParkingHandler) PublishParking(c echo.Context) error {
 	if err = h.svc.PublishListing(c.Request().Context(), ownerID, parkingID); err != nil {
 		return handleError(c, err, h.l)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking listing published"})
+	return c.JSON(http.StatusOK, response.NewMessageResponse("parking listing published"))
 }
 
 func (h *ParkingHandler) DeleteParking(c echo.Context) error {
