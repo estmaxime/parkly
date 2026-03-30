@@ -3,8 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/pkg/cache/redis"
-	"github.com/PureTeamLead/parkly/pkg/logger"
 	"os"
 	"os/signal"
 	"syscall"
@@ -142,10 +140,10 @@ func InitApp(configPath string) (*App, error) {
 		bookingHandler,
 		v,
 		signingKey,
-		l,
-		cfg.HTTP.CORS,
 		cfg.Swagger.Enabled,
 		swaggerdocs.SwaggerInfo.ReadDoc,
+		l,
+		cfg.HTTP.CORS,
 	)
 	server := httpserver.NewServer(cfg.HTTP, router, l)
 

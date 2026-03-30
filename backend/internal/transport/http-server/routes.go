@@ -5,11 +5,8 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"net/http"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
-
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
-	"github.com/PureTeamLead/parkly/pkg/validation"
-	"github.com/labstack/echo/v4"
+	echo "github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
 	echoSwagger "github.com/swaggo/echo-swagger"
 	"go.uber.org/zap"
@@ -26,9 +23,8 @@ type UserHandler interface {
 	UpdateName(c echo.Context) error
 }
 
-type OAuthHandlerInterface interface {
+type OAuthHandler interface {
 	GoogleLogin(c echo.Context) error
-	GoogleCallback(c echo.Context) error
 }
 
 type ParkingHandler interface {
@@ -73,7 +69,7 @@ type Router struct {
 	parkingPhotoHandler ParkingPhotoHandler
 	bookingHandler      BookingHandler
 	userHandler         UserHandler
-	oauthHandler        OAuthHandlerInterface
+	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
 	e                   *echo.Echo
 	signingKey          []byte
@@ -93,7 +89,7 @@ func (v *echoValidatorAdapter) Validate(i interface{}) error {
 
 func NewRouter(
 	userHandler UserHandler,
-	oauthHandler OAuthHandlerInterface,
+	oauthHandler OAuthHandler,
 	parkingHandler ParkingHandler,
 	parkingPhotoHandler ParkingPhotoHandler,
 	reviewHandler ReviewHandler,
