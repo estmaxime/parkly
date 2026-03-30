@@ -7,6 +7,8 @@ description: Update hourly/daily rates.
 headers:
   - key: Content-Type
     value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
 body:
   type: json
   content: |-

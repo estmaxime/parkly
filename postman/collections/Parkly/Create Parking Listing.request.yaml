@@ -7,6 +7,8 @@ description: Create a new parking listing.
 headers:
   - key: Content-Type
     value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
 body:
   type: json
   content: |-
@@ -15,7 +17,8 @@ body:
       "title": "Main Street Garage",
       "description": "Covered spot near city center",
       "spot_type": "garage",
-      "max_vehicle_size": "suv"
+      "max_vehicle_size": "suv",
+      "hourly_rate": 3.5
     }
 scripts:
   - type: afterResponse
@@ -27,6 +30,7 @@ scripts:
 
       let json = {};
       try { json = pm.response.json(); } catch (e) {}
-      if (json.id) {
-        pm.collectionVariables.set("parkingId", json.id);
+      const attached = json.attached || {};
+      if (attached.id) {
+        pm.collectionVariables.set("parkingId", attached.id);
       }
