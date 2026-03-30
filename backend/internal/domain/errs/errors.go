@@ -39,8 +39,9 @@ var (
 
 // booking errors
 var (
-	ErrInvalidBookingTime  = errors.New("invalid booking time")
-	ErrInvalidBookingPrice = errors.New("invalid booking price")
+	ErrInvalidBookingTime   = errors.New("invalid booking time")
+	ErrInvalidBookingPrice  = errors.New("invalid booking price")
+	ErrInvalidBookingStatus = errors.New("invalid booking status")
 )
 
 // general errors

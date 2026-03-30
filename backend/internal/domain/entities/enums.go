@@ -48,6 +48,21 @@ func NewUserRoleFromString(s string) (UserRole, error) {
 	}
 }
 
+func NewBookingStatusFromString(s string) (BookingStatus, error) {
+	switch s {
+	case string(BookingStatusPending):
+		return BookingStatusPending, nil
+	case string(BookingStatusActive):
+		return BookingStatusActive, nil
+	case string(BookingStatusCompleted):
+		return BookingStatusCompleted, nil
+	case string(BookingStatusCancelled):
+		return BookingStatusCancelled, nil
+	default:
+		return "", errs.ErrInvalidBookingStatus
+	}
+}
+
 func NewSpotTypeFromString(s string) (SpotType, error) {
 	switch s {
 	case string(SpotTypeDriveway):

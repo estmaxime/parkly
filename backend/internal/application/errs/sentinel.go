@@ -20,6 +20,7 @@ var (
 	ErrorLowPasswordLength     = errors.New("password must be at least 8 characters long")
 	ErrorCommonPassword        = errors.New("password is too common")
 	ErrorInvalidRefreshToken   = errors.New("invalid refresh token")
+	ErrorBookingNotFound       = errors.New("booking not found")
 
 	// server errs
 

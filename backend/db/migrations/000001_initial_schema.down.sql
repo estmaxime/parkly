@@ -1,5 +1,5 @@
 drop table if exists oauth_providers;
-drop table if exists refresh_tokens;
+drop table if exists sessions;
 drop table if exists bookings;
 drop table if exists reviews;
 drop table if exists parking_photos;

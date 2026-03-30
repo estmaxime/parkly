@@ -61,17 +61,19 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 //	@Failure		500				{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings [get]
 func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetExploreParkings")
 	filter, err := parseExploreFilter(c)
 	if err != nil {
-		return badRequest(c, h.l, err, "failed to parse explore filter")
+		return badRequest(c, logging, err, "failed to parse explore filter")
 	}
 
 	var items []dto.ExploreItem
 	items, err = h.svc.ExploreList(c.Request().Context(), filter)
 	if err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.ExploreItemsFromService(items))
+	logging.Info("explore parkings fetched", zap.Int("count", len(items)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("explore parkings fetched", response.ExploreItemsFromService(items)))
 }
 
 // GetPublicParkingDetails godoc
@@ -87,16 +89,18 @@ func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 //	@Failure		500	{object}	response.APIErrorResponse		"Internal server error"
 //	@Router			/parkings/{id} [get]
 func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetPublicParkingDetails")
 	id, err := parseUUIDParam(c, "id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid parking id")
+		return badRequest(c, logging, err, "invalid parking id")
 	}
 
 	details, err := h.svc.GetPublicDetails(c.Request().Context(), id)
 	if err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.ParkingDetailsFromService(details))
+	logging.Info("public parking details fetched", zap.String("parking_id", id.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("public parking details fetched", response.ParkingDetailsFromService(details)))
 }
 
 // CreateParkingListing godoc
@@ -113,22 +117,23 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 //	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
 //	@Router			/parkings [post]
 func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CreateParkingListing")
 	var req request.CreateParkingRequest
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	ownerID, err := uuid.Parse(strings.TrimSpace(req.OwnerID))
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid owner_id")
+		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
 	if !atLeastOneRateProvided(req.HourlyRate, req.DailyRate) {
 		err = fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
-		return badRequest(c, h.l, err, err.Error())
+		return badRequest(c, logging, err, err.Error())
 	}
 
 	in := dto.CreateListingInput{
@@ -142,22 +147,25 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 
 	parking, err := h.svc.CreateListing(c.Request().Context(), ownerID, in)
 	if err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusCreated, response.ParkingFromEntity(parking))
+	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()))
+	return c.JSON(http.StatusCreated, response.NewOkResponse("parking created", response.ParkingFromEntity(parking)))
 }
 
 func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "ListOwnerParkings")
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid owner_id")
+		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
 	parkings, err := h.svc.ListMySpots(c.Request().Context(), ownerID)
 	if err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.ParkingsFromEntities(parkings))
+	logging.Info("owner parkings fetched", zap.String("owner_id", ownerID.String()), zap.Int("count", len(parkings)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("owner parkings fetched", response.ParkingsFromEntities(parkings)))
 }
 
 // GetOwnerParkingDetails godoc
@@ -176,20 +184,22 @@ func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
 //	@Failure		500			{object}	response.APIErrorResponse		"Internal server error"
 //	@Router			/parkings/owner/{owner_id}/{id} [get]
 func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetOwnerParkingDetails")
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid owner_id")
+		return badRequest(c, logging, err, "invalid owner_id")
 	}
 	parkingID, err := parseUUIDParam(c, "id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid parking id")
+		return badRequest(c, logging, err, "invalid parking id")
 	}
 
 	details, err := h.svc.GetMySpot(c.Request().Context(), ownerID, parkingID)
 	if err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.ParkingDetailsFromService(details))
+	logging.Info("owner parking details fetched", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("owner parking details fetched", response.ParkingDetailsFromService(details)))
 }
 
 // UpdateParkingDetails godoc
@@ -210,17 +220,18 @@ func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 //	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings/owner/{owner_id}/{id}/details [patch]
 func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateParkingDetails")
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid path params")
+		return badRequest(c, logging, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingDetailsRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	in := dto.UpdateDetailsInput{
@@ -238,9 +249,10 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	}
 
 	if err = h.svc.UpdateSpotDetails(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.NewMessageResponse("parking details updated"))
+	logging.Info("parking details updated", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking details updated", nil))
 }
 
 // UpdateParkingLocation godoc
@@ -261,17 +273,18 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 //	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings/owner/{owner_id}/{id}/location [patch]
 func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateParkingLocation")
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid path params")
+		return badRequest(c, logging, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingLocationRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	in := dto.UpdateLocationInput{
@@ -281,9 +294,10 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 	}
 
 	if err = h.svc.UpdateLocation(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.NewMessageResponse("parking location updated"))
+	logging.Info("parking location updated", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking location updated", nil))
 }
 
 // UpdateParkingPricing godoc
@@ -304,17 +318,18 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 //	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings/owner/{owner_id}/{id}/pricing [patch]
 func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateParkingPricing")
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid path params")
+		return badRequest(c, logging, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingPricingRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	in := dto.UpdatePricingInput{
@@ -324,9 +339,10 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 	}
 
 	if err = h.svc.UpdatePricing(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.NewMessageResponse("parking pricing updated"))
+	logging.Info("parking pricing updated", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking pricing updated", nil))
 }
 
 // UpdateParkingRules godoc
@@ -347,17 +363,18 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 //	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings/owner/{owner_id}/{id}/rules [patch]
 func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateParkingRules")
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid path params")
+		return badRequest(c, logging, err, "invalid path params")
 	}
 
 	var req request.UpdateParkingRulesRequest
 	if err = c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	in := dto.UpdateRulesInput{
@@ -371,42 +388,29 @@ func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	}
 
 	if err = h.svc.UpdateRules(c.Request().Context(), ownerID, parkingID, in); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.NewMessageResponse("parking rules updated"))
+	logging.Info("parking rules updated", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking rules updated", nil))
 }
 
-// PublishParking godoc
-//
-//	@Summary		Publish parking listing
-//	@Description	Publishes a parking listing so it appears in explore results.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			owner_id	path		string							true	"Owner ID (UUID)"
-//	@Param			id			path		string							true	"Parking ID (UUID)"
-//	@Success		200			{object}	response.MessageResponse		"Published"
-//	@Failure		400			{object}	response.APIErrorResponse		"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse		"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse		"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse		"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse		"Internal server error"
-//	@Router			/parkings/owner/{owner_id}/{id}/publish [patch]
 func (h *ParkingHandler) PublishParking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "PublishParking")
 	ownerID, parkingID, err := parseOwnerParkingIDs(c)
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid path params")
+		return badRequest(c, logging, err, "invalid path params")
 	}
 
 	if err = h.svc.PublishListing(c.Request().Context(), ownerID, parkingID); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, response.NewMessageResponse("parking listing published"))
+	logging.Info("parking listing published", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking listing published", nil))
 }
 
 func (h *ParkingHandler) DeleteParking(c echo.Context) error {
-	// TODO
-	return nil
+	loggerWithUsecase(h.l, "DeleteParking").Warn("endpoint not implemented")
+	return c.JSON(http.StatusNotImplemented, response.NewErrorResponse(nil, "parking deletion endpoint is not implemented yet"))
 }
 
 func parseOwnerParkingIDs(c echo.Context) (uuid.UUID, uuid.UUID, error) {

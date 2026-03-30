@@ -55,3 +55,7 @@ func ErrInvalidEmail(err error) *AppError {
 func ErrInvalidRefreshToken(err error) *AppError {
 	return NewAppError("the provided refresh token is not valid", ErrorInvalidRefreshToken, err)
 }
+
+func ErrBookingNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorBookingNotFound, nil)
+}

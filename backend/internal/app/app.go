@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/PureTeamLead/parkly/pkg/logger"
 	"os"
 	"os/signal"
 	"syscall"
@@ -87,12 +89,14 @@ func InitApp(configPath string) (*App, error) {
 	parkingRepo := postgres.NewParkingRepository(store)
 	parkingPhotoRepo := postgres.NewParkingPhotoRepository(store)
 	reviewRepo := postgres.NewReviewRepository(store)
+	bookingRepo := postgres.NewBookingRepository(store)
 
 	// Cache repositories
 	userCacheRepo := redisrepo.NewUserRepository(rds, cfg.CacheTTL.User)
 	parkingCacheRepo := redisrepo.NewParkingRepository(rds, cfg.CacheTTL.Parking)
 	photoCacheRepo := redisrepo.NewParkingPhotoRepository(rds, cfg.CacheTTL.ParkingPhoto)
 	reviewCacheRepo := redisrepo.NewReviewRepository(rds, cfg.CacheTTL.Review)
+	bookingCacheRepo := redisrepo.NewBookingRepository(rds, cfg.CacheTTL.Booking)
 
 	// Services
 	userService := application.NewUserService(
@@ -100,57 +104,48 @@ func InitApp(configPath string) (*App, error) {
 		refreshTokenRepo,
 		oauthProviderRepo,
 		userCacheRepo,
-		cfg.JWT.SigningKey,
-		cfg.JWT.AccessTokenDuration,
-		cfg.JWT.RefreshTokenDuration,
+		cfg.SigningKey,
+		cfg.AccessTokenDuration,
+		cfg.RefreshTokenDuration,
 	)
 	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo, parkingCacheRepo)
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo, photoCacheRepo)
 	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)
-
-	// Cookie settings
-	cookieConfig := handlers.CookieConfig{
-		Secure: cfg.Cookie.Secure,
-		Domain: cfg.Cookie.Domain,
-		Path:   cfg.Cookie.Path,
-	}
+	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo)
 
 	// Handlers
 	userHandler := handlers.NewUserHandler(
 		userService,
 		l,
-		&cookieConfig,
-		&cfg.JWT,
 	)
 	parkingHandler := handlers.NewParkingHandler(parkingService, l)
 	parkingPhotoHandler := handlers.NewParkingPhotoHandler(parkingPhotoService, l)
 	reviewHandler := handlers.NewReviewHandler(reviewService, l)
+	bookingHandler := handlers.NewBookingHandler(bookingService, l)
 
 	var oauthHandler *handlers.OAuthHandler
-	if cfg.GoogleOAuth.ClientID != "" && cfg.GoogleOAuth.ClientSecret != "" {
+	if cfg.GoogleOAuth.ClientID != "" {
 		oauthHandler = handlers.NewOAuthHandler(
 			userService,
 			l,
 			&cfg.GoogleOAuth,
-			&cookieConfig,
 		)
 	}
 
-	signingKey := []byte(cfg.JWT.SigningKey)
-	swaggerdocs.SwaggerInfo.Host = ""
-	swaggerdocs.SwaggerInfo.BasePath = "/api"
-
+	signingKey := []byte(cfg.SigningKey)
 	router := httpserver.NewRouter(
 		userHandler,
 		oauthHandler,
 		parkingHandler,
 		parkingPhotoHandler,
 		reviewHandler,
-		signingKey,
+		bookingHandler,
 		v,
+		signingKey,
+		l,
+		cfg.HTTP.CORS,
 		cfg.Swagger.Enabled,
 		swaggerdocs.SwaggerInfo.ReadDoc,
-		l,
 	)
 	server := httpserver.NewServer(cfg.HTTP, router, l)
 

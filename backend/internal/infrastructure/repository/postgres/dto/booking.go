@@ -1,11 +1,13 @@
 package dto
 
 import (
+	"database/sql"
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
 	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"github.com/google/uuid"
-	"time"
 )
 
 type BookingFilter struct {
@@ -41,15 +43,16 @@ func FromApplicationFilter(f *dto.BookingFilter) *BookingFilter {
 }
 
 type BookingDTO struct {
-	ID         uuid.UUID `json:"id"`
-	ParkingID  uuid.UUID `json:"parking_id"`
-	UserID     uuid.UUID `json:"owner_id"`
-	Status     string    `json:"status"`
-	StartTime  time.Time `json:"start_time"`
-	EndTime    time.Time `json:"end_time"`
-	TotalPrice float64   `json:"total_price"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         uuid.UUID    `json:"id"`
+	ParkingID  uuid.UUID    `json:"parking_id"`
+	UserID     uuid.UUID    `json:"owner_id"`
+	Status     string       `json:"status"`
+	StartTime  time.Time    `json:"start_time"`
+	EndTime    time.Time    `json:"end_time"`
+	TotalPrice float64      `json:"total_price"`
+	CreatedAt  time.Time    `json:"created_at"`
+	UpdatedAt  time.Time    `json:"updated_at"`
+	DeletedAt  sql.NullTime `json:"deleted_at"`
 }
 
 func FromBookingEntity(b *aggregates.Booking) *BookingDTO {

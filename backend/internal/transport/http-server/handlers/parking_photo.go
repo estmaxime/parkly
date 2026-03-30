@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 )
@@ -30,78 +31,87 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 }
 
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
+
 	var req request.AddParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid parking_id")
+		return badRequest(c, logging, err, "invalid parking_id")
 	}
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid owner_id")
+		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
 	photo, err := h.service.AddPhoto(c.Request().Context(), ownerID, parkingID, req.Image)
 	if err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusCreated, photo)
+	logging.Info("parking photo added", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photo.ID.String()))
+	return c.JSON(http.StatusCreated, response.NewOkResponse("parking photo added", photo))
 }
 
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
+
 	var req request.UpdateParkingPhotoRequest
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, h.l, err, "invalid request body")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid parking_id")
+		return badRequest(c, logging, err, "invalid parking_id")
 	}
 
 	photoID, err := parseUUIDParam(c, "photo_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid photo_id")
+		return badRequest(c, logging, err, "invalid photo_id")
 	}
 
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid owner_id")
+		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
 	if err = h.service.UpdatePhoto(c.Request().Context(), ownerID, parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking photo updated"})
+	logging.Info("parking photo updated", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo updated", nil))
 }
 
 func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "DeleteParkingPhoto")
+
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid parking_id")
+		return badRequest(c, logging, err, "invalid parking_id")
 	}
 
 	photoID, err := parseUUIDParam(c, "photo_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid photo_id")
+		return badRequest(c, logging, err, "invalid photo_id")
 	}
 
 	ownerID, err := parseUUIDParam(c, "owner_id")
 	if err != nil {
-		return badRequest(c, h.l, err, "invalid owner_id")
+		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
 	if err = h.service.DeletePhoto(c.Request().Context(), ownerID, parkingID, photoID); err != nil {
-		return handleError(c, err, h.l)
+		return handleError(c, err, logging)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"message": "parking photo deleted"})
+	logging.Info("parking photo deleted", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo deleted", nil))
 }

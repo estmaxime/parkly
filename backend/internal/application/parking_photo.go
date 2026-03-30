@@ -46,7 +46,7 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 
 	count, err := s.photos.CountByParkingID(ctx, parkingID)
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 	if count >= maxPhotosPerParking {
 		return nil, errs.ErrMaxPhotosReached("cannot add more than 5 photos for a single parking")
@@ -61,7 +61,7 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 	}
 
 	if err = s.photos.Create(ctx, photo); err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
 	if s.cache != nil {
 		_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
@@ -69,7 +69,6 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 	return photo, nil
 }
 
-// TODO: many photos returning instead of one
 func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
 	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
 		return err
@@ -87,13 +86,13 @@ func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 		var existing []*aggregates.ParkingPhoto
 		existing, err = s.photos.GetByParkingID(ctx, parkingID)
 		if err != nil {
-			return err
+			return errs.MapRepoError(err)
 		}
 		for _, p := range existing {
 			if p.IsCover && p.ID != photoID {
 				p.IsCover = false
 				if err = s.photos.Update(ctx, p); err != nil {
-					return err
+					return errs.MapRepoError(err)
 				}
 			}
 		}
@@ -105,7 +104,7 @@ func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 	}
 
 	if err = s.photos.Update(ctx, photo); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 	if s.cache != nil {
 		_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
@@ -129,7 +128,7 @@ func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 	wasCover := photo.IsCover
 
 	if err = s.photos.Delete(ctx, photoID); err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 	if s.cache != nil {
 		_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
@@ -149,7 +148,7 @@ func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 func (s *parkingPhotoService) checkOwnership(ctx context.Context, ownerID, parkingID uuid.UUID) error {
 	p, err := s.parkings.GetParkingByID(ctx, parkingID)
 	if err != nil {
-		return err
+		return errs.MapRepoError(err)
 	}
 	if p.OwnerID.UUID() != ownerID {
 		return errs.ErrNotOwner("only the owner of the parking can manage its photos")
