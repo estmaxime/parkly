@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
@@ -27,7 +26,7 @@ type Config struct {
 	GoogleOAuth          handlers.OAuthHandlerConfig `yaml:"google_oauth"          validate:"required"`
 	HTTP                 httpserver.ServerConfig     `yaml:"http_server"           validate:"required"`
 	CacheTTL             redisRepo.TTL               `yaml:"cache_ttl"             validate:"required"`
-	Swagger     httpserver.SwaggerConfig    `yaml:"swagger"`
+	Swagger              httpserver.SwaggerConfig    `yaml:"swagger"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {
