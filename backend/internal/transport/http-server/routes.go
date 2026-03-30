@@ -1,12 +1,15 @@
 package http_server
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
 	"net/http"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entities"
+
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
+	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
+	echoSwagger "github.com/swaggo/echo-swagger"
 	"go.uber.org/zap"
 )
 
@@ -61,7 +64,17 @@ type Router struct {
 	reviewHandler       ReviewHandler
 	e                   *echo.Echo
 	signingKey          []byte
+	swaggerEnabled      bool
+	openAPIDoc          func() string
 	logger              *zap.Logger
+}
+
+type echoValidatorAdapter struct {
+	validator validation.Validator
+}
+
+func (v *echoValidatorAdapter) Validate(i interface{}) error {
+	return v.validator.Validate(i)
 }
 
 func NewRouter(
@@ -71,9 +84,15 @@ func NewRouter(
 	parkingPhotoHandler ParkingPhotoHandler,
 	reviewHandler ReviewHandler,
 	signingKey []byte,
+	validator validation.Validator,
+	swaggerEnabled bool,
+	openAPIDoc func() string,
 	logger *zap.Logger,
 ) *Router {
 	e := echo.New()
+	if validator != nil {
+		e.Validator = &echoValidatorAdapter{validator: validator}
+	}
 
 	r := &Router{
 		e:                   e,
@@ -83,6 +102,8 @@ func NewRouter(
 		parkingPhotoHandler: parkingPhotoHandler,
 		reviewHandler:       reviewHandler,
 		signingKey:          signingKey,
+		swaggerEnabled:      swaggerEnabled,
+		openAPIDoc:          openAPIDoc,
 		logger:              logger,
 	}
 
@@ -104,6 +125,7 @@ func (r *Router) initRoutes() {
 	r.initParkingPhotoRoutes(api)
 	r.initAdminRoutes(api)
 	r.initReviewRoutes(api)
+	r.initSwaggerRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -191,4 +213,16 @@ func (r *Router) initReviewRoutes(api *echo.Group) {
 	g.GET("/:id", r.reviewHandler.GetReviewByID)
 	g.GET("/parking/:parking_id", r.reviewHandler.GetReviewsByParkingID)
 	g.POST("", r.reviewHandler.CreateReview)
+}
+
+func (r *Router) initSwaggerRoutes(api *echo.Group) {
+	if !r.swaggerEnabled || r.openAPIDoc == nil {
+		return
+	}
+
+	api.GET("/openapi.json", func(c echo.Context) error {
+		return c.Blob(http.StatusOK, echo.MIMEApplicationJSONCharsetUTF8, []byte(r.openAPIDoc()))
+	})
+
+	api.GET("/swagger/*", echoSwagger.EchoWrapHandlerV3(echoSwagger.URL("/api/openapi.json")))
 }

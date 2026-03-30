@@ -20,6 +20,10 @@ type ServerConfig struct {
 	IdleTimeout time.Duration `yaml:"idle_timeout" env:"HTTP_IDLE_TIMEOUT" env-default:"60s"     validate:"required,min=0"`
 }
 
+type SwaggerConfig struct {
+	Enabled bool `yaml:"enabled" env:"SWAGGER_ENABLED" env-default:"false"`
+}
+
 type Server struct {
 	srv    *http.Server
 	logger *zap.Logger

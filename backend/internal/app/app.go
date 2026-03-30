@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/pkg/cache/redis"
-	"github.com/PureTeamLead/parkly/pkg/logger"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	swaggerdocs "github.com/PureTeamLead/parkly/docs/swagger"
+	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/PureTeamLead/parkly/pkg/logger"
 
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
@@ -35,6 +37,23 @@ type App struct {
 	// payment service
 }
 
+// @title Parkly API
+// @version 1.0
+// @description Stable mobile-facing API routes for Parkly.
+// @BasePath /api
+//
+// @tag.name Auth
+// @tag.description Cookie-based authentication endpoints.
+//
+// @tag.name OAuth
+// @tag.description Google OAuth login flow endpoints.
+//
+// @tag.name Parkings
+// @tag.description Public parking explore and owner parking management endpoints.
+//
+// @securityDefinitions.apikey parkly_access
+// @in cookie
+// @name parkly_access
 func InitApp(configPath string) (*App, error) {
 	const op = "app.InitApp"
 	ctx := context.Background()
@@ -118,7 +137,21 @@ func InitApp(configPath string) (*App, error) {
 	}
 
 	signingKey := []byte(cfg.JWT.SigningKey)
-	router := httpserver.NewRouter(userHandler, oauthHandler, parkingHandler, parkingPhotoHandler, reviewHandler, signingKey, l)
+	swaggerdocs.SwaggerInfo.Host = ""
+	swaggerdocs.SwaggerInfo.BasePath = "/api"
+
+	router := httpserver.NewRouter(
+		userHandler,
+		oauthHandler,
+		parkingHandler,
+		parkingPhotoHandler,
+		reviewHandler,
+		signingKey,
+		v,
+		cfg.Swagger.Enabled,
+		swaggerdocs.SwaggerInfo.ReadDoc,
+		l,
+	)
 	server := httpserver.NewServer(cfg.HTTP, router, l)
 
 	return &App{
