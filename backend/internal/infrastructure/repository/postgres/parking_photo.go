@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	pg "github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -29,7 +29,7 @@ func NewParkingPhotoRepository(db *pg.DB) *parkingPhotoRepo {
 	return &parkingPhotoRepo{db: db}
 }
 
-func (r *parkingPhotoRepo) Create(ctx context.Context, photo *aggregates.ParkingPhoto) error {
+func (r *parkingPhotoRepo) Create(ctx context.Context, photo *aggregate.ParkingPhoto) error {
 	photoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
 
 	query, args, err := r.db.Builder.
@@ -48,7 +48,7 @@ func (r *parkingPhotoRepo) Create(ctx context.Context, photo *aggregates.Parking
 	return nil
 }
 
-func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregates.ParkingPhoto, error) {
+func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	query, args, err := r.db.Builder.
 		Select(parkingPhotoColumns...).
 		From(parkingPhotoTable).
@@ -70,7 +70,7 @@ func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregat
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error) {
+func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
 	query, args, err := r.db.Builder.
 		Select(parkingPhotoColumns...).
 		From(parkingPhotoTable).
@@ -88,7 +88,7 @@ func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UU
 	}
 	defer rows.Close()
 
-	var out []*aggregates.ParkingPhoto
+	var out []*aggregate.ParkingPhoto
 	for rows.Next() {
 		var parkingPhotoDTO dto.ParkingPhotoDBDTO
 		if err = rows.Scan(&parkingPhotoDTO); err != nil {
@@ -103,7 +103,7 @@ func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UU
 	return out, nil
 }
 
-func (r *parkingPhotoRepo) Update(ctx context.Context, photo *aggregates.ParkingPhoto) error {
+func (r *parkingPhotoRepo) Update(ctx context.Context, photo *aggregate.ParkingPhoto) error {
 	parkingPhotoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
 
 	query, args, err := r.db.Builder.

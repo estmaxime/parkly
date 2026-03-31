@@ -3,7 +3,7 @@ package response
 import (
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 )
 
 type Booking struct {
@@ -18,7 +18,7 @@ type Booking struct {
 	UpdatedAt  string  `json:"updated_at"`
 }
 
-func BookingFromEntity(b *aggregates.Booking) Booking {
+func BookingFromEntity(b *aggregate.Booking) Booking {
 	return Booking{
 		ID:         b.ID.String(),
 		ParkingID:  b.ParkingID.String(),
@@ -32,7 +32,7 @@ func BookingFromEntity(b *aggregates.Booking) Booking {
 	}
 }
 
-func BookingsFromEntities(bookings []*aggregates.Booking) []Booking {
+func BookingsFromEntities(bookings []*aggregate.Booking) []Booking {
 	out := make([]Booking, 0, len(bookings))
 	for _, booking := range bookings {
 		out = append(out, BookingFromEntity(booking))

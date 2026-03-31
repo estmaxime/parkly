@@ -6,7 +6,7 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
@@ -37,7 +37,7 @@ func (r *RefreshTokenRepository) Create(ctx context.Context, userID uuid.UUID, h
 	return nil
 }
 
-func (r *RefreshTokenRepository) GetActiveSessionsByDeviceID(ctx context.Context, deviceID string) ([]entities.Session, error) {
+func (r *RefreshTokenRepository) GetActiveSessionsByDeviceID(ctx context.Context, deviceID string) ([]entity.Session, error) {
 	const op = "postgres.(RefreshTokenRepository).GetActiveSessionsByDeviceID"
 
 	query, args, err := r.db.Builder.
@@ -55,9 +55,9 @@ func (r *RefreshTokenRepository) GetActiveSessionsByDeviceID(ctx context.Context
 	}
 	defer rows.Close()
 
-	sessions := make([]entities.Session, 0, 4)
+	sessions := make([]entity.Session, 0, 4)
 	for rows.Next() {
-		var session entities.Session
+		var session entity.Session
 		if err = rows.Scan(&session.ID, &session.UserID, &session.DeviceID, &session.TokenHash); err != nil {
 			return nil, fmt.Errorf("%s: scan active session: %w", op, err)
 		}

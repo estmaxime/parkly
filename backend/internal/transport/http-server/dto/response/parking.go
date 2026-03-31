@@ -1,7 +1,7 @@
 package response
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"time"
 )
 
@@ -39,7 +39,7 @@ type ParkingDetailsResponse struct {
 	RatingCount int                    `json:"rating_count"`
 }
 
-func ParkingFromEntity(p *aggregates.Parking) ParkingResponse {
+func ParkingFromEntity(p *aggregate.Parking) ParkingResponse {
 	pr := ParkingResponse{
 		ID:                          p.ID.String(),
 		OwnerID:                     p.OwnerID.String(),
@@ -82,7 +82,7 @@ func ParkingFromEntity(p *aggregates.Parking) ParkingResponse {
 	return pr
 }
 
-func ParkingsFromEntities(parkings []*aggregates.Parking) []ParkingResponse {
+func ParkingsFromEntities(parkings []*aggregate.Parking) []ParkingResponse {
 	resp := make([]ParkingResponse, 0, len(parkings))
 	for _, parking := range parkings {
 		resp = append(resp, ParkingFromEntity(parking))

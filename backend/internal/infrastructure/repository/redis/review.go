@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
@@ -24,7 +24,7 @@ func NewReviewRepository(rds *pkgredis.RedisClient, ttl time.Duration) *ReviewRe
 	return &ReviewRepository{rds: rds, ttl: ttl}
 }
 
-func (r *ReviewRepository) SetReview(ctx context.Context, review *aggregates.Review) error {
+func (r *ReviewRepository) SetReview(ctx context.Context, review *aggregate.Review) error {
 	const op = "redis.(ReviewRepository).SetReview"
 	if err := r.rds.SetJSON(ctx, reviewKeyPrefix+review.ID.String(), review, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -32,9 +32,9 @@ func (r *ReviewRepository) SetReview(ctx context.Context, review *aggregates.Rev
 	return nil
 }
 
-func (r *ReviewRepository) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error) {
+func (r *ReviewRepository) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
 	const op = "redis.(ReviewRepository).GetReviewByID"
-	var review aggregates.Review
+	var review aggregate.Review
 	if err := r.rds.GetJSON(ctx, reviewKeyPrefix+id.String(), &review); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -49,7 +49,7 @@ func (r *ReviewRepository) DeleteReview(ctx context.Context, id uuid.UUID) error
 	return nil
 }
 
-func (r *ReviewRepository) SetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID, reviews []*aggregates.Review) error {
+func (r *ReviewRepository) SetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID, reviews []*aggregate.Review) error {
 	const op = "redis.(ReviewRepository).SetReviewsByParkingID"
 	if err := r.rds.SetJSON(ctx, reviewsByParkingPrefix+parkingID.String(), reviews, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -57,9 +57,9 @@ func (r *ReviewRepository) SetReviewsByParkingID(ctx context.Context, parkingID 
 	return nil
 }
 
-func (r *ReviewRepository) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error) {
+func (r *ReviewRepository) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
 	const op = "redis.(ReviewRepository).GetReviewsByParkingID"
-	var reviews []*aggregates.Review
+	var reviews []*aggregate.Review
 	if err := r.rds.GetJSON(ctx, reviewsByParkingPrefix+parkingID.String(), &reviews); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

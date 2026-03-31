@@ -3,7 +3,7 @@ package dto
 import (
 	"database/sql"
 	application "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 	"time"
 )
@@ -26,7 +26,7 @@ type UserFilterDTO struct {
 	Role        *string
 }
 
-func FromUserEntity(u *entities.User) *UserDTO {
+func FromUserEntity(u *entity.User) *UserDTO {
 	return &UserDTO{
 		ID:        u.ID.UUID(),
 		Email:     u.Email,
@@ -40,14 +40,14 @@ func FromUserEntity(u *entities.User) *UserDTO {
 	}
 }
 
-func (u *UserDTO) ToEntity() (*entities.User, error) {
-	role, err := entities.NewUserRoleFromString(u.Role)
+func (u *UserDTO) ToEntity() (*entity.User, error) {
+	role, err := entity.NewUserRoleFromString(u.Role)
 	if err != nil {
 		return nil, err
 	}
 
-	return &entities.User{
-		ID:        entities.UserID(u.ID),
+	return &entity.User{
+		ID:        entity.UserID(u.ID),
 		Email:     u.Email,
 		Password:  u.Password,
 		Firstname: u.FirstName,
@@ -73,9 +73,9 @@ func UserFilterDTOFromApplicationFilter(f *application.UserFilter) *UserFilterDT
 }
 
 func (f *UserFilterDTO) ToApplicationFilter() *application.UserFilter {
-	var role *entities.UserRole
+	var role *entity.UserRole
 	if f.Role != nil {
-		r, err := entities.NewUserRoleFromString(*f.Role)
+		r, err := entity.NewUserRoleFromString(*f.Role)
 		if err == nil {
 			role = &r
 		}

@@ -4,8 +4,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
@@ -22,8 +22,6 @@ type ParkingDBDTO struct {
 	HourlyRate                  sql.NullFloat64 `db:"hourly_rate"`
 	DailyRate                   sql.NullFloat64 `db:"daily_rate"`
 	MinimumBookingDurationHours int             `db:"minimum_booking_duration_hours"`
-	Rating                      sql.NullFloat64 `db:"rating"`
-	TotalBookings               int             `db:"total_bookings"`
 	EntryInstructions           sql.NullString  `db:"entry_instructions"`
 	NoOvernightParking          bool            `db:"no_overnight_parking"`
 	OvernightRemovalTime        sql.NullTime    `db:"overnight_removal_time"`
@@ -39,13 +37,13 @@ func (p *ParkingDBDTO) Values() []any {
 	return []any{
 		p.ID, p.OwnerID, p.Title, p.Description, p.Address, p.Latitude, p.Longitude,
 		p.SpotType, p.MaxVehicleSize, p.HourlyRate, p.DailyRate, p.MinimumBookingDurationHours,
-		p.Rating, p.TotalBookings, p.EntryInstructions, p.NoOvernightParking, p.OvernightRemovalTime,
+		p.EntryInstructions, p.NoOvernightParking, p.OvernightRemovalTime,
 		p.RequiresCallBeforeArrival, p.CallBeforeArrivalMinutes, p.RequiresEntryCode, p.EntryCode,
 		p.CreatedAt, p.UpdatedAt,
 	}
 }
 
-func ParkingDBDTOFromEntity(p *aggregates.Parking) *ParkingDBDTO {
+func ParkingDBDTOFromEntity(p *aggregate.Parking) *ParkingDBDTO {
 	d := &ParkingDBDTO{
 		ID:                          p.ID.UUID(),
 		OwnerID:                     p.OwnerID.UUID(),
@@ -79,10 +77,10 @@ func ParkingDBDTOFromEntity(p *aggregates.Parking) *ParkingDBDTO {
 	return d
 }
 
-func (d *ParkingDBDTO) ToEntity() *aggregates.Parking {
-	var loc *entities.Location
+func (d *ParkingDBDTO) ToEntity() *aggregate.Parking {
+	var loc *entity.Location
 	if d.Address.Valid || d.Latitude.Valid || d.Longitude.Valid {
-		l := entities.Location{
+		l := entity.Location{
 			Address:   d.Address.String,
 			Latitude:  d.Latitude.Float64,
 			Longitude: d.Longitude.Float64,
@@ -90,7 +88,7 @@ func (d *ParkingDBDTO) ToEntity() *aggregates.Parking {
 		loc = &l
 	}
 
-	rules := &entities.AccessRules{
+	rules := &entity.AccessRules{
 		EntryInstructions:         nullStringToPtr(d.EntryInstructions),
 		NoOvernightParking:        d.NoOvernightParking,
 		OvernightRemovalTime:      nullTimeToTimePtr(d.OvernightRemovalTime),
@@ -100,15 +98,15 @@ func (d *ParkingDBDTO) ToEntity() *aggregates.Parking {
 		EntryCode:                 nullStringToPtr(d.EntryCode),
 	}
 
-	return &aggregates.Parking{
-		ID:             entities.ParkingID(d.ID),
-		OwnerID:        entities.UserID(d.OwnerID),
+	return &aggregate.Parking{
+		ID:             entity.ParkingID(d.ID),
+		OwnerID:        entity.UserID(d.OwnerID),
 		Title:          d.Title,
 		Description:    nullStringToPtr(d.Description),
 		Location:       loc,
-		SpotType:       entities.SpotType(d.SpotType),
-		MaxVehicleSize: entities.VehicleSize(d.MaxVehicleSize),
-		Rate: entities.ParkingRate{
+		SpotType:       entity.SpotType(d.SpotType),
+		MaxVehicleSize: entity.VehicleSize(d.MaxVehicleSize),
+		Rate: entity.ParkingRate{
 			HourlyRate:                  nullFloat64ToPtr(d.HourlyRate),
 			DailyRate:                   nullFloat64ToPtr(d.DailyRate),
 			MinimumBookingDurationHours: d.MinimumBookingDurationHours,

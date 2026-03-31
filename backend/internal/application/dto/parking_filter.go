@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
@@ -63,7 +63,7 @@ func (f ExploreFilter) ToListingFilter() ListingFilter {
 	}
 }
 
-func PriceFrom(p *aggregates.Parking, mode string) float64 {
+func PriceFrom(p *aggregate.Parking, mode string) float64 {
 	if mode == "day" && p.Rate.DailyRate != nil {
 		return *p.Rate.DailyRate
 	}
@@ -94,7 +94,7 @@ func SortExploreItems(items []ExploreItem, f ExploreFilter) {
 	})
 }
 
-func AvgRating(reviews []*aggregates.Review) (float64, int) {
+func AvgRating(reviews []*aggregate.Review) (float64, int) {
 	if len(reviews) == 0 {
 		return 0, 0
 	}
@@ -105,13 +105,13 @@ func AvgRating(reviews []*aggregates.Review) (float64, int) {
 	return sum / float64(len(reviews)), len(reviews)
 }
 
-func VehicleSizeRank(v entities.VehicleSize) int {
+func VehicleSizeRank(v entity.VehicleSize) int {
 	switch v {
-	case entities.VehicleSizeCompact:
+	case entity.VehicleSizeCompact:
 		return 1
-	case entities.VehicleSizeSUV:
+	case entity.VehicleSizeSUV:
 		return 2
-	case entities.VehicleSizeVan:
+	case entity.VehicleSizeVan:
 		return 3
 	default:
 		return 0

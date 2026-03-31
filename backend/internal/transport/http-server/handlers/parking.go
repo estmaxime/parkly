@@ -9,8 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
@@ -20,11 +19,11 @@ import (
 type ParkingService interface {
 	ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error)
 	GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error)
-	CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregates.Parking, error)
-	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error)
+	CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error)
+	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error)
 	GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*dto.ParkingDetails, error)
 	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error
-	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateLocationInput) error
+	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.LocationInput) error
 	UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error
 	UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error
 	PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error
@@ -131,18 +130,35 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
-	if !atLeastOneRateProvided(req.HourlyRate, req.DailyRate) {
+	if !atLeastOneRateProvided(req.Pricing.HourlyRate, req.Pricing.DailyRate) {
 		err = fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
 		return badRequest(c, logging, err, err.Error())
 	}
 
 	in := dto.CreateListingInput{
 		Title:          strings.TrimSpace(req.Title),
-		Description:    strings.TrimSpace(req.Description),
+		Description:    req.Description,
 		SpotType:       req.SpotType,
 		MaxVehicleSize: req.MaxVehicleSize,
-		HourlyRate:     req.HourlyRate,
-		DailyRate:      req.DailyRate,
+		Location: dto.LocationInput{
+			Address:   strings.TrimSpace(req.Location.Address),
+			Latitude:  req.Location.Latitude,
+			Longitude: req.Location.Longitude,
+		},
+		Pricing: dto.PricingInput{
+			HourlyRate:                  req.Pricing.HourlyRate,
+			DailyRate:                   req.Pricing.DailyRate,
+			MinimumBookingDurationHours: req.Pricing.MinimumBookingDurationHours,
+		},
+		Rules: dto.RulesInput{
+			NoOvernightParking:        req.Rules.NoOvernightParking,
+			OvernightRemovalTime:      req.Rules.OvernightRemovalTime,
+			RequiresCallBeforeArrival: req.Rules.RequiresCallBeforeArrival,
+			CallBeforeArrivalMinutes:  req.Rules.CallBeforeArrivalMinutes,
+			RequiresEntryCode:         req.Rules.RequiresEntryCode,
+			EntryCode:                 req.Rules.EntryCode,
+			EntryInstructions:         req.Rules.EntryInstructions,
+		},
 	}
 
 	parking, err := h.svc.CreateListing(c.Request().Context(), ownerID, in)
@@ -235,22 +251,16 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	}
 
 	in := dto.UpdateDetailsInput{
-		Title:       req.Title,
-		Description: req.Description,
-	}
-
-	if req.SpotType != nil {
-		spotType := entities.SpotType(strings.TrimSpace(*req.SpotType))
-		in.SpotType = &spotType
-	}
-	if req.MaxVehicleSize != nil {
-		vehicleSize := entities.VehicleSize(strings.TrimSpace(*req.MaxVehicleSize))
-		in.MaxVehicleSize = &vehicleSize
+		Title:          req.Title,
+		Description:    req.Description,
+		SpotType:       req.SpotType,
+		MaxVehicleSize: req.MaxVehicleSize,
 	}
 
 	if err = h.svc.UpdateSpotDetails(c.Request().Context(), ownerID, parkingID, in); err != nil {
 		return handleError(c, err, logging)
 	}
+
 	logging.Info("parking details updated", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking details updated", nil))
 }
@@ -287,7 +297,7 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 
-	in := dto.UpdateLocationInput{
+	in := dto.LocationInput{
 		Address:   strings.TrimSpace(req.Address),
 		Latitude:  req.Latitude,
 		Longitude: req.Longitude,
@@ -479,6 +489,7 @@ func parseOptionalFloat(value, name string) (*float64, error) {
 	return &v, nil
 }
 
+// TODO: into validate tag
 func atLeastOneRateProvided(hourly, daily *float64) bool {
 	if hourly != nil && *hourly > 0 {
 		return true

@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
@@ -20,8 +20,8 @@ type UserService interface {
 	RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*appdto.AuthResult, error)
 	Logout(ctx context.Context, refreshToken, deviceID string) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
-	GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
-	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*entities.User, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*entity.User, error)
 	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
 }
 
@@ -64,8 +64,8 @@ func (h *UserHandler) RegisterUser(c echo.Context) error {
 	}
 
 	role := r.Role
-	if len(role) < 6 || (role != string(entities.UserRoleRegular) && role != string(entities.AdminRole)) && role != string(entities.OwnerRole) {
-		role = string(entities.UserRoleRegular)
+	if len(role) < 6 || (role != string(entity.UserRoleRegular) && role != string(entity.AdminRole)) && role != string(entity.OwnerRole) {
+		role = string(entity.UserRoleRegular)
 	}
 	logging.Debug("User role set to", zap.String("role", role))
 

@@ -1,18 +1,18 @@
-package aggregates
+package aggregate
 
 import (
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 )
 
 // Booking represents a reservation of a parking spot by a user.
 type Booking struct {
-	ID         entities.BookingID
-	ParkingID  entities.ParkingID
-	UserID     entities.UserID
-	Status     entities.BookingStatus
+	ID         entity.BookingID
+	ParkingID  entity.ParkingID
+	UserID     entity.UserID
+	Status     entity.BookingStatus
 	StartTime  time.Time
 	EndTime    time.Time
 	TotalPrice float64
@@ -21,17 +21,17 @@ type Booking struct {
 }
 
 func NewBooking(
-	parkingID entities.ParkingID,
-	userID entities.UserID,
+	parkingID entity.ParkingID,
+	userID entity.UserID,
 	startTime time.Time,
 	endTime time.Time,
 	totalPrice float64,
 ) (*Booking, error) {
 	b := &Booking{
-		ID:         entities.NewBookingID(),
+		ID:         entity.NewBookingID(),
 		ParkingID:  parkingID,
 		UserID:     userID,
-		Status:     entities.BookingStatusPending,
+		Status:     entity.BookingStatusPending,
 		StartTime:  startTime,
 		EndTime:    endTime,
 		TotalPrice: totalPrice,
@@ -46,12 +46,12 @@ func NewBooking(
 }
 
 func (b *Booking) UpdateStatus() {
-	if b.Status == entities.BookingStatusPending && time.Now().After(b.StartTime) {
-		b.Status = entities.BookingStatusActive
+	if b.Status == entity.BookingStatusPending && time.Now().After(b.StartTime) {
+		b.Status = entity.BookingStatusActive
 	}
 
-	if b.Status == entities.BookingStatusActive && time.Now().After(b.EndTime) {
-		b.Status = entities.BookingStatusCompleted
+	if b.Status == entity.BookingStatusActive && time.Now().After(b.EndTime) {
+		b.Status = entity.BookingStatusCompleted
 	}
 }
 
@@ -66,24 +66,24 @@ func (b *Booking) UpdateEndTime(endTime time.Time) {
 }
 
 func (b *Booking) MarkEnded(endTime time.Time) {
-	b.Status = entities.BookingStatusCompleted
+	b.Status = entity.BookingStatusCompleted
 	b.UpdatedAt = time.Now()
 	b.EndTime = endTime
 }
 
 func (b *Booking) MarkStarted(startTime time.Time) {
-	b.Status = entities.BookingStatusActive
+	b.Status = entity.BookingStatusActive
 	b.StartTime = startTime
 	b.UpdatedAt = time.Now()
 }
 
 func (b *Booking) Cancel() {
-	b.Status = entities.BookingStatusCancelled
+	b.Status = entity.BookingStatusCancelled
 	b.UpdatedAt = time.Now()
 }
 
 func (b *Booking) IsActive() bool {
-	return b.Status == entities.BookingStatusActive
+	return b.Status == entity.BookingStatusActive
 }
 
 func (b *Booking) validate() error {

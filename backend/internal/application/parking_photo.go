@@ -4,24 +4,24 @@ import (
 	"context"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
 const maxPhotosPerParking = 5
 
 type ParkingPhotoRepository interface {
-	Create(ctx context.Context, photo *aggregates.ParkingPhoto) error
-	GetByID(ctx context.Context, id uuid.UUID) (*aggregates.ParkingPhoto, error)
-	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error)
-	Update(ctx context.Context, photo *aggregates.ParkingPhoto) error
+	Create(ctx context.Context, photo *aggregate.ParkingPhoto) error
+	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error)
+	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error)
+	Update(ctx context.Context, photo *aggregate.ParkingPhoto) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
 }
 
 type ParkingOwnerChecker interface {
-	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error)
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
 }
 
 type ParkingPhotoCache interface {
@@ -39,7 +39,7 @@ func NewParkingPhotoService(photos ParkingPhotoRepository, parkings ParkingOwner
 	return &parkingPhotoService{photos: photos, parkings: parkings, cache: cache}
 }
 
-func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error) {
+func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregate.ParkingPhoto, error) {
 	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
 		return nil, err
 	}
@@ -52,9 +52,9 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 		return nil, errs.ErrMaxPhotosReached("cannot add more than 5 photos for a single parking")
 	}
 
-	photo := &aggregates.ParkingPhoto{
+	photo := &aggregate.ParkingPhoto{
 		ID:        uuid.New(),
-		ParkingID: entities.ParkingID(parkingID),
+		ParkingID: entity.ParkingID(parkingID),
 		Image:     image,
 		IsCover:   count == 0,
 		SortOrder: count + 1,
@@ -83,7 +83,7 @@ func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 	}
 
 	if isCover != nil && *isCover {
-		var existing []*aggregates.ParkingPhoto
+		var existing []*aggregate.ParkingPhoto
 		existing, err = s.photos.GetByParkingID(ctx, parkingID)
 		if err != nil {
 			return errs.MapRepoError(err)

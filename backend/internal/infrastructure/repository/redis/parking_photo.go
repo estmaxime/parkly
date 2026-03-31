@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
@@ -24,7 +24,7 @@ func NewParkingPhotoRepository(rds *pkgredis.RedisClient, ttl time.Duration) *Pa
 	return &ParkingPhotoRepository{rds: rds, ttl: ttl}
 }
 
-func (r *ParkingPhotoRepository) SetPhoto(ctx context.Context, photo *aggregates.ParkingPhoto) error {
+func (r *ParkingPhotoRepository) SetPhoto(ctx context.Context, photo *aggregate.ParkingPhoto) error {
 	const op = "redis.(ParkingPhotoRepository).SetPhoto"
 	if err := r.rds.SetJSON(ctx, parkingPhotoKeyPrefix+photo.ID.String(), photo, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -32,9 +32,9 @@ func (r *ParkingPhotoRepository) SetPhoto(ctx context.Context, photo *aggregates
 	return nil
 }
 
-func (r *ParkingPhotoRepository) GetPhotoByID(ctx context.Context, id uuid.UUID) (*aggregates.ParkingPhoto, error) {
+func (r *ParkingPhotoRepository) GetPhotoByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	const op = "redis.(ParkingPhotoRepository).GetPhotoByID"
-	var photo aggregates.ParkingPhoto
+	var photo aggregate.ParkingPhoto
 	if err := r.rds.GetJSON(ctx, parkingPhotoKeyPrefix+id.String(), &photo); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -49,7 +49,7 @@ func (r *ParkingPhotoRepository) DeletePhoto(ctx context.Context, id uuid.UUID) 
 	return nil
 }
 
-func (r *ParkingPhotoRepository) SetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID, photos []*aggregates.ParkingPhoto) error {
+func (r *ParkingPhotoRepository) SetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID, photos []*aggregate.ParkingPhoto) error {
 	const op = "redis.(ParkingPhotoRepository).SetPhotosByParkingID"
 	if err := r.rds.SetJSON(ctx, parkingPhotosByParkingPrefix+parkingID.String(), photos, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -57,9 +57,9 @@ func (r *ParkingPhotoRepository) SetPhotosByParkingID(ctx context.Context, parki
 	return nil
 }
 
-func (r *ParkingPhotoRepository) GetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.ParkingPhoto, error) {
+func (r *ParkingPhotoRepository) GetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
 	const op = "redis.(ParkingPhotoRepository).GetPhotosByParkingID"
-	var photos []*aggregates.ParkingPhoto
+	var photos []*aggregate.ParkingPhoto
 	if err := r.rds.GetJSON(ctx, parkingPhotosByParkingPrefix+parkingID.String(), &photos); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

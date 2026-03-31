@@ -1,7 +1,7 @@
 package http_server
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"net/http"
 
@@ -215,7 +215,7 @@ func (r *Router) initParkingPhotoRoutes(parkings *echo.Group) {
 }
 
 func (r *Router) initAdminRoutes(api *echo.Group) {
-	admin := api.Group("/admin", middleware.JWTAuth(r.signingKey, r.logger), middleware.RequireRole(string(entities.AdminRole)))
+	admin := api.Group("/admin", middleware.JWTAuth(r.signingKey, r.logger), middleware.RequireRole(string(entity.AdminRole)))
 
 	// users
 	users := admin.Group("/users")

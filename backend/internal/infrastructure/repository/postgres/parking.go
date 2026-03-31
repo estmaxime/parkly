@@ -9,7 +9,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -24,14 +24,14 @@ func NewParkingRepository(db *postgres.DB) *parkingRepo {
 	return &parkingRepo{db: db}
 }
 
-func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregates.Parking) error {
+func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregate.Parking) error {
 	const op = "postgres.(parkingRepository).CreateParking"
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := r.db.Builder.
 		Insert(parkingTable).
 		Columns(parkingColumns...).
-		Values(parkingDTO.Values()).
+		Values(parkingDTO.Values()...).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build create parking %s query: %w", op, parking.ID, err)
@@ -44,7 +44,7 @@ func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregates.Par
 	return nil
 }
 
-func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
+func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
 	const op = "postgres.(parkingRepository).GetParkingByID"
 	query, args, err := r.db.Builder.
 		Select(parkingColumns...).
@@ -66,7 +66,7 @@ func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggreg
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *parkingRepo) ListParkings(ctx context.Context, filter *appdto.ListingFilter, limit, offset uint64) ([]*aggregates.Parking, error) {
+func (r *parkingRepo) ListParkings(ctx context.Context, filter *appdto.ListingFilter, limit, offset uint64) ([]*aggregate.Parking, error) {
 	const op = "postgres.(parkingRepository).ListParkings"
 
 	where := buildListingWhere(filter)
@@ -94,7 +94,7 @@ func (r *parkingRepo) ListParkings(ctx context.Context, filter *appdto.ListingFi
 	}
 	defer rows.Close()
 
-	out := make([]*aggregates.Parking, 0, 32)
+	out := make([]*aggregate.Parking, 0, 32)
 	for rows.Next() {
 		parkingDTO, scanErr := scanParkingRow(rows)
 		if scanErr != nil {
@@ -108,7 +108,7 @@ func (r *parkingRepo) ListParkings(ctx context.Context, filter *appdto.ListingFi
 	return out, nil
 }
 
-func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregates.Parking) error {
+func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregate.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
 	query, args, err := r.db.Builder.
@@ -124,8 +124,6 @@ func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregates.Par
 		Set("hourly_rate", parkingDTO.HourlyRate).
 		Set("daily_rate", parkingDTO.DailyRate).
 		Set("minimum_booking_duration_hours", parkingDTO.MinimumBookingDurationHours).
-		Set("rating", parkingDTO.Rating).
-		Set("total_bookings", parkingDTO.TotalBookings).
 		Set("entry_instructions", parkingDTO.EntryInstructions).
 		Set("no_overnight_parking", parkingDTO.NoOvernightParking).
 		Set("overnight_removal_time", parkingDTO.OvernightRemovalTime).
@@ -227,8 +225,6 @@ func scanParkingRow(s parkingScanner) (*dto.ParkingDBDTO, error) {
 		&parkingDTO.HourlyRate,
 		&parkingDTO.DailyRate,
 		&parkingDTO.MinimumBookingDurationHours,
-		&parkingDTO.Rating,
-		&parkingDTO.TotalBookings,
 		&parkingDTO.EntryInstructions,
 		&parkingDTO.NoOvernightParking,
 		&parkingDTO.OvernightRemovalTime,

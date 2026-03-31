@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
@@ -24,7 +24,7 @@ func NewBookingRepository(rds *pkgredis.RedisClient, ttl time.Duration) *Booking
 	return &BookingRepository{rds: rds, ttl: ttl}
 }
 
-func (r *BookingRepository) SetBooking(ctx context.Context, booking *aggregates.Booking) error {
+func (r *BookingRepository) SetBooking(ctx context.Context, booking *aggregate.Booking) error {
 	const op = "redis.(BookingRepository).SetBooking"
 	if err := r.rds.SetJSON(ctx, bookingKeyPrefix+booking.ID.String(), booking, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -32,9 +32,9 @@ func (r *BookingRepository) SetBooking(ctx context.Context, booking *aggregates.
 	return nil
 }
 
-func (r *BookingRepository) GetBookingByID(ctx context.Context, id uuid.UUID) (*aggregates.Booking, error) {
+func (r *BookingRepository) GetBookingByID(ctx context.Context, id uuid.UUID) (*aggregate.Booking, error) {
 	const op = "redis.(BookingRepository).GetBookingByID"
-	var booking aggregates.Booking
+	var booking aggregate.Booking
 	if err := r.rds.GetJSON(ctx, bookingKeyPrefix+id.String(), &booking); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -49,7 +49,7 @@ func (r *BookingRepository) DeleteBooking(ctx context.Context, id uuid.UUID) err
 	return nil
 }
 
-func (r *BookingRepository) SetBookingsByUserID(ctx context.Context, userID uuid.UUID, bookings []*aggregates.Booking) error {
+func (r *BookingRepository) SetBookingsByUserID(ctx context.Context, userID uuid.UUID, bookings []*aggregate.Booking) error {
 	const op = "redis.(BookingRepository).SetBookingsByUserID"
 	if err := r.rds.SetJSON(ctx, bookingsByUserKeyPrefix+userID.String(), bookings, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -57,9 +57,9 @@ func (r *BookingRepository) SetBookingsByUserID(ctx context.Context, userID uuid
 	return nil
 }
 
-func (r *BookingRepository) GetBookingsByUserID(ctx context.Context, userID uuid.UUID) ([]*aggregates.Booking, error) {
+func (r *BookingRepository) GetBookingsByUserID(ctx context.Context, userID uuid.UUID) ([]*aggregate.Booking, error) {
 	const op = "redis.(BookingRepository).GetBookingsByUserID"
-	var bookings []*aggregates.Booking
+	var bookings []*aggregate.Booking
 	if err := r.rds.GetJSON(ctx, bookingsByUserKeyPrefix+userID.String(), &bookings); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

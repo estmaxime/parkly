@@ -1,38 +1,44 @@
 package dto
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 )
 
 type ParkingDetails struct {
-	Parking     *aggregates.Parking
-	Photos      []*aggregates.ParkingPhoto
-	Reviews     []*aggregates.Review
+	Parking     *aggregate.Parking
+	Photos      []*aggregate.ParkingPhoto
+	Reviews     []*aggregate.Review
 	RatingAvg   float64
 	RatingCount int
 }
 
 type CreateListingInput struct {
 	Title          string
-	Description    string
-	SpotType       entities.SpotType
-	MaxVehicleSize entities.VehicleSize
-	HourlyRate     *float64
-	DailyRate      *float64
+	Description    *string
+	SpotType       string
+	MaxVehicleSize string
+	Location       LocationInput
+	Pricing        PricingInput
+	Rules          RulesInput
 }
 
 type UpdateDetailsInput struct {
 	Title          *string
 	Description    *string
-	SpotType       *entities.SpotType
-	MaxVehicleSize *entities.VehicleSize
+	SpotType       *string
+	MaxVehicleSize *string
 }
 
-type UpdateLocationInput struct {
+type LocationInput struct {
 	Address   string
 	Latitude  float64
 	Longitude float64
+}
+
+type PricingInput struct {
+	HourlyRate                  *float64
+	DailyRate                   *float64
+	MinimumBookingDurationHours int
 }
 
 type UpdatePricingInput struct {
@@ -41,11 +47,21 @@ type UpdatePricingInput struct {
 	MinimumBookingDurationHours *int
 }
 
+type RulesInput struct {
+	NoOvernightParking        bool
+	OvernightRemovalTime      *string
+	RequiresCallBeforeArrival bool
+	CallBeforeArrivalMinutes  *int
+	RequiresEntryCode         bool
+	EntryCode                 *string
+	EntryInstructions         *string
+}
+
 type UpdateRulesInput struct {
 	NoOvernightParking        *bool
 	OvernightRemovalTime      *string
 	RequiresCallBeforeArrival *bool
-	CallBeforeArrivalMinutes  *int64
+	CallBeforeArrivalMinutes  *int
 	RequiresEntryCode         *bool
 	EntryCode                 *string
 	EntryInstructions         *string
