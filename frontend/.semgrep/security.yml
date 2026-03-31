@@ -1,0 +1,67 @@
+rules:
+  - id: expo-sensitive-data-in-asyncstorage
+    message: >-
+      Do not persist tokens, passwords, session identifiers, or secrets in AsyncStorage.
+      Use expo-secure-store for sensitive data.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    patterns:
+      - pattern-either:
+          - pattern: AsyncStorage.setItem($KEY, $VALUE)
+          - pattern: AsyncStorage.mergeItem($KEY, $VALUE)
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*(token|secret|password|session|auth|credential).*
+    metadata:
+      category: security
+      technology:
+        - expo
+        - react-native
+
+  - id: expo-hardcoded-secret-like-value
+    message: Hardcoded secret-like values detected. Move secrets to secure backend/EAS secret storage.
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    patterns:
+      - pattern-regex: (?i)\b(?:const|let|var)\s+[A-Za-z0-9_]*(?:secret|token|password|api[_-]?key|private[_-]?key)[A-Za-z0-9_]*\s*=\s*["'][^"'\n]{8,}["']
+      - pattern-not-regex: (?i)\bmock[A-Za-z0-9_]*(?:secret|token|password|api[_-]?key)
+    metadata:
+      category: security
+      confidence: medium
+
+  - id: expo-unvalidated-linking-openurl
+    message: Review dynamic URLs before opening them with Linking.openURL to avoid unsafe deep-link behavior.
+    severity: WARNING
+    languages:
+      - javascript
+      - typescript
+    patterns:
+      - pattern: Linking.openURL($URL)
+      - pattern-not: Linking.openURL("https://$HOST")
+      - pattern-not: Linking.openURL('https://$HOST')
+    metadata:
+      category: security
+      technology:
+        - expo
+        - react-native
+      confidence: low
+
+  - id: expo-unsafe-env-var-reference
+    message: >-
+      Frontend code should only reference EXPO_PUBLIC_* variables (or approved Expo runtime vars)
+      to avoid accidental secret exposure.
+    severity: WARNING
+    languages:
+      - javascript
+      - typescript
+    patterns:
+      - pattern-regex: process\.env\.(?!EXPO_PUBLIC_|NODE_ENV|EXPO_OS)[A-Z0-9_]+
+    metadata:
+      category: security
+      technology:
+        - expo
+        - react-native

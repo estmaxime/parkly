@@ -10,6 +10,12 @@ const GOOGLE_SCOPE = 'openid email profile';
 const GOOGLE_OAUTH_PKCE_KEY = 'oauth_google_pkce_transient';
 const GOOGLE_OAUTH_PKCE_TTL_MS = 10 * 60 * 1000;
 const GOOGLE_OAUTH_DEFAULT_REDIRECT_URI = 'com.dimondev.parkly:/oauth/google/callback';
+const GOOGLE_OAUTH_ALLOWED_SCHEME = 'com.dimondev.parkly:';
+const GOOGLE_OAUTH_ALLOWED_PATH = '/oauth/google/callback';
+const GOOGLE_OAUTH_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainService: 'parkly.oauth.pkce',
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
 
 interface PkceTransientState {
   state: string;
@@ -30,6 +36,69 @@ interface AuthorizationUrlParams {
   redirectUri: string;
   state: string;
   codeChallenge: string;
+}
+
+function parsePkceTransientState(value: string): PkceTransientState {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(value);
+  } catch {
+    throw new Error('Google sign in failed: PKCE state is malformed.');
+  }
+
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Google sign in failed: PKCE state is malformed.');
+  }
+
+  const candidate = raw as Partial<PkceTransientState>;
+  if (
+    typeof candidate.state !== 'string' ||
+    typeof candidate.codeVerifier !== 'string' ||
+    typeof candidate.redirectUri !== 'string' ||
+    typeof candidate.expiresAt !== 'number'
+  ) {
+    throw new Error('Google sign in failed: PKCE state is malformed.');
+  }
+
+  return {
+    state: candidate.state,
+    codeVerifier: candidate.codeVerifier,
+    redirectUri: candidate.redirectUri,
+    expiresAt: candidate.expiresAt,
+  };
+}
+
+function assertSafeRedirectUri(redirectUri: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(redirectUri);
+  } catch {
+    throw new Error('Google sign in failed: redirect URI is invalid.');
+  }
+
+  if (parsed.protocol !== GOOGLE_OAUTH_ALLOWED_SCHEME || parsed.pathname !== GOOGLE_OAUTH_ALLOWED_PATH) {
+    throw new Error('Google sign in failed: redirect URI must use com.dimondev.parkly:/oauth/google/callback.');
+  }
+}
+
+function assertCallbackMatchesRedirectUri(callbackUrl: string, expectedRedirectUri: string): void {
+  let callback: URL;
+  let expected: URL;
+  try {
+    callback = new URL(callbackUrl);
+    expected = new URL(expectedRedirectUri);
+  } catch {
+    throw new Error('Google sign in failed: callback URL is invalid.');
+  }
+
+  const isExpectedTarget =
+    callback.protocol === expected.protocol &&
+    callback.host === expected.host &&
+    callback.pathname === expected.pathname;
+
+  if (!isExpectedTarget) {
+    throw new Error('Google sign in failed: callback target mismatch.');
+  }
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {
@@ -95,6 +164,8 @@ export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAut
 
   const redirectUri =
     config.EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI ?? GOOGLE_OAUTH_DEFAULT_REDIRECT_URI;
+  assertSafeRedirectUri(redirectUri);
+
   const state = randomBase64UrlString(24);
   const codeVerifier = randomBase64UrlString(32);
   const codeChallenge = await createCodeChallenge(codeVerifier);
@@ -106,7 +177,11 @@ export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAut
     expiresAt: Date.now() + GOOGLE_OAUTH_PKCE_TTL_MS,
   };
 
-  await SecureStore.setItemAsync(GOOGLE_OAUTH_PKCE_KEY, JSON.stringify(transient));
+  await SecureStore.setItemAsync(
+    GOOGLE_OAUTH_PKCE_KEY,
+    JSON.stringify(transient),
+    GOOGLE_OAUTH_STORE_OPTIONS,
+  );
   const authUrl = buildAuthorizationUrl({ clientId, redirectUri, state, codeChallenge });
 
   WebBrowser.maybeCompleteAuthSession();
@@ -122,6 +197,7 @@ export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAut
       throw new Error('Google sign in did not complete.');
     }
 
+    assertCallbackMatchesRedirectUri(result.url, redirectUri);
     const parsedCallback = new URL(result.url);
     const responseState = parsedCallback.searchParams.get('state');
     const code = parsedCallback.searchParams.get('code');
@@ -132,12 +208,21 @@ export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAut
       throw new Error(`Google sign in failed: ${oauthErrorDescription ?? oauthError}`);
     }
 
-    const persistedRaw = await SecureStore.getItemAsync(GOOGLE_OAUTH_PKCE_KEY);
+    const persistedRaw = await SecureStore.getItemAsync(
+      GOOGLE_OAUTH_PKCE_KEY,
+      GOOGLE_OAUTH_STORE_OPTIONS,
+    );
     if (!persistedRaw) {
       throw new Error('Google sign in failed: PKCE state was not found.');
     }
 
-    const persisted = JSON.parse(persistedRaw) as PkceTransientState;
+    const persisted = parsePkceTransientState(persistedRaw);
+    assertSafeRedirectUri(persisted.redirectUri);
+
+    if (persisted.redirectUri !== redirectUri) {
+      throw new Error('Google sign in failed: redirect URI mismatch.');
+    }
+
     if (Date.now() > persisted.expiresAt) {
       throw new Error('Google sign in failed: PKCE state expired.');
     }
@@ -157,6 +242,6 @@ export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAut
       redirectUri: persisted.redirectUri,
     };
   } finally {
-    await SecureStore.deleteItemAsync(GOOGLE_OAUTH_PKCE_KEY);
+    await SecureStore.deleteItemAsync(GOOGLE_OAUTH_PKCE_KEY, GOOGLE_OAUTH_STORE_OPTIONS);
   }
 }

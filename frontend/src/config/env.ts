@@ -1,22 +1,113 @@
 import { z } from 'zod';
 
+const APP_SCHEME = 'com.dimondev.parkly';
+const LOCAL_IPV4_REGEX =
+  /^(127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})$/;
+
+function isLocalAddress(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '::1' || LOCAL_IPV4_REGEX.test(hostname);
+}
+
+function parseUrlOrNull(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
 const envSchema = z
   .object({
     EXPO_PUBLIC_API_URL: z.string().url().optional(),
     EXPO_PUBLIC_AUTH_MODE: z.enum(['mock', 'http']).default('mock'),
+    EXPO_PUBLIC_APP_ENV: z.enum(['development', 'staging', 'production', 'test']).default(
+      'development',
+    ),
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: z.string().optional(),
   })
-  .refine((data) => data.EXPO_PUBLIC_AUTH_MODE !== 'http' || !!data.EXPO_PUBLIC_API_URL, {
-    message: 'EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_AUTH_MODE is "http"',
-    path: ['EXPO_PUBLIC_API_URL'],
+  .superRefine((data, ctx) => {
+    if (data.EXPO_PUBLIC_AUTH_MODE === 'http' && !data.EXPO_PUBLIC_API_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_AUTH_MODE is "http".',
+        path: ['EXPO_PUBLIC_API_URL'],
+      });
+      return;
+    }
+
+    if (data.EXPO_PUBLIC_API_URL) {
+      const parsedUrl = parseUrlOrNull(data.EXPO_PUBLIC_API_URL);
+      if (!parsedUrl) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'EXPO_PUBLIC_API_URL is invalid.',
+          path: ['EXPO_PUBLIC_API_URL'],
+        });
+      } else {
+        const isHttps = parsedUrl.protocol === 'https:';
+        const isLocal = isLocalAddress(parsedUrl.hostname);
+
+        if (!isHttps && !(parsedUrl.protocol === 'http:' && isLocal)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              'EXPO_PUBLIC_API_URL must use HTTPS unless the host is localhost/private-network for development.',
+            path: ['EXPO_PUBLIC_API_URL'],
+          });
+        }
+
+        const isReleaseEnv =
+          data.EXPO_PUBLIC_APP_ENV === 'production' || data.EXPO_PUBLIC_APP_ENV === 'staging';
+        if (isReleaseEnv && (!isHttps || isLocal)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Production/staging app builds must use a remote HTTPS EXPO_PUBLIC_API_URL.',
+            path: ['EXPO_PUBLIC_API_URL'],
+          });
+        }
+      }
+    }
+
+    if (data.EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI) {
+      const redirect = parseUrlOrNull(data.EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI);
+      const isValidRedirect =
+        !!redirect &&
+        redirect.protocol === `${APP_SCHEME}:` &&
+        redirect.pathname.startsWith('/oauth/google/');
+
+      if (!isValidRedirect) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI must use the com.dimondev.parkly scheme and /oauth/google/* path.',
+          path: ['EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI'],
+        });
+      }
+    }
+
+    if (data.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH) {
+      const isRelativePath =
+        data.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH.startsWith('/') &&
+        !data.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH.includes('://');
+
+      if (!isRelativePath) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH must be a relative backend path (for example /auth/google/mobile/exchange).',
+          path: ['EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH'],
+        });
+      }
+    }
   });
 
 const raw = {
   EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
   EXPO_PUBLIC_AUTH_MODE: process.env.EXPO_PUBLIC_AUTH_MODE,
+  EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID:
     process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID,
