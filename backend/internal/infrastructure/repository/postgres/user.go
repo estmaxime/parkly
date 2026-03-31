@@ -92,6 +92,10 @@ func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFilter, limit, offset uint64) ([]*entity.User, error) {
 	const op = "postgres.(userRepository).GetAll"
 
+	if _, err := entity.NewUserRoleFromString(*filter.Role); err != nil {
+		return nil, errs.ErrInvalidUserRole
+	}
+
 	f := dto.UserFilterDTOFromApplicationFilter(filter)
 	where := sq.And{}
 	if f.SearchQuery != nil {

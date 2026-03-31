@@ -109,7 +109,7 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 //	@Tags			Parkings
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			request	body		request.CreateParkingRequest	true	"Create parking payload"
+//	@Param			request	body		request.CreateParking	true	"Create parking payload"
 //	@Success		201		{object}	response.ParkingResponse		"Created"
 //	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
 //	@Failure		401		{object}	response.APIErrorResponse		"Unauthorized"
@@ -117,7 +117,7 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 //	@Router			/parkings [post]
 func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingListing")
-	var req request.CreateParkingRequest
+	var req request.CreateParking
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
@@ -227,7 +227,7 @@ func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 //	@Security		parkly_access
 //	@Param			owner_id	path		string									true	"Owner ID (UUID)"
 //	@Param			id			path		string									true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingDetailsRequest		true	"Update details payload"
+//	@Param			request		body		request.UpdateParkingDetails		true	"Update details payload"
 //	@Success		200			{object}	response.MessageResponse				"Updated"
 //	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
 //	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
@@ -242,7 +242,7 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid path params")
 	}
 
-	var req request.UpdateParkingDetailsRequest
+	var req request.UpdateParkingDetails
 	if err = c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
@@ -274,7 +274,7 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 //	@Security		parkly_access
 //	@Param			owner_id	path		string									true	"Owner ID (UUID)"
 //	@Param			id			path		string									true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingLocationRequest	true	"Update location payload"
+//	@Param			request		body		request.UpdateParkingLocation	true	"Update location payload"
 //	@Success		200			{object}	response.MessageResponse				"Updated"
 //	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
 //	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
@@ -289,7 +289,7 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid path params")
 	}
 
-	var req request.UpdateParkingLocationRequest
+	var req request.UpdateParkingLocation
 	if err = c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
@@ -319,7 +319,7 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 //	@Security		parkly_access
 //	@Param			owner_id	path		string									true	"Owner ID (UUID)"
 //	@Param			id			path		string									true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingPricingRequest		true	"Update pricing payload"
+//	@Param			request		body		request.UpdateParkingPricing		true	"Update pricing payload"
 //	@Success		200			{object}	response.MessageResponse				"Updated"
 //	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
 //	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
@@ -334,7 +334,7 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid path params")
 	}
 
-	var req request.UpdateParkingPricingRequest
+	var req request.UpdateParkingPricing
 	if err = c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
@@ -364,7 +364,7 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 //	@Security		parkly_access
 //	@Param			owner_id	path		string									true	"Owner ID (UUID)"
 //	@Param			id			path		string									true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingRulesRequest		true	"Update rules payload"
+//	@Param			request		body		request.UpdateParkingRules		true	"Update rules payload"
 //	@Success		200			{object}	response.MessageResponse				"Updated"
 //	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
 //	@Failure		401			{object}	response.APIErrorResponse				"Unauthorized"
@@ -379,7 +379,7 @@ func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid path params")
 	}
 
-	var req request.UpdateParkingRulesRequest
+	var req request.UpdateParkingRules
 	if err = c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}

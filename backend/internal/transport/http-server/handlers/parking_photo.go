@@ -33,7 +33,7 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
 
-	var req request.AddParkingPhotoRequest
+	var req request.AddParkingPhoto
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
@@ -61,7 +61,7 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
 
-	var req request.UpdateParkingPhotoRequest
+	var req request.UpdateParkingPhoto
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}

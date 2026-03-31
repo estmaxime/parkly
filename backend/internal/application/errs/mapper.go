@@ -21,6 +21,8 @@ func MapRepoError(err error) *AppError {
 		return ErrUserNotFound("user not found by oauth provider")
 	case errors.Is(err, errs.ErrBookingNotFound):
 		return ErrBookingNotFound("the booking with the specified ID does not exist")
+	case errors.Is(err, errs.ErrInvalidUserRole):
+		return ErrInvalidUserRole("the provided user role is invalid")
 	default:
 		return ErrInternal(
 			"an unexpected error occurred while processing the request",

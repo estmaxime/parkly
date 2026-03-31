@@ -38,41 +38,31 @@ func (s *reviewService) CreateReview(ctx context.Context, review *aggregate.Revi
 	if err != nil {
 		return uuid.Nil, errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.DeleteReviewsByParkingID(ctx, review.ParkingID.UUID())
-	}
+	_ = s.cache.DeleteReviewsByParkingID(ctx, review.ParkingID.UUID())
 	return id, nil
 }
 
 func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
-	if s.cache != nil {
-		if cached, err := s.cache.GetReviewByID(ctx, id); err == nil {
-			return cached, nil
-		}
+	if cached, err := s.cache.GetReviewByID(ctx, id); err == nil {
+		return cached, nil
 	}
 	review, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.SetReview(ctx, review)
-	}
+	_ = s.cache.SetReview(ctx, review)
 	return review, nil
 }
 
 func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
-	if s.cache != nil {
-		if cached, err := s.cache.GetReviewsByParkingID(ctx, parkingID); err == nil {
-			return cached, nil
-		}
+	if cached, err := s.cache.GetReviewsByParkingID(ctx, parkingID); err == nil {
+		return cached, nil
 	}
 	reviews, err := s.repo.GetByParkingID(ctx, parkingID)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.SetReviewsByParkingID(ctx, parkingID, reviews)
-	}
+	_ = s.cache.SetReviewsByParkingID(ctx, parkingID, reviews)
 	return reviews, nil
 }
 
@@ -85,8 +75,6 @@ func (s *reviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
 		return errs.MapRepoError(err)
 	}
 
-	if s.cache != nil {
-		_ = s.cache.InvalidateReview(ctx, id, review.ParkingID.UUID())
-	}
+	_ = s.cache.InvalidateReview(ctx, id, review.ParkingID.UUID())
 	return nil
 }

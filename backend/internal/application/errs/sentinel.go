@@ -26,6 +26,7 @@ var (
 	ErrorInvalidLocation                    = errors.New("invalid location coordinates for parking listing")
 	ErrorInvalidVehicleSize                 = errors.New("invalid vehicle size for parking listing")
 	ErrorInvalidSpotType                    = errors.New("invalid spot type for parking listing")
+	ErrorInvalidUserRole                    = errors.New("invalid user role provided")
 
 	// server errs
 

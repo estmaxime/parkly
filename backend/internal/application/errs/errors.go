@@ -79,3 +79,7 @@ func ErrInvalidVehicleSize(msg string) *AppError {
 func ErrInvalidSpotType(msg string) *AppError {
 	return NewAppError(msg, ErrorInvalidSpotType, nil)
 }
+
+func ErrInvalidUserRole(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidUserRole, nil)
+}

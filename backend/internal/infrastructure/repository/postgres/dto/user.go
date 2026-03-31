@@ -60,29 +60,15 @@ func (u *UserDTO) ToEntity() (*entity.User, error) {
 }
 
 func UserFilterDTOFromApplicationFilter(f *application.UserFilter) *UserFilterDTO {
-	var role *string
-	if f.Role != nil {
-		r := (*f.Role).String()
-		role = &r
-	}
-
 	return &UserFilterDTO{
 		SearchQuery: f.SearchQuery,
-		Role:        role,
+		Role:        f.Role,
 	}
 }
 
 func (f *UserFilterDTO) ToApplicationFilter() *application.UserFilter {
-	var role *entity.UserRole
-	if f.Role != nil {
-		r, err := entity.NewUserRoleFromString(*f.Role)
-		if err == nil {
-			role = &r
-		}
-	}
-
 	return &application.UserFilter{
 		SearchQuery: f.SearchQuery,
-		Role:        role,
+		Role:        f.Role,
 	}
 }
