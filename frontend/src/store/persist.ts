@@ -10,10 +10,16 @@ function sanitizeKey(key: string): string {
   return key.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
+const secureStoreOptions: SecureStore.SecureStoreOptions = {
+  keychainService: 'parkly.auth',
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
+
 export const secureStorage: Storage = {
-  getItem: (key: string) => SecureStore.getItemAsync(sanitizeKey(key)),
-  setItem: (key: string, value: string) => SecureStore.setItemAsync(sanitizeKey(key), value),
-  removeItem: (key: string) => SecureStore.deleteItemAsync(sanitizeKey(key)),
+  getItem: (key: string) => SecureStore.getItemAsync(sanitizeKey(key), secureStoreOptions),
+  setItem: (key: string, value: string) =>
+    SecureStore.setItemAsync(sanitizeKey(key), value, secureStoreOptions),
+  removeItem: (key: string) => SecureStore.deleteItemAsync(sanitizeKey(key), secureStoreOptions),
 };
 
 type StoredAuthState = Pick<AuthState, 'user' | 'accessToken' | 'refreshToken'>;

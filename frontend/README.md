@@ -25,6 +25,19 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Security checks
+
+Security tooling and CI setup are documented in [SECURITY.md](./SECURITY.md).
+
+Common local commands:
+
+```bash
+npm run security:audit:report
+npm run security:semgrep
+npm run security:osv
+npm run security:scan
+```
+
 ## Get a fresh project
 
 When you're ready, run:

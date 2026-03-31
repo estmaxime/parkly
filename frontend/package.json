@@ -14,10 +14,19 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch --passWithNoTests",
+    "security:audit": "npm audit --audit-level=moderate",
+    "security:audit:report": "node scripts/security/run-npm-audit-report.mjs",
+    "security:semgrep": "bash ./scripts/security/run-semgrep.sh",
+    "security:semgrep:ci": "bash ./scripts/security/run-semgrep.sh --ci",
+    "security:osv": "bash ./scripts/security/run-osv-scan.sh",
+    "security:osv:ci": "bash ./scripts/security/run-osv-scan.sh --ci",
+    "security:scan": "npm run security:audit && npm run security:semgrep && npm run security:osv",
+    "security:scan:ci": "npm run security:audit:report && npm run security:semgrep:ci && npm run security:osv:ci",
+    "build:ios:verify": "xcodebuild -workspace ios/frontend.xcworkspace -scheme frontend -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build build",
     "maestro": "maestro test .maestro/flows/",
     "maestro:flow": "maestro test",
     "maestro:studio": "maestro studio",
-    "precommit:verify": "npm run format:check && npm run lint && npm test -- --ci && npm run maestro",
+    "precommit:verify": "npm run format:check && npm run lint && npm run security:scan && npm test -- --ci && npm run maestro",
     "styles:report": "grep -rn 'StyleSheet\\.create' src/ --include='*.ts' --include='*.tsx' || echo 'No StyleSheet.create usage found.'"
   },
   "dependencies": {
@@ -76,6 +85,9 @@
     "prettier-plugin-tailwindcss": "^0.7.2",
     "typescript": "~5.9.2",
     "typescript-eslint": "^8.57.1"
+  },
+  "overrides": {
+    "@tootallnate/once": "^3.0.1"
   },
   "jest": {
     "preset": "jest-expo",
