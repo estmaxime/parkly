@@ -10,7 +10,7 @@ func MapRepoError(err error) *AppError {
 	case errors.Is(err, errs.ErrUserNotFound):
 		return ErrUserNotFound("the user with the specified ID does not exist")
 	case errors.Is(err, errs.ErrEmailAlreadyExists):
-		return ErrEmailAlreadyExists("the provided email is already associated with another account")
+		return ErrEmailAlreadyExists("the provided email is already associated with another account", err)
 	case errors.Is(err, errs.ErrParkingNotFound):
 		return ErrParkingNotFound("the parking with the specified ID does not exist")
 	case errors.Is(err, errs.ErrParkingPhotoNotFound):

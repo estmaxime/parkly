@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/config"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
@@ -82,7 +82,6 @@ func NewUserService(
 
 func (s *userService) Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*dto.AuthResult, error) {
 	const op = "userService.Register"
-	log.Println("executing registration")
 
 	if err := validateEmail(email); err != nil {
 		return nil, errs.NewAppError("email validation failed", errs.ErrorValidationFailed, err)
@@ -109,6 +108,7 @@ func (s *userService) Register(ctx context.Context, firstname, lastname, passwor
 
 	id, err := s.repo.Create(ctx, user)
 	if err != nil {
+		slog.Info("failed to create user", "error", err)
 		return nil, errs.MapRepoError(err)
 	}
 
@@ -244,9 +244,9 @@ func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
+func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User, error) {
 	if cached, err := s.cache.GetByID(ctx, id); err == nil {
-		return cached, nil
+		return dto.UserEntityToDTO(cached), nil
 	}
 
 	user, err := s.repo.GetByID(ctx, entity.UserID(id))
@@ -254,15 +254,20 @@ func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.Us
 		return nil, errs.MapRepoError(err)
 	}
 	_ = s.cache.SetUser(ctx, user)
-	return user, nil
+	return dto.UserEntityToDTO(user), nil
 }
 
-func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error) {
+func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*dto.User, error) {
 	users, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	return users, nil
+
+	result := make([]*dto.User, 0, len(users))
+	for _, user := range users {
+		result = append(result, dto.UserEntityToDTO(user))
+	}
+	return result, nil
 }
 
 func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {

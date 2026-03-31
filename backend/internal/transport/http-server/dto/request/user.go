@@ -19,15 +19,14 @@ type Login struct {
 
 type GetAllUsers struct {
 	Limit  uint64  `json:"limit" validate:"required,gte=1"`
-	Offset uint64  `json:"offset" validate:"required,gte=0"`
+	Offset uint64  `json:"offset" validate:"gte=0"`
 	Search *string `json:"search" validate:"omitempty,max=255"`
 	Role   *string `json:"role"   validate:"omitempty,oneof=normal_user parking_owner admin"`
 }
 
 type UpdateName struct {
-	ID        uuid.UUID `json:"id"        validate:"required"`
-	Firstname string    `json:"firstname" validate:"required,min=2,max=50"`
-	Lastname  string    `json:"lastname"  validate:"required,min=2,max=50"`
+	Firstname string `json:"firstname" validate:"required,min=2,max=50"`
+	Lastname  string `json:"lastname"  validate:"required,min=2,max=50"`
 }
 
 type DeleteUser struct {

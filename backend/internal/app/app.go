@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -18,7 +20,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
 	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/handlers"
+
 	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"go.uber.org/zap"
@@ -116,28 +118,23 @@ func InitApp(configPath string) (*App, error) {
 	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo)
 
 	// Registration of admin user on startup
-	regCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	_, err = userService.Register(regCtx, adminFirstName, adminLastName,
-		cfg.Admin.Password, cfg.Admin.Email, string(entity.AdminRole), cfg.Admin.DeviceID)
-	if err != nil {
-		cancel()
-		return nil, fmt.Errorf("%s: register admin user: %w", op, err)
+	if err = registerAdmin(userService, userRepo, cfg, l); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
-	cancel()
 
 	// Handlers
-	userHandler := handlers.NewUserHandler(
+	userHandler := handler.NewUserHandler(
 		userService,
 		l,
 	)
-	parkingHandler := handlers.NewParkingHandler(parkingService, l)
-	parkingPhotoHandler := handlers.NewParkingPhotoHandler(parkingPhotoService, l)
-	reviewHandler := handlers.NewReviewHandler(reviewService, l)
-	bookingHandler := handlers.NewBookingHandler(bookingService, l)
+	parkingHandler := handler.NewParkingHandler(parkingService, l)
+	parkingPhotoHandler := handler.NewParkingPhotoHandler(parkingPhotoService, l)
+	reviewHandler := handler.NewReviewHandler(reviewService, l)
+	bookingHandler := handler.NewBookingHandler(bookingService, l)
 
-	var oauthHandler *handlers.OAuthHandler
+	var oauthHandler *handler.OAuthHandler
 	if cfg.GoogleOAuth.ClientID != "" {
-		oauthHandler = handlers.NewOAuthHandler(
+		oauthHandler = handler.NewOAuthHandler(
 			userService,
 			l,
 			&cfg.GoogleOAuth,
@@ -225,4 +222,23 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	_ = a.logger.Sync()
 	a.logger.Info("app shutdown complete")
+}
+
+func registerAdmin(userSvc handler.UserService, userRepo application.UserRepository, cfg *config.Config, l *zap.Logger) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	_, err := userRepo.GetByEmail(ctx, cfg.Admin.Email)
+	if err == nil {
+		return nil
+	}
+
+	_, err = userSvc.Register(ctx, adminFirstName, adminLastName,
+		cfg.Admin.Password, cfg.Admin.Email, string(entity.AdminRole), cfg.Admin.DeviceID)
+	if err != nil {
+		log.Println("ERROR: failed to register admin user:", err)
+		return fmt.Errorf("register admin user: %w", err)
+	}
+	l.Info("admin user registered successfully")
+	return nil
 }

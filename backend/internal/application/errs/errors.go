@@ -44,8 +44,8 @@ func ErrInternal(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorInternal, err)
 }
 
-func ErrEmailAlreadyExists(msg string) *AppError {
-	return NewAppError(msg, ErrorEmailAlreadyExists, nil)
+func ErrEmailAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorEmailAlreadyExists, err)
 }
 
 func ErrInvalidEmail(err error) *AppError {
