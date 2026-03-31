@@ -6,7 +6,6 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,7 +20,7 @@ import { z } from 'zod';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { clearError, signIn } from '@/store/slices/auth-slice';
+import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
 
 const ORB_LARGE_RIGHT_OFFSET_RATIO = 0.22;
 const ORB_LARGE_TOP_OFFSET_RATIO = 0.29;
@@ -34,10 +33,6 @@ const loginSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
-
-function handleUnavailable(): void {
-  Alert.alert('Not available yet', 'This feature is coming soon.');
-}
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -75,6 +70,11 @@ export default function LoginScreen() {
   const onSubmit = async (values: LoginFormValues): Promise<void> => {
     dispatch(clearError());
     await dispatch(signIn(values));
+  };
+
+  const onGoogleSignIn = async (): Promise<void> => {
+    dispatch(clearError());
+    await dispatch(signInWithGoogle());
   };
 
   return (
@@ -303,10 +303,12 @@ export default function LoginScreen() {
 
             {/* Google */}
             <TouchableOpacity
+              testID="auth-google-button"
               className="mb-8 flex-row items-center justify-center gap-3 rounded-parkly bg-white"
               style={{ height: ts.buttonHeight }}
               activeOpacity={0.8}
-              onPress={handleUnavailable}
+              onPress={onGoogleSignIn}
+              disabled={isLoading}
             >
               <AntDesign name="google" size={isTablet ? 24 : 20} color="#EA4335" />
               <Text className="font-bold text-[#0a0f0a]" style={{ fontSize: ts.subtitleFontSize }}>

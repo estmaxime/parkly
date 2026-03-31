@@ -36,6 +36,7 @@ export interface ApiError {
 export interface AuthRepository {
   signUp(input: RegisterInput): Promise<AuthSession>;
   signIn(input: LoginInput): Promise<AuthSession>;
+  signInWithGoogle(): Promise<AuthSession>;
   refresh(input: RefreshInput): Promise<AuthSession>;
   signOut(): Promise<void>;
 }

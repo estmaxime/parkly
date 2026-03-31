@@ -1,0 +1,76 @@
+# Flow: Google Authentication Entry Points
+# Covers: Google auth button entry from both login and register screens.
+# Note: this is only a smoke test for the in-app Google entry points.
+# It passes in mock auth mode because the app returns a local stub session.
+# It does not automate a real browser-based Google OAuth login.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - smoke
+  - auth
+  - google
+
+---
+# Scenario 1: Login screen Google button
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- scrollUntilVisible:
+    element:
+      id: 'auth-google-button'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-google-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'home-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'home-screen'
+
+# Scenario 2: Register screen Google button
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-sign-up'
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-register-screen'
+    timeout: 10000
+
+- scrollUntilVisible:
+    element:
+      id: 'auth-register-google-button'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-register-google-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'home-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'home-screen'

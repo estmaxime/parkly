@@ -33,6 +33,17 @@ export const signIn = createAsyncThunk(
   },
 );
 
+export const signInWithGoogle = createAsyncThunk(
+  'auth/signInWithGoogle',
+  async (_, { rejectWithValue }) => {
+    try {
+      return await getAuthRepository().signInWithGoogle();
+    } catch (error) {
+      return rejectWithValue(normalizeError(error).message);
+    }
+  },
+);
+
 export const signUp = createAsyncThunk(
   'auth/signUp',
   async (input: RegisterInput, { rejectWithValue }) => {
@@ -75,6 +86,21 @@ const authSlice = createSlice({
       .addCase(signIn.rejected, (state, action) => {
         state.status = 'error';
         state.error = (action.payload as string) ?? 'Authentication failed';
+      })
+      .addCase(signInWithGoogle.pending, (state) => {
+        state.status = 'loading';
+        state.error = null;
+      })
+      .addCase(signInWithGoogle.fulfilled, (state, action) => {
+        state.status = 'authenticated';
+        state.user = action.payload.user;
+        state.accessToken = action.payload.accessToken;
+        state.refreshToken = action.payload.refreshToken;
+        state.error = null;
+      })
+      .addCase(signInWithGoogle.rejected, (state, action) => {
+        state.status = 'error';
+        state.error = (action.payload as string) ?? 'Google sign in failed';
       })
       .addCase(signUp.pending, (state) => {
         state.status = 'loading';

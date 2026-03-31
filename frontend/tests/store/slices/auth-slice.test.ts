@@ -6,18 +6,21 @@ import {
   clearError,
   setHydrated,
   signIn,
+  signInWithGoogle,
   signOut,
   signUp,
 } from '@/store/slices/auth-slice';
 
 const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
+const mockSignInWithGoogle = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock('@/services/auth', () => ({
   getAuthRepository: () => ({
     signIn: mockSignIn,
     signUp: mockSignUp,
+    signInWithGoogle: mockSignInWithGoogle,
     signOut: mockSignOut,
   }),
 }));
@@ -109,6 +112,56 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Invalid credentials');
+  });
+
+  it('signInWithGoogle.pending → status loading, error cleared', () => {
+    const state = authReducer(
+      {
+        status: 'error',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        error: 'old',
+        isHydrated: true,
+      },
+      signInWithGoogle.pending('', undefined),
+    );
+    expect(state.status).toBe('loading');
+    expect(state.error).toBeNull();
+  });
+
+  it('signInWithGoogle.fulfilled → status authenticated, session written', () => {
+    const state = authReducer(
+      {
+        status: 'loading',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        error: null,
+        isHydrated: true,
+      },
+      signInWithGoogle.fulfilled(MOCK_SESSION, '', undefined),
+    );
+    expect(state.status).toBe('authenticated');
+    expect(state.user).toEqual(MOCK_SESSION.user);
+    expect(state.accessToken).toBe('access-token');
+    expect(state.refreshToken).toBe('refresh-token');
+  });
+
+  it('signInWithGoogle.rejected → status error, message stored', () => {
+    const state = authReducer(
+      {
+        status: 'loading',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        error: null,
+        isHydrated: true,
+      },
+      signInWithGoogle.rejected(null, '', undefined, 'Google OAuth is blocked'),
+    );
+    expect(state.status).toBe('error');
+    expect(state.error).toBe('Google OAuth is blocked');
   });
 
   it('signUp.pending → status loading, error cleared', () => {
@@ -209,6 +262,24 @@ describe('authSlice — thunk integration', () => {
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
     expect(auth.error).toBe('Invalid credentials');
+  });
+
+  it('successful Google sign-in → authenticated state', async () => {
+    mockSignInWithGoogle.mockResolvedValueOnce(MOCK_SESSION);
+    const store = makeStore();
+    await store.dispatch(signInWithGoogle());
+    const { auth } = store.getState();
+    expect(auth.status).toBe('authenticated');
+    expect(auth.accessToken).toBe('access-token');
+  });
+
+  it('failed Google sign-in → error state with message', async () => {
+    mockSignInWithGoogle.mockRejectedValueOnce(new Error('Google OAuth is blocked'));
+    const store = makeStore();
+    await store.dispatch(signInWithGoogle());
+    const { auth } = store.getState();
+    expect(auth.status).toBe('error');
+    expect(auth.error).toBe('Google OAuth is blocked');
   });
 
   it('successful mock registration → authenticated state', async () => {
