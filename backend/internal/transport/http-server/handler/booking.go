@@ -1,4 +1,4 @@
-package handlers
+package handler
 
 import (
 	"context"
@@ -33,6 +33,19 @@ func NewBookingHandler(service BookingService, l *zap.Logger) *BookingHandler {
 	return &BookingHandler{service: service, l: l}
 }
 
+// CreateBooking godoc
+//
+//	@Summary		Create booking
+//	@Description	Creates a booking for a parking spot.
+//	@Tags			Bookings
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.CreateBooking	true	"Create booking payload"
+//	@Success		201		{object}	response.Response		"Created"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings [post]
 func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateBooking")
 
@@ -70,6 +83,19 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("booking created", response.BookingFromEntity(booking)))
 }
 
+// GetBookingByID godoc
+//
+//	@Summary		Get booking by ID
+//	@Description	Returns booking details by booking ID.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string				true	"Booking ID (UUID)"
+//	@Success		200	{object}	response.Response		"Booking fetched"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id} [get]
 func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingByID")
 
@@ -87,6 +113,20 @@ func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking fetched", response.BookingFromEntity(booking)))
 }
 
+// GetBookingsByUserID godoc
+//
+//	@Summary		List user bookings
+//	@Description	Returns paginated bookings for a user.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			user_id	path		string				true	"User ID (UUID)"
+//	@Param			limit	query		integer			false	"Page size"
+//	@Param			offset	query		integer			false	"Page offset"
+//	@Success		200		{object}	response.Response		"Bookings fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/user/{user_id} [get]
 func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingsByUserID")
 
@@ -109,6 +149,20 @@ func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
 }
 
+// GetAllBookings godoc
+//
+//	@Summary		List all bookings (admin)
+//	@Description	Returns paginated bookings across all users.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			limit	query		integer			false	"Page size"
+//	@Param			offset	query		integer			false	"Page offset"
+//	@Success		200		{object}	response.Response		"All bookings fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/admin/bookings [get]
 func (h *BookingHandler) GetAllBookings(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAllBookings")
 
@@ -126,6 +180,19 @@ func (h *BookingHandler) GetAllBookings(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("all bookings fetched", response.BookingsFromEntities(bookings)))
 }
 
+// DeleteBooking godoc
+//
+//	@Summary		Delete booking
+//	@Description	Deletes booking by ID.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string				true	"Booking ID (UUID)"
+//	@Success		200	{object}	response.Response		"Booking deleted"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id} [delete]
 func (h *BookingHandler) DeleteBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteBooking")
 
@@ -142,6 +209,19 @@ func (h *BookingHandler) DeleteBooking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking deleted", nil))
 }
 
+// CancelBooking godoc
+//
+//	@Summary		Cancel booking
+//	@Description	Cancels booking by setting status to cancelled.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string				true	"Booking ID (UUID)"
+//	@Success		200	{object}	response.Response		"Booking cancelled"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id}/cancel [patch]
 func (h *BookingHandler) CancelBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CancelBooking")
 
@@ -158,6 +238,21 @@ func (h *BookingHandler) CancelBooking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking cancelled", nil))
 }
 
+// ChangeBookingStatus godoc
+//
+//	@Summary		Change booking status
+//	@Description	Updates booking status to one of allowed values.
+//	@Tags			Bookings
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"Booking ID (UUID)"
+//	@Param			request	body		request.ChangeBookingStatus	true	"Change status payload"
+//	@Success		200		{object}	response.Response		"Booking status changed"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id}/status [patch]
 func (h *BookingHandler) ChangeBookingStatus(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ChangeBookingStatus")
 

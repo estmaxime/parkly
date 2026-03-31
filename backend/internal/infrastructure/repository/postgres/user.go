@@ -46,6 +46,9 @@ func (u *userRepository) Create(ctx context.Context, user *entity.User) (uuid.UU
 	row := u.db.QueryRow(ctx, query, args...)
 	err = row.Scan(&id)
 	if err != nil {
+		if postgres.UniqueConstraintViolation(err) {
+			return uuid.Nil, errs.ErrEmailAlreadyExists
+		}
 		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 
@@ -92,8 +95,10 @@ func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFilter, limit, offset uint64) ([]*entity.User, error) {
 	const op = "postgres.(userRepository).GetAll"
 
-	if _, err := entity.NewUserRoleFromString(*filter.Role); err != nil {
-		return nil, errs.ErrInvalidUserRole
+	if filter != nil && filter.Role != nil {
+		if _, err := entity.NewUserRoleFromString(*filter.Role); err != nil {
+			return nil, errs.ErrInvalidUserRole
+		}
 	}
 
 	f := dto.UserFilterDTOFromApplicationFilter(filter)
@@ -136,8 +141,8 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 		var userDTO dto.UserDTO
 		err = rows.Scan(
 			&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
-			&userDTO.Password, &userDTO.Email, &userDTO.Avatar,
-			&userDTO.Role, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+			&userDTO.Password, &userDTO.Email, &userDTO.Role,
+			&userDTO.Avatar, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 		if err != nil {
 			return nil, fmt.Errorf("%s: scan row: %w", op, err)
 		}

@@ -8,122 +8,335 @@ const docTemplate = `{
     "schemes": {{ marshal .Schemes }},
     "components": {
         "schemas": {
-            "entities.SpotType": {
-                "enum": [
-                    "driveway",
-                    "garage",
-                    "street",
-                    "driveway",
-                    "garage",
-                    "street"
-                ],
-                "example": "driveway",
-                "type": "string",
-                "x-enum-varnames": [
-                    "SpotTypeDriveway",
-                    "SpotTypeGarage",
-                    "SpotTypeStreet"
-                ]
-            },
-            "entities.VehicleSize": {
-                "enum": [
-                    "compact",
-                    "suv",
-                    "van",
-                    "compact",
-                    "suv",
-                    "van"
-                ],
-                "example": "suv",
-                "type": "string",
-                "x-enum-varnames": [
-                    "VehicleSizeCompact",
-                    "VehicleSizeSUV",
-                    "VehicleSizeVan"
-                ]
-            },
-            "request.CreateParkingRequest": {
+            "request.AddParkingPhoto": {
                 "properties": {
-                    "daily_rate": {
-                        "example": 20,
+                    "image": {
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "owner_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "image",
+                    "owner_id"
+                ],
+                "type": "object"
+            },
+            "request.ChangeBookingStatus": {
+                "properties": {
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "active",
+                            "completed",
+                            "cancelled"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status"
+                ],
+                "type": "object"
+            },
+            "request.CreateBooking": {
+                "properties": {
+                    "end_time": {
+                        "type": "string"
+                    },
+                    "parking_id": {
+                        "type": "string"
+                    },
+                    "start_time": {
+                        "type": "string"
+                    },
+                    "total_price": {
+                        "minimum": 0,
                         "type": "number"
                     },
+                    "user_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "end_time",
+                    "parking_id",
+                    "start_time",
+                    "total_price",
+                    "user_id"
+                ],
+                "type": "object"
+            },
+            "request.CreateParking": {
+                "properties": {
                     "description": {
-                        "example": "Easy access, covered from rain, camera monitored.",
                         "maxLength": 2000,
                         "type": "string"
                     },
-                    "hourly_rate": {
-                        "example": 3.5,
-                        "type": "number"
+                    "location": {
+                        "$ref": "#/components/schemas/request.CreateParkingLocation"
                     },
                     "max_vehicle_size": {
-                        "$ref": "#/components/schemas/entities.VehicleSize"
-                    },
-                    "owner_id": {
-                        "example": "11111111-1111-1111-1111-111111111111",
-                        "format": "uuid",
+                        "enum": [
+                            "compact",
+                            "suv",
+                            "van"
+                        ],
                         "type": "string"
                     },
+                    "owner_id": {
+                        "type": "string"
+                    },
+                    "pricing": {
+                        "$ref": "#/components/schemas/request.CreateParkingPricing"
+                    },
+                    "rules": {
+                        "$ref": "#/components/schemas/request.CreateParkingRules"
+                    },
                     "spot_type": {
-                        "$ref": "#/components/schemas/entities.SpotType"
+                        "enum": [
+                            "driveway",
+                            "garage",
+                            "street"
+                        ],
+                        "type": "string"
                     },
                     "title": {
-                        "example": "Cozy driveway near city center",
                         "maxLength": 120,
                         "minLength": 1,
                         "type": "string"
                     }
                 },
                 "required": [
+                    "location",
                     "max_vehicle_size",
                     "owner_id",
+                    "pricing",
                     "spot_type",
                     "title"
                 ],
                 "type": "object"
             },
-            "request.Login": {
+            "request.CreateParkingLocation": {
                 "properties": {
-                    "email": {
-                        "example": "john.doe@example.com",
-                        "format": "email",
+                    "address": {
                         "maxLength": 255,
+                        "minLength": 1,
                         "type": "string"
                     },
-                    "password": {
-                        "example": "StrongPass123",
+                    "latitude": {
+                        "maximum": 90,
+                        "minimum": -90,
+                        "type": "number"
+                    },
+                    "longitude": {
+                        "maximum": 180,
+                        "minimum": -180,
+                        "type": "number"
+                    }
+                },
+                "required": [
+                    "address",
+                    "latitude",
+                    "longitude"
+                ],
+                "type": "object"
+            },
+            "request.CreateParkingPricing": {
+                "properties": {
+                    "daily_rate": {
+                        "type": "number"
+                    },
+                    "hourly_rate": {
+                        "type": "number"
+                    },
+                    "minimum_booking_duration_hours": {
+                        "minimum": 0,
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "request.CreateParkingRules": {
+                "properties": {
+                    "call_before_arrival_minutes": {
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "entry_code": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "entry_instructions": {
+                        "maxLength": 500,
+                        "type": "string"
+                    },
+                    "no_overnight_parking": {
+                        "type": "boolean"
+                    },
+                    "overnight_removal_time": {
+                        "type": "string"
+                    },
+                    "requires_call_before_arrival": {
+                        "type": "boolean"
+                    },
+                    "requires_entry_code": {
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "request.DeleteParkingPhoto": {
+                "properties": {
+                    "owner_id": {
+                        "type": "string"
+                    },
+                    "photo_id": {
                         "type": "string"
                     }
                 },
                 "required": [
+                    "owner_id",
+                    "photo_id"
+                ],
+                "type": "object"
+            },
+            "request.GetAllUsers": {
+                "properties": {
+                    "limit": {
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "role": {
+                        "enum": [
+                            "normal_user",
+                            "parking_owner",
+                            "admin"
+                        ],
+                        "type": "string"
+                    },
+                    "search": {
+                        "maxLength": 255,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "limit"
+                ],
+                "type": "object"
+            },
+            "request.Login": {
+                "properties": {
+                    "device_id": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "email": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "device_id",
                     "email",
                     "password"
                 ],
                 "type": "object"
             },
+            "request.Logout": {
+                "properties": {
+                    "device_id": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "refresh_token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "device_id",
+                    "refresh_token"
+                ],
+                "type": "object"
+            },
+            "request.OAuthLogin": {
+                "properties": {
+                    "device_id": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "id_token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "device_id",
+                    "id_token"
+                ],
+                "type": "object"
+            },
+            "request.PublishParking": {
+                "properties": {
+                    "owner_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "owner_id"
+                ],
+                "type": "object"
+            },
+            "request.RefreshTokens": {
+                "properties": {
+                    "device_id": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
+                    "refresh_token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "device_id",
+                    "refresh_token"
+                ],
+                "type": "object"
+            },
             "request.Register": {
                 "properties": {
+                    "device_id": {
+                        "maxLength": 255,
+                        "type": "string"
+                    },
                     "email": {
-                        "example": "john.doe@example.com",
-                        "format": "email",
                         "maxLength": 255,
                         "type": "string"
                     },
                     "firstname": {
-                        "example": "John",
                         "maxLength": 50,
                         "minLength": 2,
                         "type": "string"
                     },
                     "lastname": {
-                        "example": "Doe",
                         "maxLength": 50,
                         "minLength": 2,
                         "type": "string"
                     },
                     "password": {
-                        "example": "StrongPass123",
                         "maxLength": 72,
                         "minLength": 8,
                         "type": "string"
@@ -133,11 +346,11 @@ const docTemplate = `{
                             "normal_user",
                             "parking_owner"
                         ],
-                        "example": "normal_user",
                         "type": "string"
                     }
                 },
                 "required": [
+                    "device_id",
                     "email",
                     "firstname",
                     "lastname",
@@ -145,10 +358,28 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
-            "request.UpdateParkingDetailsRequest": {
+            "request.UpdateName": {
+                "properties": {
+                    "firstname": {
+                        "maxLength": 50,
+                        "minLength": 2,
+                        "type": "string"
+                    },
+                    "lastname": {
+                        "maxLength": 50,
+                        "minLength": 2,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "firstname",
+                    "lastname"
+                ],
+                "type": "object"
+            },
+            "request.UpdateParkingDetails": {
                 "properties": {
                     "description": {
-                        "example": "Updated description with access details.",
                         "maxLength": 2000,
                         "type": "string"
                     },
@@ -158,7 +389,9 @@ const docTemplate = `{
                             "suv",
                             "van"
                         ],
-                        "example": "van",
+                        "type": "string"
+                    },
+                    "owner_id": {
                         "type": "string"
                     },
                     "spot_type": {
@@ -167,96 +400,124 @@ const docTemplate = `{
                             "garage",
                             "street"
                         ],
-                        "example": "garage",
                         "type": "string"
                     },
                     "title": {
-                        "example": "Updated parking title",
                         "maxLength": 120,
                         "minLength": 1,
                         "type": "string"
                     }
                 },
+                "required": [
+                    "owner_id"
+                ],
                 "type": "object"
             },
-            "request.UpdateParkingLocationRequest": {
+            "request.UpdateParkingLocation": {
                 "properties": {
                     "address": {
-                        "example": "Main Street 12, Bratislava",
                         "maxLength": 255,
                         "minLength": 1,
                         "type": "string"
                     },
                     "latitude": {
-                        "example": 48.1486,
                         "maximum": 90,
                         "minimum": -90,
                         "type": "number"
                     },
                     "longitude": {
-                        "example": 17.1077,
                         "maximum": 180,
                         "minimum": -180,
                         "type": "number"
+                    },
+                    "owner_id": {
+                        "type": "string"
                     }
                 },
                 "required": [
-                    "address"
+                    "address",
+                    "latitude",
+                    "longitude",
+                    "owner_id"
                 ],
                 "type": "object"
             },
-            "request.UpdateParkingPricingRequest": {
+            "request.UpdateParkingPhoto": {
                 "properties": {
-                    "daily_rate": {
-                        "example": 22,
-                        "type": "number"
+                    "is_cover": {
+                        "type": "boolean"
                     },
-                    "hourly_rate": {
-                        "example": 4,
-                        "type": "number"
+                    "owner_id": {
+                        "type": "string"
                     },
-                    "minimum_booking_duration_hours": {
-                        "example": 2,
+                    "photo_id": {
+                        "type": "string"
+                    },
+                    "sort_order": {
+                        "minimum": 1,
                         "type": "integer"
                     }
                 },
+                "required": [
+                    "owner_id",
+                    "photo_id"
+                ],
                 "type": "object"
             },
-            "request.UpdateParkingRulesRequest": {
+            "request.UpdateParkingPricing": {
+                "properties": {
+                    "daily_rate": {
+                        "type": "number"
+                    },
+                    "hourly_rate": {
+                        "type": "number"
+                    },
+                    "minimum_booking_duration_hours": {
+                        "type": "integer"
+                    },
+                    "owner_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "owner_id"
+                ],
+                "type": "object"
+            },
+            "request.UpdateParkingRules": {
                 "properties": {
                     "call_before_arrival_minutes": {
-                        "example": 15,
                         "minimum": 0,
                         "type": "integer"
                     },
                     "entry_code": {
-                        "example": "A1B2C3",
                         "maxLength": 64,
                         "minLength": 1,
                         "type": "string"
                     },
                     "entry_instructions": {
-                        "example": "Call me when you arrive and use side gate.",
                         "maxLength": 500,
                         "type": "string"
                     },
                     "no_overnight_parking": {
-                        "example": false,
                         "type": "boolean"
                     },
                     "overnight_removal_time": {
-                        "example": "22:30",
+                        "type": "string"
+                    },
+                    "owner_id": {
                         "type": "string"
                     },
                     "requires_call_before_arrival": {
-                        "example": true,
                         "type": "boolean"
                     },
                     "requires_entry_code": {
-                        "example": true,
                         "type": "boolean"
                     }
                 },
+                "required": [
+                    "owner_id"
+                ],
                 "type": "object"
             },
             "response.APIErrorResponse": {
@@ -268,255 +529,15 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
-            "response.ExploreParkingItemResponse": {
+            "response.Response": {
                 "properties": {
-                    "address_short": {
-                        "type": "string"
-                    },
-                    "cover_photo_id": {
-                        "type": "string"
-                    },
-                    "distance_meters": {
-                        "type": "number"
-                    },
-                    "id": {
-                        "type": "string"
-                    },
-                    "lat": {
-                        "type": "number"
-                    },
-                    "lng": {
-                        "type": "number"
-                    },
-                    "price_from": {
-                        "type": "number"
-                    },
-                    "pricing_mode": {
-                        "type": "string"
-                    },
-                    "rating_avg": {
-                        "type": "number"
-                    },
-                    "rating_count": {
-                        "type": "integer"
-                    },
-                    "title": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            },
-            "response.MessageResponse": {
-                "properties": {
+                    "attached": {},
+                    "error": {},
                     "message": {
                         "type": "string"
                     }
                 },
                 "type": "object"
-            },
-            "response.OAuthCallbackResponse": {
-                "properties": {
-                    "email": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            },
-            "response.OAuthErrorResponse": {
-                "properties": {
-                    "error": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            },
-            "response.ParkingDetailsResponse": {
-                "properties": {
-                    "parking": {
-                        "$ref": "#/components/schemas/response.ParkingResponse"
-                    },
-                    "photos": {
-                        "items": {
-                            "$ref": "#/components/schemas/response.ParkingPhotoResponse"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "rating_avg": {
-                        "type": "number"
-                    },
-                    "rating_count": {
-                        "type": "integer"
-                    },
-                    "reviews": {
-                        "items": {
-                            "$ref": "#/components/schemas/response.ReviewResponse"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    }
-                },
-                "type": "object"
-            },
-            "response.ParkingPhotoResponse": {
-                "properties": {
-                    "id": {
-                        "type": "string"
-                    },
-                    "image": {
-                        "items": {
-                            "type": "integer"
-                        },
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "is_cover": {
-                        "type": "boolean"
-                    },
-                    "parking_id": {
-                        "type": "string"
-                    },
-                    "sort_order": {
-                        "type": "integer"
-                    }
-                },
-                "type": "object"
-            },
-            "response.ParkingResponse": {
-                "properties": {
-                    "address": {
-                        "type": "string"
-                    },
-                    "call_before_arrival_minutes": {
-                        "type": "integer"
-                    },
-                    "created_at": {
-                        "type": "string"
-                    },
-                    "daily_rate": {
-                        "type": "number"
-                    },
-                    "description": {
-                        "type": "string"
-                    },
-                    "entry_code": {
-                        "type": "string"
-                    },
-                    "entry_instructions": {
-                        "type": "string"
-                    },
-                    "hourly_rate": {
-                        "type": "number"
-                    },
-                    "id": {
-                        "type": "string"
-                    },
-                    "latitude": {
-                        "type": "number"
-                    },
-                    "longitude": {
-                        "type": "number"
-                    },
-                    "max_vehicle_size": {
-                        "type": "string"
-                    },
-                    "minimum_booking_duration_hours": {
-                        "type": "integer"
-                    },
-                    "no_overnight_parking": {
-                        "type": "boolean"
-                    },
-                    "overnight_removal_time": {
-                        "type": "string"
-                    },
-                    "owner_id": {
-                        "type": "string"
-                    },
-                    "rating": {
-                        "type": "number"
-                    },
-                    "requires_call_before_arrival": {
-                        "type": "boolean"
-                    },
-                    "requires_entry_code": {
-                        "type": "boolean"
-                    },
-                    "spot_type": {
-                        "type": "string"
-                    },
-                    "title": {
-                        "type": "string"
-                    },
-                    "total_bookings": {
-                        "type": "integer"
-                    },
-                    "updated_at": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            },
-            "response.RegisterUserResponse": {
-                "properties": {
-                    "message": {
-                        "type": "string"
-                    },
-                    "user_id": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            },
-            "response.ReviewResponse": {
-                "properties": {
-                    "accurate_listing": {
-                        "type": "boolean"
-                    },
-                    "clean": {
-                        "type": "boolean"
-                    },
-                    "created_at": {
-                        "type": "string"
-                    },
-                    "easy_access": {
-                        "type": "boolean"
-                    },
-                    "great_host": {
-                        "type": "boolean"
-                    },
-                    "id": {
-                        "type": "string"
-                    },
-                    "parking_id": {
-                        "type": "string"
-                    },
-                    "rating": {
-                        "type": "integer"
-                    },
-                    "review_text": {
-                        "type": "string"
-                    },
-                    "safe": {
-                        "type": "boolean"
-                    },
-                    "updated_at": {
-                        "type": "string"
-                    },
-                    "user_id": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            }
-        },
-        "securitySchemes": {
-            "parkly_access": {
-                "in": "cookie",
-                "name": "parkly_access",
-                "type": "apiKey"
             }
         }
     },
@@ -530,16 +551,250 @@ const docTemplate = `{
         "url": ""
     },
     "paths": {
-        "/login": {
-            "post": {
-                "description": "Authenticates a user and sets auth cookies.",
+        "/admin/bookings": {
+            "get": {
+                "description": "Returns paginated bookings across all users.",
+                "parameters": [
+                    {
+                        "description": "Page size",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Page offset",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "All bookings fetched"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "List all bookings (admin)",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/admin/parkings/{id}": {
+            "delete": {
+                "description": "Deletes parking listing by ID (admin endpoint).",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Deleted"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "501": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not implemented"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Delete parking listing",
+                "tags": [
+                    "Parkings"
+                ]
+            }
+        },
+        "/admin/users": {
+            "get": {
+                "description": "Returns paginated users list with optional filters.",
                 "requestBody": {
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.Login",
-                                "summary": "request",
-                                "description": "User login payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.GetAllUsers",
+                                        "summary": "request",
+                                        "description": "Users list filter payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Users list filter payload",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Users fetched"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "List users (admin)",
+                "tags": [
+                    "Users"
+                ]
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "description": "Authenticates a user and returns token pair payload.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.Login",
+                                        "summary": "request",
+                                        "description": "User login payload"
+                                    }
+                                ]
                             }
                         }
                     },
@@ -551,7 +806,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -604,19 +859,49 @@ const docTemplate = `{
                 ]
             }
         },
-        "/logout": {
+        "/auth/logout": {
             "post": {
-                "description": "Clears auth cookies and revokes refresh token if present.",
+                "description": "Revokes the refresh token for the provided device.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.Logout",
+                                        "summary": "request",
+                                        "description": "Logout payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Logout payload",
+                    "required": true
+                },
                 "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
                         "description": "Logged out"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
                     },
                     "500": {
                         "content": {
@@ -635,54 +920,295 @@ const docTemplate = `{
                 ]
             }
         },
-        "/oauth/google": {
-            "get": {
-                "description": "Starts Google OAuth flow and redirects to Google's consent screen.",
+        "/auth/refresh": {
+            "post": {
+                "description": "Rotates access and refresh tokens for the provided device.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.RefreshTokens",
+                                        "summary": "request",
+                                        "description": "Refresh token payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Refresh token payload",
+                    "required": true
+                },
                 "responses": {
-                    "307": {
+                    "200": {
                         "content": {
-                            "text/plain": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
-                        "description": "Temporary Redirect"
+                        "description": "Tokens refreshed"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     },
                     "500": {
                         "content": {
-                            "text/plain": {
+                            "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.OAuthErrorResponse"
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
                                 }
                             }
                         },
                         "description": "Internal server error"
                     }
                 },
-                "summary": "Google OAuth login",
+                "summary": "Refresh tokens",
                 "tags": [
-                    "OAuth"
+                    "Auth"
                 ]
             }
         },
-        "/oauth/google/callback": {
+        "/auth/register": {
+            "post": {
+                "description": "Creates a new user account.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.Register",
+                                        "summary": "request",
+                                        "description": "User registration payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "User registration payload",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Email already exists"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Register a user",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/bookings": {
+            "post": {
+                "description": "Creates a booking for a parking spot.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.CreateBooking",
+                                        "summary": "request",
+                                        "description": "Create booking payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Create booking payload",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Create booking",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/bookings/user/{user_id}": {
             "get": {
-                "description": "Finishes Google OAuth flow, issues Parkly auth cookies.",
+                "description": "Returns paginated bookings for a user.",
                 "parameters": [
                     {
-                        "description": "OAuth state",
-                        "in": "query",
-                        "name": "state",
+                        "description": "User ID (UUID)",
+                        "in": "path",
+                        "name": "user_id",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
                     },
                     {
-                        "description": "Google authorization code",
+                        "description": "Page size",
                         "in": "query",
-                        "name": "code",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Page offset",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Bookings fetched"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "List user bookings",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/bookings/{id}": {
+            "delete": {
+                "description": "Deletes booking by ID.",
+                "parameters": [
+                    {
+                        "description": "Booking ID (UUID)",
+                        "in": "path",
+                        "name": "id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -694,34 +1220,339 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.OAuthCallbackResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
-                        "description": "Logged in via Google"
+                        "description": "Booking deleted"
                     },
                     "400": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.OAuthErrorResponse"
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
                                 }
                             }
                         },
                         "description": "Bad request"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
                     "500": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.OAuthErrorResponse"
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
                                 }
                             }
                         },
                         "description": "Internal server error"
                     }
                 },
-                "summary": "Google OAuth callback",
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Delete booking",
+                "tags": [
+                    "Bookings"
+                ]
+            },
+            "get": {
+                "description": "Returns booking details by booking ID.",
+                "parameters": [
+                    {
+                        "description": "Booking ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Booking fetched"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Get booking by ID",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/bookings/{id}/cancel": {
+            "patch": {
+                "description": "Cancels booking by setting status to cancelled.",
+                "parameters": [
+                    {
+                        "description": "Booking ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Booking cancelled"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Cancel booking",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/bookings/{id}/status": {
+            "patch": {
+                "description": "Updates booking status to one of allowed values.",
+                "parameters": [
+                    {
+                        "description": "Booking ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.ChangeBookingStatus",
+                                        "summary": "request",
+                                        "description": "Change status payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Change status payload",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Booking status changed"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Change booking status",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/oauth/google": {
+            "post": {
+                "description": "Validates Google ID token and logs in (or creates) a user.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.OAuthLogin",
+                                        "summary": "request",
+                                        "description": "Google OAuth payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Google OAuth payload",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "OAuth login success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Google OAuth login",
                 "tags": [
                     "OAuth"
                 ]
@@ -817,10 +1648,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "items": {
-                                        "$ref": "#/components/schemas/response.ExploreParkingItemResponse"
-                                    },
-                                    "type": "array"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -858,9 +1686,16 @@ const docTemplate = `{
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.CreateParkingRequest",
-                                "summary": "request",
-                                "description": "Create parking payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.CreateParking",
+                                        "summary": "request",
+                                        "description": "Create parking payload"
+                                    }
+                                ]
                             }
                         }
                     },
@@ -872,7 +1707,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.ParkingResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -920,23 +1755,14 @@ const docTemplate = `{
                 ]
             }
         },
-        "/parkings/owner/{owner_id}/{id}": {
+        "/parkings/owner": {
             "get": {
-                "description": "Returns full parking details for a specific owner's listing.",
+                "description": "Returns all parking listings for the provided owner.",
                 "parameters": [
                     {
                         "description": "Owner ID (UUID)",
-                        "in": "path",
+                        "in": "query",
                         "name": "owner_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "description": "Parking ID (UUID)",
-                        "in": "path",
-                        "name": "id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -948,7 +1774,83 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.ParkingDetailsResponse"
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Owner parkings fetched"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "List owner parkings",
+                "tags": [
+                    "Parkings"
+                ]
+            }
+        },
+        "/parkings/owner/{parking_id}": {
+            "get": {
+                "description": "Returns full parking details for a specific owner's listing.",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Owner ID (UUID)",
+                        "in": "query",
+                        "name": "owner_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1006,23 +1908,14 @@ const docTemplate = `{
                 ]
             }
         },
-        "/parkings/owner/{owner_id}/{id}/details": {
+        "/parkings/owner/{parking_id}/details": {
             "patch": {
                 "description": "Updates title, description, and classification fields.",
                 "parameters": [
                     {
-                        "description": "Owner ID (UUID)",
-                        "in": "path",
-                        "name": "owner_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
                         "description": "Parking ID (UUID)",
                         "in": "path",
-                        "name": "id",
+                        "name": "parking_id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1033,13 +1926,20 @@ const docTemplate = `{
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.UpdateParkingDetailsRequest",
-                                "summary": "request",
-                                "description": "Update details payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.UpdateParkingDetails",
+                                        "summary": "request",
+                                        "description": "Update details payload (includes owner_id)"
+                                    }
+                                ]
                             }
                         }
                     },
-                    "description": "Update details payload",
+                    "description": "Update details payload (includes owner_id)",
                     "required": true
                 },
                 "responses": {
@@ -1047,7 +1947,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1115,23 +2015,14 @@ const docTemplate = `{
                 ]
             }
         },
-        "/parkings/owner/{owner_id}/{id}/location": {
+        "/parkings/owner/{parking_id}/location": {
             "patch": {
                 "description": "Updates parking location fields.",
                 "parameters": [
                     {
-                        "description": "Owner ID (UUID)",
-                        "in": "path",
-                        "name": "owner_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
                         "description": "Parking ID (UUID)",
                         "in": "path",
-                        "name": "id",
+                        "name": "parking_id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1142,13 +2033,20 @@ const docTemplate = `{
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.UpdateParkingLocationRequest",
-                                "summary": "request",
-                                "description": "Update location payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.UpdateParkingLocation",
+                                        "summary": "request",
+                                        "description": "Update location payload (includes owner_id)"
+                                    }
+                                ]
                             }
                         }
                     },
-                    "description": "Update location payload",
+                    "description": "Update location payload (includes owner_id)",
                     "required": true
                 },
                 "responses": {
@@ -1156,7 +2054,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1224,23 +2122,14 @@ const docTemplate = `{
                 ]
             }
         },
-        "/parkings/owner/{owner_id}/{id}/pricing": {
+        "/parkings/owner/{parking_id}/pricing": {
             "patch": {
                 "description": "Updates parking rates and booking duration constraints.",
                 "parameters": [
                     {
-                        "description": "Owner ID (UUID)",
-                        "in": "path",
-                        "name": "owner_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
                         "description": "Parking ID (UUID)",
                         "in": "path",
-                        "name": "id",
+                        "name": "parking_id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1251,13 +2140,20 @@ const docTemplate = `{
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.UpdateParkingPricingRequest",
-                                "summary": "request",
-                                "description": "Update pricing payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.UpdateParkingPricing",
+                                        "summary": "request",
+                                        "description": "Update pricing payload (includes owner_id)"
+                                    }
+                                ]
                             }
                         }
                     },
-                    "description": "Update pricing payload",
+                    "description": "Update pricing payload (includes owner_id)",
                     "required": true
                 },
                 "responses": {
@@ -1265,7 +2161,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1333,35 +2229,46 @@ const docTemplate = `{
                 ]
             }
         },
-        "/parkings/owner/{owner_id}/{id}/publish": {
+        "/parkings/owner/{parking_id}/publish": {
             "patch": {
-                "description": "Publishes a parking listing so it appears in explore results.",
+                "description": "Publishes a parking listing for an owner.",
                 "parameters": [
-                    {
-                        "description": "Owner ID (UUID)",
-                        "in": "path",
-                        "name": "owner_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
                     {
                         "description": "Parking ID (UUID)",
                         "in": "path",
-                        "name": "id",
+                        "name": "parking_id",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.PublishParking",
+                                        "summary": "request",
+                                        "description": "Publish payload (includes owner_id)"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Publish payload (includes owner_id)",
+                    "required": true
+                },
                 "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1429,23 +2336,14 @@ const docTemplate = `{
                 ]
             }
         },
-        "/parkings/owner/{owner_id}/{id}/rules": {
+        "/parkings/owner/{parking_id}/rules": {
             "patch": {
                 "description": "Updates parking access and house rules.",
                 "parameters": [
                     {
-                        "description": "Owner ID (UUID)",
-                        "in": "path",
-                        "name": "owner_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
                         "description": "Parking ID (UUID)",
                         "in": "path",
-                        "name": "id",
+                        "name": "parking_id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1456,13 +2354,20 @@ const docTemplate = `{
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.UpdateParkingRulesRequest",
-                                "summary": "request",
-                                "description": "Update rules payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.UpdateParkingRules",
+                                        "summary": "request",
+                                        "description": "Update rules payload (includes owner_id)"
+                                    }
+                                ]
                             }
                         }
                     },
-                    "description": "Update rules payload",
+                    "description": "Update rules payload (includes owner_id)",
                     "required": true
                 },
                 "responses": {
@@ -1470,7 +2375,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1557,7 +2462,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.ParkingDetailsResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1600,32 +2505,52 @@ const docTemplate = `{
                 ]
             }
         },
-        "/refresh": {
-            "post": {
-                "description": "Rotates access and refresh cookies using the refresh cookie.",
+        "/parkings/{parking_id}/photos": {
+            "delete": {
+                "description": "Deletes a parking photo.",
                 "parameters": [
                     {
-                        "description": "Cookie header with parkly_refresh token",
-                        "in": "header",
-                        "name": "Cookie",
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.DeleteParkingPhoto",
+                                        "summary": "request",
+                                        "description": "Delete photo payload (includes owner_id and photo_id)"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Delete photo payload (includes owner_id and photo_id)",
+                    "required": true
+                },
                 "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.MessageResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
-                        "description": "Tokens refreshed"
+                        "description": "Deleted"
                     },
-                    "401": {
+                    "400": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1633,7 +2558,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Unauthorized"
+                        "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
                     },
                     "500": {
                         "content": {
@@ -1646,26 +2591,142 @@ const docTemplate = `{
                         "description": "Internal server error"
                     }
                 },
-                "summary": "Refresh tokens",
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Delete parking photo",
                 "tags": [
-                    "Auth"
+                    "ParkingPhotos"
                 ]
-            }
-        },
-        "/register": {
-            "post": {
-                "description": "Creates a new user account.",
+            },
+            "patch": {
+                "description": "Updates cover flag or sort order for a parking photo.",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/request.Register",
-                                "summary": "request",
-                                "description": "User registration payload"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.UpdateParkingPhoto",
+                                        "summary": "request",
+                                        "description": "Update photo payload (includes owner_id and photo_id)"
+                                    }
+                                ]
                             }
                         }
                     },
-                    "description": "User registration payload",
+                    "description": "Update photo payload (includes owner_id and photo_id)",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Update parking photo",
+                "tags": [
+                    "ParkingPhotos"
+                ]
+            },
+            "post": {
+                "description": "Adds a photo to a parking listing.",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.AddParkingPhoto",
+                                        "summary": "request",
+                                        "description": "Add photo payload (includes owner_id)"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Add photo payload (includes owner_id)",
                     "required": true
                 },
                 "responses": {
@@ -1673,7 +2734,7 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.RegisterUserResponse"
+                                    "$ref": "#/components/schemas/response.Response"
                                 }
                             }
                         },
@@ -1689,7 +2750,7 @@ const docTemplate = `{
                         },
                         "description": "Bad request"
                     },
-                    "409": {
+                    "403": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1697,7 +2758,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Email already exists"
+                        "description": "Forbidden"
                     },
                     "500": {
                         "content": {
@@ -1710,40 +2771,473 @@ const docTemplate = `{
                         "description": "Internal server error"
                     }
                 },
-                "summary": "Register a user",
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Add parking photo",
                 "tags": [
-                    "Auth"
+                    "ParkingPhotos"
+                ]
+            }
+        },
+        "/reviews": {
+            "post": {
+                "description": "Creates a review for a parking listing (not implemented yet).",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "501": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not implemented"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Create review",
+                "tags": [
+                    "Reviews"
+                ]
+            }
+        },
+        "/reviews/parking/{parking_id}": {
+            "get": {
+                "description": "Returns reviews for parking ID (not implemented yet).",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "501": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not implemented"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "List parking reviews",
+                "tags": [
+                    "Reviews"
+                ]
+            }
+        },
+        "/reviews/{id}": {
+            "delete": {
+                "description": "Deletes a review by ID (not implemented yet).",
+                "parameters": [
+                    {
+                        "description": "Review ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "501": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not implemented"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Delete review",
+                "tags": [
+                    "Reviews"
+                ]
+            },
+            "get": {
+                "description": "Returns a review by ID (not implemented yet).",
+                "parameters": [
+                    {
+                        "description": "Review ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "501": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not implemented"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Get review by ID",
+                "tags": [
+                    "Reviews"
+                ]
+            }
+        },
+        "/users/{id}": {
+            "delete": {
+                "description": "Deletes a user account by ID.",
+                "parameters": [
+                    {
+                        "description": "User ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "User deleted"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "User not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Delete user account",
+                "tags": [
+                    "Users"
+                ]
+            },
+            "get": {
+                "description": "Returns a single user profile by ID.",
+                "parameters": [
+                    {
+                        "description": "User ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "User fetched"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "User not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Get user by ID",
+                "tags": [
+                    "Users"
+                ]
+            }
+        },
+        "/users/{id}/avatar": {
+            "patch": {
+                "description": "Uploads avatar image as multipart form file and stores it for the user.",
+                "parameters": [
+                    {
+                        "description": "User ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "title": "image",
+                                "type": "file"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Avatar image (.jpg, .jpeg, .png, .webp)",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Avatar updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "User not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Update user avatar",
+                "tags": [
+                    "Users"
+                ]
+            }
+        },
+        "/users/{id}/name": {
+            "patch": {
+                "description": "Updates first and last name for user ID in path.",
+                "parameters": [
+                    {
+                        "description": "User ID (UUID)",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.UpdateName",
+                                        "summary": "request",
+                                        "description": "Update name payload"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Update name payload",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Name updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "User not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Update user name",
+                "tags": [
+                    "Users"
                 ]
             }
         }
     },
-    "openapi": "3.1.0",
-    "tags": [
-        {
-            "description": "Cookie-based authentication endpoints.",
-            "name": "Auth"
-        },
-        {
-            "description": "Google OAuth login flow endpoints.",
-            "name": "OAuth"
-        },
-        {
-            "description": "Public parking explore and owner parking management endpoints.",
-            "name": "Parkings"
-        }
-    ],
-    "servers": [
-        {
-            "url": "/api"
-        }
-    ]
+    "openapi": "3.1.0"
 }`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.0",
-	Title:            "Parkly API",
-	Description:      "Stable mobile-facing API routes for Parkly.",
+	Version:          "",
+	Title:            "",
+	Description:      "",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

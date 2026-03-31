@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
-	echo "github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
 	echoSwagger "github.com/swaggo/echo-swagger"
 	"go.uber.org/zap"
@@ -21,6 +21,7 @@ type UserHandler interface {
 	GetAllUsers(c echo.Context) error
 	GetUserByID(c echo.Context) error
 	UpdateName(c echo.Context) error
+	UpdateAvatar(c echo.Context) error
 }
 
 type OAuthHandler interface {
@@ -164,7 +165,8 @@ func (r *Router) initUserRoutes(api *echo.Group) {
 	// Protected profile endpoints
 	userManagementGroup := api.Group("/users", middleware.JWTAuth(r.signingKey, r.logger))
 	userManagementGroup.GET("/:id", r.userHandler.GetUserByID)
-	userManagementGroup.PATCH("/name", r.userHandler.UpdateName)
+	userManagementGroup.PATCH("/:id/name", r.userHandler.UpdateName)
+	userManagementGroup.PATCH("/:id/avatar", r.userHandler.UpdateAvatar)
 	userManagementGroup.DELETE("/:id", r.userHandler.DeleteUserAccount)
 }
 
@@ -192,26 +194,26 @@ func (r *Router) initParkingRoutes(api *echo.Group) {
 	auth := g.Group("", middleware.JWTAuth(r.signingKey, r.logger))
 	auth.POST("", r.parkingHandler.CreateParkingListing)
 
-	owner := auth.Group("/owner/:owner_id")
+	owner := auth.Group("/owner")
 	owner.GET("", r.parkingHandler.ListOwnerParkings)
-	owner.GET("/:id", r.parkingHandler.GetOwnerParkingDetails)
-	owner.PATCH("/:id/details", r.parkingHandler.UpdateParkingDetails)
-	owner.PATCH("/:id/location", r.parkingHandler.UpdateParkingLocation)
-	owner.PATCH("/:id/pricing", r.parkingHandler.UpdateParkingPricing)
-	owner.PATCH("/:id/rules", r.parkingHandler.UpdateParkingRules)
-	owner.PATCH("/:id/publish", r.parkingHandler.PublishParking)
+	owner.GET("/:parking_id", r.parkingHandler.GetOwnerParkingDetails)
+	owner.PATCH("/:parking_id/details", r.parkingHandler.UpdateParkingDetails)
+	owner.PATCH("/:parking_id/location", r.parkingHandler.UpdateParkingLocation)
+	owner.PATCH("/:parking_id/pricing", r.parkingHandler.UpdateParkingPricing)
+	owner.PATCH("/:parking_id/rules", r.parkingHandler.UpdateParkingRules)
+	owner.PATCH("/:parking_id/publish", r.parkingHandler.PublishParking)
 }
 
-func (r *Router) initParkingPhotoRoutes(parkings *echo.Group) {
+func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	if r.parkingPhotoHandler == nil {
 		return
 	}
 
-	g := parkings.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
+	g := api.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
 
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
-	g.PATCH("/:photo_id", r.parkingPhotoHandler.UpdateParkingPhoto)
-	g.DELETE("/:photo_id", r.parkingPhotoHandler.DeleteParkingPhoto)
+	g.PATCH("", r.parkingPhotoHandler.UpdateParkingPhoto)
+	g.DELETE("", r.parkingPhotoHandler.DeleteParkingPhoto)
 }
 
 func (r *Router) initAdminRoutes(api *echo.Group) {

@@ -19,8 +19,8 @@ type CreateParkingLocation struct {
 }
 
 type CreateParkingPricing struct {
-	HourlyRate                  *float64 `json:"hourly_rate,omitempty" validate:"omitempty,gt=0"`
-	DailyRate                   *float64 `json:"daily_rate,omitempty" validate:"omitempty,gt=0"`
+	HourlyRate                  *float64 `json:"hourly_rate,omitempty" validate:"required_without=DailyRate,omitempty,gt=0"`
+	DailyRate                   *float64 `json:"daily_rate,omitempty" validate:"required_without=HourlyRate,omitempty,gt=0"`
 	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours" validate:"gte=0"`
 }
 
@@ -34,7 +34,16 @@ type CreateParkingRules struct {
 	EntryInstructions         *string `json:"entry_instructions" validate:"omitempty,max=500"`
 }
 
+type ListOwnerParkings struct {
+	OwnerID string `query:"owner_id" validate:"required,uuid"`
+}
+
+type GetOwnerParkingDetails struct {
+	OwnerID string `query:"owner_id" validate:"required,uuid"`
+}
+
 type UpdateParkingDetails struct {
+	OwnerID        string  `json:"owner_id" validate:"required,uuid"`
 	Title          *string `json:"title" validate:"omitempty,min=1,max=120"`
 	Description    *string `json:"description" validate:"omitempty,max=2000"`
 	SpotType       *string `json:"spot_type" validate:"omitempty,oneof=driveway garage street"`
@@ -42,18 +51,21 @@ type UpdateParkingDetails struct {
 }
 
 type UpdateParkingLocation struct {
+	OwnerID   string  `json:"owner_id" validate:"required,uuid"`
 	Address   string  `json:"address" validate:"required,min=1,max=255"`
 	Latitude  float64 `json:"latitude" validate:"required,gte=-90,lte=90"`
 	Longitude float64 `json:"longitude" validate:"required,gte=-180,lte=180"`
 }
 
 type UpdateParkingPricing struct {
+	OwnerID                     string   `json:"owner_id" validate:"required,uuid"`
 	HourlyRate                  *float64 `json:"hourly_rate" validate:"omitempty,gt=0"`
 	DailyRate                   *float64 `json:"daily_rate" validate:"omitempty,gt=0"`
 	MinimumBookingDurationHours *int     `json:"minimum_booking_duration_hours" validate:"omitempty,gt=0"`
 }
 
 type UpdateParkingRules struct {
+	OwnerID                   string  `json:"owner_id" validate:"required,uuid"`
 	NoOvernightParking        *bool   `json:"no_overnight_parking"`
 	OvernightRemovalTime      *string `json:"overnight_removal_time" validate:"omitempty"`
 	RequiresCallBeforeArrival *bool   `json:"requires_call_before_arrival"`
@@ -61,4 +73,8 @@ type UpdateParkingRules struct {
 	RequiresEntryCode         *bool   `json:"requires_entry_code"`
 	EntryCode                 *string `json:"entry_code" validate:"omitempty,min=1,max=64"`
 	EntryInstructions         *string `json:"entry_instructions" validate:"omitempty,max=500"`
+}
+
+type PublishParking struct {
+	OwnerID string `json:"owner_id" validate:"required,uuid"`
 }

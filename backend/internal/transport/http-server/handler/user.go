@@ -1,8 +1,12 @@
-package handlers
+package handler
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -13,8 +17,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// TODO: user update avatar file endpoint
-
 type UserService interface {
 	Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*appdto.AuthResult, error)
 	Login(ctx context.Context, email, password, deviceID string) (*appdto.AuthResult, error)
@@ -22,9 +24,10 @@ type UserService interface {
 	RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*appdto.AuthResult, error)
 	Logout(ctx context.Context, refreshToken, deviceID string) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
-	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
-	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*entity.User, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (*appdto.User, error)
+	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
 	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
+	UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar []byte) error
 }
 
 type UserHandler struct {
@@ -47,13 +50,14 @@ func NewUserHandler(
 //	@Summary		Register a user
 //	@Description	Creates a new user account.
 //	@Tags			Auth
+//	@Accept			json
 //	@Produce		json
-//	@Param			request	body		request.Register				true	"User registration payload"
-//	@Success		201		{object}	response.RegisterUserResponse	"Created"
-//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
-//	@Failure		409		{object}	response.APIErrorResponse		"Email already exists"
-//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
-//	@Router			/register [post]
+//	@Param			request	body		request.Register		true	"User registration payload"
+//	@Success		201		{object}	response.Response		"Created"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		409		{object}	response.APIErrorResponse	"Email already exists"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/auth/register [post]
 func (h *UserHandler) RegisterUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Register")
 
@@ -90,16 +94,17 @@ func (h *UserHandler) RegisterUser(c echo.Context) error {
 // LoginUser godoc
 //
 //	@Summary		Login
-//	@Description	Authenticates a user and sets auth cookies.
+//	@Description	Authenticates a user and returns token pair payload.
 //	@Tags			Auth
+//	@Accept			json
 //	@Produce		json
-//	@Param			request	body		request.Login				true	"User login payload"
-//	@Success		200		{object}	response.MessageResponse	"Logged in"
+//	@Param			request	body		request.Login			true	"User login payload"
+//	@Success		200		{object}	response.Response		"Logged in"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/login [post]
+//	@Router			/auth/login [post]
 func (h *UserHandler) LoginUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Login")
 
@@ -130,14 +135,16 @@ func (h *UserHandler) LoginUser(c echo.Context) error {
 // RefreshToken godoc
 //
 //	@Summary		Refresh tokens
-//	@Description	Rotates access and refresh cookies using the refresh cookie.
+//	@Description	Rotates access and refresh tokens for the provided device.
 //	@Tags			Auth
+//	@Accept			json
 //	@Produce		json
-//	@Param			Cookie	header		string						true	"Cookie header with parkly_refresh token"
-//	@Success		200	{object}	response.MessageResponse	"Tokens refreshed"
-//	@Failure		401	{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/refresh [post]
+//	@Param			request	body		request.RefreshTokens	true	"Refresh token payload"
+//	@Success		200		{object}	response.Response		"Tokens refreshed"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/auth/refresh [post]
 func (h *UserHandler) RefreshToken(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "RefreshToken")
 
@@ -168,12 +175,15 @@ func (h *UserHandler) RefreshToken(c echo.Context) error {
 // Logout godoc
 //
 //	@Summary		Logout
-//	@Description	Clears auth cookies and revokes refresh token if present.
+//	@Description	Revokes the refresh token for the provided device.
 //	@Tags			Auth
+//	@Accept			json
 //	@Produce		json
-//	@Success		200	{object}	response.MessageResponse	"Logged out"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/logout [post]
+//	@Param			request	body		request.Logout			true	"Logout payload"
+//	@Success		200		{object}	response.Response		"Logged out"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/auth/logout [post]
 func (h *UserHandler) Logout(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Logout")
 
@@ -193,6 +203,19 @@ func (h *UserHandler) Logout(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("logged out successfully", nil))
 }
 
+// DeleteUserAccount godoc
+//
+//	@Summary		Delete user account
+//	@Description	Deletes a user account by ID.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"User ID (UUID)"
+//	@Success		200		{object}	response.Response		"User deleted"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id} [delete]
 func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteAccount")
 
@@ -209,6 +232,20 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
 }
 
+// GetAllUsers godoc
+//
+//	@Summary		List users (admin)
+//	@Description	Returns paginated users list with optional filters.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.GetAllUsers	true	"Users list filter payload"
+//	@Success		200		{object}	response.Response		"Users fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/admin/users [get]
 func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAllUsers")
 
@@ -232,9 +269,22 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	}
 
 	logging.Info("fetched users", zap.Int("count", len(users)))
-	return c.JSON(http.StatusOK, response.NewOkResponse("all users fetched", users))
+	return c.JSON(http.StatusOK, response.NewOkResponse("all users fetched", response.UsersFromApplication(users)))
 }
 
+// GetUserByID godoc
+//
+//	@Summary		Get user by ID
+//	@Description	Returns a single user profile by ID.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"User ID (UUID)"
+//	@Success		200		{object}	response.Response		"User fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id} [get]
 func (h *UserHandler) GetUserByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetUserByID")
 
@@ -249,24 +299,105 @@ func (h *UserHandler) GetUserByID(c echo.Context) error {
 	}
 
 	logging.Info("fetched user", zap.String("id", id.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("user fetched", user))
+	return c.JSON(http.StatusOK, response.NewOkResponse("user fetched", response.UserFromApplication(user)))
 }
 
+// UpdateName godoc
+//
+//	@Summary		Update user name
+//	@Description	Updates first and last name for user ID in path.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"User ID (UUID)"
+//	@Param			request	body		request.UpdateName		true	"Update name payload"
+//	@Success		200		{object}	response.Response		"Name updated"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/name [patch]
 func (h *UserHandler) UpdateName(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateName")
 
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+
 	var r request.UpdateName
-	if err := c.Bind(&r); err != nil {
+	if err = c.Bind(&r); err != nil {
 		return badRequest(c, logging, err, "error on binding update name request")
 	}
-	if err := c.Validate(&r); err != nil {
+	if err = c.Validate(&r); err != nil {
 		return badRequest(c, logging, err, "invalid update name request")
 	}
 
-	if err := h.service.UpdateName(c.Request().Context(), r.ID, r.Firstname, r.Lastname); err != nil {
+	if err = h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("updated user name", zap.String("id", r.ID.String()))
+	logging.Info("updated user name", zap.String("id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("name updated", nil))
+}
+
+// UpdateAvatar godoc
+//
+//	@Summary		Update user avatar
+//	@Description	Uploads avatar image as multipart form file and stores it for the user.
+//	@Tags			Users
+//	@Accept			multipart/form-data
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"User ID (UUID)"
+//	@Param			image	formData	file					true	"Avatar image (.jpg, .jpeg, .png, .webp)"
+//	@Success		200		{object}	response.Response		"Avatar updated"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/avatar [patch]
+func (h *UserHandler) UpdateAvatar(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateAvatar")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+	imageHeader, err := c.FormFile("image")
+	if err != nil {
+		return badRequest(c, logging, err, "image file is required")
+	}
+
+	ext := strings.ToLower(filepath.Ext(imageHeader.Filename))
+	if _, ok := allowedAvatarExtensions[ext]; !ok {
+		return badRequest(c, logging, fmt.Errorf("unsupported avatar file extension: %s", ext), "unsupported image format; allowed: .jpg, .jpeg, .png, .webp")
+	}
+
+	imageFile, err := imageHeader.Open()
+	if err != nil {
+		return badRequest(c, logging, err, "failed to open image file")
+	}
+	defer imageFile.Close()
+
+	imageBytes, err := io.ReadAll(imageFile)
+	if err != nil {
+		return badRequest(c, logging, err, "failed to read image file")
+	}
+	if len(imageBytes) == 0 {
+		return badRequest(c, logging, err, "image file is empty")
+	}
+
+	if err = h.service.UpdateAvatar(c.Request().Context(), id, imageBytes); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("updated user avatar", zap.String("id", id.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("avatar updated", nil))
+}
+
+var allowedAvatarExtensions = map[string]struct{}{
+	".jpg":  {},
+	".jpeg": {},
+	".png":  {},
+	".webp": {},
 }

@@ -1,4 +1,4 @@
-package handlers
+package handler
 
 import (
 	"errors"
@@ -25,24 +25,28 @@ func handleError(c echo.Context, err error, l *zap.Logger) error {
 func mapError(err error) (int, string, error, error) {
 	var appErr *errs.AppError
 	if !errors.As(err, &appErr) {
-		return http.StatusInternalServerError, "internal server error", err, nil
+		msg := "internal server error"
+		return http.StatusInternalServerError, msg, err, errors.New(msg)
 	}
 
 	root := appErr.Unwrap()
-	message := appErr.Error() // surface sentinel/domain message from AppError.Err()
+	message := appErr.Error()
 	if message == "" {
 		message = "request failed"
 	}
 
+	// ServiceErr is internal-only; never expose it directly to clients.
+	clientErr := ensureClientErr(appErr.Err, root, message)
+
 	switch {
 	case errors.Is(root, errs.ErrorWrongPassword):
-		return http.StatusUnauthorized, message, appErr.ServiceErr, appErr.Err
+		return http.StatusUnauthorized, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorUserNotFound), errors.Is(root, errs.ErrorParkingNotFound), errors.Is(root, errs.ErrorParkingPhotoNotFound), errors.Is(root, errs.ErrorBookingNotFound):
-		return http.StatusNotFound, message, appErr.ServiceErr, appErr.Err
+		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorEmailAlreadyExists):
-		return http.StatusConflict, message, appErr.ServiceErr, appErr.Err
+		return http.StatusConflict, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorNotOwner):
-		return http.StatusForbidden, message, appErr.ServiceErr, appErr.Err
+		return http.StatusForbidden, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorValidationFailed),
 		errors.Is(root, errs.ErrorMaxPhotosReached),
 		errors.Is(root, errs.ErrorPhotoNotBelonging),
@@ -53,8 +57,25 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorInvalidEmail),
 		errors.Is(root, errs.ErrorLowPasswordLength),
 		errors.Is(root, errs.ErrorCommonPassword):
-		return http.StatusBadRequest, message, appErr.ServiceErr, appErr.Err
+		return http.StatusBadRequest, message, appErr.ServiceErr, clientErr
 	default:
-		return http.StatusInternalServerError, "internal server error", appErr.ServiceErr, appErr.Err
+		msg := "internal server error"
+		return http.StatusInternalServerError, msg, appErr.ServiceErr, errors.New(msg)
 	}
+}
+
+func ensureClientErr(candidates ...any) error {
+	for _, candidate := range candidates {
+		switch v := candidate.(type) {
+		case error:
+			if v != nil {
+				return v
+			}
+		case string:
+			if v != "" {
+				return errors.New(v)
+			}
+		}
+	}
+	return errors.New("internal server error")
 }
