@@ -32,7 +32,7 @@ func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerCo
 func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GoogleLogin")
 
-	var req request.OAuthLoginRequest
+	var req request.OAuthLogin
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
 	}

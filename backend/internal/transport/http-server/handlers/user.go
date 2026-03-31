@@ -13,6 +13,8 @@ import (
 	"go.uber.org/zap"
 )
 
+// TODO: user update avatar file endpoint
+
 type UserService interface {
 	Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*appdto.AuthResult, error)
 	Login(ctx context.Context, email, password, deviceID string) (*appdto.AuthResult, error)
@@ -210,7 +212,21 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAllUsers")
 
-	users, err := h.service.GetUsers(c.Request().Context(), nil, 0, 0)
+	var r request.GetAllUsers
+	if err := c.Bind(&r); err != nil {
+		return badRequest(c, logging, err, "error on binding get all users request")
+	}
+
+	if err := c.Validate(&r); err != nil {
+		return badRequest(c, logging, err, "invalid get all users request")
+	}
+
+	users, err := h.service.GetUsers(
+		c.Request().Context(),
+		&appdto.UserFilter{SearchQuery: r.Search, Role: r.Role},
+		r.Limit,
+		r.Offset,
+	)
 	if err != nil {
 		return handleError(c, err, logging)
 	}

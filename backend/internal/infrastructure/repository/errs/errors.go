@@ -10,4 +10,5 @@ var (
 	ErrEmailAlreadyExists          = errors.New("email already exists")
 	ErrUserNotFoundByRefreshToken  = errors.New("user not found by refresh token")
 	ErrUserNotFoundByOAuthProvider = errors.New("user not found by OAuth provider")
+	ErrInvalidUserRole             = errors.New("invalid user role")
 )

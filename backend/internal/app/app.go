@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"os"
 	"os/signal"
 	"syscall"
@@ -26,6 +27,9 @@ import (
 const (
 	shutdownTimeout           = 15 * time.Second
 	httpServerShutdownTimeout = 10 * time.Second
+
+	adminFirstName = "Parkly"
+	adminLastName  = "Admin"
 )
 
 type App struct {
@@ -110,6 +114,16 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo, photoCacheRepo)
 	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)
 	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo)
+
+	// Registration of admin user on startup
+	regCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	_, err = userService.Register(regCtx, adminFirstName, adminLastName,
+		cfg.Admin.Password, cfg.Admin.Email, string(entity.AdminRole), cfg.Admin.DeviceID)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("%s: register admin user: %w", op, err)
+	}
+	cancel()
 
 	// Handlers
 	userHandler := handlers.NewUserHandler(

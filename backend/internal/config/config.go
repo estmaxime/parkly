@@ -27,6 +27,13 @@ type Config struct {
 	HTTP                 httpserver.ServerConfig     `yaml:"http_server"           validate:"required"`
 	CacheTTL             redisRepo.TTL               `yaml:"cache_ttl"             validate:"required"`
 	Swagger              httpserver.SwaggerConfig    `yaml:"swagger"`
+	Admin                AdminCreds                  `yaml:"admin"                 validate:"required"`
+}
+
+type AdminCreds struct {
+	Email    string `yaml:"email" env:"ADMIN_EMAIL" validate:"required,email"`
+	Password string `yaml:"password" env:"ADMIN_PASSWORD" validate:"required,min=8"`
+	DeviceID string `yaml:"device_id" env:"ADMIN_DEVICE_ID" validate:"required"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {

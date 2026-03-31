@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/config"
 	"log"
 	"time"
 
@@ -53,6 +54,7 @@ type userService struct {
 	cache                UserCache
 	refreshTokenRepo     RefreshTokenRepository
 	oauthProviderRepo    OAuthProviderRepository
+	adminCreds           *config.AdminCreds
 	signingKey           []byte
 	accessTokenDuration  time.Duration
 	refreshTokenDuration time.Duration
@@ -237,27 +239,21 @@ func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	if err := s.repo.Delete(ctx, entity.UserID(id)); err != nil {
 		return errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.DeleteUser(ctx, id)
-	}
+	_ = s.cache.DeleteUser(ctx, id)
 
 	return nil
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
-	if s.cache != nil {
-		if cached, err := s.cache.GetByID(ctx, id); err == nil {
-			return cached, nil
-		}
+	if cached, err := s.cache.GetByID(ctx, id); err == nil {
+		return cached, nil
 	}
 
 	user, err := s.repo.GetByID(ctx, entity.UserID(id))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.SetUser(ctx, user)
-	}
+	_ = s.cache.SetUser(ctx, user)
 	return user, nil
 }
 
@@ -270,40 +266,22 @@ func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limi
 }
 
 func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
-	user, err := s.repo.GetByID(ctx, entity.UserID(id))
+	err := s.repo.UpdateName(ctx, entity.UserID(id), firstname, lastname)
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	if err = user.UpdateFirstname(firstname); err != nil {
-		return errs.NewAppError("invalid firstname", errs.ErrorValidationFailed, err)
-	}
-
-	if err = user.UpdateLastname(lastname); err != nil {
-		return errs.NewAppError("invalid lastname", errs.ErrorValidationFailed, err)
-	}
-
-	if s.cache != nil {
-		_ = s.cache.DeleteUser(ctx, id)
-	}
+	_ = s.cache.DeleteUser(ctx, id)
 	return nil
 }
 
 func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar []byte) error {
-	user, err := s.repo.GetByID(ctx, entity.UserID(id))
+	err := s.repo.UpdateAvatar(ctx, entity.UserID(id), newAvatar)
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	user.UpdateAvatar(newAvatar)
-
-	if err = s.repo.UpdateAvatar(ctx, entity.UserID(id), newAvatar); err != nil {
-		return errs.MapRepoError(err)
-	}
-
-	if s.cache != nil {
-		_ = s.cache.DeleteUser(ctx, id)
-	}
+	_ = s.cache.DeleteUser(ctx, id)
 	return nil
 }
 

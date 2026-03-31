@@ -51,19 +51,15 @@ func (s *bookingService) CreateBooking(ctx context.Context, parkingID, userID uu
 	}
 	booking.ID = entity.BookingID(id)
 
-	if s.cache != nil {
-		_ = s.cache.SetBooking(ctx, booking)
-		_ = s.cache.DeleteBookingsByUserID(ctx, userID)
-	}
+	_ = s.cache.SetBooking(ctx, booking)
+	_ = s.cache.DeleteBookingsByUserID(ctx, userID)
 
 	return booking, nil
 }
 
 func (s *bookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error) {
-	if s.cache != nil {
-		if cached, err := s.cache.GetBookingByID(ctx, bookingID); err == nil {
-			return cached, nil
-		}
+	if cached, err := s.cache.GetBookingByID(ctx, bookingID); err == nil {
+		return cached, nil
 	}
 
 	booking, err := s.repo.GetByID(ctx, entity.BookingID(bookingID))
@@ -71,14 +67,12 @@ func (s *bookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID
 		return nil, errs.MapRepoError(err)
 	}
 
-	if s.cache != nil {
-		_ = s.cache.SetBooking(ctx, booking)
-	}
+	_ = s.cache.SetBooking(ctx, booking)
 	return booking, nil
 }
 
 func (s *bookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
-	if offset == 0 && s.cache != nil {
+	if offset == 0 {
 		if cached, err := s.cache.GetBookingsByUserID(ctx, userID); err == nil {
 			return cached, nil
 		}
@@ -89,7 +83,7 @@ func (s *bookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UU
 		return nil, errs.MapRepoError(err)
 	}
 
-	if offset == 0 && s.cache != nil {
+	if offset == 0 {
 		_ = s.cache.SetBookingsByUserID(ctx, userID, bookings)
 	}
 	return bookings, nil
@@ -113,9 +107,7 @@ func (s *bookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID)
 		return errs.MapRepoError(err)
 	}
 
-	if s.cache != nil {
-		_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
-	}
+	_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
 	return nil
 }
 
@@ -134,8 +126,6 @@ func (s *bookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		return errs.MapRepoError(err)
 	}
 
-	if s.cache != nil {
-		_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
-	}
+	_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
 	return nil
 }

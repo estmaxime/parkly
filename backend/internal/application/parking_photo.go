@@ -63,9 +63,7 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 	if err = s.photos.Create(ctx, photo); err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-	}
+	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
 	return photo, nil
 }
 
@@ -106,9 +104,7 @@ func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 	if err = s.photos.Update(ctx, photo); err != nil {
 		return errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
-	}
+	_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
 	return nil
 }
 
@@ -130,9 +126,7 @@ func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 	if err = s.photos.Delete(ctx, photoID); err != nil {
 		return errs.MapRepoError(err)
 	}
-	if s.cache != nil {
-		_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
-	}
+	_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
 
 	if wasCover {
 		remaining, _ := s.photos.GetByParkingID(ctx, parkingID)
