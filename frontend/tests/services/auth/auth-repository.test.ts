@@ -1,8 +1,19 @@
 import { _resetAuthRepository, getAuthRepository } from '@/services/auth';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
 
+const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
+
 jest.mock('@/config/env', () => ({
-  config: { EXPO_PUBLIC_AUTH_MODE: 'mock', EXPO_PUBLIC_API_URL: undefined },
+  config: {
+    EXPO_PUBLIC_AUTH_MODE: 'mock',
+    EXPO_PUBLIC_API_URL: undefined,
+    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
+  },
+}));
+
+jest.mock('@/services/auth/google-oauth', () => ({
+  startGoogleOAuthAuthorizationCodeFlow: (...args: unknown[]) =>
+    mockStartGoogleOAuthAuthorizationCodeFlow(...args),
 }));
 
 describe('getAuthRepository — mode selection', () => {
@@ -30,6 +41,10 @@ describe('getAuthRepository — mode selection', () => {
 });
 
 describe('HttpAuthRepository — contract', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it('signUp throws with server message when RTK returns an HTTP error', async () => {
     const { HttpAuthRepository } = jest.requireActual(
       '@/services/auth/http-auth-repository',
@@ -79,6 +94,24 @@ describe('HttpAuthRepository — contract', () => {
       'Sign in failed',
     );
   });
+
+  it('signInWithGoogle fails fast when exchange endpoint is not configured', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    mockStartGoogleOAuthAuthorizationCodeFlow.mockResolvedValueOnce({
+      code: 'google-auth-code',
+      state: 'state',
+      codeVerifier: 'code-verifier',
+      redirectUri: 'frontend://oauth/google/callback',
+    });
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).rejects.toThrow(
+      'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
+    );
+  });
 });
 
 describe('MockAuthRepository', () => {
@@ -114,6 +147,14 @@ describe('MockAuthRepository', () => {
     expect(session.user.email).toBe('new@parkly.app');
     expect(session.user.firstname).toBe('New');
     expect(session.user.lastname).toBe('User');
+  });
+
+  it('returns a valid session for signInWithGoogle', async () => {
+    const promise = repo.signInWithGoogle();
+    jest.runAllTimersAsync();
+    const session = await promise;
+    expect(session.accessToken).toBe('mock-access-token');
+    expect(session.user.email).toBe('test@parkly.app');
   });
 
   it('rejects signUp when password is shorter than 8 characters', async () => {

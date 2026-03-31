@@ -9,6 +9,7 @@ import { authReducer } from '@/store/slices/auth-slice';
 const mockPush = jest.fn();
 const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
+const mockSignInWithGoogle = jest.fn();
 const mockSignOut = jest.fn();
 
 jest.mock('expo-router', () => ({
@@ -16,7 +17,12 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/services/auth', () => ({
-  getAuthRepository: () => ({ signIn: mockSignIn, signUp: mockSignUp, signOut: mockSignOut }),
+  getAuthRepository: () => ({
+    signIn: mockSignIn,
+    signUp: mockSignUp,
+    signInWithGoogle: mockSignInWithGoogle,
+    signOut: mockSignOut,
+  }),
 }));
 
 function makeStore() {
@@ -120,5 +126,21 @@ describe('RegisterScreen — form validation', () => {
       expect(screen.getByTestId('auth-register-error-message')).toBeTruthy();
       expect(screen.getByText('Email already exists')).toBeTruthy();
     });
+  });
+
+  it('dispatches signInWithGoogle from Google button', async () => {
+    mockSignInWithGoogle.mockResolvedValueOnce({
+      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
+      accessToken: 'token',
+      refreshToken: 'refresh',
+    });
+    const { store } = renderRegister();
+
+    fireEvent.press(screen.getByTestId('auth-register-google-button'));
+
+    await waitFor(() => {
+      expect(store.getState().auth.status).toBe('authenticated');
+    });
+    expect(mockSignInWithGoogle).toHaveBeenCalledTimes(1);
   });
 });

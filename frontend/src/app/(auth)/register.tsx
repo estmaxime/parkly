@@ -6,7 +6,6 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,7 +20,7 @@ import { z } from 'zod';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { clearError, signUp } from '@/store/slices/auth-slice';
+import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
 
 const registerSchema = z
   .object({
@@ -49,10 +48,6 @@ function splitFullName(value: string): { firstName: string; lastName: string } {
     firstName: normalized.slice(0, separatorIndex),
     lastName: normalized.slice(separatorIndex + 1),
   };
-}
-
-function handleUnavailable(): void {
-  Alert.alert('Not available yet', 'Registration is not connected yet.');
 }
 
 export default function RegisterScreen() {
@@ -102,6 +97,11 @@ export default function RegisterScreen() {
         password: values.password,
       }),
     );
+  };
+
+  const onGoogleSignIn = async (): Promise<void> => {
+    dispatch(clearError());
+    await dispatch(signInWithGoogle());
   };
 
   return (
@@ -395,8 +395,9 @@ export default function RegisterScreen() {
                 testID="auth-register-google-button"
                 className="flex-row items-center justify-center gap-3 rounded-lg border border-[#0f5c1a] bg-[#051606]"
                 style={{ height: ts.buttonHeight }}
-                onPress={handleUnavailable}
+                onPress={onGoogleSignIn}
                 activeOpacity={0.85}
+                disabled={isLoading}
               >
                 <AntDesign name="google" size={isTablet ? 24 : 20} color="#EA4335" />
                 <Text className="font-semibold text-white" style={{ fontSize: ts.buttonFontSize }}>

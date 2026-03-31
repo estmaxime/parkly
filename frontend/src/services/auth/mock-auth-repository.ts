@@ -39,6 +39,15 @@ export class MockAuthRepository implements AuthRepository {
     };
   }
 
+  async signInWithGoogle(): Promise<AuthSession> {
+    await delay(MOCK_DELAY_MS);
+    return {
+      user: MOCK_USER,
+      accessToken: 'mock-access-token',
+      refreshToken: 'mock-refresh-token',
+    };
+  }
+
   async refresh(_input: RefreshInput): Promise<AuthSession> {
     await delay(MOCK_DELAY_MS);
     return {

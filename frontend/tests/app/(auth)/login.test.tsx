@@ -13,8 +13,14 @@ jest.mock('expo-router', () => ({
 
 const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
+const mockSignInWithGoogle = jest.fn();
 jest.mock('@/services/auth', () => ({
-  getAuthRepository: () => ({ signIn: mockSignIn, signUp: mockSignUp, signOut: jest.fn() }),
+  getAuthRepository: () => ({
+    signIn: mockSignIn,
+    signUp: mockSignUp,
+    signInWithGoogle: mockSignInWithGoogle,
+    signOut: jest.fn(),
+  }),
 }));
 
 function makeStore() {
@@ -95,6 +101,34 @@ describe('LoginScreen — form validation', () => {
     await waitFor(() => {
       expect(screen.getByTestId('auth-error-message')).toBeTruthy();
       expect(screen.getByText('Invalid credentials')).toBeTruthy();
+    });
+  });
+
+  it('dispatches signInWithGoogle from Google button', async () => {
+    mockSignInWithGoogle.mockResolvedValueOnce({
+      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
+      accessToken: 'token',
+      refreshToken: 'refresh',
+    });
+    const { store } = renderLogin();
+
+    fireEvent.press(screen.getByTestId('auth-google-button'));
+
+    await waitFor(() => {
+      expect(store.getState().auth.status).toBe('authenticated');
+    });
+    expect(mockSignInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows auth error when Google sign-in fails', async () => {
+    mockSignInWithGoogle.mockRejectedValueOnce(new Error('Google OAuth is blocked'));
+    renderLogin();
+
+    fireEvent.press(screen.getByTestId('auth-google-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-error-message')).toBeTruthy();
+      expect(screen.getByText('Google OAuth is blocked')).toBeTruthy();
     });
   });
 });

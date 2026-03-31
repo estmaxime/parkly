@@ -45,7 +45,7 @@ npx expo start --android
 
 ## Run Tests Locally
 
-Run all flows against an installed app build (default app id `com.parkly`):
+Run all flows against an installed app build (default app id `com.dimondev.parkly`):
 
 ```bash
 npm run maestro
@@ -62,6 +62,12 @@ Open Maestro Studio:
 ```bash
 npm run maestro:studio
 ```
+
+About `auth-google.yaml`:
+
+- It is a smoke test for the Google sign-in buttons on login/register.
+- It only behaves like a successful sign-in when the app is running with `EXPO_PUBLIC_AUTH_MODE=mock`.
+- It does not complete a real Google browser login. In `http` mode, the app opens `expo-web-browser` and also requires the mobile OAuth backend exchange endpoint to exist.
 
 Run against Expo Go (iOS example):
 
@@ -99,6 +105,11 @@ Both EAS workflows run on `push` to `main` and execute:
 1. `type: build` with profile `e2e-test`
 2. `type: maestro` using the generated `build_id`
 
+Current limitation:
+
+- The checked-in EAS workflows run `app-launch`, `explore-screen`, and `navigation`.
+- They do not currently include `auth-google.yaml`.
+
 ## Plan Note
 
 `type: maestro` jobs in EAS Workflows require an Expo plan that includes Maestro jobs.
@@ -110,6 +121,7 @@ Both EAS workflows run on `push` to `main` and execute:
 ├── config.yaml
 ├── flows/
 │   ├── auth-register.yaml
+│   ├── auth-google.yaml
 │   ├── auth.yaml
 │   ├── app-launch.yaml
 │   ├── explore-screen.yaml
@@ -128,6 +140,11 @@ Both EAS workflows run on `push` to `main` and execute:
 - Error: app id not found
   - Verify `MAESTRO_APP_ID` for your target app.
   - Expo Go defaults: `host.exp.Exponent` (iOS), `host.exp.exponent` (Android).
+
+- Error: `auth-google.yaml` failed after tapping the Google button
+  - In mock mode, the flow should navigate straight to `home-screen`.
+  - In `http` mode, this flow is not a real OAuth automation. The app opens the browser and will not reach `home-screen` unless Google auth is stubbed or a dedicated test path exists.
+  - Real mobile Google OAuth also requires `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS` or `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID`, plus `EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH`.
 
 - EAS Maestro failure
   - Open the failed job in the Expo dashboard and inspect the Maestro logs/recording.
