@@ -2,12 +2,12 @@ package handlers
 
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"net/http"
 	"time"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
@@ -16,10 +16,10 @@ import (
 )
 
 type BookingService interface {
-	CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregates.Booking, error)
-	GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregates.Booking, error)
-	GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregates.Booking, error)
-	GetAllBookings(ctx context.Context, filter *appdto.BookingFilter, limit, offset uint64) ([]*aggregates.Booking, error)
+	CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error)
+	GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error)
+	GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error)
+	GetAllBookings(ctx context.Context, filter *appdto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
 	DeleteBooking(ctx context.Context, bookingID uuid.UUID) error
 	ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string) error
 }
@@ -150,7 +150,7 @@ func (h *BookingHandler) CancelBooking(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid booking id")
 	}
 
-	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, string(entities.BookingStatusCancelled)); err != nil {
+	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, string(entity.BookingStatusCancelled)); err != nil {
 		return handleError(c, err, logging)
 	}
 

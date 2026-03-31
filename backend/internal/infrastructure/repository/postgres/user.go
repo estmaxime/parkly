@@ -10,7 +10,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
@@ -24,7 +24,7 @@ func NewUserRepository(db *postgres.DB) *userRepository {
 	return &userRepository{db: db}
 }
 
-func (u *userRepository) Create(ctx context.Context, user *entities.User) (uuid.UUID, error) {
+func (u *userRepository) Create(ctx context.Context, user *entity.User) (uuid.UUID, error) {
 	const op = "postgres.(userRepository).Create"
 
 	userDTO := dto.FromUserEntity(user)
@@ -52,7 +52,7 @@ func (u *userRepository) Create(ctx context.Context, user *entities.User) (uuid.
 	return id, nil
 }
 
-func (u *userRepository) GetByID(ctx context.Context, userID entities.UserID) (*entities.User, error) {
+func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error) {
 	const op = "postgres.(userRepository).GetByID"
 	var userDTO dto.UserDTO
 	query, args, err := u.db.Builder.
@@ -89,7 +89,7 @@ func (u *userRepository) GetByID(ctx context.Context, userID entities.UserID) (*
 	return user, nil
 }
 
-func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFilter, limit, offset uint64) ([]*entities.User, error) {
+func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFilter, limit, offset uint64) ([]*entity.User, error) {
 	const op = "postgres.(userRepository).GetAll"
 
 	f := dto.UserFilterDTOFromApplicationFilter(filter)
@@ -127,7 +127,7 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 	}
 	defer rows.Close()
 
-	var users []*entities.User
+	var users []*entity.User
 	for rows.Next() {
 		var userDTO dto.UserDTO
 		err = rows.Scan(
@@ -142,7 +142,7 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 			continue
 		}
 
-		var user *entities.User
+		var user *entity.User
 		user, err = userDTO.ToEntity()
 		if err != nil {
 			return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
@@ -157,7 +157,7 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 	return users, nil
 }
 
-func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entities.User, error) {
+func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entity.User, error) {
 	const op = "postgres.(userRepository).GetByEmail"
 	var userDTO dto.UserDTO
 	query, args, err := u.db.Builder.
@@ -194,7 +194,7 @@ func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entitie
 	return user, nil
 }
 
-func (u *userRepository) Delete(ctx context.Context, userID entities.UserID) error {
+func (u *userRepository) Delete(ctx context.Context, userID entity.UserID) error {
 	const op = "postgres.(userRepository).Delete"
 	query, args, err := u.db.Builder.
 		Update(userTable).
@@ -217,7 +217,7 @@ func (u *userRepository) Delete(ctx context.Context, userID entities.UserID) err
 	return nil
 }
 
-func (u *userRepository) UpdateName(ctx context.Context, userID entities.UserID, firstName, lastName string) error {
+func (u *userRepository) UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error {
 	const op = "postgres.(userRepository).UpdateName"
 	query, args, err := u.db.Builder.
 		Update(userTable).
@@ -240,7 +240,7 @@ func (u *userRepository) UpdateName(ctx context.Context, userID entities.UserID,
 	return nil
 }
 
-func (u *userRepository) UpdateAvatar(ctx context.Context, userID entities.UserID, newAvatar []byte) error {
+func (u *userRepository) UpdateAvatar(ctx context.Context, userID entity.UserID, newAvatar []byte) error {
 	const op = "postgres.(userRepository).UpdateAvatar"
 	query, args, err := u.db.Builder.
 		Update(userTable).
@@ -262,7 +262,7 @@ func (u *userRepository) UpdateAvatar(ctx context.Context, userID entities.UserI
 	return nil
 }
 
-func (u *userRepository) UpdatePassword(ctx context.Context, userID entities.UserID, newPassword string) error {
+func (u *userRepository) UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error {
 	const op = "postgres.(userRepository).UpdatePassword"
 	query, args, err := u.db.Builder.
 		Update(userTable).

@@ -3,7 +3,7 @@ package redis
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 	"time"
@@ -25,7 +25,7 @@ func NewUserRepository(rds *redis.RedisClient, ttl time.Duration) *UserRepositor
 	}
 }
 
-func (r *UserRepository) SetUser(ctx context.Context, user *entities.User) error {
+func (r *UserRepository) SetUser(ctx context.Context, user *entity.User) error {
 	const op = "redis.(UserRepository).SetUser"
 	if err := r.rds.SetJSON(ctx, userKeyPrefix+user.ID.String(), user, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -33,9 +33,9 @@ func (r *UserRepository) SetUser(ctx context.Context, user *entities.User) error
 	return nil
 }
 
-func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
+func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	const op = "redis.(UserRepository).GetByID"
-	var user entities.User
+	var user entity.User
 	if err := r.rds.GetJSON(ctx, userKeyPrefix+id.String(), &user); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

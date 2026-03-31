@@ -1,8 +1,8 @@
 package dto
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
@@ -14,7 +14,7 @@ type ParkingPhotoDBDTO struct {
 	SortOrder int       `db:"sort_order"`
 }
 
-func ParkingPhotoDBDTOFromEntity(p *aggregates.ParkingPhoto) *ParkingPhotoDBDTO {
+func ParkingPhotoDBDTOFromEntity(p *aggregate.ParkingPhoto) *ParkingPhotoDBDTO {
 	return &ParkingPhotoDBDTO{
 		ID:        p.ID,
 		ParkingID: p.ParkingID.UUID(),
@@ -24,10 +24,10 @@ func ParkingPhotoDBDTOFromEntity(p *aggregates.ParkingPhoto) *ParkingPhotoDBDTO 
 	}
 }
 
-func (d *ParkingPhotoDBDTO) ToEntity() *aggregates.ParkingPhoto {
-	return &aggregates.ParkingPhoto{
+func (d *ParkingPhotoDBDTO) ToEntity() *aggregate.ParkingPhoto {
+	return &aggregate.ParkingPhoto{
 		ID:        d.ID,
-		ParkingID: entities.ParkingID(d.ParkingID),
+		ParkingID: entity.ParkingID(d.ParkingID),
 		Image:     d.Image,
 		IsCover:   d.IsCover,
 		SortOrder: d.SortOrder,

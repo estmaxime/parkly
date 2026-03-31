@@ -4,22 +4,22 @@ import (
 	"context"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/google/uuid"
 )
 
 type ReviewRepository interface {
-	Create(ctx context.Context, review *aggregates.Review) (uuid.UUID, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error)
-	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error)
+	Create(ctx context.Context, review *aggregate.Review) (uuid.UUID, error)
+	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error)
+	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 type ReviewCache interface {
-	GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error)
-	SetReview(ctx context.Context, review *aggregates.Review) error
-	GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error)
-	SetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID, reviews []*aggregates.Review) error
+	GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error)
+	SetReview(ctx context.Context, review *aggregate.Review) error
+	GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error)
+	SetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID, reviews []*aggregate.Review) error
 	DeleteReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) error
 	InvalidateReview(ctx context.Context, reviewID uuid.UUID, parkingID uuid.UUID) error
 }
@@ -33,7 +33,7 @@ func NewReviewService(repo ReviewRepository, cache ReviewCache) *reviewService {
 	return &reviewService{repo: repo, cache: cache}
 }
 
-func (s *reviewService) CreateReview(ctx context.Context, review *aggregates.Review) (uuid.UUID, error) {
+func (s *reviewService) CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
 	id, err := s.repo.Create(ctx, review)
 	if err != nil {
 		return uuid.Nil, errs.MapRepoError(err)
@@ -44,7 +44,7 @@ func (s *reviewService) CreateReview(ctx context.Context, review *aggregates.Rev
 	return id, nil
 }
 
-func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregates.Review, error) {
+func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
 	if s.cache != nil {
 		if cached, err := s.cache.GetReviewByID(ctx, id); err == nil {
 			return cached, nil
@@ -60,7 +60,7 @@ func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggre
 	return review, nil
 }
 
-func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregates.Review, error) {
+func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
 	if s.cache != nil {
 		if cached, err := s.cache.GetReviewsByParkingID(ctx, parkingID); err == nil {
 			return cached, nil

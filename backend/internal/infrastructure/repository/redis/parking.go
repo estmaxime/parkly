@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
@@ -25,7 +25,7 @@ func NewParkingRepository(rds *pkgredis.RedisClient, ttl time.Duration) *Parking
 	return &ParkingRepository{rds: rds, ttl: ttl}
 }
 
-func (r *ParkingRepository) SetParking(ctx context.Context, parking *aggregates.Parking) error {
+func (r *ParkingRepository) SetParking(ctx context.Context, parking *aggregate.Parking) error {
 	const op = "redis.(ParkingRepository).SetParking"
 	if err := r.rds.SetJSON(ctx, parkingKeyPrefix+parking.ID.String(), parking, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -33,9 +33,9 @@ func (r *ParkingRepository) SetParking(ctx context.Context, parking *aggregates.
 	return nil
 }
 
-func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregates.Parking, error) {
+func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
 	const op = "redis.(ParkingRepository).GetParkingByID"
-	var p aggregates.Parking
+	var p aggregate.Parking
 	if err := r.rds.GetJSON(ctx, parkingKeyPrefix+id.String(), &p); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -50,7 +50,7 @@ func (r *ParkingRepository) DeleteParking(ctx context.Context, id uuid.UUID) err
 	return nil
 }
 
-func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*aggregates.Parking) error {
+func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*aggregate.Parking) error {
 	const op = "redis.(ParkingRepository).SetParkingList"
 	if err := r.rds.SetJSON(ctx, parkingOwnerKeyPrefix+ownerID.String(), parkings, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -58,9 +58,9 @@ func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUI
 	return nil
 }
 
-func (r *ParkingRepository) GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*aggregates.Parking, error) {
+func (r *ParkingRepository) GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error) {
 	const op = "redis.(ParkingRepository).GetParkingList"
-	var parkings []*aggregates.Parking
+	var parkings []*aggregate.Parking
 	if err := r.rds.GetJSON(ctx, parkingOwnerKeyPrefix+ownerID.String(), &parkings); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -77,7 +77,7 @@ func (r *ParkingRepository) DeleteParkingList(ctx context.Context, ownerID uuid.
 
 // SetExploreList caches the raw unfiltered parking list used by ExploreList.
 // exploreTTL is kept short (caller decides, typically 5m) because this list changes on any publish/delete.
-func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*aggregates.Parking, exploreTTL time.Duration) error {
+func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*aggregate.Parking, exploreTTL time.Duration) error {
 	const op = "redis.(ParkingRepository).SetExploreList"
 	if err := r.rds.SetJSON(ctx, parkingExploreKey, parkings, exploreTTL); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -85,9 +85,9 @@ func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*aggr
 	return nil
 }
 
-func (r *ParkingRepository) GetExploreList(ctx context.Context) ([]*aggregates.Parking, error) {
+func (r *ParkingRepository) GetExploreList(ctx context.Context) ([]*aggregate.Parking, error) {
 	const op = "redis.(ParkingRepository).GetExploreList"
-	var parkings []*aggregates.Parking
+	var parkings []*aggregate.Parking
 	if err := r.rds.GetJSON(ctx, parkingExploreKey, &parkings); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

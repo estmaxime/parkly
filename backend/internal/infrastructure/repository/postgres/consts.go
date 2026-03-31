@@ -59,8 +59,6 @@ var parkingColumns = []string{
 	"hourly_rate",
 	"daily_rate",
 	"minimum_booking_duration_hours",
-	"rating",
-	"total_bookings",
 	"entry_instructions",
 	"no_overnight_parking",
 	"overnight_removal_time",

@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/pkg/hasher"
@@ -18,25 +19,25 @@ import (
 )
 
 type UserRepository interface {
-	Create(ctx context.Context, user *entities.User) (uuid.UUID, error)
-	GetByID(ctx context.Context, userID entities.UserID) (*entities.User, error)
-	GetAll(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entities.User, error)
-	UpdateName(ctx context.Context, userID entities.UserID, firstName, lastName string) error
-	UpdateAvatar(ctx context.Context, userID entities.UserID, newAvatar []byte) error
-	UpdatePassword(ctx context.Context, userID entities.UserID, newPassword string) error
-	Delete(ctx context.Context, userID entities.UserID) error
-	GetByEmail(ctx context.Context, email string) (*entities.User, error)
+	Create(ctx context.Context, user *entity.User) (uuid.UUID, error)
+	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
+	GetAll(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error)
+	UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error
+	UpdateAvatar(ctx context.Context, userID entity.UserID, newAvatar []byte) error
+	UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error
+	Delete(ctx context.Context, userID entity.UserID) error
+	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 }
 
 type UserCache interface {
-	SetUser(ctx context.Context, user *entities.User) error
-	GetByID(ctx context.Context, id uuid.UUID) (*entities.User, error)
+	SetUser(ctx context.Context, user *entity.User) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 }
 
 type RefreshTokenRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, token string, deviceID string, expiresAt time.Time) error
-	GetActiveSessionsByDeviceID(ctx context.Context, deviceID string) ([]entities.Session, error)
+	GetActiveSessionsByDeviceID(ctx context.Context, deviceID string) ([]entity.Session, error)
 	RevokeByID(ctx context.Context, id uuid.UUID) error
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeByUserDevice(ctx context.Context, userID uuid.UUID, deviceID string) error
@@ -79,6 +80,7 @@ func NewUserService(
 
 func (s *userService) Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*dto.AuthResult, error) {
 	const op = "userService.Register"
+	log.Println("executing registration")
 
 	if err := validateEmail(email); err != nil {
 		return nil, errs.NewAppError("email validation failed", errs.ErrorValidationFailed, err)
@@ -93,12 +95,12 @@ func (s *userService) Register(ctx context.Context, firstname, lastname, passwor
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: hash password", op), err)
 	}
 
-	userRole, err := entities.NewUserRoleFromString(role)
+	userRole, err := entity.NewUserRoleFromString(role)
 	if err != nil {
 		return nil, errs.NewAppError("invalid user role", errs.ErrorValidationFailed, err)
 	}
 
-	user, err := entities.NewUser(firstname, lastname, hashed, email, userRole)
+	user, err := entity.NewUser(firstname, lastname, hashed, email, userRole)
 	if err != nil {
 		return nil, errs.NewAppError("failed to validate user", errs.ErrorValidationFailed, err)
 	}
@@ -108,7 +110,7 @@ func (s *userService) Register(ctx context.Context, firstname, lastname, passwor
 		return nil, errs.MapRepoError(err)
 	}
 
-	user, err = s.repo.GetByID(ctx, entities.UserID(id))
+	user, err = s.repo.GetByID(ctx, entity.UserID(id))
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: get created user", op), err)
 	}
@@ -150,8 +152,8 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 
 	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
 	if err == nil {
-		var user *entities.User
-		user, err = s.repo.GetByID(ctx, entities.UserID(userID))
+		var user *entity.User
+		user, err = s.repo.GetByID(ctx, entity.UserID(userID))
 		if err != nil {
 			return nil, errs.MapRepoError(err)
 		}
@@ -172,7 +174,7 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		return nil, errs.MapRepoError(err)
 	}
 
-	user, err := entities.NewOAuthUser(firstname, lastname, email, entities.UserRoleRegular)
+	user, err := entity.NewOAuthUser(firstname, lastname, email, entity.UserRoleRegular)
 	if err != nil {
 		return nil, errs.NewAppError("failed to create OAuth user", errs.ErrorValidationFailed, err)
 	}
@@ -186,7 +188,7 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: link oauth provider", op), linkErr)
 	}
 
-	return s.issueAuthResult(ctx, newID, entities.UserRoleRegular, deviceID)
+	return s.issueAuthResult(ctx, newID, entity.UserRoleRegular, deviceID)
 }
 
 func (s *userService) RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*dto.AuthResult, error) {
@@ -201,7 +203,7 @@ func (s *userService) RefreshTokens(ctx context.Context, refreshToken, deviceID 
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: revoke old token", op), err)
 	}
 
-	user, err := s.repo.GetByID(ctx, entities.UserID(session.UserID))
+	user, err := s.repo.GetByID(ctx, entity.UserID(session.UserID))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
@@ -232,7 +234,7 @@ func (s *userService) Logout(ctx context.Context, refreshToken, deviceID string)
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
-	if err := s.repo.Delete(ctx, entities.UserID(id)); err != nil {
+	if err := s.repo.Delete(ctx, entity.UserID(id)); err != nil {
 		return errs.MapRepoError(err)
 	}
 	if s.cache != nil {
@@ -242,14 +244,14 @@ func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.User, error) {
+func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	if s.cache != nil {
 		if cached, err := s.cache.GetByID(ctx, id); err == nil {
 			return cached, nil
 		}
 	}
 
-	user, err := s.repo.GetByID(ctx, entities.UserID(id))
+	user, err := s.repo.GetByID(ctx, entity.UserID(id))
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
@@ -259,7 +261,7 @@ func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*entities.
 	return user, nil
 }
 
-func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entities.User, error) {
+func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error) {
 	users, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
@@ -268,7 +270,7 @@ func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limi
 }
 
 func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
-	user, err := s.repo.GetByID(ctx, entities.UserID(id))
+	user, err := s.repo.GetByID(ctx, entity.UserID(id))
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
@@ -288,14 +290,14 @@ func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 }
 
 func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar []byte) error {
-	user, err := s.repo.GetByID(ctx, entities.UserID(id))
+	user, err := s.repo.GetByID(ctx, entity.UserID(id))
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
 
 	user.UpdateAvatar(newAvatar)
 
-	if err = s.repo.UpdateAvatar(ctx, entities.UserID(id), newAvatar); err != nil {
+	if err = s.repo.UpdateAvatar(ctx, entity.UserID(id), newAvatar); err != nil {
 		return errs.MapRepoError(err)
 	}
 
@@ -305,7 +307,7 @@ func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar 
 	return nil
 }
 
-func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entities.UserRole, deviceID string) (*dto.AuthResult, error) {
+func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.AuthResult, error) {
 	tokens, err := s.generateTokenPair(ctx, userID, role, deviceID)
 	if err != nil {
 		return nil, err
@@ -318,7 +320,7 @@ func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, rol
 	}, nil
 }
 
-func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entities.UserRole, deviceID string) (*dto.TokenPair, error) {
+func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.TokenPair, error) {
 	accessToken, err := token.GenerateAccessToken(userID, string(role), s.signingKey, s.accessTokenDuration)
 	if err != nil {
 		return nil, fmt.Errorf("generateTokenPair: access token: %w", err)
@@ -345,7 +347,7 @@ func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, r
 	}, nil
 }
 
-func (s *userService) resolveRefreshToken(ctx context.Context, plainToken, deviceID string) (*entities.Session, error) {
+func (s *userService) resolveRefreshToken(ctx context.Context, plainToken, deviceID string) (*entity.Session, error) {
 	records, err := s.refreshTokenRepo.GetActiveSessionsByDeviceID(ctx, deviceID)
 	if err != nil {
 		return nil, errs.EnsureAppError("failed to load active sessions", err)

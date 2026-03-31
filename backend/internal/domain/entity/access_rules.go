@@ -1,40 +1,10 @@
-package entities
+package entity
 
 import (
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"time"
 )
-
-type AccessRuleOpt func(*AccessRules) error
-
-func WithEntryInstructions(instructions string) AccessRuleOpt {
-	return func(ar *AccessRules) error {
-		ar.EntryInstructions = &instructions
-		return nil
-	}
-}
-
-func WithOvernightRemovalTime(removalTime time.Time) AccessRuleOpt {
-	return func(ar *AccessRules) error {
-		ar.OvernightRemovalTime = &removalTime
-		return nil
-	}
-}
-
-func WithCallBeforeArrivalMinutes(minutes int) AccessRuleOpt {
-	return func(ar *AccessRules) error {
-		ar.CallBeforeArrivalMinutes = &minutes
-		return nil
-	}
-}
-
-func WithEntryCode(code string) AccessRuleOpt {
-	return func(ar *AccessRules) error {
-		ar.EntryCode = &code
-		return nil
-	}
-}
 
 type AccessRules struct {
 	EntryInstructions         *string
@@ -50,19 +20,20 @@ func NewAccessRules(
 	noOvernightParking bool,
 	requiresCallBeforeArrival bool,
 	requiresEntryCode bool,
-	opts ...AccessRuleOpt,
+	entryInstructions *string,
+	callBeforeArrivalMinutes *int,
+	entryCode *string,
+	overnightRemovalTime *time.Time,
 ) (*AccessRules, error) {
 	const op = "entities.NewAccessRules"
 	rules := &AccessRules{
 		NoOvernightParking:        noOvernightParking,
 		RequiresCallBeforeArrival: requiresCallBeforeArrival,
 		RequiresEntryCode:         requiresEntryCode,
-	}
-
-	for _, opt := range opts {
-		if err := opt(rules); err != nil {
-			return nil, err
-		}
+		EntryInstructions:         entryInstructions,
+		CallBeforeArrivalMinutes:  callBeforeArrivalMinutes,
+		EntryCode:                 entryCode,
+		OvernightRemovalTime:      overnightRemovalTime,
 	}
 
 	if err := rules.validate(); err != nil {

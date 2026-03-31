@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"go.uber.org/zap"
 	"net/http"
 
@@ -13,7 +13,7 @@ import (
 )
 
 type ParkingPhotoService interface {
-	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregates.ParkingPhoto, error)
+	AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregate.ParkingPhoto, error)
 	UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
 	DeletePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID) error
 }

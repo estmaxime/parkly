@@ -1,8 +1,8 @@
-package aggregates
+package aggregate
 
 import (
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"github.com/google/uuid"
 )
@@ -10,13 +10,13 @@ import (
 // ParkingPhoto stores image data associated with a parking listing.
 type ParkingPhoto struct {
 	ID        uuid.UUID
-	ParkingID entities.ParkingID
+	ParkingID entity.ParkingID
 	Image     []byte
 	IsCover   bool
 	SortOrder int
 }
 
-func NewParkingPhoto(parkingID entities.ParkingID, image []byte, isCover bool, sortOrder int) (*ParkingPhoto, error) {
+func NewParkingPhoto(parkingID entity.ParkingID, image []byte, isCover bool, sortOrder int) (*ParkingPhoto, error) {
 	photo := &ParkingPhoto{
 		ID:        uuid.New(),
 		ParkingID: parkingID,

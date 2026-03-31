@@ -59,3 +59,23 @@ func ErrInvalidRefreshToken(err error) *AppError {
 func ErrBookingNotFound(msg string) *AppError {
 	return NewAppError(msg, ErrorBookingNotFound, nil)
 }
+
+func ErrInvalidParkingPricing(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidParkingPricing, nil)
+}
+
+func ErrInvalidOvernightRemovalTime(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidParkingOvernightRemovalTime, nil)
+}
+
+func ErrInvalidLocation(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidLocation, nil)
+}
+
+func ErrInvalidVehicleSize(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidVehicleSize, nil)
+}
+
+func ErrInvalidSpotType(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidSpotType, nil)
+}

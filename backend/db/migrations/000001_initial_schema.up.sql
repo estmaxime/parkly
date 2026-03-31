@@ -56,8 +56,6 @@ create table parking (
     hourly_rate numeric(10, 2),
     daily_rate numeric(10, 2),
     minimum_booking_duration_hours integer not null default 1 check (minimum_booking_duration_hours >= 1),
-    rating numeric(2, 1) check (rating is null or (rating >= 0 and rating <= 5)),
-    total_bookings integer not null default 0 check (total_bookings >= 0),
     entry_instructions text,
     no_overnight_parking boolean not null default false,
     overnight_removal_time time,
@@ -67,6 +65,7 @@ create table parking (
     entry_code varchar(4),
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
+    deleted_at timestamp with time zone,
     constraint at_least_one_rate check (hourly_rate is not null or daily_rate is not null)
 );
 

@@ -1,8 +1,8 @@
 package dto
 
-import "github.com/PureTeamLead/parkly/internal/domain/entities"
+import "github.com/PureTeamLead/parkly/internal/domain/entity"
 
 type UserFilter struct {
 	SearchQuery *string
-	Role        *entities.UserRole
+	Role        *entity.UserRole
 }

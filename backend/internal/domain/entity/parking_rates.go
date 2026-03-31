@@ -1,23 +1,9 @@
-package entities
+package entity
 
 import (
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
-
-type ParkingRateOpt func(*ParkingRate)
-
-func WithHourlyRate(hourlyRate float64) ParkingRateOpt {
-	return func(r *ParkingRate) {
-		r.HourlyRate = &hourlyRate
-	}
-}
-
-func WithDailyRate(dailyRate float64) ParkingRateOpt {
-	return func(r *ParkingRate) {
-		r.DailyRate = &dailyRate
-	}
-}
 
 type ParkingRate struct {
 	HourlyRate                  *float64
@@ -25,14 +11,12 @@ type ParkingRate struct {
 	MinimumBookingDurationHours int
 }
 
-func NewParkingRates(minimumBookingDurationHours int, opts ...ParkingRateOpt) (*ParkingRate, error) {
+func NewParkingRates(minimumBookingDurationHours int, hourlyRate, dailyRate *float64) (*ParkingRate, error) {
 	const op = "entities.NewParkingRates"
 	rates := &ParkingRate{
 		MinimumBookingDurationHours: minimumBookingDurationHours,
-	}
-
-	for _, opt := range opts {
-		opt(rates)
+		HourlyRate:                  hourlyRate,
+		DailyRate:                   dailyRate,
 	}
 
 	if err := rates.validate(); err != nil {

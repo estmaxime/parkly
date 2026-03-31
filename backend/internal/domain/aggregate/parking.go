@@ -1,54 +1,45 @@
-package aggregates
+package aggregate
 
 import (
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"time"
 )
 
 // TODO: implement rating + total bookings in application layer
 
-type ParkingOpt func(*Parking)
-
-func WithDescription(description string) ParkingOpt {
-	return func(p *Parking) {
-		p.Description = &description
-	}
-}
-
 // Parking represents a rentable parking spot listed by an owner.
 type Parking struct {
-	ID             entities.ParkingID
-	OwnerID        entities.UserID
+	ID             entity.ParkingID
+	OwnerID        entity.UserID
 	Title          string
 	Description    *string
-	Location       *entities.Location
-	SpotType       entities.SpotType
-	MaxVehicleSize entities.VehicleSize
-	Rate           entities.ParkingRate
-	//Rating                    *float64
-	//TotalBookings int
-	Rules     *entities.AccessRules
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Location       *entity.Location
+	SpotType       entity.SpotType
+	MaxVehicleSize entity.VehicleSize
+	Rate           entity.ParkingRate
+	Rules          *entity.AccessRules
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 func NewParking(
-	ownerID entities.UserID,
+	ownerID entity.UserID,
 	title string,
-	spotType entities.SpotType,
-	maxVehicleSize entities.VehicleSize,
-	location *entities.Location,
-	rules *entities.AccessRules,
-	rate *entities.ParkingRate,
-	opts ...ParkingOpt,
+	description *string,
+	spotType entity.SpotType,
+	maxVehicleSize entity.VehicleSize,
+	location *entity.Location,
+	rules *entity.AccessRules,
+	rate *entity.ParkingRate,
 ) (*Parking, error) {
 	const op = "aggregates.NewParking"
 	p := &Parking{
-		ID:             entities.NewParkingID(),
+		ID:             entity.NewParkingID(),
 		OwnerID:        ownerID,
 		Title:          title,
+		Description:    description,
 		SpotType:       spotType,
 		MaxVehicleSize: maxVehicleSize,
 		Location:       location,
@@ -56,10 +47,6 @@ func NewParking(
 		Rate:           *rate,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
-	}
-
-	for _, opt := range opts {
-		opt(p)
 	}
 
 	if err := p.validate(); err != nil {
@@ -80,29 +67,29 @@ func (p *Parking) UpdateDescription(description string) {
 	p.UpdatedAt = time.Now()
 }
 
-func (p *Parking) UpdateLocation(location *entities.Location) {
+func (p *Parking) UpdateLocation(location *entity.Location) {
 	p.Location = location
 	p.UpdatedAt = time.Now()
 }
 
-func (p *Parking) UpdateSpotType(spotType entities.SpotType) error {
+func (p *Parking) UpdateSpotType(spotType entity.SpotType) error {
 	p.SpotType = spotType
 	p.UpdatedAt = time.Now()
 	return p.validate()
 }
 
-func (p *Parking) UpdateMaxVehicleSize(maxVehicleSize entities.VehicleSize) error {
+func (p *Parking) UpdateMaxVehicleSize(maxVehicleSize entity.VehicleSize) error {
 	p.MaxVehicleSize = maxVehicleSize
 	p.UpdatedAt = time.Now()
 	return p.validate()
 }
 
-func (p *Parking) UpdateRate(rate *entities.ParkingRate) {
+func (p *Parking) UpdateRate(rate *entity.ParkingRate) {
 	p.Rate = *rate
 	p.UpdatedAt = time.Now()
 }
 
-func (p *Parking) UpdateAccessRules(rules *entities.AccessRules) {
+func (p *Parking) UpdateAccessRules(rules *entity.AccessRules) {
 	p.Rules = rules
 	p.UpdatedAt = time.Now()
 }

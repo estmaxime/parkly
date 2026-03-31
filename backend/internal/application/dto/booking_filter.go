@@ -1,14 +1,14 @@
 package dto
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"time"
 )
 
 type BookingFilter struct {
-	Status    *entities.BookingStatus
+	Status    *entity.BookingStatus
 	StartTime *time.Time
 	EndTime   *time.Time
-	UserID    *entities.UserID
-	ParkingID *entities.ParkingID
+	UserID    *entity.UserID
+	ParkingID *entity.ParkingID
 }

@@ -1,8 +1,8 @@
-package aggregates
+package aggregate
 
 import (
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"time"
 )
@@ -17,26 +17,26 @@ func ReviewWithDescription(description string) ReviewOpt {
 
 // Review captures user feedback and rating for a parking spot.
 type Review struct {
-	ID          entities.ReviewID
-	ParkingID   entities.ParkingID
-	UserID      entities.UserID
+	ID          entity.ReviewID
+	ParkingID   entity.ParkingID
+	UserID      entity.UserID
 	Rating      int
 	Description *string
-	Perks       entities.ParkingPerks
+	Perks       entity.ParkingPerks
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
 
 func NewReview(
-	parkingID entities.ParkingID,
-	userID entities.UserID,
+	parkingID entity.ParkingID,
+	userID entity.UserID,
 	rating int,
-	perks entities.ParkingPerks,
+	perks entity.ParkingPerks,
 	opts ...ReviewOpt,
 ) (*Review, error) {
 	const op = "aggregates.NewReview"
 	r := &Review{
-		ID:        entities.NewReviewID(),
+		ID:        entity.NewReviewID(),
 		ParkingID: parkingID,
 		UserID:    userID,
 		Rating:    rating,

@@ -5,22 +5,22 @@ import (
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregates"
-	"github.com/PureTeamLead/parkly/internal/domain/entities"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
 type BookingFilter struct {
-	Status    *entities.BookingStatus `json:"omitempty,status"`
-	StartTime *time.Time              `json:"omitempty,start_time"`
-	EndTime   *time.Time              `json:"omitempty,end_time"`
-	UserID    *entities.UserID        `json:"omitempty,user_id"`
-	ParkingID *entities.ParkingID     `json:"omitempty,parking_id"`
+	Status    *entity.BookingStatus `json:"omitempty,status"`
+	StartTime *time.Time            `json:"omitempty,start_time"`
+	EndTime   *time.Time            `json:"omitempty,end_time"`
+	UserID    *entity.UserID        `json:"omitempty,user_id"`
+	ParkingID *entity.ParkingID     `json:"omitempty,parking_id"`
 }
 
-func NewBookingFilter(status *entities.BookingStatus,
+func NewBookingFilter(status *entity.BookingStatus,
 	startTime, endTime *time.Time,
-	userID *entities.UserID, parkingID *entities.ParkingID) (*BookingFilter, error) {
+	userID *entity.UserID, parkingID *entity.ParkingID) (*BookingFilter, error) {
 	filter := &BookingFilter{
 		Status:    status,
 		StartTime: startTime,
@@ -55,7 +55,7 @@ type BookingDTO struct {
 	DeletedAt  sql.NullTime `json:"deleted_at"`
 }
 
-func FromBookingEntity(b *aggregates.Booking) *BookingDTO {
+func FromBookingEntity(b *aggregate.Booking) *BookingDTO {
 	return &BookingDTO{
 		ID:         b.ID.UUID(),
 		ParkingID:  b.ParkingID.UUID(),
@@ -69,16 +69,16 @@ func FromBookingEntity(b *aggregates.Booking) *BookingDTO {
 	}
 }
 
-func (dto *BookingDTO) ToEntity() (*aggregates.Booking, error) {
-	bookingID := entities.BookingID(dto.ID)
+func (dto *BookingDTO) ToEntity() (*aggregate.Booking, error) {
+	bookingID := entity.BookingID(dto.ID)
 
-	parkingID := entities.ParkingID(dto.ParkingID)
+	parkingID := entity.ParkingID(dto.ParkingID)
 
-	userID := entities.UserID(dto.UserID)
+	userID := entity.UserID(dto.UserID)
 
-	status := entities.BookingStatus(dto.Status)
+	status := entity.BookingStatus(dto.Status)
 
-	return &aggregates.Booking{
+	return &aggregate.Booking{
 		ID:         bookingID,
 		ParkingID:  parkingID,
 		UserID:     userID,
