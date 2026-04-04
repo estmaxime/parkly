@@ -2,9 +2,10 @@ $kind: collection
 name: Parkly - Parkings API
 description: Requests for testing parking endpoints.
 variables:
-  - key: baseUrl
-    value: 'http://127.0.0.1:8080'
-  - key: ownerId
-    value: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
-  - key: parkingId
-    value: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+  baseUrl: http://127.0.0.1:8080
+  ownerId: ""
+  parkingId: ""
+  accessToken: ""
+  refreshToken: ""
+  userId: ""
+  userRole: ""

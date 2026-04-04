@@ -3,23 +3,34 @@ name: Create Parking Listing
 method: POST
 url: '{{baseUrl}}/api/parkings'
 order: 3000
-description: Create a new parking listing.
+description: Create a new parking listing. Multipart/form-data. Repeat "images" for multiple photos (optional, max 5). JWT user must match owner_id.
 headers:
-  - key: Content-Type
-    value: application/json
   - key: Authorization
     value: Bearer {{accessToken}}
 body:
-  type: json
-  content: |-
-    {
-      "owner_id": "{{ownerId}}",
-      "title": "Main Street Garage",
-      "description": "Covered spot near city center",
-      "spot_type": "garage",
-      "max_vehicle_size": "suv",
-      "hourly_rate": 3.5
-    }
+  type: formdata
+  content:
+    - key: owner_id
+      type: text
+      value: '{{ownerId}}'
+    - key: title
+      type: text
+      value: 'Main Street Garage'
+    - key: description
+      type: text
+      value: 'Covered spot near city center'
+    - key: spot_type
+      type: text
+      value: garage
+    - key: max_vehicle_size
+      type: text
+      value: suv
+    - key: hourly_rate
+      type: text
+      value: '3.5'
+    - key: images
+      type: file
+      src: []
 scripts:
   - type: afterResponse
     language: text/javascript

@@ -14,6 +14,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type parkingRepo struct {
@@ -24,22 +25,50 @@ func NewParkingRepository(db *postgres.DB) *parkingRepo {
 	return &parkingRepo{db: db}
 }
 
-func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregate.Parking) error {
+func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregate.Parking, photos []*aggregate.ParkingPhoto) error {
 	const op = "postgres.(parkingRepository).CreateParking"
-	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 
-	query, args, err := r.db.Builder.
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("%s: begin tx: %w", op, err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
+	parkingQuery, parkingArgs, err := r.db.Builder.
 		Insert(parkingTable).
 		Columns(parkingColumns...).
 		Values(parkingDTO.Values()...).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("%s: build create parking %s query: %w", op, parking.ID, err)
+		return fmt.Errorf("%s: build insert parking query: %w", op, err)
+	}
+	if _, err = tx.Exec(ctx, parkingQuery, parkingArgs...); err != nil {
+		return fmt.Errorf("%s: insert parking: %w", op, err)
 	}
 
-	_, err = r.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: create parking %s: %w", op, parking.ID, err)
+	for _, photo := range photos {
+		photoDTO := dto.ParkingPhotoDBDTOFromEntity(photo)
+		photoQuery, photoArgs, qErr := r.db.Builder.
+			Insert(parkingPhotoTable).
+			Columns(parkingPhotoColumns...).
+			Values(photoDTO.ID, photoDTO.ParkingID, photoDTO.Image, photoDTO.IsCover, photoDTO.SortOrder).
+			ToSql()
+		if qErr != nil {
+			err = fmt.Errorf("%s: build insert photo query: %w", op, qErr)
+			return err
+		}
+		if _, err = tx.Exec(ctx, photoQuery, photoArgs...); err != nil {
+			return fmt.Errorf("%s: insert photo %s: %w", op, photo.ID, err)
+		}
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit tx: %w", op, err)
 	}
 	return nil
 }

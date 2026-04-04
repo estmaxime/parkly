@@ -27,4 +27,7 @@ scripts:
       const attached = json.attached || {};
       if (attached.access_token) pm.collectionVariables.set("accessToken", attached.access_token);
       if (attached.refresh_token) pm.collectionVariables.set("refreshToken", attached.refresh_token);
-
+      if (attached.user_id) {
+        pm.collectionVariables.set("userId", attached.user_id);
+        pm.collectionVariables.set("ownerId", attached.user_id);
+      }

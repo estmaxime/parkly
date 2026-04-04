@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -16,6 +17,7 @@ type ParkingPhotoRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error)
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error)
 	Update(ctx context.Context, photo *aggregate.ParkingPhoto) error
+	UpdateAll(ctx context.Context, photos []*aggregate.ParkingPhoto) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
 }
@@ -136,6 +138,46 @@ func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 		}
 	}
 
+	return nil
+}
+
+// ReorderPhotos atomically reorders photos for a parking listing.
+// photoIDs is the desired display order; position 0 becomes the cover.
+// Every ID must belong to the specified parking.
+func (s *parkingPhotoService) ReorderPhotos(ctx context.Context, ownerID, parkingID uuid.UUID, photoIDs []uuid.UUID) error {
+	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
+		return err
+	}
+
+	existing, err := s.photos.GetByParkingID(ctx, parkingID)
+	if err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	byID := make(map[uuid.UUID]*aggregate.ParkingPhoto, len(existing))
+	for _, p := range existing {
+		byID[p.ID] = p
+	}
+
+	if len(photoIDs) != len(existing) {
+		return errs.ErrValidationFailed(fmt.Sprintf("photo_ids must contain all %d photos for this parking", len(existing)))
+	}
+
+	updated := make([]*aggregate.ParkingPhoto, 0, len(photoIDs))
+	for i, id := range photoIDs {
+		p, ok := byID[id]
+		if !ok {
+			return errs.ErrPhotoNotBelonging(fmt.Sprintf("photo %s does not belong to parking %s", id, parkingID))
+		}
+		p.SortOrder = i + 1
+		p.IsCover = i == 0
+		updated = append(updated, p)
+	}
+
+	if err = s.photos.UpdateAll(ctx, updated); err != nil {
+		return errs.MapRepoError(err)
+	}
+	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
 	return nil
 }
 

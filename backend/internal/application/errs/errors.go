@@ -83,3 +83,7 @@ func ErrInvalidSpotType(msg string) *AppError {
 func ErrInvalidUserRole(msg string) *AppError {
 	return NewAppError(msg, ErrorInvalidUserRole, nil)
 }
+
+func ErrValidationFailed(msg string) *AppError {
+	return NewAppError(msg, ErrorValidationFailed, nil)
+}

@@ -1,9 +1,10 @@
 package http_server
 
 import (
+	"net/http"
+
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/pkg/validation"
-	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
 	"github.com/labstack/echo/v4"
@@ -46,6 +47,7 @@ type ParkingPhotoHandler interface {
 	AddParkingPhoto(c echo.Context) error
 	UpdateParkingPhoto(c echo.Context) error
 	DeleteParkingPhoto(c echo.Context) error
+	ReorderParkingPhotos(c echo.Context) error
 }
 
 type ReviewHandler interface {
@@ -214,6 +216,7 @@ func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
 	g.PATCH("", r.parkingPhotoHandler.UpdateParkingPhoto)
 	g.DELETE("", r.parkingPhotoHandler.DeleteParkingPhoto)
+	g.PUT("/order", r.parkingPhotoHandler.ReorderParkingPhotos)
 }
 
 func (r *Router) initAdminRoutes(api *echo.Group) {

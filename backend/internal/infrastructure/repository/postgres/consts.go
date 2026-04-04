@@ -38,7 +38,7 @@ const (
 
 // OAuth
 const (
-	oauthTable           = "oauth_accounts"
+	oauthTable           = "oauth_providers"
 	providerColumn       = "provider"
 	providerUserIDColumn = "provider_user_id"
 )

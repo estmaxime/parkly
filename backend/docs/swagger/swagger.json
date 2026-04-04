@@ -1,26 +1,6 @@
 {
     "components": {
         "schemas": {
-            "request.AddParkingPhoto": {
-                "properties": {
-                    "image": {
-                        "items": {
-                            "type": "integer"
-                        },
-                        "minItems": 1,
-                        "type": "array",
-                        "uniqueItems": false
-                    },
-                    "owner_id": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "image",
-                    "owner_id"
-                ],
-                "type": "object"
-            },
             "request.ChangeBookingStatus": {
                 "properties": {
                     "status": {
@@ -66,137 +46,13 @@
                 ],
                 "type": "object"
             },
-            "request.CreateParking": {
-                "properties": {
-                    "description": {
-                        "maxLength": 2000,
-                        "type": "string"
-                    },
-                    "location": {
-                        "$ref": "#/components/schemas/request.CreateParkingLocation"
-                    },
-                    "max_vehicle_size": {
-                        "enum": [
-                            "compact",
-                            "suv",
-                            "van"
-                        ],
-                        "type": "string"
-                    },
-                    "owner_id": {
-                        "type": "string"
-                    },
-                    "pricing": {
-                        "$ref": "#/components/schemas/request.CreateParkingPricing"
-                    },
-                    "rules": {
-                        "$ref": "#/components/schemas/request.CreateParkingRules"
-                    },
-                    "spot_type": {
-                        "enum": [
-                            "driveway",
-                            "garage",
-                            "street"
-                        ],
-                        "type": "string"
-                    },
-                    "title": {
-                        "maxLength": 120,
-                        "minLength": 1,
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "location",
-                    "max_vehicle_size",
-                    "owner_id",
-                    "pricing",
-                    "spot_type",
-                    "title"
-                ],
-                "type": "object"
-            },
-            "request.CreateParkingLocation": {
-                "properties": {
-                    "address": {
-                        "maxLength": 255,
-                        "minLength": 1,
-                        "type": "string"
-                    },
-                    "latitude": {
-                        "maximum": 90,
-                        "minimum": -90,
-                        "type": "number"
-                    },
-                    "longitude": {
-                        "maximum": 180,
-                        "minimum": -180,
-                        "type": "number"
-                    }
-                },
-                "required": [
-                    "address",
-                    "latitude",
-                    "longitude"
-                ],
-                "type": "object"
-            },
-            "request.CreateParkingPricing": {
-                "properties": {
-                    "daily_rate": {
-                        "type": "number"
-                    },
-                    "hourly_rate": {
-                        "type": "number"
-                    },
-                    "minimum_booking_duration_hours": {
-                        "minimum": 0,
-                        "type": "integer"
-                    }
-                },
-                "type": "object"
-            },
-            "request.CreateParkingRules": {
-                "properties": {
-                    "call_before_arrival_minutes": {
-                        "minimum": 0,
-                        "type": "integer"
-                    },
-                    "entry_code": {
-                        "maxLength": 64,
-                        "minLength": 1,
-                        "type": "string"
-                    },
-                    "entry_instructions": {
-                        "maxLength": 500,
-                        "type": "string"
-                    },
-                    "no_overnight_parking": {
-                        "type": "boolean"
-                    },
-                    "overnight_removal_time": {
-                        "type": "string"
-                    },
-                    "requires_call_before_arrival": {
-                        "type": "boolean"
-                    },
-                    "requires_entry_code": {
-                        "type": "boolean"
-                    }
-                },
-                "type": "object"
-            },
             "request.DeleteParkingPhoto": {
                 "properties": {
-                    "owner_id": {
-                        "type": "string"
-                    },
                     "photo_id": {
                         "type": "string"
                     }
                 },
                 "required": [
-                    "owner_id",
                     "photo_id"
                 ],
                 "type": "object"
@@ -351,6 +207,23 @@
                 ],
                 "type": "object"
             },
+            "request.ReorderParkingPhotos": {
+                "properties": {
+                    "photo_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 5,
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "photo_ids"
+                ],
+                "type": "object"
+            },
             "request.UpdateName": {
                 "properties": {
                     "firstname": {
@@ -440,9 +313,6 @@
                     "is_cover": {
                         "type": "boolean"
                     },
-                    "owner_id": {
-                        "type": "string"
-                    },
                     "photo_id": {
                         "type": "string"
                     },
@@ -452,7 +322,6 @@
                     }
                 },
                 "required": [
-                    "owner_id",
                     "photo_id"
                 ],
                 "type": "object"
@@ -1673,25 +1542,98 @@
                 ]
             },
             "post": {
-                "description": "Creates a new parking listing for an owner.",
+                "description": "Creates a new parking listing. Accepts multipart/form-data. Requires 1–5 images. JWT user ID must match owner_id.",
                 "requestBody": {
                     "content": {
-                        "application/json": {
+                        "application/x-www-form-urlencoded": {
                             "schema": {
                                 "oneOf": [
                                     {
-                                        "type": "object"
+                                        "title": "owner_id",
+                                        "type": "string"
                                     },
                                     {
-                                        "$ref": "#/components/schemas/request.CreateParking",
-                                        "summary": "request",
-                                        "description": "Create parking payload"
+                                        "title": "title",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "description",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "spot_type",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "max_vehicle_size",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "address",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "latitude",
+                                        "type": "number"
+                                    },
+                                    {
+                                        "title": "longitude",
+                                        "type": "number"
+                                    },
+                                    {
+                                        "title": "hourly_rate",
+                                        "type": "number"
+                                    },
+                                    {
+                                        "title": "daily_rate",
+                                        "type": "number"
+                                    },
+                                    {
+                                        "title": "minimum_booking_duration_hours",
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "title": "no_overnight_parking",
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "title": "overnight_removal_time",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "requires_call_before_arrival",
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "title": "call_before_arrival_minutes",
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "title": "requires_entry_code",
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "title": "entry_code",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "entry_instructions",
+                                        "type": "string"
+                                    },
+                                    {
+                                        "title": "images",
+                                        "type": "file"
                                     }
                                 ]
                             }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object"
+                            }
                         }
                     },
-                    "description": "Create parking payload",
+                    "description": "Owner ID (UUID) | Title | Description | Spot type (driveway|garage|street) | Max vehicle size (compact|suv|van) | Address | Latitude | Longitude | Hourly rate | Daily rate | Minimum booking duration hours | No overnight parking | Overnight removal time (RFC3339) | Requires call before arrival | Call before arrival minutes | Requires entry code | Entry code | Entry instructions | Photo files (1–5, repeat for multiple)",
                     "required": true
                 },
                 "responses": {
@@ -1724,6 +1666,16 @@
                             }
                         },
                         "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
                     },
                     "500": {
                         "content": {
@@ -2499,7 +2451,7 @@
         },
         "/parkings/{parking_id}/photos": {
             "delete": {
-                "description": "Deletes a parking photo.",
+                "description": "Deletes a photo. If the deleted photo was the cover, the cover is reassigned to the first remaining photo.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -2522,13 +2474,13 @@
                                     {
                                         "$ref": "#/components/schemas/request.DeleteParkingPhoto",
                                         "summary": "request",
-                                        "description": "Delete photo payload (includes owner_id and photo_id)"
+                                        "description": "Delete payload"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Delete photo payload (includes owner_id and photo_id)",
+                    "description": "Delete payload",
                     "required": true
                 },
                 "responses": {
@@ -2551,6 +2503,16 @@
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     },
                     "403": {
                         "content": {
@@ -2590,11 +2552,11 @@
                 ],
                 "summary": "Delete parking photo",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             },
             "patch": {
-                "description": "Updates cover flag or sort order for a parking photo.",
+                "description": "Updates is_cover and/or sort_order for a photo. Does not replace the image bytes. Setting is_cover=true clears the previous cover.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -2617,13 +2579,13 @@
                                     {
                                         "$ref": "#/components/schemas/request.UpdateParkingPhoto",
                                         "summary": "request",
-                                        "description": "Update photo payload (includes owner_id and photo_id)"
+                                        "description": "Update payload"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Update photo payload (includes owner_id and photo_id)",
+                    "description": "Update payload",
                     "required": true
                 },
                 "responses": {
@@ -2646,6 +2608,16 @@
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     },
                     "403": {
                         "content": {
@@ -2683,13 +2655,13 @@
                         "parkly_access": []
                     }
                 ],
-                "summary": "Update parking photo",
+                "summary": "Update parking photo metadata",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             },
             "post": {
-                "description": "Adds a photo to a parking listing.",
+                "description": "Uploads a new photo for a parking listing. Accepts multipart/form-data with a single \"image\" file part. The first photo automatically becomes the cover. Maximum 5 photos per listing.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -2703,22 +2675,19 @@
                 ],
                 "requestBody": {
                     "content": {
-                        "application/json": {
+                        "application/x-www-form-urlencoded": {
                             "schema": {
-                                "oneOf": [
-                                    {
-                                        "type": "object"
-                                    },
-                                    {
-                                        "$ref": "#/components/schemas/request.AddParkingPhoto",
-                                        "summary": "request",
-                                        "description": "Add photo payload (includes owner_id)"
-                                    }
-                                ]
+                                "title": "image",
+                                "type": "file"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object"
                             }
                         }
                     },
-                    "description": "Add photo payload (includes owner_id)",
+                    "description": "Image file",
                     "required": true
                 },
                 "responses": {
@@ -2730,7 +2699,7 @@
                                 }
                             }
                         },
-                        "description": "Created"
+                        "description": "Photo created"
                     },
                     "400": {
                         "content": {
@@ -2741,6 +2710,16 @@
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
                     },
                     "403": {
                         "content": {
@@ -2770,7 +2749,114 @@
                 ],
                 "summary": "Add parking photo",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
+                ]
+            }
+        },
+        "/parkings/{parking_id}/photos/order": {
+            "put": {
+                "description": "Atomically sets the display order and cover photo for all photos of a parking listing. The photo_ids array must contain every photo ID for the parking in the desired order. Position 0 becomes the cover.",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.ReorderParkingPhotos",
+                                        "summary": "request",
+                                        "description": "Ordered list of all photo IDs"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "Ordered list of all photo IDs",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Reordered"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Reorder parking photos",
+                "tags": [
+                    "Parking Photos"
                 ]
             }
         },
