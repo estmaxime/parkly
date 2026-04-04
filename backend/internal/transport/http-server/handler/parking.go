@@ -3,17 +3,19 @@ package handler
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"go.uber.org/zap"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"go.uber.org/zap"
 )
 
 type ParkingService interface {
@@ -105,64 +107,204 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 // CreateParkingListing godoc
 //
 //	@Summary		Create parking listing
-//	@Description	Creates a new parking listing for an owner.
+//	@Description	Creates a new parking listing. Accepts multipart/form-data. Requires 1–5 images. JWT user ID must match owner_id.
 //	@Tags			Parkings
-//	@Accept			json
+//	@Accept			multipart/form-data
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			request	body		request.CreateParking		true	"Create parking payload"
+//	@Param			owner_id						formData	string	true	"Owner ID (UUID)"
+//	@Param			title							formData	string	true	"Title"
+//	@Param			description						formData	string	false	"Description"
+//	@Param			spot_type						formData	string	true	"Spot type (driveway|garage|street)"
+//	@Param			max_vehicle_size				formData	string	true	"Max vehicle size (compact|suv|van)"
+//	@Param			address							formData	string	true	"Address"
+//	@Param			latitude						formData	number	true	"Latitude"
+//	@Param			longitude						formData	number	true	"Longitude"
+//	@Param			hourly_rate						formData	number	false	"Hourly rate"
+//	@Param			daily_rate						formData	number	false	"Daily rate"
+//	@Param			minimum_booking_duration_hours	formData	integer	false	"Minimum booking duration hours"
+//	@Param			no_overnight_parking			formData	boolean	false	"No overnight parking"
+//	@Param			overnight_removal_time			formData	string	false	"Overnight removal time (RFC3339)"
+//	@Param			requires_call_before_arrival	formData	boolean	false	"Requires call before arrival"
+//	@Param			call_before_arrival_minutes		formData	integer	false	"Call before arrival minutes"
+//	@Param			requires_entry_code				formData	boolean	false	"Requires entry code"
+//	@Param			entry_code						formData	string	false	"Entry code"
+//	@Param			entry_instructions				formData	string	false	"Entry instructions"
+//	@Param			images							formData	file	true	"Photo files (1–5, repeat for multiple)"
 //	@Success		201		{object}	response.Response		"Created"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings [post]
 func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingListing")
-	var req request.CreateParking
-	if err := c.Bind(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
-	}
-	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
-	}
 
-	ownerID, err := uuid.Parse(strings.TrimSpace(req.OwnerID))
+	ownerID, err := uuid.Parse(strings.TrimSpace(c.FormValue("owner_id")))
 	if err != nil {
 		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
+	if err = requireJWTOwner(c, ownerID); err != nil {
+		logging.Warn("forbidden: jwt user does not match owner_id", zap.Error(err), zap.String("owner_id", ownerID.String()))
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	}
+
+	title := strings.TrimSpace(c.FormValue("title"))
+	if title == "" {
+		return badRequest(c, logging, fmt.Errorf("title is required"), "title is required")
+	}
+
+	spotType := strings.TrimSpace(c.FormValue("spot_type"))
+	maxVehicleSize := strings.TrimSpace(c.FormValue("max_vehicle_size"))
+
+	address := strings.TrimSpace(c.FormValue("address"))
+	if address == "" {
+		return badRequest(c, logging, fmt.Errorf("address is required"), "address is required")
+	}
+	latitude, err := parseRequiredFloat(c.FormValue("latitude"), "latitude")
+	if err != nil {
+		return badRequest(c, logging, err, err.Error())
+	}
+	longitude, err := parseRequiredFloat(c.FormValue("longitude"), "longitude")
+	if err != nil {
+		return badRequest(c, logging, err, err.Error())
+	}
+
+	hourlyRate, err := parseOptionalFloat(c.FormValue("hourly_rate"), "hourly_rate")
+	if err != nil {
+		return badRequest(c, logging, err, err.Error())
+	}
+	dailyRate, err := parseOptionalFloat(c.FormValue("daily_rate"), "daily_rate")
+	if err != nil {
+		return badRequest(c, logging, err, err.Error())
+	}
+	if !atLeastOneRateProvided(hourlyRate, dailyRate) {
+		e := fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
+		return badRequest(c, logging, e, e.Error())
+	}
+
+	minDuration := 0
+	if v := strings.TrimSpace(c.FormValue("minimum_booking_duration_hours")); v != "" {
+		n, parseErr := strconv.Atoi(v)
+		if parseErr != nil {
+			return badRequest(c, logging, parseErr, "minimum_booking_duration_hours must be an integer")
+		}
+		minDuration = n
+	}
+
+	noOvernight := c.FormValue("no_overnight_parking") == "true"
+	reqCall := c.FormValue("requires_call_before_arrival") == "true"
+	reqCode := c.FormValue("requires_entry_code") == "true"
+
+	var callMinutes *int
+	if v := strings.TrimSpace(c.FormValue("call_before_arrival_minutes")); v != "" {
+		n, parseErr := strconv.Atoi(v)
+		if parseErr != nil {
+			return badRequest(c, logging, parseErr, "call_before_arrival_minutes must be an integer")
+		}
+		callMinutes = &n
+	}
+
+	var overnightRemovalTime *string
+	if v := strings.TrimSpace(c.FormValue("overnight_removal_time")); v != "" {
+		overnightRemovalTime = &v
+	}
+	var entryCode *string
+	if v := strings.TrimSpace(c.FormValue("entry_code")); v != "" {
+		entryCode = &v
+	}
+	var entryInstructions *string
+	if v := strings.TrimSpace(c.FormValue("entry_instructions")); v != "" {
+		entryInstructions = &v
+	}
+
+	var description *string
+	if v := strings.TrimSpace(c.FormValue("description")); v != "" {
+		description = &v
+	}
+
+	images, err := readMultipartImages(c)
+	if err != nil {
+		return badRequest(c, logging, err, err.Error())
+	}
+
 	in := dto.CreateListingInput{
-		Title:          strings.TrimSpace(req.Title),
-		Description:    req.Description,
-		SpotType:       req.SpotType,
-		MaxVehicleSize: req.MaxVehicleSize,
+		Title:          title,
+		Description:    description,
+		SpotType:       spotType,
+		MaxVehicleSize: maxVehicleSize,
 		Location: dto.LocationInput{
-			Address:   strings.TrimSpace(req.Location.Address),
-			Latitude:  req.Location.Latitude,
-			Longitude: req.Location.Longitude,
+			Address:   address,
+			Latitude:  latitude,
+			Longitude: longitude,
 		},
 		Pricing: dto.PricingInput{
-			HourlyRate:                  req.Pricing.HourlyRate,
-			DailyRate:                   req.Pricing.DailyRate,
-			MinimumBookingDurationHours: req.Pricing.MinimumBookingDurationHours,
+			HourlyRate:                  hourlyRate,
+			DailyRate:                   dailyRate,
+			MinimumBookingDurationHours: minDuration,
 		},
 		Rules: dto.RulesInput{
-			NoOvernightParking:        req.Rules.NoOvernightParking,
-			OvernightRemovalTime:      req.Rules.OvernightRemovalTime,
-			RequiresCallBeforeArrival: req.Rules.RequiresCallBeforeArrival,
-			CallBeforeArrivalMinutes:  req.Rules.CallBeforeArrivalMinutes,
-			RequiresEntryCode:         req.Rules.RequiresEntryCode,
-			EntryCode:                 req.Rules.EntryCode,
-			EntryInstructions:         req.Rules.EntryInstructions,
+			NoOvernightParking:        noOvernight,
+			OvernightRemovalTime:      overnightRemovalTime,
+			RequiresCallBeforeArrival: reqCall,
+			CallBeforeArrivalMinutes:  callMinutes,
+			RequiresEntryCode:         reqCode,
+			EntryCode:                 entryCode,
+			EntryInstructions:         entryInstructions,
 		},
+		Images: images,
 	}
 
 	parking, err := h.svc.CreateListing(c.Request().Context(), ownerID, in)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
-	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()))
+	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()), zap.Int("photos", len(images)))
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking created", response.ParkingFromEntity(parking)))
+}
+
+func readMultipartImages(c echo.Context) ([][]byte, error) {
+	form, err := c.MultipartForm()
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse multipart form: %w", err)
+	}
+
+	files, ok := form.File["images"]
+	if !ok || len(files) == 0 {
+		return nil, nil
+	}
+
+	images := make([][]byte, 0, len(files))
+	for _, fh := range files {
+		img, readErr := readFileHeader(fh)
+		if readErr != nil {
+			return nil, readErr
+		}
+		images = append(images, img)
+	}
+	return images, nil
+}
+
+func readFileHeader(fh *multipart.FileHeader) ([]byte, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return nil, fmt.Errorf("failed to open uploaded file: %w", err)
+	}
+	defer f.Close()
+
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read uploaded file: %w", err)
+	}
+	if len(b) == 0 {
+		return nil, fmt.Errorf("uploaded image file must not be empty")
+	}
+	return b, nil
+}
+
+func atLeastOneRateProvided(hourlyRate, dailyRate *float64) bool {
+	return (hourlyRate != nil && *hourlyRate > 0) || (dailyRate != nil && *dailyRate > 0)
 }
 
 // ListOwnerParkings godoc
@@ -557,4 +699,17 @@ func parseOptionalFloat(value, name string) (*float64, error) {
 		return nil, fmt.Errorf("%s must be a number", name)
 	}
 	return &v, nil
+}
+
+func parseRequiredFloat(value, name string) (float64, error) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return 0, fmt.Errorf("%s is required", name)
+	}
+
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a number", name)
+	}
+	return v, nil
 }

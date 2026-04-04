@@ -20,6 +20,7 @@ type CreateListingInput struct {
 	Location       LocationInput
 	Pricing        PricingInput
 	Rules          RulesInput
+	Images [][]byte
 }
 
 type UpdateDetailsInput struct {

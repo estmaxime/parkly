@@ -2,9 +2,10 @@ package application
 
 import (
 	"context"
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
@@ -15,7 +16,7 @@ import (
 // TODO: parking photo is obligatory for listing
 
 type ParkingRepository interface {
-	CreateParking(ctx context.Context, parking *aggregate.Parking) error
+	CreateParking(ctx context.Context, parking *aggregate.Parking, photos []*aggregate.ParkingPhoto) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
 	ListParkings(ctx context.Context, filter *dto.ListingFilter, limit, offset uint64) ([]*aggregate.Parking, error)
 	UpdateParking(ctx context.Context, parking *aggregate.Parking) error
@@ -149,6 +150,13 @@ func (s *parkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*d
 }
 
 func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error) {
+	if len(in.Images) < 1 {
+		return nil, errs.ErrMissingRequiredFields("at least one photo is required when creating a parking listing")
+	}
+	if len(in.Images) > maxPhotosPerParking {
+		return nil, errs.ErrMaxPhotosReached("cannot attach more than 5 photos when creating a parking listing")
+	}
+
 	spotType, err := entity.NewSpotTypeFromString(in.SpotType)
 	if err != nil {
 		return nil, errs.ErrInvalidSpotType("invalid spot type: " + in.SpotType)
@@ -183,6 +191,9 @@ func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 		in.Rules.EntryCode,
 		overnightRemovalTime,
 	)
+	if err != nil {
+		return nil, errs.ErrValidationFailed("invalid access rules: " + err.Error())
+	}
 
 	rate, err := entity.NewParkingRates(in.Pricing.MinimumBookingDurationHours, in.Pricing.HourlyRate, in.Pricing.DailyRate)
 	if err != nil {
@@ -192,8 +203,22 @@ func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	p, err := aggregate.NewParking(
 		entity.UserID(ownerID), in.Title, in.Description, spotType, vehicleSize, &location, rules, rate,
 	)
+	if err != nil {
+		return nil, errs.ErrValidationFailed(err.Error())
+	}
 
-	if err = s.parkings.CreateParking(ctx, p); err != nil {
+	photos := make([]*aggregate.ParkingPhoto, 0, len(in.Images))
+	for i, img := range in.Images {
+		photos = append(photos, &aggregate.ParkingPhoto{
+			ID:        uuid.New(),
+			ParkingID: p.ID,
+			Image:     img,
+			IsCover:   i == 0,
+			SortOrder: i + 1,
+		})
+	}
+
+	if err = s.parkings.CreateParking(ctx, p, photos); err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 

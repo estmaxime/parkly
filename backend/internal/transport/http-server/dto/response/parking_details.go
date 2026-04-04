@@ -50,16 +50,7 @@ func ParkingDetailsFromService(details *dto.ParkingDetails) *ParkingDetailsRespo
 		return nil
 	}
 
-	photos := make([]ParkingPhotoResponse, 0, len(details.Photos))
-	for _, photo := range details.Photos {
-		photos = append(photos, ParkingPhotoResponse{
-			ID:        photo.ID.String(),
-			ParkingID: photo.ParkingID.String(),
-			Image:     photo.Image,
-			IsCover:   photo.IsCover,
-			SortOrder: photo.SortOrder,
-		})
-	}
+	photos := ParkingPhotosFromEntities(details.Photos)
 
 	reviews := make([]ReviewResponse, 0, len(details.Reviews))
 	for _, review := range details.Reviews {
