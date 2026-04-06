@@ -32,10 +32,10 @@ tags:
 
 - extendedWaitUntil:
     visible:
-      id: 'home-screen'
+      id: 'explore-screen'
     timeout: 15000
 - assertVisible:
-    id: 'home-screen'
+    id: 'explore-screen'
 
 # Scenario 2: Register screen Google button
 - launchApp:
@@ -70,7 +70,7 @@ tags:
 
 - extendedWaitUntil:
     visible:
-      id: 'home-screen'
+      id: 'explore-screen'
     timeout: 15000
 - assertVisible:
-    id: 'home-screen'
+    id: 'explore-screen'

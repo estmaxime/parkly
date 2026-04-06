@@ -63,5 +63,13 @@ export const ParklyTheme = {
   textMuted: '#5a6a5c',
   inputBackground: '#162816',
   inputBorder: '#1e3a20',
+  tabBarBackground: '#183426',
+  tabBarBorder: 'rgba(255,255,255,0.08)',
+  tabBarInactive: '#8A9A90',
+  exploreBackground: '#021708',
+  exploreMapBackground: '#03220D',
+  floatingSurface: '#143524',
+  floatingSurfaceStrong: '#031D0E',
+  floatingSurfaceBorder: '#1E3A20',
   borderRadius: 12,
 };

@@ -20,19 +20,24 @@ const envSchema = z
   .object({
     EXPO_PUBLIC_API_URL: z.string().url().optional(),
     EXPO_PUBLIC_AUTH_MODE: z.enum(['mock', 'http']).default('mock'),
-    EXPO_PUBLIC_APP_ENV: z.enum(['development', 'staging', 'production', 'test']).default(
-      'development',
-    ),
+    EXPO_PUBLIC_PARKING_MODE: z.enum(['mock', 'http']).default('mock'),
+    EXPO_PUBLIC_APP_ENV: z
+      .enum(['development', 'staging', 'production', 'test'])
+      .default('development'),
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.EXPO_PUBLIC_AUTH_MODE === 'http' && !data.EXPO_PUBLIC_API_URL) {
+    if (
+      (data.EXPO_PUBLIC_AUTH_MODE === 'http' || data.EXPO_PUBLIC_PARKING_MODE === 'http') &&
+      !data.EXPO_PUBLIC_API_URL
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_AUTH_MODE is "http".',
+        message:
+          'EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_AUTH_MODE or EXPO_PUBLIC_PARKING_MODE is "http".',
         path: ['EXPO_PUBLIC_API_URL'],
       });
       return;
@@ -107,6 +112,8 @@ const envSchema = z
 const raw = {
   EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
   EXPO_PUBLIC_AUTH_MODE: process.env.EXPO_PUBLIC_AUTH_MODE,
+  EXPO_PUBLIC_PARKING_MODE:
+    process.env.EXPO_PUBLIC_PARKING_MODE ?? process.env.EXPO_PUBLIC_AUTH_MODE,
   EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID:

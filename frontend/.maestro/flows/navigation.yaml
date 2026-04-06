@@ -31,40 +31,36 @@ tags:
 
 - extendedWaitUntil:
     visible:
-      id: 'home-screen'
+      id: 'explore-screen'
     timeout: 15000
 
-# Verify we start on the Home tab
+# Verify we land on the Explore tab
 - assertVisible:
-    id: 'home-screen'
-- assertVisible:
-    id: 'home-welcome-title'
+    id: 'explore-screen'
 
-# Navigate to Explore tab
+# Navigate to Bookings tab
+- tapOn:
+    id: 'tab-bookings'
+- waitForAnimationToEnd
+
+# Verify Bookings screen renders
+- assertVisible:
+    id: 'bookings-screen'
+- assertVisible:
+    id: 'bookings-placeholder'
+
+# Navigate back to Explore tab
 - tapOn:
     id: 'tab-explore'
 - waitForAnimationToEnd
 
-# Verify Explore screen renders
+# Verify Explore screen is back
 - assertVisible:
     id: 'explore-screen'
-- assertVisible:
-    id: 'explore-title'
 
-# Navigate back to Home tab
+# Navigate to Bookings again to confirm stability
 - tapOn:
-    id: 'tab-home'
-- waitForAnimationToEnd
-
-# Verify Home screen is back
-- assertVisible:
-    id: 'home-screen'
-- assertVisible:
-    id: 'home-welcome-title'
-
-# Navigate to Explore again to confirm stability
-- tapOn:
-    id: 'tab-explore'
+    id: 'tab-bookings'
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'explore-screen'
+    id: 'bookings-screen'

@@ -1,5 +1,4 @@
-# Flow: Explore Screen
-# Scenario B — Verify explore screen content and collapsible sections
+# Flow: Explore Screen — critical-path smoke test
 appId: ${MAESTRO_APP_ID}
 env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
@@ -10,86 +9,127 @@ tags:
   - explore
 
 ---
-# Launch fresh and log in first
+# ── 1. Launch and log in ────────────────────────────────────────────────────
 - launchApp:
     appId: ${MAESTRO_APP_ID}
     clearState: true
 
 - extendedWaitUntil:
     visible:
-      id: 'auth-login-screen'
+      id: "auth-login-screen"
     timeout: 60000
 
 - tapOn:
-    id: 'auth-email-input'
+    id: "auth-email-input"
 - inputText: ${MOCK_EMAIL}
 - tapOn:
-    id: 'auth-password-input'
+    id: "auth-password-input"
 - inputText: ${MOCK_PASSWORD}
 - tapOn:
-    id: 'auth-submit-button'
+    id: "auth-submit-button"
 
 - extendedWaitUntil:
     visible:
-      id: 'home-screen'
+      id: "tab-explore"
     timeout: 15000
 
-# Navigate to Explore
+# ── 2. Open Explore ──────────────────────────────────────────────────────────
 - tapOn:
-    id: 'tab-explore'
+    id: "tab-explore"
 - waitForAnimationToEnd
 
-# Verify the Explore screen renders
+# ── 3. Assert map mode is the default ───────────────────────────────────────
 - assertVisible:
-    id: 'explore-screen'
+    id: "explore-screen"
 - assertVisible:
-    id: 'explore-title'
+    id: "explore-map-mode"
+- assertNotVisible:
+    id: "explore-list-mode"
 
-# Verify and interact with the first collapsible section
-- scrollUntilVisible:
-    element:
-      id: 'explore-collapsible-routing'
-    direction: DOWN
-    timeout: 15000
-- assertVisible:
-    id: 'explore-collapsible-routing'
+# ── 4. Switch to list mode ───────────────────────────────────────────────────
 - tapOn:
-    id: 'explore-collapsible-routing'
+    id: "explore-list-mode-button"
 - waitForAnimationToEnd
-- scrollUntilVisible:
-    element:
-      id: 'explore-routing-content'
-    direction: DOWN
-    timeout: 15000
-- assertVisible:
-    id: 'explore-routing-content'
 
-# Verify remaining collapsible section titles (scroll as needed)
-- scrollUntilVisible:
-    element:
-      id: 'explore-collapsible-platforms'
-    direction: DOWN
-    timeout: 15000
 - assertVisible:
-    id: 'explore-collapsible-platforms'
-- scrollUntilVisible:
-    element:
-      id: 'explore-collapsible-images'
-    direction: DOWN
-    timeout: 15000
+    id: "explore-list-mode"
+- assertNotVisible:
+    id: "explore-map-mode"
 - assertVisible:
-    id: 'explore-collapsible-images'
-- scrollUntilVisible:
-    element:
-      id: 'explore-collapsible-theme'
-    direction: DOWN
-    timeout: 15000
+    id: "explore-title"
 - assertVisible:
-    id: 'explore-collapsible-theme'
-- scrollUntilVisible:
-    element:
-      id: 'explore-collapsible-animations'
-    direction: DOWN
-    timeout: 15000
+    id: "explore-search-input"
+
+# ── 5. Search to a known result ──────────────────────────────────────────────
+- tapOn:
+    id: "explore-search-input"
+- inputText: "Mission"
+- hideKeyboard
+- waitForAnimationToEnd
+
 - assertVisible:
-    id: 'explore-collapsible-animations'
+    id: "explore-list-card-4"
+- assertNotVisible:
+    id: "explore-list-card-1"
+
+# ── 6. Clear search and change price sort ────────────────────────────────────
+- tapOn:
+    id: "explore-search-input"
+- eraseText: 100
+- hideKeyboard
+- waitForAnimationToEnd
+
+- tapOn:
+    id: "explore-price-filter-button"
+
+# Lowest-first chip label should now appear
+- extendedWaitUntil:
+    visible:
+      id: "explore-price-sort-label"
+      text: "Lowest first"
+    timeout: 5000
+
+- tapOn:
+    id: "explore-price-filter-button"
+
+- extendedWaitUntil:
+    visible:
+      id: "explore-price-sort-label"
+      text: "Highest first"
+    timeout: 5000
+
+# Reset sort
+- tapOn:
+    id: "explore-price-filter-button"
+- waitForAnimationToEnd
+
+# ── 7. Switch back to map mode ───────────────────────────────────────────────
+- tapOn:
+    id: "explore-map-mode-button"
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "explore-map-mode"
+- assertNotVisible:
+    id: "explore-list-mode"
+
+# ── 8. Tap a known marker and assert selected preview card ───────────────────
+- extendedWaitUntil:
+    visible:
+      id: "explore-marker-1"
+    timeout: 10000
+
+- tapOn:
+    id: "explore-marker-1"
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "explore-selected-parking-card"
+
+# ── 9. Tap recenter and assert selection clears ──────────────────────────────
+- tapOn:
+    id: "explore-recenter-button"
+- waitForAnimationToEnd
+
+- assertNotVisible:
+    id: "explore-selected-parking-card"

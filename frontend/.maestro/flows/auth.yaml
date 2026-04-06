@@ -55,14 +55,14 @@ tags:
 - tapOn:
     id: 'auth-submit-button'
 
-# After successful login the app should redirect to tabs
+# After successful login the app should redirect to the explore tab
 - extendedWaitUntil:
     visible:
-      id: 'home-screen'
+      id: 'explore-screen'
     timeout: 15000
 - assertVisible:
-    id: 'home-screen'
-- assertVisible:
-    id: 'tab-home'
+    id: 'explore-screen'
 - assertVisible:
     id: 'tab-explore'
+- assertVisible:
+    id: 'tab-bookings'
