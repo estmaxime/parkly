@@ -76,8 +76,13 @@ function assertSafeRedirectUri(redirectUri: string): void {
     throw new Error('Google sign in failed: redirect URI is invalid.');
   }
 
-  if (parsed.protocol !== GOOGLE_OAUTH_ALLOWED_SCHEME || parsed.pathname !== GOOGLE_OAUTH_ALLOWED_PATH) {
-    throw new Error('Google sign in failed: redirect URI must use com.dimondev.parkly:/oauth/google/callback.');
+  if (
+    parsed.protocol !== GOOGLE_OAUTH_ALLOWED_SCHEME ||
+    parsed.pathname !== GOOGLE_OAUTH_ALLOWED_PATH
+  ) {
+    throw new Error(
+      'Google sign in failed: redirect URI must use com.dimondev.parkly:/oauth/google/callback.',
+    );
   }
 }
 
