@@ -142,6 +142,9 @@ func (r *Router) initRoutes() {
 		AllowCredentials: r.corsCfg.AllowCredentials,
 		MaxAge:           r.corsCfg.MaxAgeSeconds,
 	}))
+	r.e.GET("/health", func(c echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
 
 	api := r.e.Group("/api", middleware.IncludeLogger(r.logger), middleware.RequestID())
 

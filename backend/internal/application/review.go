@@ -5,6 +5,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
@@ -24,22 +25,52 @@ type ReviewCache interface {
 	InvalidateReview(ctx context.Context, reviewID uuid.UUID, parkingID uuid.UUID) error
 }
 
+type BookingChecker interface {
+	ExistsByUserAndParking(ctx context.Context, userID, parkingID uuid.UUID) (bool, error)
+}
+
 type reviewService struct {
-	repo  ReviewRepository
-	cache ReviewCache
+	repo           ReviewRepository
+	cache          ReviewCache
+	bookingChecker BookingChecker
 }
 
-func NewReviewService(repo ReviewRepository, cache ReviewCache) *reviewService {
-	return &reviewService{repo: repo, cache: cache}
+func NewReviewService(repo ReviewRepository, cache ReviewCache, bookingChecker BookingChecker) *reviewService {
+	return &reviewService{repo: repo, cache: cache, bookingChecker: bookingChecker}
 }
 
-func (s *reviewService) CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
-	id, err := s.repo.Create(ctx, review)
+func (s *reviewService) CreateReview(ctx context.Context, parkingID, userID uuid.UUID, rating int, reviewText *string, perks entity.ParkingPerks) (*aggregate.Review, error) {
+	booked, err := s.bookingChecker.ExistsByUserAndParking(ctx, userID, parkingID)
 	if err != nil {
-		return uuid.Nil, errs.MapRepoError(err)
+		return nil, errs.ErrInternal("failed to verify booking history", err)
 	}
-	_ = s.cache.DeleteReviewsByParkingID(ctx, review.ParkingID.UUID())
-	return id, nil
+	if !booked {
+		return nil, errs.ErrNotOwner("you must have a completed booking for this parking to leave a review")
+	}
+
+	var opts []aggregate.ReviewOpt
+	if reviewText != nil {
+		opts = append(opts, aggregate.ReviewWithDescription(*reviewText))
+	}
+
+	review, err := aggregate.NewReview(
+		entity.ParkingID(parkingID),
+		entity.UserID(userID),
+		rating,
+		perks,
+		opts...,
+	)
+	if err != nil {
+		return nil, errs.NewAppError("invalid review payload", errs.ErrorValidationFailed, err)
+	}
+
+	if _, err = s.repo.Create(ctx, review); err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	_ = s.cache.SetReview(ctx, review)
+	_ = s.cache.DeleteReviewsByParkingID(ctx, parkingID)
+	return review, nil
 }
 
 func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
@@ -66,15 +97,20 @@ func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uui
 	return reviews, nil
 }
 
-func (s *reviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
-	review, err := s.GetReviewByID(ctx, id)
+func (s *reviewService) DeleteReview(ctx context.Context, reviewID, requestingUserID uuid.UUID, requestingUserRole string) error {
+	review, err := s.GetReviewByID(ctx, reviewID)
 	if err != nil {
 		return err
 	}
-	if err = s.repo.Delete(ctx, id); err != nil {
+
+	if review.UserID.UUID() != requestingUserID && requestingUserRole != string(entity.AdminRole) {
+		return errs.ErrNotOwner("you are not authorized to delete this review")
+	}
+
+	if err = s.repo.Delete(ctx, reviewID); err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateReview(ctx, id, review.ParkingID.UUID())
+	_ = s.cache.InvalidateReview(ctx, reviewID, review.ParkingID.UUID())
 	return nil
 }

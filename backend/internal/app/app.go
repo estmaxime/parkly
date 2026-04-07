@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	apperrs "github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
 	"log"
@@ -114,7 +116,7 @@ func InitApp(configPath string) (*App, error) {
 	)
 	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo, parkingCacheRepo)
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo, photoCacheRepo)
-	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)
+	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo, bookingRepo)
 	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo)
 
 	// Registration of admin user on startup
@@ -236,7 +238,12 @@ func registerAdmin(userSvc handler.UserService, userRepo application.UserReposit
 	_, err = userSvc.Register(ctx, adminFirstName, adminLastName,
 		cfg.Admin.Password, cfg.Admin.Email, string(entity.AdminRole), cfg.Admin.DeviceID)
 	if err != nil {
-		log.Println("ERROR: failed to register admin user:", err)
+		var appErr *apperrs.AppError
+		if errors.As(err, &appErr) && appErr.ServiceErr != nil {
+			log.Printf("ERROR: failed to register admin user: %v (details: %v)", appErr.Err, appErr.ServiceErr)
+		} else {
+			log.Println("ERROR: failed to register admin user:", err)
+		}
 		return fmt.Errorf("register admin user: %w", err)
 	}
 	l.Info("admin user registered successfully")

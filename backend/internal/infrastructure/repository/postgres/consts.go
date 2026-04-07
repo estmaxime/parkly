@@ -43,6 +43,18 @@ const (
 	providerUserIDColumn = "provider_user_id"
 )
 
+// Review domain
+const (
+	reviewTable          = "reviews"
+	ratingColumn         = "rating"
+	reviewTextColumn     = "review_text"
+	easyAccessColumn     = "easy_access"
+	safeColumn           = "safe"
+	accurateListingColumn = "accurate_listing"
+	greatHostColumn      = "great_host"
+	cleanColumn          = "clean"
+)
+
 // Parking domain
 const parkingTable = "parking"
 

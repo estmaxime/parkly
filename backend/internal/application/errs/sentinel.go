@@ -21,6 +21,8 @@ var (
 	ErrorCommonPassword                     = errors.New("password is too common")
 	ErrorInvalidRefreshToken                = errors.New("invalid refresh token")
 	ErrorBookingNotFound                    = errors.New("booking not found")
+	ErrorReviewNotFound                     = errors.New("review not found")
+	ErrorReviewAlreadyExists               = errors.New("review already exists")
 	ErrorInvalidParkingPricing              = errors.New("invalid parking pricing details")
 	ErrorInvalidParkingOvernightRemovalTime = errors.New("invalid overnight removal time for parking listing")
 	ErrorInvalidLocation                    = errors.New("invalid location coordinates for parking listing")

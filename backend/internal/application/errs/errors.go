@@ -60,6 +60,14 @@ func ErrBookingNotFound(msg string) *AppError {
 	return NewAppError(msg, ErrorBookingNotFound, nil)
 }
 
+func ErrReviewNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorReviewNotFound, nil)
+}
+
+func ErrReviewAlreadyExists(msg string) *AppError {
+	return NewAppError(msg, ErrorReviewAlreadyExists, nil)
+}
+
 func ErrInvalidParkingPricing(msg string) *AppError {
 	return NewAppError(msg, ErrorInvalidParkingPricing, nil)
 }

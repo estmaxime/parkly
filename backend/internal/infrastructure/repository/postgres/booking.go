@@ -188,6 +188,31 @@ func (r *bookingRepository) ChangeStatus(ctx context.Context, bookingID entity.B
 	return nil
 }
 
+func (r *bookingRepository) ExistsByUserAndParking(ctx context.Context, userID, parkingID uuid.UUID) (bool, error) {
+	const op = "postgres.(bookingRepository).ExistsByUserAndParking"
+	query, args, err := r.db.Builder.
+		Select("1").
+		From(bookingTable).
+		Where(sq.And{
+			sq.Eq{userIDColumn: userID},
+			sq.Eq{parkingIDColumn: parkingID},
+			sq.Eq{statusColumn: string(entity.BookingStatusCompleted)},
+			sq.Expr(deletedAtColumn + " IS NULL"),
+		}).
+		Limit(1).
+		ToSql()
+	if err != nil {
+		return false, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return false, fmt.Errorf("%s: execute query: %w", op, err)
+	}
+	defer rows.Close()
+	return rows.Next(), nil
+}
+
 func buildBookingSQLFilter(f *application.BookingFilter) sq.And {
 	where := sq.And{}
 	if f == nil {

@@ -2,7 +2,6 @@ package response
 
 import (
 	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"time"
 )
 
 type ExploreParkingItemResponse struct {
@@ -51,24 +50,7 @@ func ParkingDetailsFromService(details *dto.ParkingDetails) *ParkingDetailsRespo
 	}
 
 	photos := ParkingPhotosFromEntities(details.Photos)
-
-	reviews := make([]ReviewResponse, 0, len(details.Reviews))
-	for _, review := range details.Reviews {
-		reviews = append(reviews, ReviewResponse{
-			ID:              review.ID.String(),
-			ParkingID:       review.ParkingID.String(),
-			UserID:          review.UserID.String(),
-			Rating:          review.Rating,
-			ReviewText:      review.Description,
-			EasyAccess:      review.Perks.EasyAccess,
-			Safe:            review.Perks.Safe,
-			AccurateListing: review.Perks.AccurateListing,
-			GreatHost:       review.Perks.GreatHost,
-			Clean:           review.Perks.Clean,
-			CreatedAt:       review.CreatedAt.Format(time.RFC3339),
-			UpdatedAt:       review.UpdatedAt.Format(time.RFC3339),
-		})
-	}
+	reviews := ReviewsFromEntities(details.Reviews)
 
 	return &ParkingDetailsResponse{
 		Parking:     ParkingFromEntity(details.Parking),
