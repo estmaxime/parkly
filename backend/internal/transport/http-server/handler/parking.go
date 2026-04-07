@@ -3,8 +3,6 @@ package handler
 import (
 	"context"
 	"fmt"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
@@ -130,7 +128,7 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 //	@Param			requires_entry_code				formData	boolean	false	"Requires entry code"
 //	@Param			entry_code						formData	string	false	"Entry code"
 //	@Param			entry_instructions				formData	string	false	"Entry instructions"
-//	@Param			images							formData	file	true	"Photo files (1–5, repeat for multiple)"
+//	@Param			images							formData	file	true	"Photo files (1–5, repeat for multiple; .jpg/.jpeg/.png only)"
 //	@Success		201		{object}	response.Response		"Created"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
@@ -277,30 +275,13 @@ func readMultipartImages(c echo.Context) ([][]byte, error) {
 
 	images := make([][]byte, 0, len(files))
 	for _, fh := range files {
-		img, readErr := readFileHeader(fh)
+		img, readErr := readAndValidateImageUpload(fh)
 		if readErr != nil {
 			return nil, readErr
 		}
 		images = append(images, img)
 	}
 	return images, nil
-}
-
-func readFileHeader(fh *multipart.FileHeader) ([]byte, error) {
-	f, err := fh.Open()
-	if err != nil {
-		return nil, fmt.Errorf("failed to open uploaded file: %w", err)
-	}
-	defer f.Close()
-
-	b, err := io.ReadAll(f)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read uploaded file: %w", err)
-	}
-	if len(b) == 0 {
-		return nil, fmt.Errorf("uploaded image file must not be empty")
-	}
-	return b, nil
 }
 
 func atLeastOneRateProvided(hourlyRate, dailyRate *float64) bool {

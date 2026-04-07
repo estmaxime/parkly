@@ -2,11 +2,7 @@ package handler
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"net/http"
-	"path/filepath"
-	"strings"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -350,7 +346,7 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			id		path		string					true	"User ID (UUID)"
-//	@Param			image	formData	file					true	"Avatar image (.jpg, .jpeg, .png, .webp)"
+//	@Param			image	formData	file					true	"Avatar image (.jpg, .jpeg, .png)"
 //	@Success		200		{object}	response.Response		"Avatar updated"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
@@ -368,23 +364,9 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 		return badRequest(c, logging, err, "image file is required")
 	}
 
-	ext := strings.ToLower(filepath.Ext(imageHeader.Filename))
-	if _, ok := allowedAvatarExtensions[ext]; !ok {
-		return badRequest(c, logging, fmt.Errorf("unsupported avatar file extension: %s", ext), "unsupported image format; allowed: .jpg, .jpeg, .png, .webp")
-	}
-
-	imageFile, err := imageHeader.Open()
+	imageBytes, err := readAndValidateImageUpload(imageHeader)
 	if err != nil {
-		return badRequest(c, logging, err, "failed to open image file")
-	}
-	defer imageFile.Close()
-
-	imageBytes, err := io.ReadAll(imageFile)
-	if err != nil {
-		return badRequest(c, logging, err, "failed to read image file")
-	}
-	if len(imageBytes) == 0 {
-		return badRequest(c, logging, err, "image file is empty")
+		return badRequest(c, logging, err, err.Error())
 	}
 
 	if err = h.service.UpdateAvatar(c.Request().Context(), id, imageBytes); err != nil {
@@ -393,11 +375,4 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 
 	logging.Info("updated user avatar", zap.String("id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar updated", nil))
-}
-
-var allowedAvatarExtensions = map[string]struct{}{
-	".jpg":  {},
-	".jpeg": {},
-	".png":  {},
-	".webp": {},
 }

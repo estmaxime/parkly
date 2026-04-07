@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -46,7 +45,7 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			parking_id	path		string	true	"Parking ID (UUID)"
-//	@Param			image		formData	file	true	"Image file"
+//	@Param			image		formData	file	true	"Image file (.jpg, .jpeg, .png)"
 //	@Success		201	{object}	response.Response			"Photo created"
 //	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		401	{object}	response.APIErrorResponse	"Unauthorized"
@@ -71,18 +70,9 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 		return badRequest(c, logging, err, "image file is required")
 	}
 
-	src, err := file.Open()
+	imageBytes, err := readAndValidateImageUpload(file)
 	if err != nil {
-		return badRequest(c, logging, err, "failed to open image file")
-	}
-	defer src.Close()
-
-	imageBytes, err := io.ReadAll(src)
-	if err != nil {
-		return badRequest(c, logging, err, "failed to read image file")
-	}
-	if len(imageBytes) == 0 {
-		return badRequest(c, logging, fmt.Errorf("empty file"), "image file must not be empty")
+		return badRequest(c, logging, err, err.Error())
 	}
 
 	photo, err := h.service.AddPhoto(c.Request().Context(), ownerID, parkingID, imageBytes)
