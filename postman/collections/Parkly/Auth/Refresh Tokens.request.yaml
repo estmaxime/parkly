@@ -12,7 +12,7 @@ body:
   content: |-
     {
       "refresh_token": "{{refreshToken}}",
-      "device_id": "ios-sim-001"
+      "device_id": "{{testDeviceId}}"
     }
 scripts:
   - type: afterResponse

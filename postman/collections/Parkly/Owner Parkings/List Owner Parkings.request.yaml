@@ -1,12 +1,14 @@
 $kind: http-request
 name: List Owner Parkings
 method: GET
-url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}'
-order: 1000
+url: '{{baseUrl}}/api/parkings/owner'
+order: 2000
 description: List all listings for owner.
 headers:
   - key: Authorization
     value: Bearer {{accessToken}}
+queryParams:
+  owner_id: "{{ownerId}}"
 scripts:
   - type: afterResponse
     language: text/javascript

@@ -15,6 +15,13 @@ body:
       "id_token": "{{googleIdToken}}"
     }
 scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const idToken = String(pm.variables.get("googleIdToken") || "").trim();
+      if (idToken.length === 0) {
+        pm.execution.skipRequest();
+      }
   - type: afterResponse
     language: text/javascript
     code: |-

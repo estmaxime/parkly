@@ -13,12 +13,19 @@ body:
     {
       "firstname": "John",
       "lastname": "Doe",
-      "email": "john.doe@example.com",
-      "password": "StrongPass123!",
+      "email": "{{testEmail}}",
+      "password": "{{testPassword}}",
       "role": "parking_owner",
-      "device_id": "ios-sim-001"
+      "device_id": "{{testDeviceId}}"
     }
 scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const runId = pm.variables.replaceIn("{{$guid}}");
+      pm.collectionVariables.set("testEmail", `john.doe.${runId}@example.com`);
+      pm.collectionVariables.set("testPassword", "StrongPass123!");
+      pm.collectionVariables.set("testDeviceId", `ios-sim-${runId}`);
   - type: afterResponse
     language: text/javascript
     code: |-

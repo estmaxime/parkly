@@ -2,7 +2,7 @@ $kind: http-request
 name: Get Public Parking Details
 method: GET
 url: '{{baseUrl}}/api/parkings/{{parkingId}}'
-order: 2000
+order: 1700
 description: Public parking details.
 scripts:
   - type: afterResponse

@@ -1,9 +1,9 @@
 $kind: http-request
-name: Cancel Booking
-method: PATCH
-url: '{{baseUrl}}/api/bookings/{{bookingId}}/cancel'
-order: 3400
-description: Cancel booking (sets status=cancelled).
+name: Get Review By ID
+method: GET
+url: '{{baseUrl}}/api/reviews/{{reviewId}}'
+order: 4100
+description: Get a review by its ID.
 headers:
   - key: Authorization
     value: Bearer {{accessToken}}
@@ -14,4 +14,3 @@ scripts:
       pm.test("Status is 200", function () {
         pm.response.to.have.status(200);
       });
-

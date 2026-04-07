@@ -1,8 +1,8 @@
 $kind: http-request
 name: Update Parking Rules
 method: PATCH
-url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/rules'
-order: 6000
+url: '{{baseUrl}}/api/parkings/owner/{{parkingId}}/rules'
+order: 2500
 description: Update access rules.
 headers:
   - key: Content-Type
@@ -13,6 +13,7 @@ body:
   type: json
   content: |-
     {
+      "owner_id": "{{ownerId}}",
       "no_overnight_parking": false,
       "requires_call_before_arrival": true,
       "call_before_arrival_minutes": 15,

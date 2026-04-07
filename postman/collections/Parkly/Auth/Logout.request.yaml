@@ -12,7 +12,7 @@ body:
   content: |-
     {
       "refresh_token": "{{refreshToken}}",
-      "device_id": "ios-sim-001"
+      "device_id": "{{testDeviceId}}"
     }
 scripts:
   - type: afterResponse
@@ -21,4 +21,3 @@ scripts:
       pm.test("Status is 200", function () {
         pm.response.to.have.status(200);
       });
-

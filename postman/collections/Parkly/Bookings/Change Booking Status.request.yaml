@@ -2,7 +2,7 @@ $kind: http-request
 name: Change Booking Status
 method: PATCH
 url: '{{baseUrl}}/api/bookings/{{bookingId}}/status'
-order: 3500
+order: 3300
 description: Change booking status to pending/active/completed (cancel uses dedicated endpoint).
 headers:
   - key: Content-Type
@@ -13,7 +13,7 @@ body:
   type: json
   content: |-
     {
-      "status": "active"
+      "status": "completed"
     }
 scripts:
   - type: afterResponse
@@ -22,4 +22,3 @@ scripts:
       pm.test("Status is 200", function () {
         pm.response.to.have.status(200);
       });
-

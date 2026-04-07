@@ -1,8 +1,8 @@
 $kind: http-request
 name: Update Parking Photo
 method: PATCH
-url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/photos/{{photoId}}'
-order: 2000
+url: '{{baseUrl}}/api/parkings/{{parkingId}}/photos'
+order: 2800
 description: Update photo metadata (is_cover, sort_order). Does not replace the image bytes.
 headers:
   - key: Content-Type
@@ -13,6 +13,7 @@ body:
   type: json
   content: |-
     {
+      "photo_id": "{{photoId}}",
       "is_cover": true,
       "sort_order": 1
     }

@@ -5,7 +5,19 @@ variables:
   baseUrl: http://127.0.0.1:8080
   ownerId: ""
   parkingId: ""
+  photoId: ""
+  bookingId: ""
+  reviewId: ""
+  testEmail: ""
+  testPassword: StrongPass123!
+  testDeviceId: ios-sim-001
   accessToken: ""
+  adminAccessToken: ""
+  adminUserId: ""
+  adminEmail: ""
+  adminPassword: ""
+  adminDeviceId: ""
   refreshToken: ""
+  googleIdToken: ""
   userId: ""
   userRole: ""

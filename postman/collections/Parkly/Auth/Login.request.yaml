@@ -11,9 +11,9 @@ body:
   type: json
   content: |-
     {
-      "email": "john.doe@example.com",
-      "password": "StrongPass123!",
-      "device_id": "ios-sim-001"
+      "email": "{{testEmail}}",
+      "password": "{{testPassword}}",
+      "device_id": "{{testDeviceId}}"
     }
 scripts:
   - type: afterResponse

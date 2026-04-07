@@ -1,8 +1,8 @@
 $kind: http-request
 name: Update Parking Pricing
 method: PATCH
-url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/pricing'
-order: 5000
+url: '{{baseUrl}}/api/parkings/owner/{{parkingId}}/pricing'
+order: 2400
 description: Update hourly/daily rates.
 headers:
   - key: Content-Type
@@ -13,6 +13,7 @@ body:
   type: json
   content: |-
     {
+      "owner_id": "{{ownerId}}",
       "hourly_rate": 3.5,
       "daily_rate": 20,
       "minimum_booking_duration_hours": 2

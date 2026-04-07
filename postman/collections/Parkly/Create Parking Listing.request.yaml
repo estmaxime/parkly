@@ -2,7 +2,7 @@ $kind: http-request
 name: Create Parking Listing
 method: POST
 url: '{{baseUrl}}/api/parkings'
-order: 3000
+order: 1500
 description: Create a new parking listing. Multipart/form-data. Repeat "images" for multiple photos (optional, max 5). JWT user must match owner_id.
 headers:
   - key: Authorization
@@ -25,12 +25,24 @@ body:
     - key: max_vehicle_size
       type: text
       value: suv
+    - key: address
+      type: text
+      value: 'Main St 10, Bratislava'
+    - key: latitude
+      type: text
+      value: '48.148596'
+    - key: longitude
+      type: text
+      value: '17.107748'
     - key: hourly_rate
       type: text
       value: '3.5'
+    - key: minimum_booking_duration_hours
+      type: text
+      value: '1'
     - key: images
       type: file
-      src: []
+      src: assets/test-image.txt
 scripts:
   - type: afterResponse
     language: text/javascript

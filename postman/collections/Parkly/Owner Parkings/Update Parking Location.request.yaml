@@ -1,8 +1,8 @@
 $kind: http-request
 name: Update Parking Location
 method: PATCH
-url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/location'
-order: 4000
+url: '{{baseUrl}}/api/parkings/owner/{{parkingId}}/location'
+order: 2300
 description: Update address and geo location.
 headers:
   - key: Content-Type
@@ -13,6 +13,7 @@ body:
   type: json
   content: |-
     {
+      "owner_id": "{{ownerId}}",
       "address": "Main St 10, Bratislava",
       "latitude": 48.148596,
       "longitude": 17.107748

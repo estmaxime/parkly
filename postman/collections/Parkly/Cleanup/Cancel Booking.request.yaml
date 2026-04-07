@@ -1,9 +1,12 @@
 $kind: http-request
-name: Unpublish Parking
+name: Cancel Booking
 method: PATCH
-url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/unpublish'
-order: 8000
-description: Unpublish listing.
+url: '{{baseUrl}}/api/bookings/{{bookingId}}/cancel'
+order: 9000
+description: Cancel existing booking.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
 scripts:
   - type: afterResponse
     language: text/javascript

@@ -2,8 +2,8 @@ $kind: http-request
 name: Delete Booking
 method: DELETE
 url: '{{baseUrl}}/api/bookings/{{bookingId}}'
-order: 3300
-description: Soft delete booking (sets deleted_at).
+order: 9100
+description: Delete booking by ID.
 headers:
   - key: Authorization
     value: Bearer {{accessToken}}
@@ -14,4 +14,3 @@ scripts:
       pm.test("Status is 200", function () {
         pm.response.to.have.status(200);
       });
-

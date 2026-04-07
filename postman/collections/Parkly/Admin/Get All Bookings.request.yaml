@@ -11,10 +11,16 @@ queryParams:
   limit: "50"
   offset: "0"
 scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const adminToken = String(pm.collectionVariables.get("adminAccessToken") || "").trim();
+      if (!adminToken) {
+        pm.execution.skipRequest();
+      }
   - type: afterResponse
     language: text/javascript
     code: |-
       pm.test("Status is 200", function () {
         pm.response.to.have.status(200);
       });
-
