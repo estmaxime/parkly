@@ -15,3 +15,9 @@ secrets
 
 .claude
 CLAUDE.md
+
+# Node
+node_modules/
+
+# Newman build output
+postman/dist/

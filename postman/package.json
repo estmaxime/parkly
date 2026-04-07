@@ -1,0 +1,18 @@
+{
+  "name": "parkly-postman-tests",
+  "private": true,
+  "description": "Newman-based CLI runner for Parkly Postman requests",
+  "scripts": {
+    "newman:build": "node scripts/build-newman-assets.cjs",
+    "newman:run": "npm run newman:build && newman run dist/collection.postman_collection.json --globals dist/globals.postman_globals.json",
+    "newman:run:docker": "sh ./scripts/run-newman-docker.sh",
+    "newman:run:auth": "npm run newman:run -- --folder \"Auth\"",
+    "newman:run:bookings": "npm run newman:run -- --folder \"Bookings\"",
+    "newman:run:owner": "npm run newman:run -- --folder \"Owner Parkings\"",
+    "newman:run:reviews": "npm run newman:run -- --folder \"Reviews\""
+  },
+  "devDependencies": {
+    "newman": "^6.2.1",
+    "yaml": "^2.8.1"
+  }
+}
