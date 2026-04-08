@@ -12,10 +12,14 @@ npm install
 ## Run tests
 
 ```bash
-# Run all requests in the collection
+# Run happy-path collection (default)
 npm run newman:run
+npm run newman:run:happy
 
-# Run only one folder
+# Run negative-cases collection
+npm run newman:run:negative
+
+# Run only one folder in happy-path collection
 npm run newman:run:auth
 npm run newman:run:bookings
 npm run newman:run:owner
@@ -33,6 +37,11 @@ docker compose -f backend/docker-compose.yaml --env-file backend/.env --profile 
 ```
 
 ```bash
+# Run negative-cases collection in Docker
+docker compose -f backend/docker-compose.yaml --env-file backend/.env --profile tests run --rm \
+  -e NEWMAN_COLLECTION="negative-cases" \
+  newman
+
 # Run only one folder in Docker
 docker compose -f backend/docker-compose.yaml --env-file backend/.env --profile tests run --rm \
   -e NEWMAN_FOLDER="Auth" \
@@ -67,8 +76,13 @@ npm run newman:run -- --env-var googleIdToken=your-google-id-token
 # Build artifacts only
 npm run newman:build
 
-# Build a specific collection folder under postman/collections
-npm run newman:build -- --collection Parkly
+# Build happy-path or negative-cases explicitly
+npm run newman:build:happy
+npm run newman:build:negative
+
+# Build any specific collection folder under postman/collections
+npm run newman:build -- --collection happy-path
+npm run newman:build -- --collection negative-cases
 ```
 
 ## Notes
@@ -76,5 +90,6 @@ npm run newman:build -- --collection Parkly
 1. Build output files are generated into `postman/dist/`.
 2. Form-data file fields with empty `src` in YAML are exported as disabled entries. To test those endpoints, set a concrete file path in the request YAML.
 3. `Register` is expected to return `201 Created` (not `200 OK`).
-4. This suite is positive-path only: tested requests are expected to return `2xx`.
-5. OAuth Google login runs only when `googleIdToken` is provided.
+4. `happy-path` validates successful behavior (2xx expected).
+5. `negative-cases` validates expected errors (4xx expected in those tests).
+6. OAuth Google login in `happy-path` runs only when `googleIdToken` is provided.

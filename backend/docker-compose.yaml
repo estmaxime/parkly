@@ -63,6 +63,7 @@ services:
         condition: service_healthy
     environment:
       NEWMAN_BASE_URL: ${NEWMAN_BASE_URL:-http://app:8080}
+      NEWMAN_COLLECTION: ${NEWMAN_COLLECTION:-happy-path}
       NEWMAN_FOLDER: ${NEWMAN_FOLDER:-}
       NEWMAN_ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       NEWMAN_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

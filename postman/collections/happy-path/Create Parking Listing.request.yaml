@@ -42,7 +42,7 @@ body:
       value: '1'
     - key: images
       type: file
-      src: assets/test-image.txt
+      src: assets/test-image.png
 scripts:
   - type: afterResponse
     language: text/javascript

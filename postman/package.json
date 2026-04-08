@@ -4,12 +4,16 @@
   "description": "Newman-based CLI runner for Parkly Postman requests",
   "scripts": {
     "newman:build": "node scripts/build-newman-assets.cjs",
-    "newman:run": "npm run newman:build && newman run dist/collection.postman_collection.json --globals dist/globals.postman_globals.json",
+    "newman:build:happy": "npm run newman:build -- --collection happy-path",
+    "newman:build:negative": "npm run newman:build -- --collection negative-cases",
+    "newman:run": "npm run newman:run:happy",
+    "newman:run:happy": "npm run newman:build:happy && newman run dist/collection.postman_collection.json --globals dist/globals.postman_globals.json",
+    "newman:run:negative": "npm run newman:build:negative && newman run dist/collection.postman_collection.json --globals dist/globals.postman_globals.json",
     "newman:run:docker": "sh ./scripts/run-newman-docker.sh",
-    "newman:run:auth": "npm run newman:run -- --folder \"Auth\"",
-    "newman:run:bookings": "npm run newman:run -- --folder \"Bookings\"",
-    "newman:run:owner": "npm run newman:run -- --folder \"Owner Parkings\"",
-    "newman:run:reviews": "npm run newman:run -- --folder \"Reviews\""
+    "newman:run:auth": "npm run newman:run:happy -- --folder \"Auth\"",
+    "newman:run:bookings": "npm run newman:run:happy -- --folder \"Bookings\"",
+    "newman:run:owner": "npm run newman:run:happy -- --folder \"Owner Parkings\"",
+    "newman:run:reviews": "npm run newman:run:happy -- --folder \"Reviews\""
   },
   "devDependencies": {
     "newman": "^6.2.1",

@@ -1,0 +1,16 @@
+$kind: http-request
+name: Delete Booking Invalid ID
+method: DELETE
+url: '{{baseUrl}}/api/bookings/not-a-uuid'
+order: 3400
+description: 'Negative case: invalid booking ID format should return bad request.'
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });
