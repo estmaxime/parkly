@@ -1,6 +1,7 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgis/postgis:16-3.5
+    platform: linux/amd64
     container_name: parkly-postgres
     restart: unless-stopped
     environment:

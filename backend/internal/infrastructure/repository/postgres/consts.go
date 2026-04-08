@@ -45,14 +45,14 @@ const (
 
 // Review domain
 const (
-	reviewTable          = "reviews"
-	ratingColumn         = "rating"
-	reviewTextColumn     = "review_text"
-	easyAccessColumn     = "easy_access"
-	safeColumn           = "safe"
+	reviewTable           = "reviews"
+	ratingColumn          = "rating"
+	reviewTextColumn      = "review_text"
+	easyAccessColumn      = "easy_access"
+	safeColumn            = "safe"
 	accurateListingColumn = "accurate_listing"
-	greatHostColumn      = "great_host"
-	cleanColumn          = "clean"
+	greatHostColumn       = "great_host"
+	cleanColumn           = "clean"
 )
 
 // Parking domain
@@ -78,6 +78,7 @@ var parkingColumns = []string{
 	"call_before_arrival_minutes",
 	"requires_entry_code",
 	"entry_code",
+	"published_at",
 	"created_at",
 	"updated_at",
 }

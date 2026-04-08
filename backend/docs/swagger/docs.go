@@ -53,6 +53,41 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
+            "request.CreateReview": {
+                "properties": {
+                    "accurate_listing": {
+                        "type": "boolean"
+                    },
+                    "clean": {
+                        "type": "boolean"
+                    },
+                    "easy_access": {
+                        "type": "boolean"
+                    },
+                    "great_host": {
+                        "type": "boolean"
+                    },
+                    "parking_id": {
+                        "type": "string"
+                    },
+                    "rating": {
+                        "maximum": 5,
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "review_text": {
+                        "type": "string"
+                    },
+                    "safe": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "parking_id",
+                    "rating"
+                ],
+                "type": "object"
+            },
             "request.DeleteParkingPhoto": {
                 "properties": {
                     "photo_id": {
@@ -1429,8 +1464,20 @@ const docTemplate = `{
         },
         "/parkings": {
             "get": {
-                "description": "Returns public parking listings for explore page.",
+                "description": "Returns public parking listings for explore page. In mode=list, attached is a list of spot summaries. In mode=map, attached is {meta, items} where items are spot or cluster entries.",
                 "parameters": [
+                    {
+                        "description": "Explore mode: list|map",
+                        "in": "query",
+                        "name": "mode",
+                        "schema": {
+                            "enum": [
+                                "list",
+                                "map"
+                            ],
+                            "type": "string"
+                        }
+                    },
                     {
                         "description": "Search query",
                         "in": "query",
@@ -1459,6 +1506,22 @@ const docTemplate = `{
                         "description": "Pricing mode",
                         "in": "query",
                         "name": "pricing_mode",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Availability start (RFC3339). Must be paired with end_at",
+                        "in": "query",
+                        "name": "start_at",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Availability end (RFC3339). Must be paired with start_at",
+                        "in": "query",
+                        "name": "end_at",
                         "schema": {
                             "type": "string"
                         }
@@ -1509,6 +1572,46 @@ const docTemplate = `{
                         "name": "price_max",
                         "schema": {
                             "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Map mode: southwest latitude",
+                        "in": "query",
+                        "name": "sw_lat",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Map mode: southwest longitude",
+                        "in": "query",
+                        "name": "sw_lng",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Map mode: northeast latitude",
+                        "in": "query",
+                        "name": "ne_lat",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Map mode: northeast longitude",
+                        "in": "query",
+                        "name": "ne_lng",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Map mode: zoom level (0-22)",
+                        "in": "query",
+                        "name": "zoom",
+                        "schema": {
+                            "type": "integer"
                         }
                     }
                 ],
@@ -1641,7 +1744,7 @@ const docTemplate = `{
                             }
                         }
                     },
-                    "description": "Owner ID (UUID) | Title | Description | Spot type (driveway|garage|street) | Max vehicle size (compact|suv|van) | Address | Latitude | Longitude | Hourly rate | Daily rate | Minimum booking duration hours | No overnight parking | Overnight removal time (RFC3339) | Requires call before arrival | Call before arrival minutes | Requires entry code | Entry code | Entry instructions | Photo files (1–5, repeat for multiple)",
+                    "description": "Owner ID (UUID) | Title | Description | Spot type (driveway|garage|street) | Max vehicle size (compact|suv|van) | Address | Latitude | Longitude | Hourly rate | Daily rate | Minimum booking duration hours | No overnight parking | Overnight removal time (RFC3339) | Requires call before arrival | Call before arrival minutes | Requires entry code | Entry code | Entry instructions | Photo files (1–5, repeat for multiple; .jpg/.jpeg/.png only)",
                     "required": true
                 },
                 "responses": {
@@ -2397,7 +2500,7 @@ const docTemplate = `{
         },
         "/parkings/{id}": {
             "get": {
-                "description": "Returns public details for one parking listing.",
+                "description": "Returns public details for one published parking listing.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -2695,7 +2798,7 @@ const docTemplate = `{
                             }
                         }
                     },
-                    "description": "Image file",
+                    "description": "Image file (.jpg, .jpeg, .png)",
                     "required": true
                 },
                 "responses": {
@@ -2870,18 +2973,39 @@ const docTemplate = `{
         },
         "/reviews": {
             "post": {
-                "description": "Creates a review for a parking listing (not implemented yet).",
+                "description": "Creates a review for a parking listing. The reviewer is taken from the JWT token.",
                 "requestBody": {
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object"
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/request.CreateReview",
+                                        "summary": "request",
+                                        "description": "Create review payload"
+                                    }
+                                ]
                             }
                         }
-                    }
+                    },
+                    "description": "Create review payload",
+                    "required": true
                 },
                 "responses": {
-                    "501": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "review created"
+                    },
+                    "400": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2889,7 +3013,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Not implemented"
+                        "description": "Bad request"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Review already exists"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
                     }
                 },
                 "security": [
@@ -2905,7 +3049,7 @@ const docTemplate = `{
         },
         "/reviews/parking/{parking_id}": {
             "get": {
-                "description": "Returns reviews for parking ID (not implemented yet).",
+                "description": "Returns all reviews for the given parking ID.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -2918,7 +3062,17 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "501": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "reviews fetched"
+                    },
+                    "400": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2926,7 +3080,17 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Not implemented"
+                        "description": "Bad request"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
                     }
                 },
                 "security": [
@@ -2942,7 +3106,7 @@ const docTemplate = `{
         },
         "/reviews/{id}": {
             "delete": {
-                "description": "Deletes a review by ID (not implemented yet).",
+                "description": "Soft-deletes a review by ID. Only the review author or an admin may delete it.",
                 "parameters": [
                     {
                         "description": "Review ID (UUID)",
@@ -2955,7 +3119,17 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "501": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "review deleted"
+                    },
+                    "400": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2963,7 +3137,37 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Not implemented"
+                        "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
                     }
                 },
                 "security": [
@@ -2977,7 +3181,7 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "Returns a review by ID (not implemented yet).",
+                "description": "Returns a review by its ID.",
                 "parameters": [
                     {
                         "description": "Review ID (UUID)",
@@ -2990,7 +3194,17 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "501": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "review fetched"
+                    },
+                    "400": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2998,7 +3212,27 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Not implemented"
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
                     }
                 },
                 "security": [
@@ -3172,7 +3406,7 @@ const docTemplate = `{
                             }
                         }
                     },
-                    "description": "Avatar image (.jpg, .jpeg, .png, .webp)",
+                    "description": "Avatar image (.jpg, .jpeg, .png)",
                     "required": true
                 },
                 "responses": {

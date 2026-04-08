@@ -2,8 +2,8 @@ $kind: http-request
 name: Get Public Parking Details
 method: GET
 url: '{{baseUrl}}/api/parkings/{{parkingId}}'
-order: 1700
-description: Public parking details.
+order: 2650
+description: Public parking details (published listings only).
 scripts:
   - type: afterResponse
     language: text/javascript

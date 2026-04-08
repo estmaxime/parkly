@@ -1,0 +1,26 @@
+$kind: http-request
+name: Explore Parkings Excludes Unpublished
+method: GET
+url: '{{baseUrl}}/api/parkings'
+order: 3510
+description: 'Negative case: public explore must not expose unpublished listing.'
+queryParams:
+  mode: list
+  q: Main Street Garage
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const parkingId = pm.collectionVariables.get("parkingId");
+      pm.expect(parkingId, "parkingId is not set").to.be.a("string").and.not.empty;
+
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test("Unpublished parking is excluded", function () {
+        const json = pm.response.json();
+        const items = json.attached || [];
+        const ids = items.map((item) => item.id);
+        pm.expect(ids).to.not.include(parkingId);
+      });

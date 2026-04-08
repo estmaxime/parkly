@@ -1,0 +1,17 @@
+$kind: http-request
+name: Explore Parkings Availability Invalid RFC3339
+method: GET
+url: '{{baseUrl}}/api/parkings'
+order: 3570
+description: 'Negative case: availability window must use RFC3339 timestamps.'
+queryParams:
+  mode: list
+  start_at: "2026-04-09 10:00:00"
+  end_at: "2026-04-09T12:00:00Z"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });

@@ -1,0 +1,15 @@
+$kind: http-request
+name: Explore Parkings Invalid Mode
+method: GET
+url: '{{baseUrl}}/api/parkings'
+order: 3520
+description: 'Negative case: unsupported explore mode should return bad request.'
+queryParams:
+  mode: tiles
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });

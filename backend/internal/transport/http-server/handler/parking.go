@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -18,6 +19,7 @@ import (
 
 type ParkingService interface {
 	ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error)
+	ExploreMap(ctx context.Context, f dto.MapExploreFilter) (*dto.MapExploreResponse, error)
 	GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error)
 	CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error)
 	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error)
@@ -42,43 +44,71 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 // GetExploreParkings godoc
 //
 //	@Summary		Explore parkings
-//	@Description	Returns public parking listings for explore page.
+//	@Description	Returns public parking listings for explore page. In mode=list, attached is a list of spot summaries. In mode=map, attached is {meta, items} where items are spot or cluster entries.
 //	@Tags			Parkings
 //	@Produce		json
+//	@Param			mode		query		string	false	"Explore mode: list|map"	Enums(list,map)
 //	@Param			q			query		string	false	"Search query"
 //	@Param			vehicle_type	query		string	false	"Vehicle type"
 //	@Param			spot_type		query		string	false	"Spot type"
 //	@Param			pricing_mode	query		string	false	"Pricing mode"
+//	@Param			start_at		query		string	false	"Availability start (RFC3339). Must be paired with end_at"
+//	@Param			end_at			query		string	false	"Availability end (RFC3339). Must be paired with start_at"
 //	@Param			sort_by			query		string	false	"Sort field"
 //	@Param			lat				query		number	false	"Latitude"
 //	@Param			lng				query		number	false	"Longitude"
 //	@Param			radius_m		query		number	false	"Search radius meters"
 //	@Param			price_min		query		number	false	"Minimum price"
 //	@Param			price_max		query		number	false	"Maximum price"
+//	@Param			sw_lat			query		number	false	"Map mode: southwest latitude"
+//	@Param			sw_lng			query		number	false	"Map mode: southwest longitude"
+//	@Param			ne_lat			query		number	false	"Map mode: northeast latitude"
+//	@Param			ne_lng			query		number	false	"Map mode: northeast longitude"
+//	@Param			zoom			query		integer	false	"Map mode: zoom level (0-22)"
 //	@Success		200			{object}	response.Response		"Explore parkings"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings [get]
 func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetExploreParkings")
-	filter, err := parseExploreFilter(c)
+	mode, err := parseExploreMode(c)
 	if err != nil {
-		return badRequest(c, logging, err, "failed to parse explore filter")
+		return badRequest(c, logging, err, err.Error())
 	}
 
-	var items []dto.ExploreItem
-	items, err = h.svc.ExploreList(c.Request().Context(), filter)
-	if err != nil {
-		return handleError(c, err, logging)
+	switch mode {
+	case dto.ExploreModeMap:
+		filter, parseErr := parseMapExploreFilter(c)
+		if parseErr != nil {
+			return badRequest(c, logging, parseErr, parseErr.Error())
+		}
+
+		mapResponse, svcErr := h.svc.ExploreMap(c.Request().Context(), filter)
+		if svcErr != nil {
+			return handleError(c, svcErr, logging)
+		}
+
+		logging.Info("explore map fetched", zap.Int("count", len(mapResponse.Items)), zap.Int("zoom", mapResponse.Meta.Zoom), zap.Int("total_candidates", mapResponse.Meta.TotalCandidates))
+		return c.JSON(http.StatusOK, response.NewOkResponse("explore parkings fetched", response.MapExploreFromService(mapResponse)))
+	default:
+		filter, parseErr := parseListExploreFilter(c)
+		if parseErr != nil {
+			return badRequest(c, logging, parseErr, parseErr.Error())
+		}
+
+		items, svcErr := h.svc.ExploreList(c.Request().Context(), filter)
+		if svcErr != nil {
+			return handleError(c, svcErr, logging)
+		}
+		logging.Info("explore parkings fetched", zap.Int("count", len(items)))
+		return c.JSON(http.StatusOK, response.NewOkResponse("explore parkings fetched", response.ExploreItemsFromService(items)))
 	}
-	logging.Info("explore parkings fetched", zap.Int("count", len(items)))
-	return c.JSON(http.StatusOK, response.NewOkResponse("explore parkings fetched", response.ExploreItemsFromService(items)))
 }
 
 // GetPublicParkingDetails godoc
 //
 //	@Summary		Public parking details
-//	@Description	Returns public details for one parking listing.
+//	@Description	Returns public details for one published parking listing.
 //	@Tags			Parkings
 //	@Produce		json
 //	@Param			id	path		string				true	"Parking ID (UUID)"
@@ -628,13 +658,32 @@ func (h *ParkingHandler) DeleteParking(c echo.Context) error {
 	return c.JSON(http.StatusNotImplemented, response.NewErrorResponse(nil, "parking deletion endpoint is not implemented yet"))
 }
 
-func parseExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
+func parseExploreMode(c echo.Context) (dto.ExploreMode, error) {
+	modeRaw := strings.ToLower(strings.TrimSpace(c.QueryParam("mode")))
+	if modeRaw == "" {
+		return dto.ExploreModeList, nil
+	}
+	if modeRaw == string(dto.ExploreModeList) {
+		return dto.ExploreModeList, nil
+	}
+	if modeRaw == string(dto.ExploreModeMap) {
+		return dto.ExploreModeMap, nil
+	}
+	return "", fmt.Errorf("mode must be one of: list, map")
+}
+
+func parseListExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
 	filter := dto.ExploreFilter{
 		Query:       strings.TrimSpace(c.QueryParam("q")),
 		VehicleType: strings.TrimSpace(c.QueryParam("vehicle_type")),
 		SpotType:    strings.TrimSpace(c.QueryParam("spot_type")),
 		PricingMode: strings.TrimSpace(c.QueryParam("pricing_mode")),
 		SortBy:      strings.TrimSpace(c.QueryParam("sort_by")),
+	}
+
+	startAt, endAt, err := parseAvailabilityWindow(c.QueryParam("start_at"), c.QueryParam("end_at"))
+	if err != nil {
+		return filter, err
 	}
 
 	lat, err := parseOptionalFloat(c.QueryParam("lat"), "lat")
@@ -645,10 +694,30 @@ func parseExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
 	if err != nil {
 		return filter, err
 	}
+	if (lat == nil) != (lng == nil) {
+		return filter, fmt.Errorf("lat and lng must be provided together")
+	}
+	if lat != nil && (*lat < -90 || *lat > 90) {
+		return filter, fmt.Errorf("lat must be within [-90, 90]")
+	}
+	if lng != nil && (*lng < -180 || *lng > 180) {
+		return filter, fmt.Errorf("lng must be within [-180, 180]")
+	}
+
 	radiusM, err := parseOptionalFloat(c.QueryParam("radius_m"), "radius_m")
 	if err != nil {
 		return filter, err
 	}
+	if radiusM != nil {
+		if *radiusM < 0 {
+			return filter, fmt.Errorf("radius_m must be greater than or equal to 0")
+		}
+		if lat == nil || lng == nil {
+			return filter, fmt.Errorf("lat and lng are required when radius_m is provided")
+		}
+		filter.RadiusM = *radiusM
+	}
+
 	priceMin, err := parseOptionalFloat(c.QueryParam("price_min"), "price_min")
 	if err != nil {
 		return filter, err
@@ -657,16 +726,126 @@ func parseExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
 	if err != nil {
 		return filter, err
 	}
+	if priceMin != nil && priceMax != nil && *priceMin > *priceMax {
+		return filter, fmt.Errorf("price_min must be less than or equal to price_max")
+	}
 
 	filter.Lat = lat
 	filter.Lng = lng
-	if radiusM != nil {
-		filter.RadiusM = *radiusM
+	filter.PriceMin = priceMin
+	filter.PriceMax = priceMax
+	filter.StartAt = startAt
+	filter.EndAt = endAt
+
+	return filter, nil
+}
+
+func parseMapExploreFilter(c echo.Context) (dto.MapExploreFilter, error) {
+	filter := dto.MapExploreFilter{
+		Query:       strings.TrimSpace(c.QueryParam("q")),
+		VehicleType: strings.TrimSpace(c.QueryParam("vehicle_type")),
+		SpotType:    strings.TrimSpace(c.QueryParam("spot_type")),
+		PricingMode: strings.TrimSpace(c.QueryParam("pricing_mode")),
+	}
+
+	if strings.TrimSpace(c.QueryParam("lat")) != "" ||
+		strings.TrimSpace(c.QueryParam("lng")) != "" ||
+		strings.TrimSpace(c.QueryParam("radius_m")) != "" ||
+		strings.TrimSpace(c.QueryParam("sort_by")) != "" {
+		return filter, fmt.Errorf("lat, lng, radius_m, and sort_by are only supported in mode=list")
+	}
+
+	startAt, endAt, err := parseAvailabilityWindow(c.QueryParam("start_at"), c.QueryParam("end_at"))
+	if err != nil {
+		return filter, err
+	}
+	filter.StartAt = startAt
+	filter.EndAt = endAt
+
+	priceMin, err := parseOptionalFloat(c.QueryParam("price_min"), "price_min")
+	if err != nil {
+		return filter, err
+	}
+	priceMax, err := parseOptionalFloat(c.QueryParam("price_max"), "price_max")
+	if err != nil {
+		return filter, err
+	}
+	if priceMin != nil && priceMax != nil && *priceMin > *priceMax {
+		return filter, fmt.Errorf("price_min must be less than or equal to price_max")
 	}
 	filter.PriceMin = priceMin
 	filter.PriceMax = priceMax
 
+	swLat, err := parseRequiredFloat(c.QueryParam("sw_lat"), "sw_lat")
+	if err != nil {
+		return filter, err
+	}
+	swLng, err := parseRequiredFloat(c.QueryParam("sw_lng"), "sw_lng")
+	if err != nil {
+		return filter, err
+	}
+	neLat, err := parseRequiredFloat(c.QueryParam("ne_lat"), "ne_lat")
+	if err != nil {
+		return filter, err
+	}
+	neLng, err := parseRequiredFloat(c.QueryParam("ne_lng"), "ne_lng")
+	if err != nil {
+		return filter, err
+	}
+
+	// TODO: Here we need to create error, because currently we use the fmt
+	if swLat < -90 || swLat > 90 || neLat < -90 || neLat > 90 {
+		return filter, fmt.Errorf("sw_lat and ne_lat must be within [-90, 90]")
+	}
+	if swLng < -180 || swLng > 180 || neLng < -180 || neLng > 180 {
+		return filter, fmt.Errorf("sw_lng and ne_lng must be within [-180, 180]")
+	}
+	if swLat >= neLat {
+		return filter, fmt.Errorf("sw_lat must be less than ne_lat")
+	}
+	if swLng == neLng {
+		return filter, fmt.Errorf("sw_lng and ne_lng must not be equal")
+	}
+
+	zoom, err := parseRequiredInt(c.QueryParam("zoom"), "zoom")
+	if err != nil {
+		return filter, err
+	}
+	if zoom < 0 || zoom > 22 {
+		return filter, fmt.Errorf("zoom must be between 0 and 22")
+	}
+
+	filter.SWLat = swLat
+	filter.SWLng = swLng
+	filter.NELat = neLat
+	filter.NELng = neLng
+	filter.Zoom = zoom
+
 	return filter, nil
+}
+
+func parseAvailabilityWindow(startRaw, endRaw string) (*time.Time, *time.Time, error) {
+	startRaw = strings.TrimSpace(startRaw)
+	endRaw = strings.TrimSpace(endRaw)
+	if startRaw == "" && endRaw == "" {
+		return nil, nil, nil
+	}
+	if startRaw == "" || endRaw == "" {
+		return nil, nil, fmt.Errorf("start_at and end_at must be provided together")
+	}
+
+	startAt, err := time.Parse(time.RFC3339, startRaw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("start_at must be RFC3339")
+	}
+	endAt, err := time.Parse(time.RFC3339, endRaw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("end_at must be RFC3339")
+	}
+	if !startAt.Before(endAt) {
+		return nil, nil, fmt.Errorf("start_at must be before end_at")
+	}
+	return &startAt, &endAt, nil
 }
 
 func parseOptionalFloat(value, name string) (*float64, error) {
@@ -691,6 +870,19 @@ func parseRequiredFloat(value, name string) (float64, error) {
 	v, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%s must be a number", name)
+	}
+	return v, nil
+}
+
+func parseRequiredInt(value, name string) (int, error) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return 0, fmt.Errorf("%s is required", name)
+	}
+
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer", name)
 	}
 	return v, nil
 }

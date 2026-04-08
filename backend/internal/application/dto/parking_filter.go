@@ -1,8 +1,8 @@
 package dto
 
 import (
-	"sort"
 	"strings"
+	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -21,6 +21,13 @@ type ListingFilter struct {
 	OwnerID     *uuid.UUID
 }
 
+type ExploreMode string
+
+const (
+	ExploreModeList ExploreMode = "list"
+	ExploreModeMap  ExploreMode = "map"
+)
+
 type ExploreFilter struct {
 	Query       string
 	Lat         *float64
@@ -32,6 +39,24 @@ type ExploreFilter struct {
 	PriceMax    *float64
 	PricingMode string
 	SortBy      string
+	StartAt     *time.Time
+	EndAt       *time.Time
+}
+
+type MapExploreFilter struct {
+	Query       string
+	VehicleType string
+	SpotType    string
+	PriceMin    *float64
+	PriceMax    *float64
+	PricingMode string
+	StartAt     *time.Time
+	EndAt       *time.Time
+	SWLat       float64
+	SWLng       float64
+	NELat       float64
+	NELng       float64
+	Zoom        int
 }
 
 type ExploreItem struct {
@@ -48,11 +73,62 @@ type ExploreItem struct {
 	CoverPhotoID   *uuid.UUID
 }
 
+type MapRepresentation string
+
+const (
+	MapRepresentationSpot    MapRepresentation = "spot"
+	MapRepresentationCluster MapRepresentation = "cluster"
+)
+
+type MapExploreMeta struct {
+	Representation  MapRepresentation
+	Zoom            int
+	TotalCandidates int
+}
+
+type MapExploreItem struct {
+	Type         string
+	ID           *uuid.UUID
+	Title        *string
+	Lat          float64
+	Lng          float64
+	PriceFrom    *float64
+	PricingMode  *string
+	RatingAvg    *float64
+	RatingCount  *int
+	CoverPhotoID *uuid.UUID
+	ClusterID    *string
+	Count        *int
+	PriceFromMin *float64
+}
+
+type MapSpotItem struct {
+	ID           uuid.UUID
+	Title        string
+	Lat          float64
+	Lng          float64
+	PriceFrom    float64
+	PricingMode  string
+	RatingAvg    float64
+	RatingCount  int
+	CoverPhotoID *uuid.UUID
+}
+
+type MapClusterItem struct {
+	ClusterID    string
+	Lat          float64
+	Lng          float64
+	Count        int
+	PriceFromMin float64
+}
+
+type MapExploreResponse struct {
+	Meta  MapExploreMeta
+	Items []MapExploreItem
+}
+
 func (f ExploreFilter) ToListingFilter() ListingFilter {
-	mode := strings.TrimSpace(f.PricingMode)
-	if mode == "" {
-		mode = "hour"
-	}
+	mode := NormalizePricingMode(f.PricingMode)
 	return ListingFilter{
 		Query:       strings.TrimSpace(f.Query),
 		VehicleType: strings.TrimSpace(f.VehicleType),
@@ -63,35 +139,11 @@ func (f ExploreFilter) ToListingFilter() ListingFilter {
 	}
 }
 
-func PriceFrom(p *aggregate.Parking, mode string) float64 {
-	if mode == "day" && p.Rate.DailyRate != nil {
-		return *p.Rate.DailyRate
+func NormalizePricingMode(mode string) string {
+	if strings.EqualFold(strings.TrimSpace(mode), "day") {
+		return "day"
 	}
-	if p.Rate.HourlyRate != nil {
-		return *p.Rate.HourlyRate
-	}
-	if p.Rate.DailyRate != nil {
-		return *p.Rate.DailyRate
-	}
-	return 0
-}
-
-func SortExploreItems(items []ExploreItem, f ExploreFilter) {
-	sort.Slice(items, func(i, j int) bool {
-		switch f.SortBy {
-		case "price":
-			return items[i].PriceFrom < items[j].PriceFrom
-		case "rating":
-			return items[i].RatingAvg > items[j].RatingAvg
-		case "distance":
-			return items[i].DistanceMeters < items[j].DistanceMeters
-		default:
-			if f.Lat != nil && f.Lng != nil {
-				return items[i].DistanceMeters < items[j].DistanceMeters
-			}
-			return items[i].RatingAvg > items[j].RatingAvg
-		}
-	})
+	return "hour"
 }
 
 func AvgRating(reviews []*aggregate.Review) (float64, int) {

@@ -1,0 +1,28 @@
+$kind: http-request
+name: Explore Parkings Map Cluster Zoom12
+method: GET
+url: "{{baseUrl}}/api/parkings"
+order: 2680
+description: Map explore at zoom 12 should return cluster representation.
+queryParams:
+  mode: map
+  sw_lat: "48.1200"
+  sw_lng: "17.0500"
+  ne_lat: "48.1900"
+  ne_lng: "17.1600"
+  zoom: "12"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test("Map representation is cluster", function () {
+        const json = pm.response.json();
+        pm.expect(json.attached).to.have.property("meta");
+        pm.expect(json.attached.meta.representation).to.eql("cluster");
+        pm.expect(Array.isArray(json.attached.items)).to.eql(true);
+        pm.expect(json.attached.meta.total_candidates).to.be.at.least(3);
+      });

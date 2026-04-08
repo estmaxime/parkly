@@ -13,7 +13,6 @@ import (
 const (
 	parkingKeyPrefix      = "parkings:"
 	parkingOwnerKeyPrefix = "parkings:owner:"
-	parkingExploreKey     = "parkings:explore"
 )
 
 type ParkingRepository struct {
@@ -75,40 +74,12 @@ func (r *ParkingRepository) DeleteParkingList(ctx context.Context, ownerID uuid.
 	return nil
 }
 
-// SetExploreList caches the raw unfiltered parking list used by ExploreList.
-// exploreTTL is kept short (caller decides, typically 5m) because this list changes on any publish/delete.
-func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*aggregate.Parking, exploreTTL time.Duration) error {
-	const op = "redis.(ParkingRepository).SetExploreList"
-	if err := r.rds.SetJSON(ctx, parkingExploreKey, parkings, exploreTTL); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-func (r *ParkingRepository) GetExploreList(ctx context.Context) ([]*aggregate.Parking, error) {
-	const op = "redis.(ParkingRepository).GetExploreList"
-	var parkings []*aggregate.Parking
-	if err := r.rds.GetJSON(ctx, parkingExploreKey, &parkings); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-	return parkings, nil
-}
-
-func (r *ParkingRepository) DeleteExploreList(ctx context.Context) error {
-	const op = "redis.(ParkingRepository).DeleteExploreList"
-	if err := r.rds.Delete(ctx, parkingExploreKey); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-// InvalidateParking atomically evicts by-ID, owner-list, and explore-list in one DEL call.
+// InvalidateParking atomically evicts by-ID and owner-list in one DEL call.
 func (r *ParkingRepository) InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error {
 	const op = "redis.(ParkingRepository).InvalidateParking"
 	keys := []string{
 		parkingKeyPrefix + id.String(),
 		parkingOwnerKeyPrefix + ownerID.String(),
-		parkingExploreKey,
 	}
 	if err := r.rds.Delete(ctx, keys...); err != nil {
 		return fmt.Errorf("%s: %w", op, err)

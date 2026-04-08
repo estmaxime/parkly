@@ -1,0 +1,28 @@
+$kind: http-request
+name: Explore Parkings Map Antimeridian
+method: GET
+url: "{{baseUrl}}/api/parkings"
+order: 2710
+description: Map explore with antimeridian-crossing bounds should return a valid response.
+queryParams:
+  mode: map
+  sw_lat: "-10"
+  sw_lng: "170"
+  ne_lat: "10"
+  ne_lng: "-170"
+  zoom: "8"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test("Map response has cluster representation and meta", function () {
+        const json = pm.response.json();
+        pm.expect(json.attached).to.have.property("meta");
+        pm.expect(json.attached.meta.representation).to.eql("cluster");
+        pm.expect(json.attached.meta).to.have.property("total_candidates");
+        pm.expect(Array.isArray(json.attached.items)).to.eql(true);
+      });

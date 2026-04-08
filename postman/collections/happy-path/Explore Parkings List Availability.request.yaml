@@ -1,0 +1,23 @@
+$kind: http-request
+name: Explore Parkings List Availability
+method: GET
+url: "{{baseUrl}}/api/parkings"
+order: 2670
+description: Public explore list with availability window filter.
+queryParams:
+  mode: list
+  start_at: "2026-04-09T10:00:00Z"
+  end_at: "2026-04-09T12:00:00Z"
+  pricing_mode: hour
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test("Attached is array for list mode with availability", function () {
+        const json = pm.response.json();
+        pm.expect(Array.isArray(json.attached)).to.eql(true);
+      });

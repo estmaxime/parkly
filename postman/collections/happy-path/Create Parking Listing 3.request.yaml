@@ -1,0 +1,62 @@
+$kind: http-request
+name: Create Parking Listing 3
+method: POST
+url: '{{baseUrl}}/api/parkings'
+order: 2654
+description: Create a third parking listing for explore/list/map coverage.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: formdata
+  content:
+    - key: owner_id
+      type: text
+      value: '{{ownerId}}'
+    - key: title
+      type: text
+      value: 'Old Town Driveway'
+    - key: description
+      type: text
+      value: 'Private driveway near the old town center'
+    - key: spot_type
+      type: text
+      value: driveway
+    - key: max_vehicle_size
+      type: text
+      value: suv
+    - key: address
+      type: text
+      value: 'Old Town 8, Bratislava'
+    - key: latitude
+      type: text
+      value: '48.156900'
+    - key: longitude
+      type: text
+      value: '17.118900'
+    - key: hourly_rate
+      type: text
+      value: '4.2'
+    - key: daily_rate
+      type: text
+      value: '24'
+    - key: minimum_booking_duration_hours
+      type: text
+      value: '1'
+    - key: images
+      type: file
+      src: assets/test-image.png
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.id) {
+        pm.collectionVariables.set("parkingId3", attached.id);
+      }

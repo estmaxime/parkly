@@ -29,6 +29,7 @@ type ParkingDBDTO struct {
 	CallBeforeArrivalMinutes    sql.NullInt64   `db:"call_before_arrival_minutes"`
 	RequiresEntryCode           bool            `db:"requires_entry_code"`
 	EntryCode                   sql.NullString  `db:"entry_code"`
+	PublishedAt                 sql.NullTime    `db:"published_at"`
 	CreatedAt                   time.Time       `db:"created_at"`
 	UpdatedAt                   time.Time       `db:"updated_at"`
 }
@@ -38,7 +39,7 @@ func (p *ParkingDBDTO) Values() []any {
 		p.ID, p.OwnerID, p.Title, p.Description, p.Address, p.Latitude, p.Longitude,
 		p.SpotType, p.MaxVehicleSize, p.HourlyRate, p.DailyRate, p.MinimumBookingDurationHours,
 		p.EntryInstructions, p.NoOvernightParking, p.OvernightRemovalTime,
-		p.RequiresCallBeforeArrival, p.CallBeforeArrivalMinutes, p.RequiresEntryCode, p.EntryCode,
+		p.RequiresCallBeforeArrival, p.CallBeforeArrivalMinutes, p.RequiresEntryCode, p.EntryCode, p.PublishedAt,
 		p.CreatedAt, p.UpdatedAt,
 	}
 }
@@ -73,6 +74,8 @@ func ParkingDBDTOFromEntity(p *aggregate.Parking) *ParkingDBDTO {
 		d.RequiresEntryCode = p.Rules.RequiresEntryCode
 		d.EntryCode = stringPtrToNullString(p.Rules.EntryCode)
 	}
+
+	d.PublishedAt = timeToNullTime(p.PublishedAt)
 
 	return d
 }
@@ -111,8 +114,9 @@ func (d *ParkingDBDTO) ToEntity() *aggregate.Parking {
 			DailyRate:                   nullFloat64ToPtr(d.DailyRate),
 			MinimumBookingDurationHours: d.MinimumBookingDurationHours,
 		},
-		Rules:     rules,
-		CreatedAt: d.CreatedAt,
-		UpdatedAt: d.UpdatedAt,
+		Rules:       rules,
+		PublishedAt: nullTimeToTimePtr(d.PublishedAt),
+		CreatedAt:   d.CreatedAt,
+		UpdatedAt:   d.UpdatedAt,
 	}
 }

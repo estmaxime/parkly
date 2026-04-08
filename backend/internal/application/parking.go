@@ -19,6 +19,10 @@ type ParkingRepository interface {
 	CreateParking(ctx context.Context, parking *aggregate.Parking, photos []*aggregate.ParkingPhoto) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
 	ListParkings(ctx context.Context, filter *dto.ListingFilter, limit, offset uint64) ([]*aggregate.Parking, error)
+	ListExploreItems(ctx context.Context, filter dto.ExploreFilter) ([]dto.ExploreItem, error)
+	CountMapExploreCandidates(ctx context.Context, filter dto.MapExploreFilter) (int, error)
+	ListMapExploreSpots(ctx context.Context, filter dto.MapExploreFilter) ([]dto.MapSpotItem, error)
+	ListMapExploreClusters(ctx context.Context, filter dto.MapExploreFilter, gridSizeMeters int) ([]dto.MapClusterItem, error)
 	UpdateParking(ctx context.Context, parking *aggregate.Parking) error
 	DeleteParking(ctx context.Context, id uuid.UUID) error
 }
@@ -38,13 +42,8 @@ type ParkingCache interface {
 	GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error)
 	SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*aggregate.Parking) error
 	DeleteParkingList(ctx context.Context, ownerID uuid.UUID) error
-	GetExploreList(ctx context.Context) ([]*aggregate.Parking, error)
-	SetExploreList(ctx context.Context, parkings []*aggregate.Parking, ttl time.Duration) error
-	DeleteExploreList(ctx context.Context) error
 	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
 }
-
-const exploreListTTL = 5 * time.Minute
 
 type parkingService struct {
 	parkings ParkingRepository
@@ -63,70 +62,87 @@ func NewParkingService(
 }
 
 func (s *parkingService) ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error) {
-	baseFilter := f.ToListingFilter()
-	all, err := s.loadExploreSource(ctx, baseFilter)
+	items, err := s.parkings.ListExploreItems(ctx, f)
 	if err != nil {
-		return nil, err
+		return nil, errs.MapRepoError(err)
 	}
-
-	items := make([]dto.ExploreItem, 0, len(all))
-	for _, p := range all {
-		if p.Location == nil {
-			continue
-		}
-
-		distance, withinRadius := distanceFromFilter(f, p)
-		if !withinRadius {
-			continue
-		}
-
-		avg, cnt := s.parkingRating(ctx, p.ID.UUID())
-		coverID := s.coverPhotoID(ctx, p.ID.UUID())
-		items = append(items, dto.ExploreItem{
-			ID:             p.ID.UUID(),
-			Title:          p.Title,
-			AddressShort:   p.Location.Address,
-			Lat:            p.Location.Latitude,
-			Lng:            p.Location.Longitude,
-			PriceFrom:      dto.PriceFrom(p, baseFilter.PricingMode),
-			PricingMode:    baseFilter.PricingMode,
-			RatingAvg:      avg,
-			RatingCount:    cnt,
-			DistanceMeters: distance,
-			CoverPhotoID:   coverID,
-		})
-	}
-
-	dto.SortExploreItems(items, f)
 	return items, nil
 }
 
-func (s *parkingService) loadExploreSource(ctx context.Context, filter dto.ListingFilter) ([]*aggregate.Parking, error) {
-	if canUseExploreCache(filter) {
-		if cached, err := s.cache.GetExploreList(ctx); err == nil {
-			return cached, nil
-		}
-	}
-
-	all, err := s.parkings.ListParkings(ctx, &filter, 0, 0)
+func (s *parkingService) ExploreMap(ctx context.Context, f dto.MapExploreFilter) (*dto.MapExploreResponse, error) {
+	total, err := s.parkings.CountMapExploreCandidates(ctx, f)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 
-	if canUseExploreCache(filter) {
-		_ = s.cache.SetExploreList(ctx, all, exploreListTTL)
+	resp := &dto.MapExploreResponse{
+		Meta: dto.MapExploreMeta{
+			Zoom:            f.Zoom,
+			TotalCandidates: total,
+		},
+		Items: make([]dto.MapExploreItem, 0),
 	}
-	return all, nil
-}
 
-func canUseExploreCache(filter dto.ListingFilter) bool {
-	return filter.OwnerID == nil && filter.Query == "" && filter.VehicleType == "" && filter.SpotType == "" && filter.PriceMin == nil && filter.PriceMax == nil
+	if shouldReturnMapSpots(f.Zoom, total) {
+		spots, listErr := s.parkings.ListMapExploreSpots(ctx, f)
+		if listErr != nil {
+			return nil, errs.MapRepoError(listErr)
+		}
+		resp.Meta.Representation = dto.MapRepresentationSpot
+		resp.Items = make([]dto.MapExploreItem, 0, len(spots))
+		for _, spot := range spots {
+			spotID := spot.ID
+			title := spot.Title
+			priceFrom := spot.PriceFrom
+			pricingMode := spot.PricingMode
+			ratingAvg := spot.RatingAvg
+			ratingCount := spot.RatingCount
+			resp.Items = append(resp.Items, dto.MapExploreItem{
+				Type:         string(dto.MapRepresentationSpot),
+				ID:           &spotID,
+				Title:        &title,
+				Lat:          spot.Lat,
+				Lng:          spot.Lng,
+				PriceFrom:    &priceFrom,
+				PricingMode:  &pricingMode,
+				RatingAvg:    &ratingAvg,
+				RatingCount:  &ratingCount,
+				CoverPhotoID: spot.CoverPhotoID,
+			})
+		}
+		return resp, nil
+	}
+
+	gridSizeMeters := mapGridSizeMeters(f.Zoom)
+	clusters, listErr := s.parkings.ListMapExploreClusters(ctx, f, gridSizeMeters)
+	if listErr != nil {
+		return nil, errs.MapRepoError(listErr)
+	}
+	resp.Meta.Representation = dto.MapRepresentationCluster
+	resp.Items = make([]dto.MapExploreItem, 0, len(clusters))
+	for _, cluster := range clusters {
+		clusterID := cluster.ClusterID
+		count := cluster.Count
+		priceFromMin := cluster.PriceFromMin
+		resp.Items = append(resp.Items, dto.MapExploreItem{
+			Type:         string(dto.MapRepresentationCluster),
+			ClusterID:    &clusterID,
+			Lat:          cluster.Lat,
+			Lng:          cluster.Lng,
+			Count:        &count,
+			PriceFromMin: &priceFromMin,
+		})
+	}
+	return resp, nil
 }
 
 func (s *parkingService) GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error) {
 	p, err := s.cachedParking(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if p.PublishedAt == nil {
+		return nil, errs.ErrParkingNotFound("the parking with the specified ID does not exist")
 	}
 
 	photos, err := s.photos.GetByParkingID(ctx, p.ID.UUID())
@@ -223,7 +239,6 @@ func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	}
 
 	_ = s.cache.DeleteParkingList(ctx, ownerID)
-	_ = s.cache.DeleteExploreList(ctx)
 
 	return p, nil
 }
@@ -455,9 +470,17 @@ func (s *parkingService) PublishListing(ctx context.Context, ownerID, parkingID 
 		return errs.ErrEntryCodeRequired("entry code is required when 'requires_entry_code' is true")
 	}
 
-	p.UpdatedAt = time.Now()
-	if err = s.parkings.UpdateParking(ctx, p); err != nil {
-		return errs.MapRepoError(err)
+	now := time.Now()
+	needsUpdate := false
+	if p.PublishedAt == nil {
+		p.PublishedAt = &now
+		needsUpdate = true
+	}
+	if needsUpdate {
+		p.UpdatedAt = now
+		if err = s.parkings.UpdateParking(ctx, p); err != nil {
+			return errs.MapRepoError(err)
+		}
 	}
 
 	_ = s.cache.InvalidateParking(ctx, parkingID, ownerID)
@@ -513,14 +536,21 @@ func (s *parkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) 
 	return &id
 }
 
-func distanceFromFilter(f dto.ExploreFilter, p *aggregate.Parking) (float64, bool) {
-	if f.Lat == nil || f.Lng == nil || p.Location == nil {
-		return 0, true
-	}
 
-	distance := utils.HaversineMeters(*f.Lat, *f.Lng, p.Location.Latitude, p.Location.Longitude)
-	if f.RadiusM > 0 && distance > f.RadiusM {
-		return distance, false
+
+func shouldReturnMapSpots(zoom int, candidateCount int) bool {
+	return zoom >= 15 && candidateCount <= 200
+}
+
+func mapGridSizeMeters(zoom int) int {
+	switch {
+	case zoom <= 9:
+		return 5000
+	case zoom <= 11:
+		return 2000
+	case zoom <= 13:
+		return 750
+	default:
+		return 250
 	}
-	return distance, true
 }

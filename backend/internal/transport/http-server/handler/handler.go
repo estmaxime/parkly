@@ -56,7 +56,13 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorInvalidRefreshToken),
 		errors.Is(root, errs.ErrorInvalidEmail),
 		errors.Is(root, errs.ErrorLowPasswordLength),
-		errors.Is(root, errs.ErrorCommonPassword):
+		errors.Is(root, errs.ErrorCommonPassword),
+		errors.Is(root, errs.ErrorInvalidParkingPricing),
+		errors.Is(root, errs.ErrorInvalidParkingOvernightRemovalTime),
+		errors.Is(root, errs.ErrorInvalidLocation),
+		errors.Is(root, errs.ErrorInvalidVehicleSize),
+		errors.Is(root, errs.ErrorInvalidSpotType),
+		errors.Is(root, errs.ErrorInvalidUserRole):
 		return http.StatusBadRequest, message, appErr.ServiceErr, clientErr
 	default:
 		msg := "internal server error"

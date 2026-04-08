@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-parkly}
@@ -11,7 +12,11 @@ services:
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-parkly}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-parkly}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -63,7 +68,7 @@ services:
         condition: service_healthy
     environment:
       NEWMAN_BASE_URL: ${NEWMAN_BASE_URL:-http://app:8080}
-      NEWMAN_COLLECTION: ${NEWMAN_COLLECTION:-happy-path}
+      NEWMAN_COLLECTION: ${NEWMAN_COLLECTION:-happy-path} # -negative-cases / -happy-path
       NEWMAN_FOLDER: ${NEWMAN_FOLDER:-}
       NEWMAN_ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       NEWMAN_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

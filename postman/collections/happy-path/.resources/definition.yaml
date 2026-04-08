@@ -5,6 +5,8 @@ variables:
   baseUrl: http://127.0.0.1:8080
   ownerId: ""
   parkingId: ""
+  parkingId2: ""
+  parkingId3: ""
   photoId: ""
   bookingId: ""
   reviewId: ""

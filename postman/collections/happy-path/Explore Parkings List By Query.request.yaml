@@ -1,0 +1,27 @@
+$kind: http-request
+name: Explore Parkings List By Query
+method: GET
+url: "{{baseUrl}}/api/parkings"
+order: 2690
+description: List explore with query filter should include the published parking.
+queryParams:
+  mode: list
+  q: Updated Garage Spot
+  pricing_mode: hour
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test("List contains published parking for query", function () {
+        const json = pm.response.json();
+        const items = json.attached || [];
+        pm.expect(Array.isArray(items)).to.eql(true);
+
+        const parkingId = pm.collectionVariables.get("parkingId");
+        const ids = items.map((item) => item.id);
+        pm.expect(ids).to.include(parkingId);
+      });

@@ -5,6 +5,7 @@ url: "{{baseUrl}}/api/parkings"
 order: 1000
 description: Public parking list with filters.
 queryParams:
+  mode: list
   q: main
   lat: "48.1486"
   lng: "17.1077"

@@ -20,6 +20,7 @@ type Parking struct {
 	MaxVehicleSize entity.VehicleSize
 	Rate           entity.ParkingRate
 	Rules          *entity.AccessRules
+	PublishedAt    *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

@@ -70,6 +70,14 @@ create table parking (
     entry_code varchar(4),
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
+    published_at timestamp with time zone,
+    location_point geometry(Point, 4326) generated always as (
+        case
+            when longitude is not null and latitude is not null
+                then ST_SetSRID(ST_MakePoint(longitude::double precision, latitude::double precision), 4326)
+            else null
+        end
+    ) stored,
     deleted_at timestamp with time zone,
     constraint at_least_one_rate check (hourly_rate is not null or daily_rate is not null)
 );
@@ -141,10 +149,14 @@ create index index_messages_conversation_sent on messages(conversation_id, sent_
 create index index_messages_sender on messages(sender_id);
 create unique index index_parking_photos_one_cover on parking_photos(parking_id) where (is_cover = true);
 create index index_parking_owner on parking(owner_id);
+create index index_parking_location_point_gist on parking using GIST(location_point);
 create index index_parking_photos_parking on parking_photos(parking_id);
 create index index_reviews_parking on reviews(parking_id);
 create index index_reviews_user on reviews(user_id);
 create index index_bookings_parking on bookings(parking_id);
+create index index_bookings_active_overlap
+    on bookings(parking_id, start_time, end_time)
+    where (deleted_at is null and status in ('pending', 'active'));
 create index index_bookings_user on bookings(user_id);
 create index index_bookings_status on bookings(status);
 create index index_bookings_times on bookings(start_time, end_time);

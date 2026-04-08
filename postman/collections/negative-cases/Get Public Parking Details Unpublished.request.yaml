@@ -1,0 +1,16 @@
+$kind: http-request
+name: Get Public Parking Details Unpublished
+method: GET
+url: '{{baseUrl}}/api/parkings/{{parkingId}}'
+order: 3500
+description: 'Negative case: public details must return not found for unpublished listing.'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const parkingId = pm.collectionVariables.get("parkingId");
+      pm.expect(parkingId, "parkingId is not set").to.be.a("string").and.not.empty;
+
+      pm.test("Status is 404", function () {
+        pm.response.to.have.status(404);
+      });

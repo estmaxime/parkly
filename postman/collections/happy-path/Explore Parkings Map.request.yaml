@@ -1,0 +1,33 @@
+$kind: http-request
+name: Explore Parkings Map
+method: GET
+url: "{{baseUrl}}/api/parkings"
+order: 1010
+description: Public map explore with viewport clustering/spot representation.
+queryParams:
+  mode: map
+  sw_lat: "48.1200"
+  sw_lng: "17.0500"
+  ne_lat: "48.1900"
+  ne_lng: "17.1600"
+  zoom: "14"
+  vehicle_type: compact
+  spot_type: garage
+  price_min: "1"
+  price_max: "30"
+  pricing_mode: hour
+  start_at: "2026-04-09T10:00:00Z"
+  end_at: "2026-04-09T12:00:00Z"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+      pm.test("Map response has meta", function () {
+        const json = pm.response.json();
+        pm.expect(json.attached).to.have.property("meta");
+        pm.expect(json.attached.meta).to.have.property("representation");
+        pm.expect(json.attached.meta).to.have.property("total_candidates");
+      });

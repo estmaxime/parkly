@@ -1,0 +1,19 @@
+$kind: http-request
+name: Explore Parkings Map Missing Zoom
+method: GET
+url: '{{baseUrl}}/api/parkings'
+order: 3530
+description: 'Negative case: map mode requires zoom.'
+queryParams:
+  mode: map
+  sw_lat: "48.1200"
+  sw_lng: "17.0500"
+  ne_lat: "48.1900"
+  ne_lng: "17.1600"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });

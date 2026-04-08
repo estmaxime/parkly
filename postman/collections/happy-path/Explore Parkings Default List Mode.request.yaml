@@ -1,0 +1,36 @@
+$kind: http-request
+name: Explore Parkings Default List Mode
+method: GET
+url: "{{baseUrl}}/api/parkings"
+order: 2660
+description: Public explore list with mode omitted (should default to list).
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test("Attached is array for list mode", function () {
+        const json = pm.response.json();
+        pm.expect(Array.isArray(json.attached)).to.eql(true);
+      });
+
+      pm.test("List includes all published seeded parkings", function () {
+        const json = pm.response.json();
+        const items = json.attached || [];
+        const ids = items.map((item) => item.id);
+
+        const parkingId = pm.collectionVariables.get("parkingId");
+        const parkingId2 = pm.collectionVariables.get("parkingId2");
+        const parkingId3 = pm.collectionVariables.get("parkingId3");
+
+        pm.expect(parkingId, "parkingId is not set").to.be.a("string").and.not.empty;
+        pm.expect(parkingId2, "parkingId2 is not set").to.be.a("string").and.not.empty;
+        pm.expect(parkingId3, "parkingId3 is not set").to.be.a("string").and.not.empty;
+
+        pm.expect(ids).to.include(parkingId);
+        pm.expect(ids).to.include(parkingId2);
+        pm.expect(ids).to.include(parkingId3);
+      });

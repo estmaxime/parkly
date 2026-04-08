@@ -1,0 +1,62 @@
+$kind: http-request
+name: Create Parking Listing 2
+method: POST
+url: '{{baseUrl}}/api/parkings'
+order: 2652
+description: Create an additional parking listing for explore/list/map coverage.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: formdata
+  content:
+    - key: owner_id
+      type: text
+      value: '{{ownerId}}'
+    - key: title
+      type: text
+      value: 'Riverside Open Lot'
+    - key: description
+      type: text
+      value: 'Open lot near the riverside promenade'
+    - key: spot_type
+      type: text
+      value: street
+    - key: max_vehicle_size
+      type: text
+      value: compact
+    - key: address
+      type: text
+      value: 'Riverside 12, Bratislava'
+    - key: latitude
+      type: text
+      value: '48.152400'
+    - key: longitude
+      type: text
+      value: '17.112300'
+    - key: hourly_rate
+      type: text
+      value: '2.8'
+    - key: daily_rate
+      type: text
+      value: '16'
+    - key: minimum_booking_duration_hours
+      type: text
+      value: '1'
+    - key: images
+      type: file
+      src: assets/test-image.png
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.id) {
+        pm.collectionVariables.set("parkingId2", attached.id);
+      }
