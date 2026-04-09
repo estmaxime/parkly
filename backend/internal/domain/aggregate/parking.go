@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// TODO: implement rating + total bookings in application layer
-
 // Parking represents a rentable parking spot listed by an owner.
 type Parking struct {
 	ID             entity.ParkingID

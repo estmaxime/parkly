@@ -119,7 +119,7 @@ func (r *bookingRepository) GetAll(ctx context.Context, filter *application.Book
 	}
 	defer rows.Close()
 
-	bookings := make([]*aggregate.Booking, 0, 32)
+	bookings := make([]*aggregate.Booking, 0)
 	for rows.Next() {
 		var bookingDTO dto.BookingDTO
 		err = rows.Scan(&bookingDTO.ID, &bookingDTO.ParkingID, &bookingDTO.UserID,

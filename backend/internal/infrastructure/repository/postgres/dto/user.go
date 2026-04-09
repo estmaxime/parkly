@@ -9,16 +9,16 @@ import (
 )
 
 type UserDTO struct {
-	ID        uuid.UUID              `db:"id"`
-	Email     string                 `db:"email"`
-	Password  string                 `db:"password"`
-	FirstName string                 `db:"first_name"`
-	LastName  string                 `db:"last_name"`
-	Role      string                 `db:"role"`
-	Avatar    sql.Null[sql.RawBytes] `db:"avatar"`
-	CreatedAt time.Time              `db:"created_at"`
-	UpdatedAt time.Time              `db:"updated_at"`
-	DeletedAt sql.NullTime           `db:"deleted_at"`
+	ID        uuid.UUID           `db:"id"`
+	Email     string              `db:"email"`
+	Password  string              `db:"password"`
+	FirstName string              `db:"first_name"`
+	LastName  string              `db:"last_name"`
+	Role      string              `db:"role"`
+	PhotoID   sql.Null[uuid.UUID] `db:"avatar"`
+	CreatedAt time.Time           `db:"created_at"`
+	UpdatedAt time.Time           `db:"updated_at"`
+	DeletedAt sql.NullTime        `db:"deleted_at"`
 }
 
 type UserFilterDTO struct {
@@ -27,6 +27,11 @@ type UserFilterDTO struct {
 }
 
 func FromUserEntity(u *entity.User) *UserDTO {
+	photoID := uuid.Nil
+	if u.PhotoID != nil {
+		photoID = *u.PhotoID
+	}
+
 	return &UserDTO{
 		ID:        u.ID.UUID(),
 		Email:     u.Email,
@@ -34,7 +39,7 @@ func FromUserEntity(u *entity.User) *UserDTO {
 		FirstName: u.Firstname,
 		LastName:  u.Lastname,
 		Role:      u.Role.String(),
-		Avatar:    sql.Null[sql.RawBytes]{Valid: len(u.Avatar) > 0, V: u.Avatar},
+		PhotoID:   sql.Null[uuid.UUID]{Valid: u.PhotoID != nil && u.PhotoID != &uuid.Nil, V: photoID},
 		CreatedAt: u.CreatedAt,
 		UpdatedAt: u.UpdatedAt,
 	}
@@ -46,6 +51,11 @@ func (u *UserDTO) ToEntity() (*entity.User, error) {
 		return nil, err
 	}
 
+	var photoID *uuid.UUID
+	if u.PhotoID.Valid {
+		photoID = &u.PhotoID.V
+	}
+
 	return &entity.User{
 		ID:        entity.UserID(u.ID),
 		Email:     u.Email,
@@ -53,7 +63,7 @@ func (u *UserDTO) ToEntity() (*entity.User, error) {
 		Firstname: u.FirstName,
 		Role:      role,
 		Lastname:  u.LastName,
-		Avatar:    u.Avatar.V,
+		PhotoID:   photoID,
 		CreatedAt: u.CreatedAt,
 		UpdatedAt: u.UpdatedAt,
 	}, nil

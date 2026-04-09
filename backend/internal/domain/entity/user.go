@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
+	"github.com/google/uuid"
 	"time"
 )
 
@@ -12,7 +13,7 @@ type User struct {
 	Lastname  string
 	Password  string
 	Email     string
-	Avatar    []byte
+	PhotoID   *uuid.UUID
 	Role      UserRole
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -62,8 +63,8 @@ func (u *User) UpdatePassword(password string) error {
 	return u.validate()
 }
 
-func (u *User) UpdateAvatar(avatar []byte) {
-	u.Avatar = avatar
+func (u *User) UpdatePhotoID(photoID *uuid.UUID) {
+	u.PhotoID = photoID
 	u.UpdatedAt = time.Now()
 }
 

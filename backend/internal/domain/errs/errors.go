@@ -33,8 +33,12 @@ var (
 
 // parking photo errors
 var (
-	ErrInvalidImage     = errors.New("invalid image data: image cannot be empty")
-	ErrInvalidSortOrder = errors.New("invalid sort order")
+	ErrInvalidImage       = errors.New("invalid image data: image cannot be empty")
+	ErrInvalidSortOrder   = errors.New("invalid sort order")
+	ErrInvalidUploader    = errors.New("invalid uploader: user ID must be provided")
+	ErrInvalidPublicURL   = errors.New("invalid public URL: must be a valid URL")
+	ErrInvalidContentType = errors.New("invalid content type: must be a valid MIME type")
+	ErrInvalidStorageKey  = errors.New("invalid storage key")
 )
 
 // booking errors

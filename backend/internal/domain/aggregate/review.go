@@ -7,14 +7,6 @@ import (
 	"time"
 )
 
-type ReviewOpt func(*Review)
-
-func ReviewWithDescription(description string) ReviewOpt {
-	return func(r *Review) {
-		r.Description = &description
-	}
-}
-
 // Review captures user feedback and rating for a parking spot.
 type Review struct {
 	ID          entity.ReviewID
@@ -30,23 +22,20 @@ type Review struct {
 func NewReview(
 	parkingID entity.ParkingID,
 	userID entity.UserID,
+	description *string,
 	rating int,
 	perks entity.ParkingPerks,
-	opts ...ReviewOpt,
 ) (*Review, error) {
 	const op = "aggregates.NewReview"
 	r := &Review{
-		ID:        entity.NewReviewID(),
-		ParkingID: parkingID,
-		UserID:    userID,
-		Rating:    rating,
-		Perks:     perks,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-	}
-
-	for _, opt := range opts {
-		opt(r)
+		ID:          entity.NewReviewID(),
+		ParkingID:   parkingID,
+		UserID:      userID,
+		Rating:      rating,
+		Perks:       perks,
+		Description: description,
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
 	}
 
 	if err := r.validate(); err != nil {

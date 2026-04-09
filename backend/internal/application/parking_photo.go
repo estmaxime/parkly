@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/pkg/storage/object"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -13,7 +14,7 @@ import (
 const maxPhotosPerParking = 5
 
 type ParkingPhotoRepository interface {
-	Create(ctx context.Context, photo *aggregate.ParkingPhoto) error
+	Add(ctx context.Context, photo *aggregate.ParkingPhoto) error
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error)
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error)
 	Update(ctx context.Context, photo *aggregate.ParkingPhoto) error
@@ -22,30 +23,22 @@ type ParkingPhotoRepository interface {
 	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
 }
 
-type ParkingOwnerChecker interface {
-	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
-}
-
 type ParkingPhotoCache interface {
 	DeletePhotosByParkingID(ctx context.Context, parkingID uuid.UUID) error
 	InvalidatePhoto(ctx context.Context, photoID uuid.UUID, parkingID uuid.UUID) error
 }
 
 type parkingPhotoService struct {
-	photos   ParkingPhotoRepository
-	parkings ParkingOwnerChecker
-	cache    ParkingPhotoCache
+	photos      ParkingPhotoRepository
+	cache       ParkingPhotoCache
+	objectStore object.ObjectStore
 }
 
-func NewParkingPhotoService(photos ParkingPhotoRepository, parkings ParkingOwnerChecker, cache ParkingPhotoCache) *parkingPhotoService {
-	return &parkingPhotoService{photos: photos, parkings: parkings, cache: cache}
+func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCache, objectStore object.ObjectStore) *parkingPhotoService {
+	return &parkingPhotoService{photos: photos, cache: cache, objectStore: objectStore}
 }
 
-func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID, image []byte) (*aggregate.ParkingPhoto, error) {
-	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
-		return nil, err
-	}
-
+func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	count, err := s.photos.CountByParkingID(ctx, parkingID)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
@@ -57,12 +50,11 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 	photo := &aggregate.ParkingPhoto{
 		ID:        uuid.New(),
 		ParkingID: entity.ParkingID(parkingID),
-		Image:     image,
 		IsCover:   count == 0,
 		SortOrder: count + 1,
 	}
 
-	if err = s.photos.Create(ctx, photo); err != nil {
+	if err = s.photos.Add(ctx, photo); err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
@@ -70,10 +62,6 @@ func (s *parkingPhotoService) AddPhoto(ctx context.Context, ownerID, parkingID u
 }
 
 func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
-	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
-		return err
-	}
-
 	photo, err := s.photos.GetByID(ctx, photoID)
 	if err != nil {
 		return errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
@@ -111,9 +99,9 @@ func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, ownerID, parkingI
 }
 
 func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingID, photoID uuid.UUID) error {
-	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
-		return err
-	}
+	//if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
+	//	return err
+	//}
 
 	photo, err := s.photos.GetByID(ctx, photoID)
 	if err != nil {
@@ -145,9 +133,9 @@ func (s *parkingPhotoService) DeletePhoto(ctx context.Context, ownerID, parkingI
 // photoIDs is the desired display order; position 0 becomes the cover.
 // Every ID must belong to the specified parking.
 func (s *parkingPhotoService) ReorderPhotos(ctx context.Context, ownerID, parkingID uuid.UUID, photoIDs []uuid.UUID) error {
-	if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
-		return err
-	}
+	//if err := s.checkOwnership(ctx, ownerID, parkingID); err != nil {
+	//	return err
+	//}
 
 	existing, err := s.photos.GetByParkingID(ctx, parkingID)
 	if err != nil {
@@ -178,16 +166,5 @@ func (s *parkingPhotoService) ReorderPhotos(ctx context.Context, ownerID, parkin
 		return errs.MapRepoError(err)
 	}
 	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-	return nil
-}
-
-func (s *parkingPhotoService) checkOwnership(ctx context.Context, ownerID, parkingID uuid.UUID) error {
-	p, err := s.parkings.GetParkingByID(ctx, parkingID)
-	if err != nil {
-		return errs.MapRepoError(err)
-	}
-	if p.OwnerID.UUID() != ownerID {
-		return errs.ErrNotOwner("only the owner of the parking can manage its photos")
-	}
 	return nil
 }

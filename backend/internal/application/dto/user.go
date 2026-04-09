@@ -13,7 +13,7 @@ type User struct {
 	Lastname  string
 	Email     string
 	Role      string
-	Avatar    []byte
+	PhotoID   *uuid.UUID
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -29,7 +29,7 @@ func UserEntityToDTO(user *entity.User) *User {
 		Lastname:  user.Lastname,
 		Email:     user.Email,
 		Role:      user.Role.String(),
-		Avatar:    user.Avatar,
+		PhotoID:   user.PhotoID,
 		CreatedAt: user.CreatedAt,
 		UpdatedAt: user.UpdatedAt,
 	}
