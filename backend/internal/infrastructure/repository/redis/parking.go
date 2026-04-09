@@ -3,6 +3,7 @@ package redis
 import (
 	"context"
 	"fmt"
+	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -11,9 +12,9 @@ import (
 )
 
 const (
-	parkingKeyPrefix      = "parkings:"
-	parkingOwnerKeyPrefix = "parkings:owner:"
-	parkingExploreKey     = "parkings:explore"
+	parkingKeyPrefix      = "parking:"
+	parkingOwnerKeyPrefix = "parking:owner:"
+	parkingExploreKey     = "parking:explore"
 )
 
 type ParkingRepository struct {
@@ -77,7 +78,7 @@ func (r *ParkingRepository) DeleteParkingList(ctx context.Context, ownerID uuid.
 
 // SetExploreList caches the raw unfiltered parking list used by ExploreList.
 // exploreTTL is kept short (caller decides, typically 5m) because this list changes on any publish/delete.
-func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*aggregate.Parking, exploreTTL time.Duration) error {
+func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*application.ExploreParking, exploreTTL time.Duration) error {
 	const op = "redis.(ParkingRepository).SetExploreList"
 	if err := r.rds.SetJSON(ctx, parkingExploreKey, parkings, exploreTTL); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -85,9 +86,9 @@ func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*aggr
 	return nil
 }
 
-func (r *ParkingRepository) GetExploreList(ctx context.Context) ([]*aggregate.Parking, error) {
+func (r *ParkingRepository) GetExploreList(ctx context.Context) ([]*application.ExploreParking, error) {
 	const op = "redis.(ParkingRepository).GetExploreList"
-	var parkings []*aggregate.Parking
+	var parkings []*application.ExploreParking
 	if err := r.rds.GetJSON(ctx, parkingExploreKey, &parkings); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

@@ -8,6 +8,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
+	"github.com/jackc/pgx/v5"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -32,10 +33,10 @@ func (u *userRepository) Create(ctx context.Context, user *entity.User) (uuid.UU
 	query, args, err := u.db.Builder.
 		Insert(userTable).
 		Columns(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, avatarColumn, roleColumn,
+			emailColumn, photoIDColumn, roleColumn,
 			createdAtColumn, updatedAtColumn).
 		Values(userDTO.ID, userDTO.FirstName, userDTO.LastName, userDTO.Password,
-			userDTO.Email, userDTO.Avatar, userDTO.Role, userDTO.CreatedAt, userDTO.UpdatedAt).
+			userDTO.Email, userDTO.PhotoID, userDTO.Role, userDTO.CreatedAt, userDTO.UpdatedAt).
 		Suffix("RETURNING id").
 		ToSql()
 	if err != nil {
@@ -60,7 +61,7 @@ func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 	var userDTO dto.UserDTO
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, avatarColumn,
+			emailColumn, roleColumn, photoIDColumn,
 			createdAtColumn, updatedAtColumn, deletedAtColumn).
 		From(userTable).
 		Where(sq.Eq{"id": userID.UUID()}).
@@ -72,7 +73,7 @@ func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.Avatar, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
@@ -108,7 +109,7 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 		where = append(where, sq.Or{
 			sq.ILike{firstNameColumn: pattern},
 			sq.ILike{lastNameColumn: pattern},
-			sq.Like{emailColumn: pattern},
+			sq.ILike{emailColumn: pattern},
 		})
 	}
 
@@ -118,7 +119,7 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, avatarColumn,
+			emailColumn, roleColumn, photoIDColumn,
 			createdAtColumn, updatedAtColumn, deletedAtColumn).
 		From(userTable).
 		Where(where).
@@ -142,7 +143,7 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 		err = rows.Scan(
 			&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 			&userDTO.Password, &userDTO.Email, &userDTO.Role,
-			&userDTO.Avatar, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+			&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 		if err != nil {
 			return nil, fmt.Errorf("%s: scan row: %w", op, err)
 		}
@@ -171,7 +172,7 @@ func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	var userDTO dto.UserDTO
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, avatarColumn,
+			emailColumn, roleColumn, photoIDColumn,
 			createdAtColumn, updatedAtColumn, deletedAtColumn).
 		From(userTable).
 		Where(sq.Eq{"email": email}).
@@ -183,7 +184,7 @@ func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.Avatar, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
@@ -249,11 +250,18 @@ func (u *userRepository) UpdateName(ctx context.Context, userID entity.UserID, f
 	return nil
 }
 
-func (u *userRepository) UpdateAvatar(ctx context.Context, userID entity.UserID, newAvatar []byte) error {
+func (u *userRepository) UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error {
 	const op = "postgres.(userRepository).UpdateAvatar"
-	query, args, err := u.db.Builder.
+	tx, err := u.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	userQuery, userArgs, err := u.db.Builder.
 		Update(userTable).
-		Set(avatarColumn, newAvatar).
+		Set(photoIDColumn, photo.ID).
 		Set(updatedAtColumn, time.Now()).
 		Where(sq.Eq{"id": userID.UUID()}).
 		ToSql()
@@ -261,13 +269,33 @@ func (u *userRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	result, err := u.db.Exec(ctx, query, args...)
+	tag, err := tx.Exec(ctx, userQuery, userArgs...)
 	if err != nil {
 		return fmt.Errorf("%s: execute query: %w", op, err)
 	}
-	if result.RowsAffected() == 0 {
+
+	if tag.RowsAffected() == 0 {
 		return errs.ErrUserNotFound
 	}
+
+	photoQuery, photoArgs, err := u.db.Builder.
+		Insert(photoTable).
+		Columns(idColumn, storageKeyColumn, publicURLColumn, uploadedByColumn, contentTypeColumn, createdAtColumn).
+		Values(photo.ID, photo.StorageKey, photo.PublicURL, photo.UploadedBy, photo.ContentType, photo.CreatedAt).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	_, err = tx.Exec(ctx, photoQuery, photoArgs...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit transaction: %w", op, err)
+	}
+	tx = nil
 	return nil
 }
 

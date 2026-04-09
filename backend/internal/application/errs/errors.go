@@ -87,3 +87,7 @@ func ErrInvalidUserRole(msg string) *AppError {
 func ErrValidationFailed(msg string) *AppError {
 	return NewAppError(msg, ErrorValidationFailed, nil)
 }
+
+func ErrEmptyParkingRate() *AppError {
+	return NewAppError("parking rate cannot be empty", ErrorEmptyParkingRate, nil)
+}

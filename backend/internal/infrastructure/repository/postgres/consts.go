@@ -10,6 +10,14 @@ const (
 	userIDColumn    = "user_id"
 )
 
+// Review domain
+const (
+	reviewTable       = "reviews"
+	ratingColumn      = "rating"
+	descriptionColumn = "description"
+	perksColumn       = "perks"
+)
+
 // Booking domain
 const (
 	bookingTable     = "bookings"
@@ -27,7 +35,7 @@ const (
 	lastNameColumn  = "last_name"
 	passwordColumn  = "password"
 	emailColumn     = "email"
-	avatarColumn    = "avatar"
+	photoIDColumn   = "photo_id"
 	roleColumn      = "role"
 
 	sessionTable    = "sessions"
@@ -43,8 +51,41 @@ const (
 	providerUserIDColumn = "provider_user_id"
 )
 
+// ParkingPhoto domain
+const parkingPhotoTable = "parking_photos"
+
+var parkingPhotoColumns = []string{"id", "parking_id", "photo_id", "is_cover", "sort_order"}
+
+// Photo domain
+const (
+	photoTable        = "photos"
+	storageKeyColumn  = "storage_key"
+	publicURLColumn   = "public_url"
+	contentTypeColumn = "content_type"
+	uploadedByColumn  = "uploaded_by"
+)
+
+var photoColumns = []string{
+	"id",
+	"storage_key",
+	"public_url",
+	"uploaded_by",
+	"content_type",
+	"created_at",
+}
+
+// Review domain
+const (
+	reviewTextColumn      = "review_text"
+	easyAccessColumn      = "easy_access"
+	safeColumn            = "safe"
+	accurateListingColumn = "accurate_listing"
+	greatHostColumn       = "great_host"
+	cleanColumn           = "clean"
+)
+
 // Parking domain
-const parkingTable = "parking"
+const parkingTable = "parkings"
 
 var parkingColumns = []string{
 	"id",
@@ -68,4 +109,15 @@ var parkingColumns = []string{
 	"entry_code",
 	"created_at",
 	"updated_at",
+}
+
+var exploreParkingColumns = []string{
+	"id",
+	"title",
+	"address",
+	"latitude",
+	"longitude",
+	"hourly_rate",
+	"daily_rate",
+	"minimum_booking_duration_hours",
 }

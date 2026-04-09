@@ -19,6 +19,7 @@ type ParkingResponse struct {
 	DailyRate                   *float64 `json:"daily_rate,omitempty"`
 	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours"`
 	Rating                      *float64 `json:"rating,omitempty"`
+	RatingCount                 *int     `json:"rating_count,omitempty"`
 	TotalBookings               int      `json:"total_bookings"`
 	EntryInstructions           *string  `json:"entry_instructions,omitempty"`
 	NoOvernightParking          bool     `json:"no_overnight_parking"`
@@ -29,14 +30,6 @@ type ParkingResponse struct {
 	EntryCode                   *string  `json:"entry_code,omitempty"`
 	CreatedAt                   string   `json:"created_at"`
 	UpdatedAt                   string   `json:"updated_at"`
-}
-
-type ParkingDetailsResponse struct {
-	Parking     ParkingResponse        `json:"parking"`
-	Photos      []ParkingPhotoResponse `json:"photos"`
-	Reviews     []ReviewResponse       `json:"reviews"`
-	RatingAvg   float64                `json:"rating_avg"`
-	RatingCount int                    `json:"rating_count"`
 }
 
 func ParkingFromEntity(p *aggregate.Parking) ParkingResponse {

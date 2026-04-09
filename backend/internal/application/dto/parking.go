@@ -4,12 +4,9 @@ import (
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 )
 
-type ParkingDetails struct {
-	Parking     *aggregate.Parking
-	Photos      []*aggregate.ParkingPhoto
-	Reviews     []*aggregate.Review
-	RatingAvg   float64
-	RatingCount int
+type Parking struct {
+	Parking *aggregate.Parking
+	Stats   *ParkingStats
 }
 
 type CreateListingInput struct {
@@ -20,7 +17,6 @@ type CreateListingInput struct {
 	Location       LocationInput
 	Pricing        PricingInput
 	Rules          RulesInput
-	Images [][]byte
 }
 
 type UpdateDetailsInput struct {

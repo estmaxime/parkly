@@ -25,7 +25,7 @@ func (r *OAuthProviderRepository) FindUserByProvider(ctx context.Context, provid
 	query, args, err := r.db.Builder.
 		Select(userIDColumn).
 		From(oauthTable).
-		Where(sq.Eq{providerColumn: provider, providerUserID: providerUserID}).
+		Where(sq.Eq{providerColumn: provider, providerUserIDColumn: providerUserID}).
 		ToSql()
 
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	"log/slog"
 	"time"
 
@@ -24,7 +25,7 @@ type UserRepository interface {
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 	GetAll(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error)
 	UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error
-	UpdateAvatar(ctx context.Context, userID entity.UserID, newAvatar []byte) error
+	UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error
 	UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error
 	Delete(ctx context.Context, userID entity.UserID) error
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
@@ -55,6 +56,7 @@ type userService struct {
 	refreshTokenRepo     RefreshTokenRepository
 	oauthProviderRepo    OAuthProviderRepository
 	adminCreds           *config.AdminCreds
+	objectStore          object.ObjectStore
 	signingKey           []byte
 	accessTokenDuration  time.Duration
 	refreshTokenDuration time.Duration
@@ -65,6 +67,7 @@ func NewUserService(
 	refreshTokenRepo RefreshTokenRepository,
 	oauthProviderRepo OAuthProviderRepository,
 	cache UserCache,
+	objectStore object.ObjectStore,
 	signingKey string,
 	accessTokenDuration time.Duration,
 	refreshTokenDuration time.Duration,
@@ -74,6 +77,7 @@ func NewUserService(
 		refreshTokenRepo:     refreshTokenRepo,
 		cache:                cache,
 		oauthProviderRepo:    oauthProviderRepo,
+		objectStore:          objectStore,
 		signingKey:           []byte(signingKey),
 		accessTokenDuration:  accessTokenDuration,
 		refreshTokenDuration: refreshTokenDuration,
@@ -280,8 +284,9 @@ func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 	return nil
 }
 
-func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar []byte) error {
-	err := s.repo.UpdateAvatar(ctx, entity.UserID(id), newAvatar)
+func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, path string) error {
+	// TODO: with path
+	err := s.repo.UpdateAvatar(ctx, entity.UserID(id), path)
 	if err != nil {
 		return errs.MapRepoError(err)
 	}

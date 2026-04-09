@@ -11,29 +11,29 @@ import (
 type ParkingPhoto struct {
 	ID        uuid.UUID
 	ParkingID entity.ParkingID
-	Image     []byte
-	IsCover   bool
+	Photo     *entity.Photo
 	SortOrder int
+	IsCover   bool
 }
 
-func NewParkingPhoto(parkingID entity.ParkingID, image []byte, isCover bool, sortOrder int) (*ParkingPhoto, error) {
-	photo := &ParkingPhoto{
+func NewParkingPhoto(parkingID entity.ParkingID, photo *entity.Photo, isCover bool, sortOrder int) (*ParkingPhoto, error) {
+	parkingPhoto := &ParkingPhoto{
 		ID:        uuid.New(),
 		ParkingID: parkingID,
-		Image:     image,
 		IsCover:   isCover,
 		SortOrder: sortOrder,
+		Photo:     photo,
 	}
 
-	if err := photo.validate(); err != nil {
+	if err := parkingPhoto.validate(); err != nil {
 		return nil, fmt.Errorf("failed to validate parking photo entity: %w", err)
 	}
 
-	return photo, nil
+	return parkingPhoto, nil
 }
 
 func (pph *ParkingPhoto) validate() error {
-	if len(pph.Image) == 0 {
+	if pph.Photo == nil {
 		return errs.ErrInvalidImage
 	}
 

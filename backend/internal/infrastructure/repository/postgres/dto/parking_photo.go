@@ -6,39 +6,53 @@ import (
 	"github.com/google/uuid"
 )
 
-type ParkingPhotoDBDTO struct {
+type ParkingPhoto struct {
 	ID        uuid.UUID `db:"id"`
 	ParkingID uuid.UUID `db:"parking_id"`
-	Image     []byte    `db:"image"`
+	Photo     *Photo    `db:"photo"`
 	IsCover   bool      `db:"is_cover"`
 	SortOrder int       `db:"sort_order"`
 }
 
-func ParkingPhotoDBDTOFromEntity(p *aggregate.ParkingPhoto) *ParkingPhotoDBDTO {
-	return &ParkingPhotoDBDTO{
+func ParkingPhotoFromEntity(p *aggregate.ParkingPhoto) *ParkingPhoto {
+	return &ParkingPhoto{
 		ID:        p.ID,
 		ParkingID: p.ParkingID.UUID(),
-		Image:     p.Image,
+		Photo:     PhotoFromEntity(p.Photo),
 		IsCover:   p.IsCover,
 		SortOrder: p.SortOrder,
 	}
 }
 
-func (d *ParkingPhotoDBDTO) ToEntity() *aggregate.ParkingPhoto {
-	return &aggregate.ParkingPhoto{
-		ID:        d.ID,
-		ParkingID: entity.ParkingID(d.ParkingID),
-		Image:     d.Image,
-		IsCover:   d.IsCover,
-		SortOrder: d.SortOrder,
+func (d *ParkingPhoto) ToEntity() (*aggregate.ParkingPhoto, error) {
+	photoEntity, err := d.Photo.ToEntity()
+	if err != nil {
+		return nil, err
 	}
+
+	return aggregate.NewParkingPhoto(entity.ParkingID(d.ParkingID), photoEntity, d.IsCover, d.SortOrder)
 }
 
-func (d *ParkingPhotoDBDTO) ScanDest() []any {
+func (d *ParkingPhoto) ScanPartialDest() []any {
 	return []any{
 		&d.ID,
 		&d.ParkingID,
-		&d.Image,
+		&d.Photo.ID,
+		&d.IsCover,
+		&d.SortOrder,
+	}
+}
+
+func (d *ParkingPhoto) ScanDest() []any {
+	return []any{
+		&d.ID,
+		&d.ParkingID,
+		&d.Photo.ID,
+		&d.Photo.StorageKey,
+		&d.Photo.PublicURL,
+		&d.Photo.UploadedBy,
+		&d.Photo.ContentType,
+		&d.Photo.CreatedAt,
 		&d.IsCover,
 		&d.SortOrder,
 	}
