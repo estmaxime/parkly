@@ -62,9 +62,10 @@ func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
 			emailColumn, roleColumn, photoIDColumn,
-			createdAtColumn, updatedAtColumn, deletedAtColumn).
+			createdAtColumn, updatedAtColumn).
 		From(userTable).
 		Where(sq.Eq{"id": userID.UUID()}).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build query: %w", op, err)
@@ -73,16 +74,12 @@ func (u *userRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
 		}
 		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
-	if userDTO.DeletedAt.Valid {
-		return nil, errs.ErrUserNotFound
 	}
 
 	user, err := userDTO.ToEntity()
@@ -120,9 +117,10 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
 			emailColumn, roleColumn, photoIDColumn,
-			createdAtColumn, updatedAtColumn, deletedAtColumn).
+			createdAtColumn, updatedAtColumn).
 		From(userTable).
 		Where(where).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
 		OrderBy(createdAtColumn + " desc").
 		Limit(limit).
 		Offset(offset).
@@ -143,13 +141,9 @@ func (u *userRepository) GetAll(ctx context.Context, filter *application.UserFil
 		err = rows.Scan(
 			&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 			&userDTO.Password, &userDTO.Email, &userDTO.Role,
-			&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+			&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("%s: scan row: %w", op, err)
-		}
-
-		if userDTO.DeletedAt.Valid {
-			continue
 		}
 
 		var user *entity.User
@@ -173,9 +167,10 @@ func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
 			emailColumn, roleColumn, photoIDColumn,
-			createdAtColumn, updatedAtColumn, deletedAtColumn).
+			createdAtColumn, updatedAtColumn).
 		From(userTable).
 		Where(sq.Eq{"email": email}).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build query: %w", op, err)
@@ -184,16 +179,12 @@ func (u *userRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt, &userDTO.DeletedAt)
+		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
 		}
 		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
-	if userDTO.DeletedAt.Valid {
-		return nil, errs.ErrUserNotFound
 	}
 
 	user, err := userDTO.ToEntity()
@@ -280,8 +271,8 @@ func (u *userRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 
 	photoQuery, photoArgs, err := u.db.Builder.
 		Insert(photoTable).
-		Columns(idColumn, storageKeyColumn, publicURLColumn, uploadedByColumn, contentTypeColumn, createdAtColumn).
-		Values(photo.ID, photo.StorageKey, photo.PublicURL, photo.UploadedBy, photo.ContentType, photo.CreatedAt).
+		Columns(idColumn, storageKeyColumn, uploadedByColumn, contentTypeColumn, createdAtColumn).
+		Values(photo.ID, photo.StorageKey, photo.UploadedBy, photo.ContentType, photo.CreatedAt).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build query: %w", op, err)
@@ -297,6 +288,33 @@ func (u *userRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 	}
 	tx = nil
 	return nil
+}
+
+func (u *userRepository) GetAvatarPhoto(ctx context.Context, userID entity.UserID) (*entity.Photo, error) {
+	const op = "postgres.(userRepository).GetAvatarPhoto"
+
+	query, args, err := u.db.Builder.
+		Select("p.id", "p.storage_key", "p.uploaded_by", "p.content_type", "p.created_at").
+		From("users u").
+		InnerJoin("photos p ON u.photo_id = p.id").
+		Where(sq.Eq{"u.id": userID.UUID()}).
+		Where(sq.Expr("u.deleted_at IS NULL")).
+		Where(sq.Expr("p.deleted_at IS NULL")).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	var d dto.Photo
+	err = u.db.QueryRow(ctx, query, args...).Scan(&d.ID, &d.StorageKey, &d.UploadedBy, &d.ContentType, &d.CreatedAt)
+	if err != nil {
+		if postgres.NoRowsFound(err) {
+			return nil, errs.ErrPhotoNotFound
+		}
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return d.ToEntity()
 }
 
 func (u *userRepository) UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error {

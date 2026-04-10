@@ -25,3 +25,13 @@ func ParkingPhotosFromEntities(photos []*aggregate.ParkingPhoto) []ParkingPhotoR
 	}
 	return resp
 }
+
+type ParkingPhotoUploadURLResponse struct {
+	PhotoID   string `json:"photo_id"`
+	UploadURL string `json:"upload_url"`
+}
+
+type ParkingPhotoDownloadURLResponse struct {
+	PhotoID     string `json:"photo_id"`
+	DownloadURL string `json:"download_url"`
+}

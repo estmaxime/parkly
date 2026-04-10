@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/config"
 	"github.com/PureTeamLead/parkly/pkg/storage/object"
+	"io"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
@@ -20,12 +22,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const UserStorageKeyPrefix = "users"
+
+// avatarMIMEToExt maps supported image MIME types to their file extensions.
+var avatarMIMEToExt = map[string]string{
+	"image/jpeg": "jpg",
+	"image/jpg":  "jpg",
+	"image/png":  "png",
+	"image/gif":  "gif",
+	"image/webp": "webp",
+}
+
 type UserRepository interface {
 	Create(ctx context.Context, user *entity.User) (uuid.UUID, error)
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 	GetAll(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error)
 	UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error
 	UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error
+	GetAvatarPhoto(ctx context.Context, userID entity.UserID) (*entity.Photo, error)
 	UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error
 	Delete(ctx context.Context, userID entity.UserID) error
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
@@ -120,6 +134,7 @@ func (s *userService) Register(ctx context.Context, firstname, lastname, passwor
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: get created user", op), err)
 	}
+	_ = s.cache.SetUser(ctx, user)
 
 	authResult, err := s.issueAuthResult(ctx, id, user.Role, deviceID)
 	if err != nil {
@@ -159,9 +174,9 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
 	if err == nil {
 		var user *entity.User
-		user, err = s.repo.GetByID(ctx, entity.UserID(userID))
+		user, err = s.cachedUser(ctx, userID)
 		if err != nil {
-			return nil, errs.MapRepoError(err)
+			return nil, err
 		}
 		return s.issueAuthResult(ctx, userID, user.Role, deviceID)
 	}
@@ -205,18 +220,18 @@ func (s *userService) RefreshTokens(ctx context.Context, refreshToken, deviceID 
 		return nil, errs.NewAppError("invalid or expired refresh token", errs.ErrorValidationFailed, err)
 	}
 
-	if err = s.refreshTokenRepo.RevokeByID(ctx, session.ID); err != nil {
-		return nil, errs.ErrInternal(fmt.Sprintf("%s: revoke old token", op), err)
-	}
-
-	user, err := s.repo.GetByID(ctx, entity.UserID(session.UserID))
+	user, err := s.cachedUser(ctx, session.UserID)
 	if err != nil {
-		return nil, errs.MapRepoError(err)
+		return nil, err
 	}
 
 	authResult, err := s.issueAuthResult(ctx, user.ID.UUID(), user.Role, deviceID)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: generate tokens", op), err)
+	}
+
+	if err = s.refreshTokenRepo.RevokeByID(ctx, session.ID); err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: revoke old token", op), err)
 	}
 
 	return authResult, nil
@@ -239,18 +254,32 @@ func (s *userService) Logout(ctx context.Context, refreshToken, deviceID string)
 }
 
 func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
+	if err := s.refreshTokenRepo.RevokeAllForUser(ctx, id); err != nil {
+		return errs.ErrInternal("failed to revoke user sessions", err)
+	}
+
 	if err := s.repo.Delete(ctx, entity.UserID(id)); err != nil {
 		return errs.MapRepoError(err)
 	}
+
 	_ = s.cache.DeleteUser(ctx, id)
 
 	return nil
 }
 
 func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User, error) {
+	user, err := s.cachedUser(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return dto.UserEntityToDTO(user), nil
+}
+
+// cachedUser is the shared cache-aside helper for entity.User lookups.
+// All internal reads that need the full entity must go through here.
+func (s *userService) cachedUser(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	if cached, err := s.cache.GetByID(ctx, id); err == nil {
-		return dto.UserEntityToDTO(cached), nil
+		return cached, nil
 	}
 
 	user, err := s.repo.GetByID(ctx, entity.UserID(id))
@@ -258,7 +287,7 @@ func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User,
 		return nil, errs.MapRepoError(err)
 	}
 	_ = s.cache.SetUser(ctx, user)
-	return dto.UserEntityToDTO(user), nil
+	return user, nil
 }
 
 func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*dto.User, error) {
@@ -275,6 +304,7 @@ func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limi
 }
 
 func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
+	const op = "userService.UpdateName"
 	err := s.repo.UpdateName(ctx, entity.UserID(id), firstname, lastname)
 	if err != nil {
 		return errs.MapRepoError(err)
@@ -284,15 +314,175 @@ func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 	return nil
 }
 
-func (s *userService) UpdateAvatar(ctx context.Context, id uuid.UUID, path string) error {
-	// TODO: with path
-	err := s.repo.UpdateAvatar(ctx, entity.UserID(id), path)
+func (s *userService) UpdatePassword(ctx context.Context, id uuid.UUID, newPassword string) error {
+	if err := validatePassword(newPassword); err != nil {
+		return errs.NewAppError("password validation failed", errs.ErrorValidationFailed, err)
+	}
+
+	hashed, err := hasher.HashStr(newPassword)
 	if err != nil {
+		return errs.ErrInternal("failed to hash password", err)
+	}
+
+	if err = s.repo.UpdatePassword(ctx, entity.UserID(id), hashed); err != nil {
 		return errs.MapRepoError(err)
 	}
 
 	_ = s.cache.DeleteUser(ctx, id)
 	return nil
+}
+
+// UploadWithFile uploads an avatar from a stream and persists the photo metadata.
+// The content-type must be one of the supported image MIME types.
+func (s *userService) UploadWithFile(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error {
+	const op = "userService.UploadWithFile"
+
+	ext, ok := avatarMIMEToExt[contentType]
+	if !ok {
+		return errs.NewAppError(
+			fmt.Sprintf("unsupported content type: %s", contentType),
+			errs.ErrorValidationFailed,
+			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
+		)
+	}
+
+	key := fmt.Sprintf("%s/%s/avatar.%s", UserStorageKeyPrefix, id.String(), ext)
+
+	if err := s.objectStore.UploadFile(ctx, body, contentType, key); err != nil {
+		return errs.ErrInternal(fmt.Sprintf("%s: upload to object store", op), err)
+	}
+
+	photo, err := entity.NewPhoto(entity.UserID(id), contentType, key)
+	if err != nil {
+		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
+	}
+
+	if err = s.repo.UpdateAvatar(ctx, entity.UserID(id), photo); err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.DeleteUser(ctx, id)
+	return nil
+}
+
+// UploadURL generates a presigned S3 PUT URL for the given content type.
+// The client uses this URL to upload the avatar directly to object storage,
+// then calls ConfirmAvatarUpload to persist the photo metadata in the DB.
+func (s *userService) UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error) {
+	const op = "userService.UploadURL"
+
+	ext, ok := avatarMIMEToExt[contentType]
+	if !ok {
+		return "", errs.NewAppError(
+			fmt.Sprintf("unsupported content type: %s", contentType),
+			errs.ErrorValidationFailed,
+			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
+		)
+	}
+
+	key := fmt.Sprintf("%s/%s/avatar.%s", UserStorageKeyPrefix, id.String(), ext)
+
+	presignedURL, err := s.objectStore.CreateUploadLink(ctx, contentType, key)
+	if err != nil {
+		return "", errs.ErrInternal(fmt.Sprintf("%s: create presigned upload link", op), err)
+	}
+
+	return presignedURL, nil
+}
+
+// ConfirmAvatarUpload persists the photo metadata after a client-side direct-to-S3 upload.
+// Call this after the client has successfully PUT the file using the URL from UploadURL.
+func (s *userService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error {
+	const op = "userService.ConfirmAvatarUpload"
+
+	ext, ok := avatarMIMEToExt[contentType]
+	if !ok {
+		return errs.NewAppError(
+			fmt.Sprintf("unsupported content type: %s", contentType),
+			errs.ErrorValidationFailed,
+			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
+		)
+	}
+
+	key := fmt.Sprintf("%s/%s/avatar.%s", UserStorageKeyPrefix, id.String(), ext)
+
+	photo, err := entity.NewPhoto(entity.UserID(id), contentType, key)
+	if err != nil {
+		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
+	}
+
+	if err = s.repo.UpdateAvatar(ctx, entity.UserID(id), photo); err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.DeleteUser(ctx, id)
+	return nil
+}
+
+// DownloadAvatarFile downloads the user's avatar from object storage and returns it as a
+// ReadCloser. Callers MUST close the returned reader — closing also removes the temp file.
+func (s *userService) DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.ReadCloser, string, error) {
+	const op = "userService.DownloadAvatarFile"
+
+	photo, err := s.repo.GetAvatarPhoto(ctx, entity.UserID(id))
+	if err != nil {
+		if errors.Is(err, repoerrs.ErrPhotoNotFound) {
+			return nil, "", errs.ErrAvatarNotFound(fmt.Errorf("user does not have an avatar"))
+		}
+		return nil, "", errs.MapRepoError(err)
+	}
+
+	// Create a temp file just to obtain a unique path; close it immediately so
+	// DownloadFile can open and write to the same path.
+	tmp, err := os.CreateTemp("", "parkly-avatar-*")
+	if err != nil {
+		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: create temp file", op), err)
+	}
+	tmp.Close()
+
+	if err = s.objectStore.DownloadFile(ctx, photo.StorageKey, tmp.Name()); err != nil {
+		_ = os.Remove(tmp.Name())
+		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: download from object store", op), err)
+	}
+
+	f, err := os.Open(tmp.Name())
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: open downloaded file", op), err)
+	}
+
+	return &tempFileCloser{File: f, path: tmp.Name()}, photo.ContentType, nil
+}
+
+// DownloadAvatarURL returns a short-lived presigned URL for the user's avatar.
+func (s *userService) DownloadAvatarURL(ctx context.Context, id uuid.UUID) (string, error) {
+	const op = "userService.DownloadAvatarURL"
+
+	photo, err := s.repo.GetAvatarPhoto(ctx, entity.UserID(id))
+	if err != nil {
+		if errors.Is(err, repoerrs.ErrPhotoNotFound) {
+			return "", errs.ErrAvatarNotFound(fmt.Errorf("user does not have an avatar"))
+		}
+		return "", errs.MapRepoError(err)
+	}
+
+	url, err := s.objectStore.CreateDownloadLink(ctx, photo.StorageKey)
+	if err != nil {
+		return "", errs.ErrInternal(fmt.Sprintf("%s: create presigned download link", op), err)
+	}
+
+	return url, nil
+}
+
+// tempFileCloser wraps *os.File and deletes the underlying file on Close.
+type tempFileCloser struct {
+	*os.File
+	path string
+}
+
+func (t *tempFileCloser) Close() error {
+	defer os.Remove(t.path)
+	return t.File.Close()
 }
 
 func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.AuthResult, error) {
@@ -312,10 +502,6 @@ func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, r
 	accessToken, err := token.GenerateAccessToken(userID, string(role), s.signingKey, s.accessTokenDuration)
 	if err != nil {
 		return nil, fmt.Errorf("generateTokenPair: access token: %w", err)
-	}
-
-	if err = s.refreshTokenRepo.RevokeByUserDevice(ctx, userID, deviceID); err != nil {
-		return nil, fmt.Errorf("generateTokenPair: revoke old device token: %w", err)
 	}
 
 	refreshToken := token.GenerateRefreshToken()

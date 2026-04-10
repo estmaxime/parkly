@@ -43,3 +43,11 @@ type Logout struct {
 	RefreshToken string `json:"refresh_token" validate:"required"`
 	DeviceID     string `json:"device_id"     validate:"required,max=255"`
 }
+
+type CreateAvatarUploadURL struct {
+	ContentType string `json:"content_type" validate:"required"`
+}
+
+type ConfirmAvatarUpload struct {
+	ContentType string `json:"content_type" validate:"required"`
+}

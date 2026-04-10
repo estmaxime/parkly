@@ -1,5 +1,14 @@
 package request
 
+type CreateParkingPhotoUploadURL struct {
+	ContentType string `json:"content_type" validate:"required"`
+}
+
+type ConfirmParkingPhotoUpload struct {
+	PhotoID     string `json:"photo_id" validate:"required,uuid"`
+	ContentType string `json:"content_type" validate:"required"`
+}
+
 type UpdateParkingPhoto struct {
 	PhotoID   string `json:"photo_id" validate:"required,uuid"`
 	IsCover   *bool  `json:"is_cover"`
@@ -11,5 +20,5 @@ type DeleteParkingPhoto struct {
 }
 
 type ReorderParkingPhotos struct {
-	PhotoIDs []string `json:"photo_ids" validate:"required,min=1,max=5,dive,uuid"`
+	PhotoIDs []string `json:"photo_ids" validate:"required,min=1,max=10,dive,uuid"`
 }

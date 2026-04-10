@@ -3,20 +3,28 @@ package request
 import "github.com/google/uuid"
 
 type ExploreParkings struct {
-	OwnerID     *uuid.UUID `json:"owner_id" validate:"omitempty,uuid"`
-	Query       *string    `json:"query" validate:"omitempty,max=255"`
-	Lat         *float64   `json:"lat" validate:"omitempty,gte=-90,lte=90"`
-	Lng         *float64   `json:"lng" validate:"omitempty,gte=-180,lte=180"`
-	RadiusM     *float64   `json:"radius_meters" validate:"omitempty,gt=0"`
-	VehicleType *string    `json:"vehicle_type" validate:"omitempty,oneof=compact suv van"`
-	SpotType    *string    `json:"spot_type" validate:"omitempty,oneof=driveway garage street"`
-	PriceMin    *float64   `json:"price_min" validate:"omitempty,gt=0"`
-	PriceMax    *float64   `json:"price_max" validate:"omitempty,gt=0"`
-	SortBy      *string    `json:"sort_by" validate:"omitempty,oneof=price rating distance"`
+	OwnerID     *uuid.UUID `query:"owner_id" validate:"omitempty,uuid"`
+	Query       *string    `query:"q" validate:"omitempty,max=255"`
+	Lat         *float64   `query:"lat" validate:"omitempty,gte=-90,lte=90"`
+	Lng         *float64   `query:"lng" validate:"omitempty,gte=-180,lte=180"`
+	RadiusM     *float64   `query:"radius_m" validate:"omitempty,gt=0"`
+	VehicleType *string    `query:"vehicle_type" validate:"omitempty,oneof=compact suv van"`
+	SpotType    *string    `query:"spot_type" validate:"omitempty,oneof=driveway garage street"`
+	PriceMin    *float64   `query:"price_min" validate:"omitempty,gt=0"`
+	PriceMax    *float64   `query:"price_max" validate:"omitempty,gt=0"`
+	SortBy      *string    `query:"sort_by" validate:"omitempty,oneof=price rating distance created_at"`
+	Limit       *uint64    `query:"limit" validate:"omitempty,gte=1"`
+	Offset      *uint64    `query:"offset" validate:"omitempty,gte=0"`
 }
 
-type GetOwnerExploreParkings struct {
-	OwnerID string `json:"owner_id" validate:"required,uuid"`
+type ListOwnerParkings struct {
+	OwnerID string  `query:"owner_id" validate:"required,uuid"`
+	Limit   *uint64 `query:"limit" validate:"omitempty,gte=1"`
+	Offset  *uint64 `query:"offset" validate:"omitempty,gte=0"`
+}
+
+type GetOwnerParkingDetails struct {
+	OwnerID string `query:"owner_id" validate:"required,uuid"`
 }
 
 type UpdateParkingDetails struct {

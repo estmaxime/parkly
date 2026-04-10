@@ -18,7 +18,6 @@ type UserDTO struct {
 	PhotoID   sql.Null[uuid.UUID] `db:"avatar"`
 	CreatedAt time.Time           `db:"created_at"`
 	UpdatedAt time.Time           `db:"updated_at"`
-	DeletedAt sql.NullTime        `db:"deleted_at"`
 }
 
 type UserFilterDTO struct {

@@ -14,10 +14,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// TODO: parking photo is obligatory for listing
-// TODO: service method for returning only cover photo
-// TODO: allow admin to update parkings
-
 type ParkingRepository interface {
 	CreateParking(ctx context.Context, parking *aggregate.Parking) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
@@ -29,18 +25,22 @@ type ParkingRepository interface {
 }
 
 type ParkingCache interface {
-	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
+	// Single-parking cache (by ID).
 	SetParking(ctx context.Context, parking *aggregate.Parking) error
-	GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error)
-	SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*aggregate.Parking) error
-	DeleteParkingList(ctx context.Context, ownerID uuid.UUID) error
-	GetExploreList(ctx context.Context) ([]*aggregate.Parking, error)
-	SetExploreList(ctx context.Context, parkings []*aggregate.Parking, ttl time.Duration) error
-	DeleteExploreList(ctx context.Context) error
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error)
+	// InvalidateParking atomically evicts the by-ID entry, the owner list, and the explore list.
 	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
-}
 
-const exploreListTTL = 5 * time.Minute
+	// Owner-scoped listing cache.
+	SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*dto.ExploreParking) error
+	GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*dto.ExploreParking, error)
+	DeleteParkingList(ctx context.Context, ownerID uuid.UUID) error
+
+	// Global explore list (unfiltered first page only).
+	SetExploreList(ctx context.Context, parkings []*dto.ExploreParking) error
+	GetExploreList(ctx context.Context) ([]*dto.ExploreParking, error)
+	DeleteExploreList(ctx context.Context) error
+}
 
 type parkingService struct {
 	repo  ParkingRepository
@@ -58,9 +58,23 @@ func NewParkingService(
 
 func (s *parkingService) ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error) {
 	const op = "application.ParkingService.ExploreList"
+
+	// Cache only the canonical unfiltered first page. Any filter or pagination beyond page 1
+	// is dynamic — skip cache to avoid incorrect results.
+	useCache := f == nil && offset == 0
+	if useCache {
+		if cached, err := s.cache.GetExploreList(ctx); err == nil {
+			return cached, nil
+		}
+	}
+
 	parkings, err := s.repo.ListExploreParking(ctx, f, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+
+	if useCache {
+		_ = s.cache.SetExploreList(ctx, parkings)
 	}
 
 	return parkings, nil
@@ -136,9 +150,12 @@ func (s *parkingService) GetSpot(ctx context.Context, parkingID uuid.UUID) (*agg
 }
 
 func (s *parkingService) ListSpots(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error) {
-	//if cached, err := s.cache.GetParkingList(ctx, ownerID); err == nil {
-	//	return cached, nil
-	//}
+	// Cache only the first page — subsequent pages hit DB directly.
+	if offset == 0 {
+		if cached, err := s.cache.GetParkingList(ctx, ownerID); err == nil {
+			return cached, nil
+		}
+	}
 
 	filter := &dto.ExploreParkingFilter{OwnerID: &ownerID}
 	parkings, err := s.repo.ListExploreParking(ctx, filter, limit, offset)
@@ -146,8 +163,9 @@ func (s *parkingService) ListSpots(ctx context.Context, ownerID uuid.UUID, limit
 		return nil, errs.MapRepoError(err)
 	}
 
-	// remake cache to also store ExploreParking
-	//_ = s.cache.SetParkingList(ctx, ownerID, parkings)
+	if offset == 0 {
+		_ = s.cache.SetParkingList(ctx, ownerID, parkings)
+	}
 	return parkings, nil
 }
 

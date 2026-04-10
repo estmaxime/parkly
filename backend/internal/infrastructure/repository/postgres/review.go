@@ -61,7 +61,7 @@ func (r *reviewRepository) GetByID(ctx context.Context, id uuid.UUID) (*aggregat
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			ratingColumn, reviewTextColumn,
 			easyAccessColumn, safeColumn, accurateListingColumn, greatHostColumn, cleanColumn,
-			createdAtColumn, updatedAtColumn, deletedAtColumn).
+			createdAtColumn, updatedAtColumn).
 		From(reviewTable).
 		Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(deletedAtColumn + " IS NULL")}).
 		ToSql()
@@ -91,7 +91,7 @@ func (r *reviewRepository) GetByParkingID(ctx context.Context, parkingID uuid.UU
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			ratingColumn, reviewTextColumn,
 			easyAccessColumn, safeColumn, accurateListingColumn, greatHostColumn, cleanColumn,
-			createdAtColumn, updatedAtColumn, deletedAtColumn).
+			createdAtColumn, updatedAtColumn).
 		From(reviewTable).
 		Where(sq.And{sq.Eq{parkingIDColumn: parkingID}, sq.Expr(deletedAtColumn + " IS NULL")}).
 		OrderBy(createdAtColumn + " desc").

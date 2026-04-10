@@ -9,7 +9,7 @@ import (
 type ParkingPhoto struct {
 	ID        uuid.UUID `db:"id"`
 	ParkingID uuid.UUID `db:"parking_id"`
-	Photo     *Photo    `db:"photo"`
+	Photo     Photo     `db:"photo"`
 	IsCover   bool      `db:"is_cover"`
 	SortOrder int       `db:"sort_order"`
 }
@@ -18,7 +18,7 @@ func ParkingPhotoFromEntity(p *aggregate.ParkingPhoto) *ParkingPhoto {
 	return &ParkingPhoto{
 		ID:        p.ID,
 		ParkingID: p.ParkingID.UUID(),
-		Photo:     PhotoFromEntity(p.Photo),
+		Photo:     *PhotoFromEntity(p.Photo),
 		IsCover:   p.IsCover,
 		SortOrder: p.SortOrder,
 	}
@@ -33,6 +33,7 @@ func (d *ParkingPhoto) ToEntity() (*aggregate.ParkingPhoto, error) {
 	return aggregate.NewParkingPhoto(entity.ParkingID(d.ParkingID), photoEntity, d.IsCover, d.SortOrder)
 }
 
+// ScanPartialDest scans only parking_photos columns (photo metadata fetched separately).
 func (d *ParkingPhoto) ScanPartialDest() []any {
 	return []any{
 		&d.ID,
@@ -43,13 +44,13 @@ func (d *ParkingPhoto) ScanPartialDest() []any {
 	}
 }
 
+// ScanDest scans the full JOIN result: parking_photos + photos columns.
 func (d *ParkingPhoto) ScanDest() []any {
 	return []any{
 		&d.ID,
 		&d.ParkingID,
 		&d.Photo.ID,
 		&d.Photo.StorageKey,
-		&d.Photo.PublicURL,
 		&d.Photo.UploadedBy,
 		&d.Photo.ContentType,
 		&d.Photo.CreatedAt,

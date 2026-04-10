@@ -1,12 +1,4 @@
-
-create index index_parking_owner on parking(owner_id);
-    parking_id uuid not null references parking(id) on delete restrict,
-    parking_id uuid not null references parking(id) on delete cascade,
-    sort_order integer not null default 0
-    parking_id uuid not null references parking(id) on delete cascade,
-    image bytea not null,
-create table parking (
-    avatar bytea,
+create type user_role as enum ('admin', 'parking_owner', 'normal_user');
 create type message_status as enum ('sent', 'delivered', 'read');
 create type spot_type as enum ('driveway', 'garage', 'street');
 create type vehicle_size as enum ('compact', 'suv', 'van');
@@ -92,7 +84,7 @@ create table if not exists photos
 (
     id           uuid primary key     default gen_random_uuid(),
     storage_key  text        not null unique,
-    public_url   text,
+--     public_url   text,
     content_type text        not null,
     uploaded_by  uuid        references users (id) on delete set null,
     created_at   timestamptz not null default now(),
@@ -117,23 +109,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_parking_cover
 
 CREATE INDEX IF NOT EXISTS idx_photos_not_deleted ON photos (id) WHERE deleted_at IS NULL;
 
-CREATE TABLE orders
-(
-    id                         uuid PRIMARY KEY,
-    user_id                    uuid        NOT NULL,
-    amount_cents               bigint      NOT NULL,
-    currency                   text        NOT NULL,
-    status                     text        NOT NULL,
-    stripe_customer_id         text,
-    stripe_checkout_session_id text,
-    stripe_payment_intent_id   text,
-    paid_at                    timestamptz,
-    created_at                 timestamptz NOT NULL DEFAULT now(),
-    updated_at                 timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE INDEX ON orders (stripe_payment_intent_id);
-CREATE INDEX ON orders (stripe_checkout_session_id);
+-- CREATE TABLE orders
+-- (
+--     id                         uuid PRIMARY KEY,
+--     user_id                    uuid        NOT NULL,
+--     amount_cents               bigint      NOT NULL,
+--     currency                   text        NOT NULL,
+--     status                     text        NOT NULL,
+--     stripe_customer_id         text,
+--     stripe_checkout_session_id text,
+--     stripe_payment_intent_id   text,
+--     paid_at                    timestamptz,
+--     created_at                 timestamptz NOT NULL DEFAULT now(),
+--     updated_at                 timestamptz NOT NULL DEFAULT now()
+-- );
+--
+-- CREATE INDEX ON orders (stripe_payment_intent_id);
+-- CREATE INDEX ON orders (stripe_checkout_session_id);
 
 CREATE TABLE stripe_events
 (

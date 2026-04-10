@@ -14,9 +14,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-var _ object.ObjectStore = (*s3Client)(nil)
+var _ object.ObjectStore = (*S3Client)(nil)
 
-type s3Client struct {
+type S3Client struct {
 	client                     *s3.Client
 	presignClient              *s3.PresignClient
 	uploader                   *manager.Uploader
@@ -26,8 +26,7 @@ type s3Client struct {
 	downloadLinkExpirationTime time.Duration
 }
 
-func NewClient(ctx context.Context, cfg *Config) (*s3Client, error) {
-	// SDK v2 automatically handles credentials, profiles, and regions beautifully
+func NewClient(ctx context.Context, cfg *Config) (*S3Client, error) {
 	awsCfg, err := config.LoadDefaultConfig(ctx,
 		config.WithSharedCredentialsFiles([]string{cfg.CredentialsFile}),
 		config.WithSharedConfigProfile(cfg.CredentialsProfile),
@@ -39,7 +38,7 @@ func NewClient(ctx context.Context, cfg *Config) (*s3Client, error) {
 
 	client := s3.NewFromConfig(awsCfg)
 
-	return &s3Client{
+	return &S3Client{
 		client:                     client,
 		presignClient:              s3.NewPresignClient(client),
 		uploader:                   manager.NewUploader(client),
@@ -50,13 +49,12 @@ func NewClient(ctx context.Context, cfg *Config) (*s3Client, error) {
 	}, nil
 }
 
-func (s *s3Client) GetBucketName() string {
+func (s *S3Client) GetBucketName() string {
 	return s.bucketName
 }
 
-func (s *s3Client) TestConnection(ctx context.Context) error {
+func (s *S3Client) TestConnection(ctx context.Context) error {
 	const op = "s3.TestConnection"
-	// HeadBucket is much cheaper and faster than ListObjects
 	_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{
 		Bucket: aws.String(s.bucketName),
 	})
@@ -68,13 +66,14 @@ func (s *s3Client) TestConnection(ctx context.Context) error {
 
 // UploadFile now takes an io.Reader, making it infinitely more flexible.
 // It uses manager.Uploader to handle large files via concurrent multipart uploads.
-func (s *s3Client) UploadFile(ctx context.Context, body io.Reader, key string) error {
+func (s *S3Client) UploadFile(ctx context.Context, body io.Reader, contentType, key string) error {
 	const op = "s3.UploadFile"
 
 	_, err := s.uploader.Upload(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(s.bucketName),
-		Key:    aws.String(key),
-		Body:   body,
+		Bucket:      aws.String(s.bucketName),
+		Key:         aws.String(key),
+		ContentType: aws.String(contentType),
+		Body:        body,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -83,7 +82,7 @@ func (s *s3Client) UploadFile(ctx context.Context, body io.Reader, key string) e
 }
 
 // DownloadFile utilizes manager.Downloader for concurrent chunk downloads.
-func (s *s3Client) DownloadFile(ctx context.Context, key string, downloadTo string) (err error) {
+func (s *S3Client) DownloadFile(ctx context.Context, key string, downloadTo string) (err error) {
 	const op = "s3.DownloadFile"
 
 	outFile, err := os.Create(downloadTo)
@@ -95,11 +94,10 @@ func (s *s3Client) DownloadFile(ctx context.Context, key string, downloadTo stri
 	defer func() {
 		outFile.Close()
 		if !success {
-			os.Remove(downloadTo) // Clean up on failure
+			os.Remove(downloadTo)
 		}
 	}()
 
-	// Downloader writes chunks concurrently using io.WriterAt (which *os.File implements)
 	_, err = s.downloader.Download(ctx, outFile, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucketName),
 		Key:    aws.String(key),
@@ -113,10 +111,12 @@ func (s *s3Client) DownloadFile(ctx context.Context, key string, downloadTo stri
 }
 
 // CreateUploadLink no longer takes a body payload.
-func (s *s3Client) CreateUploadLink(ctx context.Context, key string) (string, error) {
+func (s *S3Client) CreateUploadLink(ctx context.Context, contentType, key string) (string, error) {
 	req, err := s.presignClient.PresignPutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(s.bucketName),
-		Key:    aws.String(key),
+
+		Bucket:      aws.String(s.bucketName),
+		Key:         aws.String(key),
+		ContentType: aws.String(contentType),
 	}, s3.WithPresignExpires(s.uploadLinkExpirationTime))
 
 	if err != nil {
@@ -125,7 +125,7 @@ func (s *s3Client) CreateUploadLink(ctx context.Context, key string) (string, er
 	return req.URL, nil
 }
 
-func (s *s3Client) CreateDownloadLink(ctx context.Context, key string) (string, error) {
+func (s *S3Client) CreateDownloadLink(ctx context.Context, key string) (string, error) {
 	req, err := s.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucketName),
 		Key:    aws.String(key),

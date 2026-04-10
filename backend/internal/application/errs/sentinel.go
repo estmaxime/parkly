@@ -27,6 +27,10 @@ var (
 	ErrorInvalidVehicleSize                 = errors.New("invalid vehicle size for parking listing")
 	ErrorInvalidSpotType                    = errors.New("invalid spot type for parking listing")
 	ErrorInvalidUserRole                    = errors.New("invalid user role provided")
+	ErrorAvatarNotFound                     = errors.New("avatar not found")
+	ErrorEmptyParkingRate                   = errors.New("parking rate cannot be empty")
+	ErrorReviewAlreadyExists                = errors.New("review already exists")
+	ErrorPhotoAlreadyExists                 = errors.New("photo already exists")
 
 	// server errs
 
