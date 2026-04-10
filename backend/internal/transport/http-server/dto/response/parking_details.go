@@ -19,25 +19,20 @@ type ExploreParkingItemResponse struct {
 }
 
 type MapExploreMetaResponse struct {
-	Representation  string `json:"representation"`
-	Zoom            int    `json:"zoom"`
-	TotalCandidates int    `json:"total_candidates"`
+	Zoom            int `json:"zoom"`
+	TotalCandidates int `json:"total_candidates"`
 }
 
 type MapExploreItemResponse struct {
-	Type         string   `json:"type"`
-	ID           *string  `json:"id,omitempty"`
-	Title        *string  `json:"title,omitempty"`
-	Lat          float64  `json:"lat"`
-	Lng          float64  `json:"lng"`
-	PriceFrom    *float64 `json:"price_from,omitempty"`
-	PricingMode  *string  `json:"pricing_mode,omitempty"`
-	RatingAvg    *float64 `json:"rating_avg,omitempty"`
-	RatingCount  *int     `json:"rating_count,omitempty"`
-	CoverPhotoID *string  `json:"cover_photo_id,omitempty"`
-	ClusterID    *string  `json:"cluster_id,omitempty"`
-	Count        *int     `json:"count,omitempty"`
-	PriceFromMin *float64 `json:"price_from_min,omitempty"`
+	ID           string  `json:"id"`
+	Title        string  `json:"title"`
+	Lat          float64 `json:"lat"`
+	Lng          float64 `json:"lng"`
+	PriceFrom    float64 `json:"price_from"`
+	PricingMode  string  `json:"pricing_mode"`
+	RatingAvg    float64 `json:"rating_avg"`
+	RatingCount  int     `json:"rating_count"`
+	CoverPhotoID *string `json:"cover_photo_id,omitempty"`
 }
 
 type MapExploreResponse struct {
@@ -78,7 +73,6 @@ func MapExploreFromService(in *dto.MapExploreResponse) *MapExploreResponse {
 
 	out := &MapExploreResponse{
 		Meta: MapExploreMetaResponse{
-			Representation:  string(in.Meta.Representation),
 			Zoom:            in.Meta.Zoom,
 			TotalCandidates: in.Meta.TotalCandidates,
 		},
@@ -86,11 +80,6 @@ func MapExploreFromService(in *dto.MapExploreResponse) *MapExploreResponse {
 	}
 
 	for _, item := range in.Items {
-		var id *string
-		if item.ID != nil {
-			value := item.ID.String()
-			id = &value
-		}
 		var coverPhotoID *string
 		if item.CoverPhotoID != nil {
 			value := item.CoverPhotoID.String()
@@ -98,8 +87,7 @@ func MapExploreFromService(in *dto.MapExploreResponse) *MapExploreResponse {
 		}
 
 		out.Items = append(out.Items, MapExploreItemResponse{
-			Type:         item.Type,
-			ID:           id,
+			ID:           item.ID.String(),
 			Title:        item.Title,
 			Lat:          item.Lat,
 			Lng:          item.Lng,
@@ -108,9 +96,6 @@ func MapExploreFromService(in *dto.MapExploreResponse) *MapExploreResponse {
 			RatingAvg:    item.RatingAvg,
 			RatingCount:  item.RatingCount,
 			CoverPhotoID: coverPhotoID,
-			ClusterID:    item.ClusterID,
-			Count:        item.Count,
-			PriceFromMin: item.PriceFromMin,
 		})
 	}
 

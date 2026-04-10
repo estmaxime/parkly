@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
@@ -44,7 +45,7 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 // GetExploreParkings godoc
 //
 //	@Summary		Explore parkings
-//	@Description	Returns public parking listings for explore page. In mode=list, attached is a list of spot summaries. In mode=map, attached is {meta, items} where items are spot or cluster entries.
+//	@Description	Returns public parking listings for explore page. In mode=list, attached is a list of spot summaries. In mode=map, attached is {meta, items} where items are parking points.
 //	@Tags			Parkings
 //	@Produce		json
 //	@Param			mode		query		string	false	"Explore mode: list|map"	Enums(list,map)
@@ -180,7 +181,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 
 	title := strings.TrimSpace(c.FormValue("title"))
 	if title == "" {
-		return badRequest(c, logging, fmt.Errorf("title is required"), "title is required")
+		return badRequest(c, logging, errs.ErrorTitleRequired, errs.ErrorTitleRequired.Error())
 	}
 
 	spotType := strings.TrimSpace(c.FormValue("spot_type"))
@@ -188,7 +189,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 
 	address := strings.TrimSpace(c.FormValue("address"))
 	if address == "" {
-		return badRequest(c, logging, fmt.Errorf("address is required"), "address is required")
+		return badRequest(c, logging, errs.ErrorAddressRequired, errs.ErrorAddressRequired.Error())
 	}
 	latitude, err := parseRequiredFloat(c.FormValue("latitude"), "latitude")
 	if err != nil {
@@ -208,8 +209,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 		return badRequest(c, logging, err, err.Error())
 	}
 	if !atLeastOneRateProvided(hourlyRate, dailyRate) {
-		e := fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
-		return badRequest(c, logging, e, e.Error())
+		return badRequest(c, logging, errs.ErrorAtLeastOneRateRequired, errs.ErrorAtLeastOneRateRequired.Error())
 	}
 
 	minDuration := 0
@@ -295,7 +295,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 func readMultipartImages(c echo.Context) ([][]byte, error) {
 	form, err := c.MultipartForm()
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse multipart form: %w", err)
+		return nil, fmt.Errorf("%s: %w", errs.ErrorFailedToParseMultipartForm.Error(), err)
 	}
 
 	files, ok := form.File["images"]
@@ -669,7 +669,7 @@ func parseExploreMode(c echo.Context) (dto.ExploreMode, error) {
 	if modeRaw == string(dto.ExploreModeMap) {
 		return dto.ExploreModeMap, nil
 	}
-	return "", fmt.Errorf("mode must be one of: list, map")
+	return "", errs.ErrorModeMustBeListOrMap
 }
 
 func parseListExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
@@ -695,13 +695,13 @@ func parseListExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
 		return filter, err
 	}
 	if (lat == nil) != (lng == nil) {
-		return filter, fmt.Errorf("lat and lng must be provided together")
+		return filter, errs.ErrorLatLngMustBeProvidedTogether
 	}
 	if lat != nil && (*lat < -90 || *lat > 90) {
-		return filter, fmt.Errorf("lat must be within [-90, 90]")
+		return filter, errs.ErrorLatMustBeInRange
 	}
 	if lng != nil && (*lng < -180 || *lng > 180) {
-		return filter, fmt.Errorf("lng must be within [-180, 180]")
+		return filter, errs.ErrorLngMustBeInRange
 	}
 
 	radiusM, err := parseOptionalFloat(c.QueryParam("radius_m"), "radius_m")
@@ -710,10 +710,10 @@ func parseListExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
 	}
 	if radiusM != nil {
 		if *radiusM < 0 {
-			return filter, fmt.Errorf("radius_m must be greater than or equal to 0")
+			return filter, errs.ErrorRadiusMustBeNonNegative
 		}
 		if lat == nil || lng == nil {
-			return filter, fmt.Errorf("lat and lng are required when radius_m is provided")
+			return filter, errs.ErrorLatLngRequiredWhenRadiusProvided
 		}
 		filter.RadiusM = *radiusM
 	}
@@ -727,7 +727,7 @@ func parseListExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
 		return filter, err
 	}
 	if priceMin != nil && priceMax != nil && *priceMin > *priceMax {
-		return filter, fmt.Errorf("price_min must be less than or equal to price_max")
+		return filter, errs.ErrorPriceMinLTEPriceMax
 	}
 
 	filter.Lat = lat
@@ -752,7 +752,7 @@ func parseMapExploreFilter(c echo.Context) (dto.MapExploreFilter, error) {
 		strings.TrimSpace(c.QueryParam("lng")) != "" ||
 		strings.TrimSpace(c.QueryParam("radius_m")) != "" ||
 		strings.TrimSpace(c.QueryParam("sort_by")) != "" {
-		return filter, fmt.Errorf("lat, lng, radius_m, and sort_by are only supported in mode=list")
+		return filter, errs.ErrorMapModeListOnlyParams
 	}
 
 	startAt, endAt, err := parseAvailabilityWindow(c.QueryParam("start_at"), c.QueryParam("end_at"))
@@ -771,7 +771,7 @@ func parseMapExploreFilter(c echo.Context) (dto.MapExploreFilter, error) {
 		return filter, err
 	}
 	if priceMin != nil && priceMax != nil && *priceMin > *priceMax {
-		return filter, fmt.Errorf("price_min must be less than or equal to price_max")
+		return filter, errs.ErrorPriceMinLTEPriceMax
 	}
 	filter.PriceMin = priceMin
 	filter.PriceMax = priceMax
@@ -793,18 +793,17 @@ func parseMapExploreFilter(c echo.Context) (dto.MapExploreFilter, error) {
 		return filter, err
 	}
 
-	// TODO: Here we need to create error, because currently we use the fmt
 	if swLat < -90 || swLat > 90 || neLat < -90 || neLat > 90 {
-		return filter, fmt.Errorf("sw_lat and ne_lat must be within [-90, 90]")
+		return filter, errs.ErrorSwLatAndNeLatMustBeInRange
 	}
 	if swLng < -180 || swLng > 180 || neLng < -180 || neLng > 180 {
-		return filter, fmt.Errorf("sw_lng and ne_lng must be within [-180, 180]")
+		return filter, errs.ErrorSwLngAndNeLngMustBeInRange
 	}
 	if swLat >= neLat {
-		return filter, fmt.Errorf("sw_lat must be less than ne_lat")
+		return filter, errs.ErrorSwLatMustBeLessThanNeLat
 	}
 	if swLng == neLng {
-		return filter, fmt.Errorf("sw_lng and ne_lng must not be equal")
+		return filter, errs.ErrorSwLngAndNeLngMustDiffer
 	}
 
 	zoom, err := parseRequiredInt(c.QueryParam("zoom"), "zoom")
@@ -812,7 +811,7 @@ func parseMapExploreFilter(c echo.Context) (dto.MapExploreFilter, error) {
 		return filter, err
 	}
 	if zoom < 0 || zoom > 22 {
-		return filter, fmt.Errorf("zoom must be between 0 and 22")
+		return filter, errs.ErrorZoomOutOfRange
 	}
 
 	filter.SWLat = swLat
@@ -831,19 +830,19 @@ func parseAvailabilityWindow(startRaw, endRaw string) (*time.Time, *time.Time, e
 		return nil, nil, nil
 	}
 	if startRaw == "" || endRaw == "" {
-		return nil, nil, fmt.Errorf("start_at and end_at must be provided together")
+		return nil, nil, errs.ErrorStartAndEndMustBeProvidedTogether
 	}
 
 	startAt, err := time.Parse(time.RFC3339, startRaw)
 	if err != nil {
-		return nil, nil, fmt.Errorf("start_at must be RFC3339")
+		return nil, nil, errs.ErrorStartAtMustBeRFC3339
 	}
 	endAt, err := time.Parse(time.RFC3339, endRaw)
 	if err != nil {
-		return nil, nil, fmt.Errorf("end_at must be RFC3339")
+		return nil, nil, errs.ErrorEndAtMustBeRFC3339
 	}
 	if !startAt.Before(endAt) {
-		return nil, nil, fmt.Errorf("start_at must be before end_at")
+		return nil, nil, errs.ErrorStartAtMustBeBeforeEndAt
 	}
 	return &startAt, &endAt, nil
 }
@@ -856,7 +855,7 @@ func parseOptionalFloat(value, name string) (*float64, error) {
 
 	v, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
-		return nil, fmt.Errorf("%s must be a number", name)
+		return nil, fmt.Errorf("%s %w", name, errs.ErrorFieldMustBeNumber)
 	}
 	return &v, nil
 }
@@ -864,12 +863,12 @@ func parseOptionalFloat(value, name string) (*float64, error) {
 func parseRequiredFloat(value, name string) (float64, error) {
 	raw := strings.TrimSpace(value)
 	if raw == "" {
-		return 0, fmt.Errorf("%s is required", name)
+		return 0, fmt.Errorf("%s %w", name, errs.ErrorFieldIsRequired)
 	}
 
 	v, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
-		return 0, fmt.Errorf("%s must be a number", name)
+		return 0, fmt.Errorf("%s %w", name, errs.ErrorFieldMustBeNumber)
 	}
 	return v, nil
 }
@@ -877,12 +876,12 @@ func parseRequiredFloat(value, name string) (float64, error) {
 func parseRequiredInt(value, name string) (int, error) {
 	raw := strings.TrimSpace(value)
 	if raw == "" {
-		return 0, fmt.Errorf("%s is required", name)
+		return 0, fmt.Errorf("%s %w", name, errs.ErrorFieldIsRequired)
 	}
 
 	v, err := strconv.Atoi(raw)
 	if err != nil {
-		return 0, fmt.Errorf("%s must be an integer", name)
+		return 0, fmt.Errorf("%s %w", name, errs.ErrorFieldMustBeInteger)
 	}
 	return v, nil
 }

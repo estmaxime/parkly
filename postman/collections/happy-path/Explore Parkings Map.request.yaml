@@ -3,7 +3,7 @@ name: Explore Parkings Map
 method: GET
 url: "{{baseUrl}}/api/parkings"
 order: 1010
-description: Public map explore with viewport clustering/spot representation.
+description: Public map explore with viewport parking points.
 queryParams:
   mode: map
   sw_lat: "48.1200"
@@ -28,6 +28,5 @@ scripts:
       pm.test("Map response has meta", function () {
         const json = pm.response.json();
         pm.expect(json.attached).to.have.property("meta");
-        pm.expect(json.attached.meta).to.have.property("representation");
         pm.expect(json.attached.meta).to.have.property("total_candidates");
       });

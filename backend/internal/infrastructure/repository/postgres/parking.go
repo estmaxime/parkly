@@ -349,54 +349,6 @@ func (r *parkingRepo) ListMapExploreSpots(ctx context.Context, filter appdto.Map
 	return items, nil
 }
 
-func (r *parkingRepo) ListMapExploreClusters(ctx context.Context, filter appdto.MapExploreFilter, gridSizeMeters int) ([]appdto.MapClusterItem, error) {
-	const op = "postgres.(parkingRepository).ListMapExploreClusters"
-
-	where, priceExprSQL, _ := buildMapExploreWhere(filter)
-
-	gridXExpr := fmt.Sprintf("floor(ST_X(ST_Transform(p.location_point, 3857)) / %d)::bigint", gridSizeMeters)
-	gridYExpr := fmt.Sprintf("floor(ST_Y(ST_Transform(p.location_point, 3857)) / %d)::bigint", gridSizeMeters)
-	clusterIDExpr := fmt.Sprintf("(%s::text || ':' || %s::text) AS cluster_id", gridXExpr, gridYExpr)
-
-	queryBuilder := r.db.Builder.
-		Select(
-			clusterIDExpr,
-			"AVG(ST_Y(p.location_point::geometry))::double precision AS lat",
-			"AVG(ST_X(p.location_point::geometry))::double precision AS lng",
-			"COUNT(*)::int AS count",
-			fmt.Sprintf("MIN(%s)::double precision AS price_from_min", priceExprSQL),
-		).
-		From("parking p").
-		Where(where).
-		GroupBy(gridXExpr, gridYExpr).
-		OrderBy("count DESC", "cluster_id ASC")
-
-	query, args, err := queryBuilder.ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	rows, err := r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: execute query: %w", op, err)
-	}
-	defer rows.Close()
-
-	items := make([]appdto.MapClusterItem, 0, 64)
-	for rows.Next() {
-		var item appdto.MapClusterItem
-		if err = rows.Scan(&item.ClusterID, &item.Lat, &item.Lng, &item.Count, &item.PriceFromMin); err != nil {
-			return nil, fmt.Errorf("%s: scan row: %w", op, err)
-		}
-		items = append(items, item)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("%s: iterate rows: %w", op, err)
-	}
-	return items, nil
-}
-
 func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregate.Parking) error {
 	parkingDTO := dto.ParkingDBDTOFromEntity(parking)
 

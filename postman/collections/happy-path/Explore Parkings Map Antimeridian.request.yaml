@@ -19,10 +19,9 @@ scripts:
         pm.response.to.have.status(200);
       });
 
-      pm.test("Map response has cluster representation and meta", function () {
+      pm.test("Map response has points and meta", function () {
         const json = pm.response.json();
         pm.expect(json.attached).to.have.property("meta");
-        pm.expect(json.attached.meta.representation).to.eql("cluster");
         pm.expect(json.attached.meta).to.have.property("total_candidates");
         pm.expect(Array.isArray(json.attached.items)).to.eql(true);
       });

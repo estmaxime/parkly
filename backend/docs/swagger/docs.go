@@ -1464,7 +1464,7 @@ const docTemplate = `{
         },
         "/parkings": {
             "get": {
-                "description": "Returns public parking listings for explore page. In mode=list, attached is a list of spot summaries. In mode=map, attached is {meta, items} where items are spot or cluster entries.",
+                "description": "Returns public parking listings for explore page. In mode=list, attached is a list of spot summaries. In mode=map, attached is {meta, items} where items are parking points.",
                 "parameters": [
                     {
                         "description": "Explore mode: list|map",

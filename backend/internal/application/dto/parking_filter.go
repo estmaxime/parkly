@@ -73,33 +73,21 @@ type ExploreItem struct {
 	CoverPhotoID   *uuid.UUID
 }
 
-type MapRepresentation string
-
-const (
-	MapRepresentationSpot    MapRepresentation = "spot"
-	MapRepresentationCluster MapRepresentation = "cluster"
-)
-
 type MapExploreMeta struct {
-	Representation  MapRepresentation
 	Zoom            int
 	TotalCandidates int
 }
 
 type MapExploreItem struct {
-	Type         string
-	ID           *uuid.UUID
-	Title        *string
+	ID           uuid.UUID
+	Title        string
 	Lat          float64
 	Lng          float64
-	PriceFrom    *float64
-	PricingMode  *string
-	RatingAvg    *float64
-	RatingCount  *int
+	PriceFrom    float64
+	PricingMode  string
+	RatingAvg    float64
+	RatingCount  int
 	CoverPhotoID *uuid.UUID
-	ClusterID    *string
-	Count        *int
-	PriceFromMin *float64
 }
 
 type MapSpotItem struct {
@@ -112,14 +100,6 @@ type MapSpotItem struct {
 	RatingAvg    float64
 	RatingCount  int
 	CoverPhotoID *uuid.UUID
-}
-
-type MapClusterItem struct {
-	ClusterID    string
-	Lat          float64
-	Lng          float64
-	Count        int
-	PriceFromMin float64
 }
 
 type MapExploreResponse struct {

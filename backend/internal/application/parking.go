@@ -22,7 +22,6 @@ type ParkingRepository interface {
 	ListExploreItems(ctx context.Context, filter dto.ExploreFilter) ([]dto.ExploreItem, error)
 	CountMapExploreCandidates(ctx context.Context, filter dto.MapExploreFilter) (int, error)
 	ListMapExploreSpots(ctx context.Context, filter dto.MapExploreFilter) ([]dto.MapSpotItem, error)
-	ListMapExploreClusters(ctx context.Context, filter dto.MapExploreFilter, gridSizeMeters int) ([]dto.MapClusterItem, error)
 	UpdateParking(ctx context.Context, parking *aggregate.Parking) error
 	DeleteParking(ctx context.Context, id uuid.UUID) error
 }
@@ -83,54 +82,22 @@ func (s *parkingService) ExploreMap(ctx context.Context, f dto.MapExploreFilter)
 		Items: make([]dto.MapExploreItem, 0),
 	}
 
-	if shouldReturnMapSpots(f.Zoom, total) {
-		spots, listErr := s.parkings.ListMapExploreSpots(ctx, f)
-		if listErr != nil {
-			return nil, errs.MapRepoError(listErr)
-		}
-		resp.Meta.Representation = dto.MapRepresentationSpot
-		resp.Items = make([]dto.MapExploreItem, 0, len(spots))
-		for _, spot := range spots {
-			spotID := spot.ID
-			title := spot.Title
-			priceFrom := spot.PriceFrom
-			pricingMode := spot.PricingMode
-			ratingAvg := spot.RatingAvg
-			ratingCount := spot.RatingCount
-			resp.Items = append(resp.Items, dto.MapExploreItem{
-				Type:         string(dto.MapRepresentationSpot),
-				ID:           &spotID,
-				Title:        &title,
-				Lat:          spot.Lat,
-				Lng:          spot.Lng,
-				PriceFrom:    &priceFrom,
-				PricingMode:  &pricingMode,
-				RatingAvg:    &ratingAvg,
-				RatingCount:  &ratingCount,
-				CoverPhotoID: spot.CoverPhotoID,
-			})
-		}
-		return resp, nil
-	}
-
-	gridSizeMeters := mapGridSizeMeters(f.Zoom)
-	clusters, listErr := s.parkings.ListMapExploreClusters(ctx, f, gridSizeMeters)
+	spots, listErr := s.parkings.ListMapExploreSpots(ctx, f)
 	if listErr != nil {
 		return nil, errs.MapRepoError(listErr)
 	}
-	resp.Meta.Representation = dto.MapRepresentationCluster
-	resp.Items = make([]dto.MapExploreItem, 0, len(clusters))
-	for _, cluster := range clusters {
-		clusterID := cluster.ClusterID
-		count := cluster.Count
-		priceFromMin := cluster.PriceFromMin
+	resp.Items = make([]dto.MapExploreItem, 0, len(spots))
+	for _, spot := range spots {
 		resp.Items = append(resp.Items, dto.MapExploreItem{
-			Type:         string(dto.MapRepresentationCluster),
-			ClusterID:    &clusterID,
-			Lat:          cluster.Lat,
-			Lng:          cluster.Lng,
-			Count:        &count,
-			PriceFromMin: &priceFromMin,
+			ID:           spot.ID,
+			Title:        spot.Title,
+			Lat:          spot.Lat,
+			Lng:          spot.Lng,
+			PriceFrom:    spot.PriceFrom,
+			PricingMode:  spot.PricingMode,
+			RatingAvg:    spot.RatingAvg,
+			RatingCount:  spot.RatingCount,
+			CoverPhotoID: spot.CoverPhotoID,
 		})
 	}
 	return resp, nil
@@ -534,23 +501,4 @@ func (s *parkingService) coverPhotoID(ctx context.Context, parkingID uuid.UUID) 
 	}
 	id := photos[0].ID
 	return &id
-}
-
-
-
-func shouldReturnMapSpots(zoom int, candidateCount int) bool {
-	return zoom >= 15 && candidateCount <= 200
-}
-
-func mapGridSizeMeters(zoom int) int {
-	switch {
-	case zoom <= 9:
-		return 5000
-	case zoom <= 11:
-		return 2000
-	case zoom <= 13:
-		return 750
-	default:
-		return 250
-	}
 }

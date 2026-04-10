@@ -3,7 +3,7 @@ name: Explore Parkings Map Spot Zoom16
 method: GET
 url: "{{baseUrl}}/api/parkings"
 order: 2700
-description: Map explore at high zoom should return spot representation for a small viewport.
+description: Map explore at high zoom should return parking points for a small viewport.
 queryParams:
   mode: map
   sw_lat: "48.1480"
@@ -20,21 +20,15 @@ scripts:
         pm.response.to.have.status(200);
       });
 
-      pm.test("Map representation is spot", function () {
-        const json = pm.response.json();
-        pm.expect(json.attached).to.have.property("meta");
-        pm.expect(json.attached.meta.representation).to.eql("spot");
-      });
-
-      pm.test("Map spot items include the published parking", function () {
+      pm.test("Map items include the published parking", function () {
         const json = pm.response.json();
         const items = json.attached.items || [];
         pm.expect(Array.isArray(items)).to.eql(true);
 
         const parkingId = pm.collectionVariables.get("parkingId");
-        const spotIds = items
-          .filter((item) => item.type === "spot" && item.id)
+        const parkingIds = items
+          .filter((item) => item.id)
           .map((item) => item.id);
 
-        pm.expect(spotIds).to.include(parkingId);
+        pm.expect(parkingIds).to.include(parkingId);
       });
