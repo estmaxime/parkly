@@ -100,3 +100,16 @@ func (s SpotType) String() string {
 func (v VehicleSize) String() string {
 	return string(v)
 }
+
+func (s BookingStatus) CanTransitionTo(next BookingStatus) bool {
+	switch s {
+	case BookingStatusPending:
+		return next == BookingStatusActive || next == BookingStatusCancelled
+	case BookingStatusActive:
+		return next == BookingStatusCompleted || next == BookingStatusCancelled
+	case BookingStatusCompleted, BookingStatusCancelled:
+		return false
+	default:
+		return false
+	}
+}

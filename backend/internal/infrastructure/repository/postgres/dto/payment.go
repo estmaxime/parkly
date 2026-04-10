@@ -1,0 +1,29 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Payment struct {
+	ID                    uuid.UUID
+	UserID                uuid.UUID
+	SpotID                *uuid.UUID
+	Status                string
+	StripePaymentIntentID *string
+	PriceCents            int64
+	CreatedAt             time.Time
+}
+
+func (p *Payment) ScanDest() []any {
+	return []any{
+		&p.ID,
+		&p.UserID,
+		&p.SpotID,
+		&p.Status,
+		&p.StripePaymentIntentID,
+		&p.PriceCents,
+		&p.CreatedAt,
+	}
+}

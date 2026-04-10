@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/application"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
@@ -13,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
+
+var _ application.ParkingPhotoRepository = (*parkingPhotoRepo)(nil)
 
 type parkingPhotoRepo struct {
 	db *pg.DB
@@ -48,7 +51,7 @@ func (r *parkingPhotoRepo) Add(ctx context.Context, photo *aggregate.ParkingPhot
 	photoQuery, photoArgs, err := r.db.Builder.
 		Insert(photoTable).
 		Columns(photoColumns...).
-		Values(photoDTO.Photo.ID, photoDTO.Photo.StorageKey, photoDTO.Photo.PublicURL, photoDTO.Photo.UploadedBy, photoDTO.Photo.ContentType, photoDTO.Photo.CreatedAt).
+		Values(photoDTO.Photo.ID, photoDTO.Photo.StorageKey, photoDTO.Photo.UploadedBy, photoDTO.Photo.ContentType, photoDTO.Photo.CreatedAt).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build create photo query: %w", op, err)
@@ -72,6 +75,7 @@ func (r *parkingPhotoRepo) Add(ctx context.Context, photo *aggregate.ParkingPhot
 	}
 
 	tx = nil
+	_ = r.touchParkingUpdatedAt(ctx, photoDTO.ParkingID)
 	return nil
 }
 
@@ -94,7 +98,7 @@ func (r *parkingPhotoRepo) BulkAdd(ctx context.Context, photos []*aggregate.Park
 
 	qb := r.db.Builder.Insert(photoTable).Columns(photoColumns...)
 	for _, d := range photoDTOs {
-		qb = qb.Values(d.Photo.ID, d.Photo.StorageKey, d.Photo.PublicURL,
+		qb = qb.Values(d.Photo.ID, d.Photo.StorageKey,
 			d.Photo.UploadedBy, d.Photo.ContentType, d.Photo.CreatedAt)
 	}
 	photoQuery, photoArgs, err := qb.ToSql()
@@ -125,79 +129,46 @@ func (r *parkingPhotoRepo) BulkAdd(ctx context.Context, photos []*aggregate.Park
 	}
 
 	tx = nil
+	if len(photoDTOs) > 0 {
+		_ = r.touchParkingUpdatedAt(ctx, photoDTOs[0].ParkingID)
+	}
 	return nil
 }
 
 func (r *parkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	const op = "postgres.(parkingPhotoRepo).GetByID"
 
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return nil, fmt.Errorf("%s: begin tx: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	parkingPhotoQuery, parkingPhotoArgs, err := r.db.Builder.
-		Select(parkingPhotoColumns...).
+	query, args, err := r.db.Builder.
+		Select("parking_photos.id, parking_photos.parking_id, photos.id AS photo_id, photos.storage_key, photos.uploaded_by, photos.content_type, photos.created_at, parking_photos.is_cover, parking_photos.sort_order").
 		From(parkingPhotoTable).
-		Where(sq.Eq{"id": id}).
+		InnerJoin(photoTable, sq.Eq{"parking_photos.photo_id": "photos.id"}).
+		Where(sq.Eq{"parking_photos.id": id}).
+		Where(sq.Eq{"photos.deleted_at": nil}).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build get parking photo %s query: %w", op, id, err)
 	}
 
-	var photoDTO dto.ParkingPhoto
-	err = tx.QueryRow(ctx, parkingPhotoQuery, parkingPhotoArgs...).Scan(photoDTO.ScanPartialDest()...)
-	if err != nil {
+	var parkingPhotoDTO dto.ParkingPhoto
+	if err = r.db.QueryRow(ctx, query, args...).Scan(parkingPhotoDTO.ScanDest()...); err != nil {
 		if pg.NoRowsFound(err) {
 			return nil, errs.ErrParkingPhotoNotFound
-		}
-		return nil, fmt.Errorf("%s: query photo: %w", op, err)
-	}
-
-	photoQuery, photoArgs, err := r.db.Builder.
-		Select(photoColumns...).
-		From(photoTable).
-		Where(sq.Eq{"id": photoDTO.Photo.ID}).
-		Where(sq.Eq{deletedAtColumn: nil}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build get photo %s query: %w", op, id, err)
-	}
-
-	var photo dto.Photo
-	err = tx.QueryRow(ctx, photoQuery, photoArgs...).Scan(photo.ScanDest()...)
-	if err != nil {
-		if pg.NoRowsFound(err) {
-			return nil, errs.ErrPhotoNotFound
 		}
 		return nil, fmt.Errorf("%s: query parking photo: %w", op, err)
 	}
 
-	photoDTO.Photo.ID = photo.ID
-	photoDTO.Photo.StorageKey = photo.StorageKey
-	photoDTO.Photo.PublicURL = photo.PublicURL
-	photoDTO.Photo.UploadedBy = photo.UploadedBy
-	photoDTO.Photo.ContentType = photo.ContentType
-	photoDTO.Photo.CreatedAt = photo.CreatedAt
-
-	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("%s: commit tx: %w", op, err)
+	parkingPhoto, err := parkingPhotoDTO.ToEntity()
+	if err != nil {
+		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
 	}
-
-	tx = nil
-	return photoDTO.ToEntity()
+	return parkingPhoto, nil
 }
 
 func (r *parkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
 	const op = "postgres.(parkingPhotoRepo).GetByParkingID"
 
 	query, args, err := r.db.Builder.
-		Select("parking_photos.id, parking_photos.parking_id, photos.id AS photo_id, photos.storage_key, photos.public_url, photos.uploaded_by, photos.content_type, photos.created_by, parking_photos.is_cover, parking_photos.sort_order").
+		Select("parking_photos.id, parking_photos.parking_id, photos.id AS photo_id, photos.storage_key, photos.uploaded_by, photos.content_type, photos.created_at, parking_photos.is_cover, parking_photos.sort_order").
 		From(parkingPhotoTable).
 		InnerJoin(photoTable, sq.Eq{"parking_photos.photo_id": "photos.id"}).
 		Where(sq.Eq{"parking_id": parkingID}).
@@ -258,6 +229,7 @@ func (r *parkingPhotoRepo) Update(ctx context.Context, photo *aggregate.ParkingP
 	if ct.RowsAffected() == 0 {
 		return errs.ErrParkingPhotoNotFound
 	}
+	_ = r.touchParkingUpdatedAt(ctx, parkingPhotoDTO.ParkingID)
 	return nil
 }
 
@@ -319,6 +291,17 @@ func (r *parkingPhotoRepo) DeleteByParkingID(ctx context.Context, parkingID uuid
 func (r *parkingPhotoRepo) Delete(ctx context.Context, photoID uuid.UUID) error {
 	const op = "postgres.(parkingPhotoRepo).Delete"
 
+	var parkingID uuid.UUID
+	lookupQuery, lookupArgs, err := r.db.Builder.
+		Select("parking_id").
+		From(parkingPhotoTable).
+		Where(sq.Eq{"photo_id": photoID}).
+		Limit(1).
+		ToSql()
+	if err == nil {
+		_ = r.db.QueryRow(ctx, lookupQuery, lookupArgs...).Scan(&parkingID)
+	}
+
 	query, args, err := r.db.Builder.
 		Update(photoTable).
 		Set(deletedAtColumn, time.Now()).
@@ -334,6 +317,9 @@ func (r *parkingPhotoRepo) Delete(ctx context.Context, photoID uuid.UUID) error 
 	}
 	if ct.RowsAffected() == 0 {
 		return errs.ErrParkingPhotoNotFound
+	}
+	if parkingID != uuid.Nil {
+		_ = r.touchParkingUpdatedAt(ctx, parkingID)
 	}
 	return nil
 }
@@ -359,5 +345,36 @@ func (r *parkingPhotoRepo) UpdateAll(ctx context.Context, photos []*aggregate.Pa
 	if err != nil {
 		return fmt.Errorf("%s: bulk update parking photos: %w", op, err)
 	}
+	_ = r.touchParkingUpdatedAt(ctx, photos[0].ParkingID.UUID())
 	return nil
+}
+
+func (r *parkingPhotoRepo) touchParkingUpdatedAt(ctx context.Context, parkingID uuid.UUID) error {
+	query, args, err := r.db.Builder.
+		Update(parkingTable).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.Eq{idColumn: parkingID}).
+		ToSql()
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, query, args...)
+	return err
+}
+
+func (r *parkingPhotoRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
+	query, args, err := r.db.Builder.
+		Select("count(*)").
+		From(parkingPhotoTable).
+		Where(sq.Eq{"parking_id": parkingID}).
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("build count parking photos by parking %s query: %w", parkingID, err)
+	}
+
+	var count int
+	if err = r.db.QueryRow(ctx, query, args...).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count parking photos by parking %s: %w", parkingID, err)
+	}
+	return count, nil
 }

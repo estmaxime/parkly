@@ -21,6 +21,10 @@ func MapRepoError(err error) *AppError {
 		return ErrUserNotFound("user not found by oauth provider")
 	case errors.Is(err, errs.ErrBookingNotFound):
 		return ErrBookingNotFound("the booking with the specified ID does not exist")
+	case errors.Is(err, errs.ErrReviewAlreadyExists):
+		return ErrReviewAlreadyExists("review for this parking by the user already exists", err)
+	case errors.Is(err, errs.ErrPhotoAlreadyExists):
+		return ErrPhotoAlreadyExists("photo with the same identifier already exists", err)
 	case errors.Is(err, errs.ErrInvalidUserRole):
 		return ErrInvalidUserRole("the provided user role is invalid")
 	default:

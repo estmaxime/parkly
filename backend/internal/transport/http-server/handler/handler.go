@@ -43,7 +43,9 @@ func mapError(err error) (int, string, error, error) {
 		return http.StatusUnauthorized, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorUserNotFound), errors.Is(root, errs.ErrorParkingNotFound), errors.Is(root, errs.ErrorParkingPhotoNotFound), errors.Is(root, errs.ErrorBookingNotFound):
 		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorEmailAlreadyExists):
+	case errors.Is(root, errs.ErrorEmailAlreadyExists),
+		errors.Is(root, errs.ErrorReviewAlreadyExists),
+		errors.Is(root, errs.ErrorPhotoAlreadyExists):
 		return http.StatusConflict, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorNotOwner):
 		return http.StatusForbidden, message, appErr.ServiceErr, clientErr

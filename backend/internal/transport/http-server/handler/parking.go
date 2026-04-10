@@ -3,8 +3,7 @@ package handler
 import (
 	"context"
 	"fmt"
-	"io"
-	"mime/multipart"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,16 +18,14 @@ import (
 )
 
 type ParkingService interface {
-	ExploreList(ctx context.Context, f dto.ExploreFilter) ([]dto.ExploreItem, error)
-	GetPublicDetails(ctx context.Context, id uuid.UUID) (*dto.ParkingDetails, error)
+	ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error
 	CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error)
-	ListMySpots(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error)
-	GetMySpot(ctx context.Context, ownerID, parkingID uuid.UUID) (*dto.ParkingDetails, error)
+	ListSpots(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error)
+	GetSpot(ctx context.Context, parkingID uuid.UUID) (*aggregate.Parking, error)
 	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error
 	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.LocationInput) error
 	UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error
 	UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error
-	PublishListing(ctx context.Context, ownerID, parkingID uuid.UUID) error
 	DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error
 }
 
@@ -69,7 +66,7 @@ func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 	}
 
 	var items []dto.ExploreItem
-	items, err = h.svc.ExploreList(c.Request().Context(), filter)
+	items, err = h.svc.ExploreList(c.Request().Context(), &filter, filter.Limit, filter.Offset)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -96,7 +93,7 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid parking id")
 	}
 
-	details, err := h.svc.GetPublicDetails(c.Request().Context(), id)
+	details, err := h.svc.GetSpot(c.Request().Context(), id)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -224,7 +221,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 		description = &v
 	}
 
-	images, err := readMultipartImages(c)
+	imagesCount, err := validateMultipartImages(c)
 	if err != nil {
 		return badRequest(c, logging, err, err.Error())
 	}
@@ -253,54 +250,27 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 			EntryCode:                 entryCode,
 			EntryInstructions:         entryInstructions,
 		},
-		Images: images,
 	}
 
 	parking, err := h.svc.CreateListing(c.Request().Context(), ownerID, in)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
-	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()), zap.Int("photos", len(images)))
+	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()), zap.Int("photos", imagesCount))
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking created", response.ParkingFromEntity(parking)))
 }
 
-func readMultipartImages(c echo.Context) ([][]byte, error) {
+func validateMultipartImages(c echo.Context) (int, error) {
 	form, err := c.MultipartForm()
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse multipart form: %w", err)
+		return 0, fmt.Errorf("failed to parse multipart form: %w", err)
 	}
 
 	files, ok := form.File["images"]
 	if !ok || len(files) == 0 {
-		return nil, nil
+		return 0, fmt.Errorf("at least one image is required")
 	}
-
-	images := make([][]byte, 0, len(files))
-	for _, fh := range files {
-		img, readErr := readFileHeader(fh)
-		if readErr != nil {
-			return nil, readErr
-		}
-		images = append(images, img)
-	}
-	return images, nil
-}
-
-func readFileHeader(fh *multipart.FileHeader) ([]byte, error) {
-	f, err := fh.Open()
-	if err != nil {
-		return nil, fmt.Errorf("failed to open uploaded file: %w", err)
-	}
-	defer f.Close()
-
-	b, err := io.ReadAll(f)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read uploaded file: %w", err)
-	}
-	if len(b) == 0 {
-		return nil, fmt.Errorf("uploaded image file must not be empty")
-	}
-	return b, nil
+	return len(files), nil
 }
 
 func atLeastOneRateProvided(hourlyRate, dailyRate *float64) bool {
@@ -336,7 +306,7 @@ func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
-	parkings, err := h.svc.ListMySpots(c.Request().Context(), ownerID)
+	parkings, err := h.svc.ListSpots(c.Request().Context(), ownerID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -380,7 +350,7 @@ func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
-	details, err := h.svc.GetMySpot(c.Request().Context(), ownerID, parkingID)
+	details, err := h.svc.GetSpot(c.Request().Context(), ownerID, parkingID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -647,47 +617,6 @@ func (h *ParkingHandler) DeleteParking(c echo.Context) error {
 	return c.JSON(http.StatusNotImplemented, response.NewErrorResponse(nil, "parking deletion endpoint is not implemented yet"))
 }
 
-func parseExploreFilter(c echo.Context) (dto.ExploreFilter, error) {
-	filter := dto.ExploreFilter{
-		Query:       strings.TrimSpace(c.QueryParam("q")),
-		VehicleType: strings.TrimSpace(c.QueryParam("vehicle_type")),
-		SpotType:    strings.TrimSpace(c.QueryParam("spot_type")),
-		PricingMode: strings.TrimSpace(c.QueryParam("pricing_mode")),
-		SortBy:      strings.TrimSpace(c.QueryParam("sort_by")),
-	}
-
-	lat, err := parseOptionalFloat(c.QueryParam("lat"), "lat")
-	if err != nil {
-		return filter, err
-	}
-	lng, err := parseOptionalFloat(c.QueryParam("lng"), "lng")
-	if err != nil {
-		return filter, err
-	}
-	radiusM, err := parseOptionalFloat(c.QueryParam("radius_m"), "radius_m")
-	if err != nil {
-		return filter, err
-	}
-	priceMin, err := parseOptionalFloat(c.QueryParam("price_min"), "price_min")
-	if err != nil {
-		return filter, err
-	}
-	priceMax, err := parseOptionalFloat(c.QueryParam("price_max"), "price_max")
-	if err != nil {
-		return filter, err
-	}
-
-	filter.Lat = lat
-	filter.Lng = lng
-	if radiusM != nil {
-		filter.RadiusM = *radiusM
-	}
-	filter.PriceMin = priceMin
-	filter.PriceMax = priceMax
-
-	return filter, nil
-}
-
 func parseOptionalFloat(value, name string) (*float64, error) {
 	raw := strings.TrimSpace(value)
 	if raw == "" {
@@ -712,4 +641,15 @@ func parseRequiredFloat(value, name string) (float64, error) {
 		return 0, fmt.Errorf("%s must be a number", name)
 	}
 	return v, nil
+}
+
+func requireJWTOwner(c echo.Context, ownerID uuid.UUID) error {
+	jwtUserID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return fmt.Errorf("missing authentication")
+	}
+	if jwtUserID != ownerID {
+		return fmt.Errorf("authenticated user does not match owner id")
+	}
+	return nil
 }

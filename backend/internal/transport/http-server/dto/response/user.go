@@ -1,8 +1,6 @@
 package response
 
 import (
-	"time"
-
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 )
 
@@ -14,19 +12,33 @@ type LoginResponse struct {
 }
 
 type User struct {
-	ID        string    `json:"id"`
-	Firstname string    `json:"firstname"`
-	Lastname  string    `json:"lastname"`
-	Email     string    `json:"email"`
-	Role      string    `json:"role"`
-	Avatar    []byte    `json:"avatar,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string  `json:"id"`
+	Firstname string  `json:"firstname"`
+	Lastname  string  `json:"lastname"`
+	Email     string  `json:"email"`
+	Role      string  `json:"role"`
+	PhotoID   *string `json:"photo_id,omitempty"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
+}
+
+type AvatarUploadURLResponse struct {
+	UploadURL string `json:"upload_url"`
+}
+
+type AvatarDownloadURLResponse struct {
+	DownloadURL string `json:"download_url"`
 }
 
 func UserFromApplication(user *appdto.User) *User {
 	if user == nil {
 		return nil
+	}
+
+	var photoID *string
+	if user.PhotoID != nil {
+		s := user.PhotoID.String()
+		photoID = &s
 	}
 
 	return &User{
@@ -35,9 +47,9 @@ func UserFromApplication(user *appdto.User) *User {
 		Lastname:  user.Lastname,
 		Email:     user.Email,
 		Role:      user.Role,
-		Avatar:    user.Avatar,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
+		PhotoID:   photoID,
+		CreatedAt: user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt: user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
 

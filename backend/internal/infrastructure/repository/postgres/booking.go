@@ -57,7 +57,7 @@ func (r *bookingRepository) GetByID(ctx context.Context, bookingID entity.Bookin
 	query, args, err := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			statusColumn, startTimeColumn, endTimeColumn,
-			totalPriceColumn, createdAtColumn, updatedAtColumn, deletedAtColumn).
+			totalPriceColumn, createdAtColumn, updatedAtColumn).
 		From(bookingTable).
 		Where(sq.And{sq.Eq{idColumn: bookingID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
 		ToSql()
@@ -68,7 +68,7 @@ func (r *bookingRepository) GetByID(ctx context.Context, bookingID entity.Bookin
 
 	err = r.db.QueryRow(ctx, query, args...).Scan(&bookingDTO.ID, &bookingDTO.ParkingID, &bookingDTO.UserID,
 		&bookingDTO.Status, &bookingDTO.StartTime, &bookingDTO.EndTime,
-		&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt, &bookingDTO.DeletedAt)
+		&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt)
 	if err != nil {
 		if postgres.NoRowsFound(err) {
 			return nil, repoerrs.ErrBookingNotFound
@@ -96,7 +96,7 @@ func (r *bookingRepository) GetAll(ctx context.Context, filter *application.Book
 	builder := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			statusColumn, startTimeColumn, endTimeColumn,
-			totalPriceColumn, createdAtColumn, updatedAtColumn, deletedAtColumn).
+			totalPriceColumn, createdAtColumn, updatedAtColumn).
 		From(bookingTable).
 		OrderBy(createdAtColumn + " desc").
 		Where(where)
@@ -124,7 +124,7 @@ func (r *bookingRepository) GetAll(ctx context.Context, filter *application.Book
 		var bookingDTO dto.BookingDTO
 		err = rows.Scan(&bookingDTO.ID, &bookingDTO.ParkingID, &bookingDTO.UserID,
 			&bookingDTO.Status, &bookingDTO.StartTime, &bookingDTO.EndTime,
-			&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt, &bookingDTO.DeletedAt)
+			&bookingDTO.TotalPrice, &bookingDTO.CreatedAt, &bookingDTO.UpdatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("%s: scan: %w", op, err)
 		}

@@ -51,7 +51,7 @@ func (r *ParkingRepository) DeleteParking(ctx context.Context, id uuid.UUID) err
 	return nil
 }
 
-func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*aggregate.Parking) error {
+func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*application.ExploreParking) error {
 	const op = "redis.(ParkingRepository).SetParkingList"
 	if err := r.rds.SetJSON(ctx, parkingOwnerKeyPrefix+ownerID.String(), parkings, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
@@ -59,9 +59,9 @@ func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUI
 	return nil
 }
 
-func (r *ParkingRepository) GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*aggregate.Parking, error) {
+func (r *ParkingRepository) GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*application.ExploreParking, error) {
 	const op = "redis.(ParkingRepository).GetParkingList"
-	var parkings []*aggregate.Parking
+	var parkings []*application.ExploreParking
 	if err := r.rds.GetJSON(ctx, parkingOwnerKeyPrefix+ownerID.String(), &parkings); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -76,11 +76,10 @@ func (r *ParkingRepository) DeleteParkingList(ctx context.Context, ownerID uuid.
 	return nil
 }
 
-// SetExploreList caches the raw unfiltered parking list used by ExploreList.
-// exploreTTL is kept short (caller decides, typically 5m) because this list changes on any publish/delete.
-func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*application.ExploreParking, exploreTTL time.Duration) error {
+// SetExploreList caches the unfiltered first-page explore list. TTL is controlled by the repository constructor.
+func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*application.ExploreParking) error {
 	const op = "redis.(ParkingRepository).SetExploreList"
-	if err := r.rds.SetJSON(ctx, parkingExploreKey, parkings, exploreTTL); err != nil {
+	if err := r.rds.SetJSON(ctx, parkingExploreKey, parkings, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil

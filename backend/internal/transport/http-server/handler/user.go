@@ -12,10 +12,14 @@ import (
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
+
+// TODO: verify the file extension of image
+// TODO: limit the max size of photo
 
 type UserService interface {
 	Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*appdto.AuthResult, error)
@@ -27,7 +31,10 @@ type UserService interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (*appdto.User, error)
 	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
 	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
-	UpdateAvatar(ctx context.Context, id uuid.UUID, newAvatar []byte) error
+	UploadWithFile(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error
+	UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error)
+	ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error
+	DownloadAvatarURL(ctx context.Context, id uuid.UUID) (string, error)
 }
 
 type UserHandler struct {
@@ -363,6 +370,10 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	if err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
+	if err = requireJWTUser(c, id); err != nil {
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	}
+
 	imageHeader, err := c.FormFile("image")
 	if err != nil {
 		return badRequest(c, logging, err, "image file is required")
@@ -379,15 +390,16 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	}
 	defer imageFile.Close()
 
-	imageBytes, err := io.ReadAll(imageFile)
-	if err != nil {
-		return badRequest(c, logging, err, "failed to read image file")
-	}
-	if len(imageBytes) == 0 {
-		return badRequest(c, logging, err, "image file is empty")
+	if imageHeader.Size == 0 {
+		return badRequest(c, logging, fmt.Errorf("empty file"), "image file is empty")
 	}
 
-	if err = h.service.UpdateAvatar(c.Request().Context(), id, imageBytes); err != nil {
+	contentType := imageHeader.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = extToMIME[ext]
+	}
+
+	if err = h.service.UploadWithFile(c.Request().Context(), id, contentType, imageFile); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -395,9 +407,99 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar updated", nil))
 }
 
+func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CreateAvatarUploadURL")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+	if err = requireJWTUser(c, id); err != nil {
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	}
+
+	var req request.CreateAvatarUploadURL
+	if err = c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body")
+	}
+	if err = c.Validate(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body")
+	}
+
+	uploadURL, err := h.service.UploadURL(c.Request().Context(), id, req.ContentType)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload url created", response.AvatarUploadURLResponse{UploadURL: uploadURL}))
+}
+
+func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "ConfirmAvatarUpload")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+	if err = requireJWTUser(c, id); err != nil {
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	}
+
+	var req request.ConfirmAvatarUpload
+	if err = c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body")
+	}
+	if err = c.Validate(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body")
+	}
+
+	if err = h.service.ConfirmAvatarUpload(c.Request().Context(), id, req.ContentType); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload confirmed", nil))
+}
+
+func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetAvatarDownloadURL")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+	if err = requireJWTUser(c, id); err != nil {
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	}
+
+	downloadURL, err := h.service.DownloadAvatarURL(c.Request().Context(), id)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
+}
+
+func requireJWTUser(c echo.Context, userID uuid.UUID) error {
+	jwtUserID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return fmt.Errorf("missing authentication")
+	}
+	if jwtUserID != userID {
+		return fmt.Errorf("authenticated user does not match user id")
+	}
+	return nil
+}
+
 var allowedAvatarExtensions = map[string]struct{}{
 	".jpg":  {},
 	".jpeg": {},
 	".png":  {},
 	".webp": {},
+}
+
+var extToMIME = map[string]string{
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
 }

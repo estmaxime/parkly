@@ -60,7 +60,6 @@ var parkingPhotoColumns = []string{"id", "parking_id", "photo_id", "is_cover", "
 const (
 	photoTable        = "photos"
 	storageKeyColumn  = "storage_key"
-	publicURLColumn   = "public_url"
 	contentTypeColumn = "content_type"
 	uploadedByColumn  = "uploaded_by"
 )
@@ -68,7 +67,6 @@ const (
 var photoColumns = []string{
 	"id",
 	"storage_key",
-	"public_url",
 	"uploaded_by",
 	"content_type",
 	"created_at",

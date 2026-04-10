@@ -121,11 +121,16 @@ func (s *bookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	if err != nil {
 		return err
 	}
+	if !booking.Status.CanTransitionTo(bookingStatus) {
+		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
+	}
 
 	if err = s.repo.ChangeStatus(ctx, entity.BookingID(bookingID), bookingStatus); err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
+	booking.Status = bookingStatus
+	_ = s.cache.SetBooking(ctx, booking)
+	_ = s.cache.DeleteBookingsByUserID(ctx, booking.UserID.UUID())
 	return nil
 }

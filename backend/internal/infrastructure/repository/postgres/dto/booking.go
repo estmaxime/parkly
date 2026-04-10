@@ -1,7 +1,6 @@
 package dto
 
 import (
-	"database/sql"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
@@ -11,11 +10,11 @@ import (
 )
 
 type BookingFilter struct {
-	Status    *entity.BookingStatus `json:"omitempty,status"`
-	StartTime *time.Time            `json:"omitempty,start_time"`
-	EndTime   *time.Time            `json:"omitempty,end_time"`
-	UserID    *entity.UserID        `json:"omitempty,user_id"`
-	ParkingID *entity.ParkingID     `json:"omitempty,parking_id"`
+	Status    *entity.BookingStatus
+	StartTime *time.Time
+	EndTime   *time.Time
+	UserID    *entity.UserID
+	ParkingID *entity.ParkingID
 }
 
 func NewBookingFilter(status *entity.BookingStatus,
@@ -43,16 +42,15 @@ func FromApplicationFilter(f *dto.BookingFilter) *BookingFilter {
 }
 
 type BookingDTO struct {
-	ID         uuid.UUID    `json:"id"`
-	ParkingID  uuid.UUID    `json:"parking_id"`
-	UserID     uuid.UUID    `json:"owner_id"`
-	Status     string       `json:"status"`
-	StartTime  time.Time    `json:"start_time"`
-	EndTime    time.Time    `json:"end_time"`
-	TotalPrice float64      `json:"total_price"`
-	CreatedAt  time.Time    `json:"created_at"`
-	UpdatedAt  time.Time    `json:"updated_at"`
-	DeletedAt  sql.NullTime `json:"deleted_at"`
+	ID         uuid.UUID
+	ParkingID  uuid.UUID
+	UserID     uuid.UUID
+	Status     string
+	StartTime  time.Time
+	EndTime    time.Time
+	TotalPrice float64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 func FromBookingEntity(b *aggregate.Booking) *BookingDTO {

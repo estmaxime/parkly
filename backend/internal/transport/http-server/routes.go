@@ -23,6 +23,9 @@ type UserHandler interface {
 	GetUserByID(c echo.Context) error
 	UpdateName(c echo.Context) error
 	UpdateAvatar(c echo.Context) error
+	CreateAvatarUploadURL(c echo.Context) error
+	ConfirmAvatarUpload(c echo.Context) error
+	GetAvatarDownloadURL(c echo.Context) error
 }
 
 type OAuthHandler interface {
@@ -45,6 +48,9 @@ type ParkingHandler interface {
 
 type ParkingPhotoHandler interface {
 	AddParkingPhoto(c echo.Context) error
+	CreateParkingPhotoUploadURL(c echo.Context) error
+	ConfirmParkingPhotoUpload(c echo.Context) error
+	GetParkingPhotoDownloadURL(c echo.Context) error
 	UpdateParkingPhoto(c echo.Context) error
 	DeleteParkingPhoto(c echo.Context) error
 	ReorderParkingPhotos(c echo.Context) error
@@ -169,6 +175,9 @@ func (r *Router) initUserRoutes(api *echo.Group) {
 	userManagementGroup.GET("/:id", r.userHandler.GetUserByID)
 	userManagementGroup.PATCH("/:id/name", r.userHandler.UpdateName)
 	userManagementGroup.PATCH("/:id/avatar", r.userHandler.UpdateAvatar)
+	userManagementGroup.POST("/:id/avatar/upload-url", r.userHandler.CreateAvatarUploadURL)
+	userManagementGroup.POST("/:id/avatar/confirm", r.userHandler.ConfirmAvatarUpload)
+	userManagementGroup.GET("/:id/avatar/url", r.userHandler.GetAvatarDownloadURL)
 	userManagementGroup.DELETE("/:id", r.userHandler.DeleteUserAccount)
 }
 
@@ -214,9 +223,14 @@ func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	g := api.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
 
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
+	g.POST("/upload-url", r.parkingPhotoHandler.CreateParkingPhotoUploadURL)
+	g.POST("/confirm", r.parkingPhotoHandler.ConfirmParkingPhotoUpload)
 	g.PATCH("", r.parkingPhotoHandler.UpdateParkingPhoto)
 	g.DELETE("", r.parkingPhotoHandler.DeleteParkingPhoto)
 	g.PUT("/order", r.parkingPhotoHandler.ReorderParkingPhotos)
+
+	photoURL := api.Group("/parking-photos", middleware.JWTAuth(r.signingKey, r.logger))
+	photoURL.GET("/:photo_id/url", r.parkingPhotoHandler.GetParkingPhotoDownloadURL)
 }
 
 func (r *Router) initAdminRoutes(api *echo.Group) {

@@ -91,3 +91,15 @@ func ErrValidationFailed(msg string) *AppError {
 func ErrEmptyParkingRate() *AppError {
 	return NewAppError("parking rate cannot be empty", ErrorEmptyParkingRate, nil)
 }
+
+func ErrAvatarNotFound(serviceErr error) *AppError {
+	return NewAppError("user's avatar not found", ErrorAvatarNotFound, serviceErr)
+}
+
+func ErrReviewAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorReviewAlreadyExists, err)
+}
+
+func ErrPhotoAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorPhotoAlreadyExists, err)
+}

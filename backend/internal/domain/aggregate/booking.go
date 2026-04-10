@@ -90,7 +90,7 @@ func (b *Booking) validate() error {
 	if b.StartTime.After(b.EndTime) {
 		return errs.ErrInvalidBookingTime
 	}
-	if b.TotalPrice < 0 {
+	if b.TotalPrice <= 0 {
 		return errs.ErrInvalidBookingPrice
 	}
 	return nil
