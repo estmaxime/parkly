@@ -64,7 +64,7 @@ type OAuthProviderRepository interface {
 	Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error
 }
 
-type userService struct {
+type UserService struct {
 	repo                 UserRepository
 	cache                UserCache
 	refreshTokenRepo     RefreshTokenRepository
@@ -85,8 +85,8 @@ func NewUserService(
 	signingKey string,
 	accessTokenDuration time.Duration,
 	refreshTokenDuration time.Duration,
-) *userService {
-	return &userService{
+) *UserService {
+	return &UserService{
 		repo:                 repo,
 		refreshTokenRepo:     refreshTokenRepo,
 		cache:                cache,
@@ -98,8 +98,8 @@ func NewUserService(
 	}
 }
 
-func (s *userService) Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*dto.AuthResult, error) {
-	const op = "userService.Register"
+func (s *UserService) Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*dto.AuthResult, error) {
+	const op = "UserService.Register"
 
 	if err := validateEmail(email); err != nil {
 		return nil, errs.NewAppError("email validation failed", errs.ErrorValidationFailed, err)
@@ -144,8 +144,8 @@ func (s *userService) Register(ctx context.Context, firstname, lastname, passwor
 	return authResult, nil
 }
 
-func (s *userService) Login(ctx context.Context, email, password, deviceID string) (*dto.AuthResult, error) {
-	const op = "userService.Login"
+func (s *UserService) Login(ctx context.Context, email, password, deviceID string) (*dto.AuthResult, error) {
+	const op = "UserService.Login"
 
 	user, err := s.repo.GetByEmail(ctx, email)
 	if err != nil {
@@ -168,8 +168,8 @@ func (s *userService) Login(ctx context.Context, email, password, deviceID strin
 	return authResult, nil
 }
 
-func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, providerUserID, email, firstname, lastname, deviceID string) (*dto.AuthResult, error) {
-	const op = "userService.LoginOrCreateOAuthUser"
+func (s *UserService) LoginOrCreateOAuthUser(ctx context.Context, provider, providerUserID, email, firstname, lastname, deviceID string) (*dto.AuthResult, error) {
+	const op = "UserService.LoginOrCreateOAuthUser"
 
 	userID, err := s.oauthProviderRepo.FindUserByProvider(ctx, provider, providerUserID)
 	if err == nil {
@@ -212,8 +212,8 @@ func (s *userService) LoginOrCreateOAuthUser(ctx context.Context, provider, prov
 	return s.issueAuthResult(ctx, newID, entity.UserRoleRegular, deviceID)
 }
 
-func (s *userService) RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*dto.AuthResult, error) {
-	const op = "userService.RefreshTokens"
+func (s *UserService) RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*dto.AuthResult, error) {
+	const op = "UserService.RefreshTokens"
 
 	session, err := s.resolveRefreshToken(ctx, refreshToken, deviceID)
 	if err != nil {
@@ -237,7 +237,7 @@ func (s *userService) RefreshTokens(ctx context.Context, refreshToken, deviceID 
 	return authResult, nil
 }
 
-func (s *userService) Logout(ctx context.Context, refreshToken, deviceID string) error {
+func (s *UserService) Logout(ctx context.Context, refreshToken, deviceID string) error {
 	if refreshToken == "" || deviceID == "" {
 		return nil
 	}
@@ -253,7 +253,7 @@ func (s *userService) Logout(ctx context.Context, refreshToken, deviceID string)
 	return nil
 }
 
-func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
+func (s *UserService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	if err := s.refreshTokenRepo.RevokeAllForUser(ctx, id); err != nil {
 		return errs.ErrInternal("failed to revoke user sessions", err)
 	}
@@ -267,7 +267,7 @@ func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User, error) {
+func (s *UserService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User, error) {
 	user, err := s.cachedUser(ctx, id)
 	if err != nil {
 		return nil, err
@@ -277,7 +277,7 @@ func (s *userService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User,
 
 // cachedUser is the shared cache-aside helper for entity.User lookups.
 // All internal reads that need the full entity must go through here.
-func (s *userService) cachedUser(ctx context.Context, id uuid.UUID) (*entity.User, error) {
+func (s *UserService) cachedUser(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	if cached, err := s.cache.GetByID(ctx, id); err == nil {
 		return cached, nil
 	}
@@ -290,7 +290,7 @@ func (s *userService) cachedUser(ctx context.Context, id uuid.UUID) (*entity.Use
 	return user, nil
 }
 
-func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*dto.User, error) {
+func (s *UserService) GetUsers(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*dto.User, error) {
 	users, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
@@ -303,8 +303,8 @@ func (s *userService) GetUsers(ctx context.Context, filter *dto.UserFilter, limi
 	return result, nil
 }
 
-func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
-	const op = "userService.UpdateName"
+func (s *UserService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
+	const op = "UserService.UpdateName"
 	err := s.repo.UpdateName(ctx, entity.UserID(id), firstname, lastname)
 	if err != nil {
 		return errs.MapRepoError(err)
@@ -314,7 +314,7 @@ func (s *userService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 	return nil
 }
 
-func (s *userService) UpdatePassword(ctx context.Context, id uuid.UUID, newPassword string) error {
+func (s *UserService) UpdatePassword(ctx context.Context, id uuid.UUID, newPassword string) error {
 	if err := validatePassword(newPassword); err != nil {
 		return errs.NewAppError("password validation failed", errs.ErrorValidationFailed, err)
 	}
@@ -334,8 +334,12 @@ func (s *userService) UpdatePassword(ctx context.Context, id uuid.UUID, newPassw
 
 // UploadWithFile uploads an avatar from a stream and persists the photo metadata.
 // The content-type must be one of the supported image MIME types.
-func (s *userService) UploadWithFile(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error {
-	const op = "userService.UploadWithFile"
+//
+// Note: re-uploading an avatar orphans the previous S3 object. Old objects are cleaned up
+// via an S3 lifecycle expiration rule on the "users/" prefix rather than explicit deletion here,
+// to keep the upload path simple and avoid partial-failure rollback complexity.
+func (s *UserService) UploadWithFile(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error {
+	const op = "UserService.UploadWithFile"
 
 	ext, ok := avatarMIMEToExt[contentType]
 	if !ok {
@@ -352,7 +356,7 @@ func (s *userService) UploadWithFile(ctx context.Context, id uuid.UUID, contentT
 		return errs.ErrInternal(fmt.Sprintf("%s: upload to object store", op), err)
 	}
 
-	photo, err := entity.NewPhoto(entity.UserID(id), contentType, key)
+	photo, err := entity.NewPhoto(contentType, key)
 	if err != nil {
 		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
 	}
@@ -368,8 +372,8 @@ func (s *userService) UploadWithFile(ctx context.Context, id uuid.UUID, contentT
 // UploadURL generates a presigned S3 PUT URL for the given content type.
 // The client uses this URL to upload the avatar directly to object storage,
 // then calls ConfirmAvatarUpload to persist the photo metadata in the DB.
-func (s *userService) UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error) {
-	const op = "userService.UploadURL"
+func (s *UserService) UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error) {
+	const op = "UserService.UploadURL"
 
 	ext, ok := avatarMIMEToExt[contentType]
 	if !ok {
@@ -392,8 +396,8 @@ func (s *userService) UploadURL(ctx context.Context, id uuid.UUID, contentType s
 
 // ConfirmAvatarUpload persists the photo metadata after a client-side direct-to-S3 upload.
 // Call this after the client has successfully PUT the file using the URL from UploadURL.
-func (s *userService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error {
-	const op = "userService.ConfirmAvatarUpload"
+func (s *UserService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error {
+	const op = "UserService.ConfirmAvatarUpload"
 
 	ext, ok := avatarMIMEToExt[contentType]
 	if !ok {
@@ -406,7 +410,7 @@ func (s *userService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, con
 
 	key := fmt.Sprintf("%s/%s/avatar.%s", UserStorageKeyPrefix, id.String(), ext)
 
-	photo, err := entity.NewPhoto(entity.UserID(id), contentType, key)
+	photo, err := entity.NewPhoto(contentType, key)
 	if err != nil {
 		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
 	}
@@ -421,8 +425,8 @@ func (s *userService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, con
 
 // DownloadAvatarFile downloads the user's avatar from object storage and returns it as a
 // ReadCloser. Callers MUST close the returned reader — closing also removes the temp file.
-func (s *userService) DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.ReadCloser, string, error) {
-	const op = "userService.DownloadAvatarFile"
+func (s *UserService) DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.ReadCloser, string, error) {
+	const op = "UserService.DownloadAvatarFile"
 
 	photo, err := s.repo.GetAvatarPhoto(ctx, entity.UserID(id))
 	if err != nil {
@@ -455,8 +459,8 @@ func (s *userService) DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.
 }
 
 // DownloadAvatarURL returns a short-lived presigned URL for the user's avatar.
-func (s *userService) DownloadAvatarURL(ctx context.Context, id uuid.UUID) (string, error) {
-	const op = "userService.DownloadAvatarURL"
+func (s *UserService) DownloadAvatarURL(ctx context.Context, id uuid.UUID) (string, error) {
+	const op = "UserService.DownloadAvatarURL"
 
 	photo, err := s.repo.GetAvatarPhoto(ctx, entity.UserID(id))
 	if err != nil {
@@ -485,7 +489,7 @@ func (t *tempFileCloser) Close() error {
 	return t.File.Close()
 }
 
-func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.AuthResult, error) {
+func (s *UserService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.AuthResult, error) {
 	tokens, err := s.generateTokenPair(ctx, userID, role, deviceID)
 	if err != nil {
 		return nil, err
@@ -498,7 +502,7 @@ func (s *userService) issueAuthResult(ctx context.Context, userID uuid.UUID, rol
 	}, nil
 }
 
-func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.TokenPair, error) {
+func (s *UserService) generateTokenPair(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.TokenPair, error) {
 	accessToken, err := token.GenerateAccessToken(userID, string(role), s.signingKey, s.accessTokenDuration)
 	if err != nil {
 		return nil, fmt.Errorf("generateTokenPair: access token: %w", err)
@@ -521,7 +525,7 @@ func (s *userService) generateTokenPair(ctx context.Context, userID uuid.UUID, r
 	}, nil
 }
 
-func (s *userService) resolveRefreshToken(ctx context.Context, plainToken, deviceID string) (*entity.Session, error) {
+func (s *UserService) resolveRefreshToken(ctx context.Context, plainToken, deviceID string) (*entity.Session, error) {
 	records, err := s.refreshTokenRepo.GetActiveSessionsByDeviceID(ctx, deviceID)
 	if err != nil {
 		return nil, errs.EnsureAppError("failed to load active sessions", err)

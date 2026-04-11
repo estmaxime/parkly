@@ -1,20 +1,22 @@
-ALTER TABLE users
-    ADD COLUMN stripe_customer_id VARCHAR(255) UNIQUE;
+create type payment_status as enum ('pending', 'paid', 'failed', 'refunded');
 
-CREATE TABLE parking_sessions
+alter table users
+    add column stripe_customer_id varchar(255) unique;
+
+create table parking_sessions
 (
-    id                       UUID PRIMARY KEY,
-    user_id                  UUID REFERENCES users (id),
-    spot_id                  UUID,
-    status                   VARCHAR(50) DEFAULT 'pending',
-    stripe_payment_intent_id VARCHAR(255),
-    price_cents              INT NOT NULL,
-    created_at               TIMESTAMP   DEFAULT NOW()
+    id                       UUID primary key,
+    user_id                  UUID references users (id),
+    parking_id               UUID,
+    status                   payment_status default 'pending',
+    stripe_payment_intent_id varchar(255),
+    price_cents              int not null,
+    created_at               timestamp with time zone default now()
 );
 
-CREATE TABLE processed_stripe_events
+create table processed_stripe_events
 (
-    stripe_event_id VARCHAR(255) PRIMARY KEY,
-    event_type      VARCHAR(255) NOT NULL,
-    processed_at    TIMESTAMP DEFAULT NOW()
+    stripe_event_id varchar(255) primary key,
+    event_type      VARCHAR(255) not null ,
+    processed_at    timestamp with time zone default now()
 );

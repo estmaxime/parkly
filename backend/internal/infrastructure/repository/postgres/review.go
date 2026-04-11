@@ -13,16 +13,16 @@ import (
 	"github.com/google/uuid"
 )
 
-type reviewRepository struct {
+type ReviewRepository struct {
 	db *pg.DB
 }
 
-func NewReviewRepository(store *pg.DB) *reviewRepository {
-	return &reviewRepository{store}
+func NewReviewRepository(store *pg.DB) *ReviewRepository {
+	return &ReviewRepository{store}
 }
 
-func (r *reviewRepository) Create(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
-	const op = "postgres.(reviewRepository).Create"
+func (r *ReviewRepository) Create(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
+	const op = "postgres.(ReviewRepository).Create"
 	d := dto.FromReviewEntity(review)
 
 	query, args, err := r.db.Builder.
@@ -53,8 +53,8 @@ func (r *reviewRepository) Create(ctx context.Context, review *aggregate.Review)
 	return id, nil
 }
 
-func (r *reviewRepository) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
-	const op = "postgres.(reviewRepository).GetByID"
+func (r *ReviewRepository) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
+	const op = "postgres.(ReviewRepository).GetByID"
 	var d dto.Review
 
 	query, args, err := r.db.Builder.
@@ -84,8 +84,8 @@ func (r *reviewRepository) GetByID(ctx context.Context, id uuid.UUID) (*aggregat
 	return review, nil
 }
 
-func (r *reviewRepository) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
-	const op = "postgres.(reviewRepository).GetByParkingID"
+func (r *ReviewRepository) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
+	const op = "postgres.(ReviewRepository).GetByParkingID"
 
 	query, args, err := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
@@ -128,8 +128,8 @@ func (r *reviewRepository) GetByParkingID(ctx context.Context, parkingID uuid.UU
 	return reviews, nil
 }
 
-func (r *reviewRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	const op = "postgres.(reviewRepository).Delete"
+func (r *ReviewRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	const op = "postgres.(ReviewRepository).Delete"
 
 	query, args, err := r.db.Builder.
 		Update(reviewTable).

@@ -27,6 +27,10 @@ func MapRepoError(err error) *AppError {
 		return ErrPhotoAlreadyExists("photo with the same identifier already exists", err)
 	case errors.Is(err, errs.ErrInvalidUserRole):
 		return ErrInvalidUserRole("the provided user role is invalid")
+	case errors.Is(err, errs.ErrReviewNotFound):
+		return ErrReviewNotFound("the review with the specified ID does not exist")
+	case errors.Is(err, errs.ErrPhotoNotFound):
+		return ErrPhotoNotFound("the photo with the specified ID does not exist")
 	default:
 		return ErrInternal(
 			"an unexpected error occurred while processing the request",

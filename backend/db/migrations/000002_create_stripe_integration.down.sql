@@ -1,2 +1,2 @@
-DROP TABLE IF EXISTS parking_sessions;
-DROP TABLE IF EXISTS processed_stripe_events;
+drop table if exists parking_sessions;
+drop table if exists processed_stripe_events;

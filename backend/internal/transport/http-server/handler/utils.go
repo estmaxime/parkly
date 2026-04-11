@@ -2,7 +2,9 @@ package handler
 
 import (
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
@@ -37,4 +39,41 @@ func parseUUIDParam(e echo.Context, key string) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("%s must be a valid UUID", key)
 	}
 	return id, nil
+}
+
+func parseOptionalFloat(value, name string) (*float64, error) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return nil, nil
+	}
+
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be a number", name)
+	}
+	return &v, nil
+}
+
+func parseRequiredFloat(value, name string) (float64, error) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return 0, fmt.Errorf("%s is required", name)
+	}
+
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a number", name)
+	}
+	return v, nil
+}
+
+func requireJWTOwner(c echo.Context, ownerID uuid.UUID) error {
+	jwtUserID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return fmt.Errorf("missing authentication")
+	}
+	if jwtUserID != ownerID {
+		return fmt.Errorf("authenticated user does not match owner id")
+	}
+	return nil
 }

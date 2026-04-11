@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -42,7 +43,7 @@ type ParkingCache interface {
 	DeleteExploreList(ctx context.Context) error
 }
 
-type parkingService struct {
+type ParkingService struct {
 	repo  ParkingRepository
 	cache ParkingCache
 }
@@ -50,13 +51,13 @@ type parkingService struct {
 func NewParkingService(
 	repo ParkingRepository,
 	cache ParkingCache,
-) *parkingService {
-	return &parkingService{
+) *ParkingService {
+	return &ParkingService{
 		repo:  repo,
 		cache: cache}
 }
 
-func (s *parkingService) ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error) {
+func (s *ParkingService) ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error) {
 	const op = "application.ParkingService.ExploreList"
 
 	// Cache only the canonical unfiltered first page. Any filter or pagination beyond page 1
@@ -80,7 +81,7 @@ func (s *parkingService) ExploreList(ctx context.Context, f *dto.ExploreParkingF
 	return parkings, nil
 }
 
-func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error) {
+func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error) {
 	spotType, err := entity.NewSpotTypeFromString(in.SpotType)
 	if err != nil {
 		return nil, errs.ErrInvalidSpotType("invalid spot type: " + in.SpotType)
@@ -99,7 +100,7 @@ func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	var overnightRemovalTime *time.Time
 	if in.Rules.OvernightRemovalTime != nil {
 		var t time.Time
-		t, err = time.Parse(time.RFC3339, *in.Rules.OvernightRemovalTime)
+		t, err = time.Parse("15:04", *in.Rules.OvernightRemovalTime)
 		if err != nil {
 			return nil, errs.ErrInvalidOvernightRemovalTime("invalid overnight removal time, expected RFC3339: " + err.Error())
 		}
@@ -141,7 +142,7 @@ func (s *parkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	return p, nil
 }
 
-func (s *parkingService) GetSpot(ctx context.Context, parkingID uuid.UUID) (*aggregate.Parking, error) {
+func (s *ParkingService) GetSpot(ctx context.Context, parkingID uuid.UUID) (*aggregate.Parking, error) {
 	p, err := s.cachedParking(ctx, parkingID)
 	if err != nil {
 		return nil, err
@@ -149,8 +150,7 @@ func (s *parkingService) GetSpot(ctx context.Context, parkingID uuid.UUID) (*agg
 	return p, nil
 }
 
-func (s *parkingService) ListSpots(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error) {
-	// Cache only the first page — subsequent pages hit DB directly.
+func (s *ParkingService) ListSpots(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error) {
 	if offset == 0 {
 		if cached, err := s.cache.GetParkingList(ctx, ownerID); err == nil {
 			return cached, nil
@@ -169,7 +169,7 @@ func (s *parkingService) ListSpots(ctx context.Context, ownerID uuid.UUID, limit
 	return parkings, nil
 }
 
-func (s *parkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error {
+func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateDetailsInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -211,7 +211,7 @@ func (s *parkingService) UpdateSpotDetails(ctx context.Context, ownerID, parking
 	return nil
 }
 
-func (s *parkingService) UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.LocationInput) error {
+func (s *ParkingService) UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.LocationInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -233,7 +233,7 @@ func (s *parkingService) UpdateLocation(ctx context.Context, ownerID, parkingID 
 	return nil
 }
 
-func (s *parkingService) UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error {
+func (s *ParkingService) UpdatePricing(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdatePricingInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -265,7 +265,7 @@ func (s *parkingService) UpdatePricing(ctx context.Context, ownerID, parkingID u
 	return nil
 }
 
-func (s *parkingService) UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error {
+func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uuid.UUID, in dto.UpdateRulesInput) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -330,7 +330,7 @@ func (s *parkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 	return nil
 }
 
-func (s *parkingService) DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error {
+func (s *ParkingService) DeleteParking(ctx context.Context, ownerID, parkingID uuid.UUID) error {
 	p, err := s.ownerParking(ctx, ownerID, parkingID)
 	if err != nil {
 		return err
@@ -345,13 +345,14 @@ func (s *parkingService) DeleteParking(ctx context.Context, ownerID, parkingID u
 }
 
 // cachedParking tries cache first, falls back to DB, populates cache on miss.
-func (s *parkingService) cachedParking(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
+func (s *ParkingService) cachedParking(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
 	if cached, err := s.cache.GetParkingByID(ctx, id); err == nil {
 		return cached, nil
 	}
 
 	p, err := s.repo.GetParkingByID(ctx, id)
 	if err != nil {
+		log.Println(err)
 		return nil, errs.MapRepoError(err)
 	}
 
@@ -359,7 +360,7 @@ func (s *parkingService) cachedParking(ctx context.Context, id uuid.UUID) (*aggr
 	return p, nil
 }
 
-func (s *parkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregate.Parking, error) {
+func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uuid.UUID) (*aggregate.Parking, error) {
 	p, err := s.cachedParking(ctx, parkingID)
 	if err != nil {
 		return nil, err

@@ -13,21 +13,21 @@ import (
 )
 
 var (
-	_ application.CustomerRepository     = (*paymentRepository)(nil)
-	_ application.PaymentRepository      = (*paymentRepository)(nil)
-	_ application.PaymentEventRepository = (*paymentRepository)(nil)
+	_ application.CustomerRepository     = (*PaymentRepository)(nil)
+	_ application.PaymentRepository      = (*PaymentRepository)(nil)
+	_ application.PaymentEventRepository = (*PaymentRepository)(nil)
 )
 
-type paymentRepository struct {
+type PaymentRepository struct {
 	db *postgres.DB
 }
 
-func NewPaymentRepository(db *postgres.DB) *paymentRepository {
-	return &paymentRepository{db: db}
+func NewPaymentRepository(db *postgres.DB) *PaymentRepository {
+	return &PaymentRepository{db: db}
 }
 
-func (r *paymentRepository) SaveCustomer(ctx context.Context, userID, customerID string) error {
-	const op = "postgres.(paymentRepository).SaveCustomer"
+func (r *PaymentRepository) SaveCustomer(ctx context.Context, userID, customerID string) error {
+	const op = "postgres.(PaymentRepository).SaveCustomer"
 
 	query, args, err := r.db.Builder.
 		Update(userTable).
@@ -45,8 +45,8 @@ func (r *paymentRepository) SaveCustomer(ctx context.Context, userID, customerID
 	return nil
 }
 
-func (r *paymentRepository) GetCustomerByID(ctx context.Context, userID string) (string, error) {
-	const op = "postgres.(paymentRepository).GetCustomerByID"
+func (r *PaymentRepository) GetCustomerByID(ctx context.Context, userID string) (string, error) {
+	const op = "postgres.(PaymentRepository).GetCustomerByID"
 
 	query, args, err := r.db.Builder.
 		Select("stripe_customer_id").
@@ -64,8 +64,8 @@ func (r *paymentRepository) GetCustomerByID(ctx context.Context, userID string) 
 	return customerID, nil
 }
 
-func (r *paymentRepository) CreatePayment(ctx context.Context, payment *application.Payment) error {
-	const op = "postgres.(paymentRepository).CreatePayment"
+func (r *PaymentRepository) CreatePayment(ctx context.Context, payment *application.Payment) error {
+	const op = "postgres.(PaymentRepository).CreatePayment"
 
 	query, args, err := r.db.Builder.
 		Insert("parking_sessions").
@@ -82,8 +82,8 @@ func (r *paymentRepository) CreatePayment(ctx context.Context, payment *applicat
 	return nil
 }
 
-func (r *paymentRepository) GetPaymentByID(ctx context.Context, id uuid.UUID) (*application.Payment, error) {
-	const op = "postgres.(paymentRepository).GetPaymentByID"
+func (r *PaymentRepository) GetPaymentByID(ctx context.Context, id uuid.UUID) (*application.Payment, error) {
+	const op = "postgres.(PaymentRepository).GetPaymentByID"
 
 	query, args, err := r.db.Builder.
 		Select("id", "user_id", "spot_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
@@ -110,8 +110,8 @@ func (r *paymentRepository) GetPaymentByID(ctx context.Context, id uuid.UUID) (*
 	}, nil
 }
 
-func (r *paymentRepository) UpdatePaymentStatus(ctx context.Context, id uuid.UUID, status string) error {
-	const op = "postgres.(paymentRepository).UpdatePaymentStatus"
+func (r *PaymentRepository) UpdatePaymentStatus(ctx context.Context, id uuid.UUID, status string) error {
+	const op = "postgres.(PaymentRepository).UpdatePaymentStatus"
 
 	query, args, err := r.db.Builder.
 		Update("parking_sessions").
@@ -128,8 +128,8 @@ func (r *paymentRepository) UpdatePaymentStatus(ctx context.Context, id uuid.UUI
 	return nil
 }
 
-func (r *paymentRepository) AddEvent(ctx context.Context, eventType, eventID string) error {
-	const op = "postgres.(paymentRepository).AddEvent"
+func (r *PaymentRepository) AddEvent(ctx context.Context, eventType, eventID string) error {
+	const op = "postgres.(PaymentRepository).AddEvent"
 
 	query, args, err := r.db.Builder.
 		Insert("processed_stripe_events").
@@ -146,8 +146,8 @@ func (r *paymentRepository) AddEvent(ctx context.Context, eventType, eventID str
 	return nil
 }
 
-func (r *paymentRepository) GetEvent(ctx context.Context, eventID string) (bool, error) {
-	const op = "postgres.(paymentRepository).GetEvent"
+func (r *PaymentRepository) GetEvent(ctx context.Context, eventID string) (bool, error) {
+	const op = "postgres.(PaymentRepository).GetEvent"
 
 	query, args, err := r.db.Builder.
 		Select("1").

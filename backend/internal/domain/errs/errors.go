@@ -35,7 +35,6 @@ var (
 var (
 	ErrInvalidImage           = errors.New("invalid image data: image cannot be empty")
 	ErrInvalidSortOrder       = errors.New("invalid sort order")
-	ErrInvalidUploader        = errors.New("invalid uploader: user ID must be provided")
 	ErrUnsupportedContentType = errors.New("unsupported content type of image")
 	ErrInvalidPublicURL       = errors.New("invalid public URL: must be a valid URL")
 	ErrInvalidContentType     = errors.New("invalid content type: must be a valid MIME type")

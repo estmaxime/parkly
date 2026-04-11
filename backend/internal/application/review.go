@@ -24,16 +24,16 @@ type ReviewCache interface {
 	InvalidateReview(ctx context.Context, reviewID uuid.UUID, parkingID uuid.UUID) error
 }
 
-type reviewService struct {
+type ReviewService struct {
 	repo  ReviewRepository
 	cache ReviewCache
 }
 
-func NewReviewService(repo ReviewRepository, cache ReviewCache) *reviewService {
-	return &reviewService{repo: repo, cache: cache}
+func NewReviewService(repo ReviewRepository, cache ReviewCache) *ReviewService {
+	return &ReviewService{repo: repo, cache: cache}
 }
 
-func (s *reviewService) CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
+func (s *ReviewService) CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
 	id, err := s.repo.Create(ctx, review)
 	if err != nil {
 		return uuid.Nil, errs.MapRepoError(err)
@@ -42,7 +42,7 @@ func (s *reviewService) CreateReview(ctx context.Context, review *aggregate.Revi
 	return id, nil
 }
 
-func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
+func (s *ReviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
 	if cached, err := s.cache.GetReviewByID(ctx, id); err == nil {
 		return cached, nil
 	}
@@ -54,7 +54,7 @@ func (s *reviewService) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggre
 	return review, nil
 }
 
-func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
+func (s *ReviewService) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
 	if cached, err := s.cache.GetReviewsByParkingID(ctx, parkingID); err == nil {
 		return cached, nil
 	}
@@ -66,7 +66,7 @@ func (s *reviewService) GetReviewsByParkingID(ctx context.Context, parkingID uui
 	return reviews, nil
 }
 
-func (s *reviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
+func (s *ReviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
 	review, err := s.GetReviewByID(ctx, id)
 	if err != nil {
 		return err

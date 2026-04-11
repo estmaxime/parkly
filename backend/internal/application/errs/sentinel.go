@@ -31,6 +31,8 @@ var (
 	ErrorEmptyParkingRate                   = errors.New("parking rate cannot be empty")
 	ErrorReviewAlreadyExists                = errors.New("review already exists")
 	ErrorPhotoAlreadyExists                 = errors.New("photo already exists")
+	ErrorReviewNotFound                     = errors.New("review not found")
+	ErrorPhotoNotFound                      = errors.New("photo not found")
 
 	// server errs
 

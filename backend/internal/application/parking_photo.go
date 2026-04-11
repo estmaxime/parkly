@@ -58,20 +58,20 @@ type ParkingPhotoCache interface {
 	InvalidatePhoto(ctx context.Context, photoID uuid.UUID, parkingID uuid.UUID) error
 }
 
-type parkingPhotoService struct {
+type ParkingPhotoService struct {
 	photos      ParkingPhotoRepository
 	cache       ParkingPhotoCache
 	objectStore object.ObjectStore
 }
 
-func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCache, objectStore object.ObjectStore) *parkingPhotoService {
-	return &parkingPhotoService{photos: photos, cache: cache, objectStore: objectStore}
+func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCache, objectStore object.ObjectStore) *ParkingPhotoService {
+	return &ParkingPhotoService{photos: photos, cache: cache, objectStore: objectStore}
 }
 
 // UploadPhotoWithFile uploads a parking photo from a stream, persists metadata, and returns the aggregate.
 // The first photo for a parking becomes the cover automatically.
-func (s *parkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID, uploadedBy uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
-	const op = "parkingPhotoService.UploadPhotoWithFile"
+func (s *ParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
+	const op = "ParkingPhotoService.UploadPhotoWithFile"
 
 	ext, ok := avatarMIMEToExt[contentType]
 	if !ok {
@@ -97,7 +97,7 @@ func (s *parkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: upload to object store", op), err)
 	}
 
-	entityPhoto, err := entity.NewPhoto(entity.UserID(uploadedBy), contentType, key)
+	entityPhoto, err := entity.NewPhoto(contentType, key)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
 	}
@@ -119,8 +119,8 @@ func (s *parkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID
 
 // UploadPhotoURL generates a presigned S3 PUT URL for a new parking photo.
 // Returns the presigned URL and the reserved photo ID to pass to ConfirmPhotoUpload.
-func (s *parkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (presignedURL string, photoID uuid.UUID, err error) {
-	const op = "parkingPhotoService.UploadPhotoURL"
+func (s *ParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (presignedURL string, photoID uuid.UUID, err error) {
+	const op = "ParkingPhotoService.UploadPhotoURL"
 
 	ext, ok := avatarMIMEToExt[contentType]
 	if !ok {
@@ -152,8 +152,8 @@ func (s *parkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid
 
 // ConfirmPhotoUpload persists photo metadata after a client-side direct-to-S3 upload.
 // photoID must be the ID returned by UploadPhotoURL.
-func (s *parkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID, photoID, uploadedBy uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error) {
-	const op = "parkingPhotoService.ConfirmPhotoUpload"
+func (s *ParkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error) {
+	const op = "ParkingPhotoService.ConfirmPhotoUpload"
 
 	ext, ok := avatarMIMEToExt[contentType]
 	if !ok {
@@ -174,7 +174,7 @@ func (s *parkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID,
 
 	key := parkingPhotoKey(parkingID, photoID, ext)
 
-	entityPhoto, err := entity.NewPhoto(entity.UserID(uploadedBy), contentType, key)
+	entityPhoto, err := entity.NewPhoto(contentType, key)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
 	}
@@ -197,8 +197,8 @@ func (s *parkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID,
 // DownloadPhotoFile fetches a parking photo from object storage and returns it as a ReadCloser.
 // Returns ErrParkingPhotoNotFound immediately if the photo is not in the repo — no S3 fallback.
 // Callers MUST close the returned reader — closing also removes the temp file.
-func (s *parkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uuid.UUID) (io.ReadCloser, string, error) {
-	const op = "parkingPhotoService.DownloadPhotoFile"
+func (s *ParkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uuid.UUID) (io.ReadCloser, string, error) {
+	const op = "ParkingPhotoService.DownloadPhotoFile"
 
 	pp, err := s.cachedPhoto(ctx, photoID)
 	if err != nil {
@@ -231,8 +231,8 @@ func (s *parkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uui
 
 // DownloadPhotoURL returns a short-lived presigned GET URL for a parking photo.
 // Returns ErrParkingPhotoNotFound immediately if the photo is not in the repo — no S3 fallback.
-func (s *parkingPhotoService) DownloadPhotoURL(ctx context.Context, photoID uuid.UUID) (string, error) {
-	const op = "parkingPhotoService.DownloadPhotoURL"
+func (s *ParkingPhotoService) DownloadPhotoURL(ctx context.Context, photoID uuid.UUID) (string, error) {
+	const op = "ParkingPhotoService.DownloadPhotoURL"
 
 	pp, err := s.cachedPhoto(ctx, photoID)
 	if err != nil {
@@ -252,8 +252,8 @@ func (s *parkingPhotoService) DownloadPhotoURL(ctx context.Context, photoID uuid
 
 // UpdatePhoto updates the isCover flag and/or sortOrder of a photo.
 // When promoting a photo to cover, the previous cover is demoted atomically via UpdateAll.
-func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
-	const op = "parkingPhotoService.UpdatePhoto"
+func (s *ParkingPhotoService) UpdatePhoto(ctx context.Context, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
+	const op = "ParkingPhotoService.UpdatePhoto"
 
 	photo, err := s.cachedPhoto(ctx, photoID)
 	if err != nil {
@@ -305,8 +305,8 @@ func (s *parkingPhotoService) UpdatePhoto(ctx context.Context, parkingID, photoI
 // DeletePhoto removes photo metadata from the repo and busts the cache.
 // The object in S3 is intentionally NOT deleted — lifecycle policies handle physical cleanup.
 // If the deleted photo was the cover, the next remaining photo is promoted to cover.
-func (s *parkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoID uuid.UUID) error {
-	const op = "parkingPhotoService.DeletePhoto"
+func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoID uuid.UUID) error {
+	const op = "ParkingPhotoService.DeletePhoto"
 
 	photo, err := s.cachedPhoto(ctx, photoID)
 	if err != nil {
@@ -343,8 +343,8 @@ func (s *parkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoI
 // ReorderPhotos atomically reorders all photos for a parking listing.
 // photoIDs defines the desired display order; index 0 becomes the cover.
 // Every existing photo ID must appear exactly once — the count must match.
-func (s *parkingPhotoService) ReorderPhotos(ctx context.Context, parkingID uuid.UUID, photoIDs []uuid.UUID) error {
-	const op = "parkingPhotoService.ReorderPhotos"
+func (s *ParkingPhotoService) ReorderPhotos(ctx context.Context, parkingID uuid.UUID, photoIDs []uuid.UUID) error {
+	const op = "ParkingPhotoService.ReorderPhotos"
 
 	existing, err := s.cachedPhotosByParkingID(ctx, parkingID)
 	if err != nil {
@@ -385,8 +385,8 @@ func (s *parkingPhotoService) ReorderPhotos(ctx context.Context, parkingID uuid.
 // All files are uploaded to S3 first; on any S3 failure the method returns immediately and
 // no metadata is written to the repo (already-uploaded objects become orphans cleaned up by
 // S3 lifecycle rules). On success, all metadata is persisted via a single BulkAdd call.
-func (s *parkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID, uploadedBy uuid.UUID, inputs []PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
-	const op = "parkingPhotoService.BulkUploadPhotos"
+func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uuid.UUID, inputs []PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
+	const op = "ParkingPhotoService.BulkUploadPhotos"
 
 	if len(inputs) == 0 {
 		return nil, errs.ErrValidationFailed(fmt.Sprintf("%s: at least one file required", op))
@@ -430,7 +430,7 @@ func (s *parkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID, u
 			)
 		}
 
-		entityPhoto, newErr := entity.NewPhoto(entity.UserID(uploadedBy), in.ContentType, key)
+		entityPhoto, newErr := entity.NewPhoto(in.ContentType, key)
 		if newErr != nil {
 			return nil, errs.ErrInternal(fmt.Sprintf("%s: create photo entity %d", op, i), newErr)
 		}
@@ -458,8 +458,8 @@ func (s *parkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID, u
 // BulkGetPhotosByParkingID downloads all photos for a parking listing concurrently.
 // If the parking has no photos, an empty slice is returned without error.
 // Each PhotoDownloadResult.Body MUST be closed by the caller — closing removes the temp file.
-func (s *parkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*PhotoDownloadResult, error) {
-	const op = "parkingPhotoService.BulkGetPhotosByParkingID"
+func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*PhotoDownloadResult, error) {
+	const op = "ParkingPhotoService.BulkGetPhotosByParkingID"
 
 	all, err := s.cachedPhotosByParkingID(ctx, parkingID)
 	if err != nil {
@@ -550,7 +550,7 @@ func (s *parkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 
 // cachedPhoto is the cache-aside helper for single parking-photo lookups.
 // All internal reads by photo ID must go through here.
-func (s *parkingPhotoService) cachedPhoto(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
+func (s *ParkingPhotoService) cachedPhoto(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	if cached, err := s.cache.GetPhotoByID(ctx, id); err == nil {
 		return cached, nil
 	}
@@ -564,7 +564,7 @@ func (s *parkingPhotoService) cachedPhoto(ctx context.Context, id uuid.UUID) (*a
 }
 
 // cachedPhotosByParkingID is the cache-aside helper for parking photo list lookups.
-func (s *parkingPhotoService) cachedPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
+func (s *ParkingPhotoService) cachedPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
 	if cached, err := s.cache.GetPhotosByParkingID(ctx, parkingID); err == nil {
 		return cached, nil
 	}

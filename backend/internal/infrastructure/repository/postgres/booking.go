@@ -15,16 +15,16 @@ import (
 	"github.com/google/uuid"
 )
 
-type bookingRepository struct {
+type BookingRepository struct {
 	db *postgres.DB
 }
 
-func NewBookingRepository(db *postgres.DB) *bookingRepository {
-	return &bookingRepository{db: db}
+func NewBookingRepository(db *postgres.DB) *BookingRepository {
+	return &BookingRepository{db: db}
 }
 
-func (r *bookingRepository) Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error) {
-	const op = "postgres.(bookingRepository).Create"
+func (r *BookingRepository) Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error) {
+	const op = "postgres.(BookingRepository).Create"
 	bookingDTO := dto.FromBookingEntity(booking)
 	query, args, err := r.db.Builder.
 		Insert(bookingTable).
@@ -51,8 +51,8 @@ func (r *bookingRepository) Create(ctx context.Context, booking *aggregate.Booki
 	return id, nil
 }
 
-func (r *bookingRepository) GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error) {
-	const op = "postgres.(bookingRepository).GetByID"
+func (r *BookingRepository) GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetByID"
 	var bookingDTO dto.BookingDTO
 	query, args, err := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
@@ -83,13 +83,13 @@ func (r *bookingRepository) GetByID(ctx context.Context, bookingID entity.Bookin
 	return booking, nil
 }
 
-func (r *bookingRepository) GetByUserID(ctx context.Context, userID entity.UserID, limit, offset uint64) ([]*aggregate.Booking, error) {
+func (r *BookingRepository) GetByUserID(ctx context.Context, userID entity.UserID, limit, offset uint64) ([]*aggregate.Booking, error) {
 	filter := &application.BookingFilter{UserID: &userID}
 	return r.GetAll(ctx, filter, limit, offset)
 }
 
-func (r *bookingRepository) GetAll(ctx context.Context, filter *application.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
-	const op = "postgres.(bookingRepository).GetAll"
+func (r *BookingRepository) GetAll(ctx context.Context, filter *application.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetAll"
 
 	where := buildBookingSQLFilter(filter)
 	where = append(where, sq.Expr(deletedAtColumn+" IS NULL"))
@@ -143,8 +143,8 @@ func (r *bookingRepository) GetAll(ctx context.Context, filter *application.Book
 	return bookings, nil
 }
 
-func (r *bookingRepository) Delete(ctx context.Context, bookingID entity.BookingID) error {
-	const op = "postgres.(bookingRepository).Delete"
+func (r *BookingRepository) Delete(ctx context.Context, bookingID entity.BookingID) error {
+	const op = "postgres.(BookingRepository).Delete"
 	query, args, err := r.db.Builder.
 		Update(bookingTable).
 		Set(deletedAtColumn, time.Now()).
@@ -165,8 +165,8 @@ func (r *bookingRepository) Delete(ctx context.Context, bookingID entity.Booking
 	return nil
 }
 
-func (r *bookingRepository) ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error {
-	const op = "postgres.(bookingRepository).ChangeStatus"
+func (r *BookingRepository) ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error {
+	const op = "postgres.(BookingRepository).ChangeStatus"
 	query, args, err := r.db.Builder.
 		Update(bookingTable).
 		Set(statusColumn, status).

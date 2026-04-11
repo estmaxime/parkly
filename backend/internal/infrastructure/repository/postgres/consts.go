@@ -61,13 +61,11 @@ const (
 	photoTable        = "photos"
 	storageKeyColumn  = "storage_key"
 	contentTypeColumn = "content_type"
-	uploadedByColumn  = "uploaded_by"
 )
 
 var photoColumns = []string{
 	"id",
 	"storage_key",
-	"uploaded_by",
 	"content_type",
 	"created_at",
 }

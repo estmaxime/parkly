@@ -2,10 +2,8 @@ package handler
 
 import (
 	"context"
-	"fmt"
 	"github.com/PureTeamLead/parkly/internal/utils"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
@@ -18,7 +16,7 @@ import (
 )
 
 type ParkingService interface {
-	ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error
+	ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error)
 	CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error)
 	ListSpots(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error)
 	GetSpot(ctx context.Context, parkingID uuid.UUID) (*aggregate.Parking, error)
@@ -38,11 +36,11 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 	return &ParkingHandler{service, l}
 }
 
-// GetExploreParkings godoc
+// ListExploreParking godoc
 //
 //	@Summary		Explore parkings
 //	@Description	Returns public parking listings for explore page.
-//	@Tags			Parkings
+//	@Tags			Parking
 //	@Produce		json
 //	@Param			q			query		string	false	"Search query"
 //	@Param			vehicle_type	query		string	false	"Vehicle type"
@@ -58,15 +56,17 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings [get]
-func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "GetExploreParkings")
-	filter, err := parseExploreFilter(c)
-	if err != nil {
+func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "ListExploreParking")
+
+	var req request.ExploreParkings
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "failed to parse explore filter")
 	}
 
-	var items []dto.ExploreItem
-	items, err = h.svc.ExploreList(c.Request().Context(), &filter, filter.Limit, filter.Offset)
+	filter, limit, offset := req.ToApplicationFilter()
+
+	items, err := h.svc.ExploreList(c.Request().Context(), filter, limit, offset)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -74,9 +74,9 @@ func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("explore parkings fetched", response.ExploreItemsFromService(items)))
 }
 
-// GetPublicParkingDetails godoc
+// GetSpot godoc
 //
-//	@Summary		Public parking details
+//	@Summary		All public parking details
 //	@Description	Returns public details for one parking listing.
 //	@Tags			Parkings
 //	@Produce		json
@@ -86,8 +86,8 @@ func (h *ParkingHandler) GetExploreParkings(c echo.Context) error {
 //	@Failure		404	{object}	response.APIErrorResponse	"Not found"
 //	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{id} [get]
-func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "GetPublicParkingDetails")
+func (h *ParkingHandler) GetSpot(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetSpot")
 	id, err := parseUUIDParam(c, "id")
 	if err != nil {
 		return badRequest(c, logging, err, "invalid parking id")
@@ -98,7 +98,7 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 		return handleError(c, err, logging)
 	}
 	logging.Info("public parking details fetched", zap.String("parking_id", id.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("public parking details fetched", response.ParkingDetailsFromService(details)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("public parking details fetched", response.ParkingFromEntity(details)))
 }
 
 // CreateParkingListing godoc
@@ -137,118 +137,43 @@ func (h *ParkingHandler) GetPublicParkingDetails(c echo.Context) error {
 func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingListing")
 
-	ownerID, err := uuid.Parse(strings.TrimSpace(c.FormValue("owner_id")))
-	if err != nil {
-		return badRequest(c, logging, err, "invalid owner_id")
+	var req request.CreateParking
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "failed to parse create parking request")
 	}
 
-	if err = requireJWTOwner(c, ownerID); err != nil {
-		logging.Warn("forbidden: jwt user does not match owner_id", zap.Error(err), zap.String("owner_id", ownerID.String()))
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&req); err != nil {
+		return badRequest(c, logging, err, "validation failed for create parking request")
 	}
 
-	title := strings.TrimSpace(c.FormValue("title"))
-	if title == "" {
-		return badRequest(c, logging, fmt.Errorf("title is required"), "title is required")
-	}
-
-	spotType := strings.TrimSpace(c.FormValue("spot_type"))
-	maxVehicleSize := strings.TrimSpace(c.FormValue("max_vehicle_size"))
-
-	address := strings.TrimSpace(c.FormValue("address"))
-	if address == "" {
-		return badRequest(c, logging, fmt.Errorf("address is required"), "address is required")
-	}
-	latitude, err := parseRequiredFloat(c.FormValue("latitude"), "latitude")
-	if err != nil {
-		return badRequest(c, logging, err, err.Error())
-	}
-	longitude, err := parseRequiredFloat(c.FormValue("longitude"), "longitude")
-	if err != nil {
-		return badRequest(c, logging, err, err.Error())
-	}
-
-	hourlyRate, err := parseOptionalFloat(c.FormValue("hourly_rate"), "hourly_rate")
-	if err != nil {
-		return badRequest(c, logging, err, err.Error())
-	}
-	dailyRate, err := parseOptionalFloat(c.FormValue("daily_rate"), "daily_rate")
-	if err != nil {
-		return badRequest(c, logging, err, err.Error())
-	}
-	if !atLeastOneRateProvided(hourlyRate, dailyRate) {
-		e := fmt.Errorf("at least one of hourly_rate or daily_rate is required and must be greater than 0")
-		return badRequest(c, logging, e, e.Error())
-	}
-
-	minDuration := 0
-	if v := strings.TrimSpace(c.FormValue("minimum_booking_duration_hours")); v != "" {
-		n, parseErr := strconv.Atoi(v)
-		if parseErr != nil {
-			return badRequest(c, logging, parseErr, "minimum_booking_duration_hours must be an integer")
-		}
-		minDuration = n
-	}
-
-	noOvernight := c.FormValue("no_overnight_parking") == "true"
-	reqCall := c.FormValue("requires_call_before_arrival") == "true"
-	reqCode := c.FormValue("requires_entry_code") == "true"
-
-	var callMinutes *int
-	if v := strings.TrimSpace(c.FormValue("call_before_arrival_minutes")); v != "" {
-		n, parseErr := strconv.Atoi(v)
-		if parseErr != nil {
-			return badRequest(c, logging, parseErr, "call_before_arrival_minutes must be an integer")
-		}
-		callMinutes = &n
-	}
-
-	var overnightRemovalTime *string
-	if v := strings.TrimSpace(c.FormValue("overnight_removal_time")); v != "" {
-		overnightRemovalTime = &v
-	}
-	var entryCode *string
-	if v := strings.TrimSpace(c.FormValue("entry_code")); v != "" {
-		entryCode = &v
-	}
-	var entryInstructions *string
-	if v := strings.TrimSpace(c.FormValue("entry_instructions")); v != "" {
-		entryInstructions = &v
-	}
-
-	var description *string
-	if v := strings.TrimSpace(c.FormValue("description")); v != "" {
-		description = &v
-	}
-
-	imagesCount, err := validateMultipartImages(c)
-	if err != nil {
-		return badRequest(c, logging, err, err.Error())
+	ownerID, exists := utils.GetUserID(c.Request().Context())
+	if !exists {
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
 	}
 
 	in := dto.CreateListingInput{
-		Title:          title,
-		Description:    description,
-		SpotType:       spotType,
-		MaxVehicleSize: maxVehicleSize,
+		Title:          req.Title,
+		Description:    req.Description,
+		SpotType:       req.SpotType,
+		MaxVehicleSize: req.MaxVehicleSize,
 		Location: dto.LocationInput{
-			Address:   address,
-			Latitude:  latitude,
-			Longitude: longitude,
+			Address:   req.Address,
+			Latitude:  req.Latitude,
+			Longitude: req.Longitude,
 		},
 		Pricing: dto.PricingInput{
-			HourlyRate:                  hourlyRate,
-			DailyRate:                   dailyRate,
-			MinimumBookingDurationHours: minDuration,
+			HourlyRate:                  req.HourlyRate,
+			DailyRate:                   req.DailyRate,
+			MinimumBookingDurationHours: req.MinimumBookingDurationHours,
 		},
 		Rules: dto.RulesInput{
-			NoOvernightParking:        noOvernight,
-			OvernightRemovalTime:      overnightRemovalTime,
-			RequiresCallBeforeArrival: reqCall,
-			CallBeforeArrivalMinutes:  callMinutes,
-			RequiresEntryCode:         reqCode,
-			EntryCode:                 entryCode,
-			EntryInstructions:         entryInstructions,
+			NoOvernightParking:        req.NoOvernightParking,
+			OvernightRemovalTime:      req.OvernightRemovalTime,
+			RequiresCallBeforeArrival: req.RequiresCallBeforeArrival,
+			CallBeforeArrivalMinutes:  req.CallBeforeArrivalMinutes,
+			RequiresEntryCode:         req.RequiresEntryCode,
+			EntryCode:                 req.EntryCode,
+			EntryInstructions:         req.EntryInstructions,
 		},
 	}
 
@@ -256,30 +181,13 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	if err != nil {
 		return handleError(c, err, logging)
 	}
-	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()), zap.Int("photos", imagesCount))
+	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()))
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking created", response.ParkingFromEntity(parking)))
 }
 
-func validateMultipartImages(c echo.Context) (int, error) {
-	form, err := c.MultipartForm()
-	if err != nil {
-		return 0, fmt.Errorf("failed to parse multipart form: %w", err)
-	}
-
-	files, ok := form.File["images"]
-	if !ok || len(files) == 0 {
-		return 0, fmt.Errorf("at least one image is required")
-	}
-	return len(files), nil
-}
-
-func atLeastOneRateProvided(hourlyRate, dailyRate *float64) bool {
-	return (hourlyRate != nil && *hourlyRate > 0) || (dailyRate != nil && *dailyRate > 0)
-}
-
-// ListOwnerParkings godoc
+// ListFullParking godoc
 //
-//	@Summary		List owner parkings
+//	@Summary		List parkings with complete details
 //	@Description	Returns all parking listings for the provided owner.
 //	@Tags			Parkings
 //	@Produce		json
@@ -290,15 +198,15 @@ func atLeastOneRateProvided(hourlyRate, dailyRate *float64) bool {
 //	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/owner [get]
-func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "ListOwnerParkings")
+func (h *ParkingHandler) ListFullParking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "ListOwnerParking")
 
 	var req request.ListOwnerParkings
 	if err := c.Bind(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request query")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request query")
+		return badRequest(c, logging, err, "invalid request body")
 	}
 
 	ownerID, err := uuid.Parse(strings.TrimSpace(req.OwnerID))
@@ -306,17 +214,25 @@ func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
-	parkings, err := h.svc.ListSpots(c.Request().Context(), ownerID)
+	var limit, offset uint64 = 50, 0
+	if req.Limit != nil {
+		limit = *req.Limit
+	}
+	if req.Offset != nil {
+		offset = *req.Offset
+	}
+
+	parkings, err := h.svc.ListSpots(c.Request().Context(), ownerID, limit, offset)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("owner parkings fetched", zap.String("owner_id", ownerID.String()), zap.Int("count", len(parkings)))
-	return c.JSON(http.StatusOK, response.NewOkResponse("owner parkings fetched", response.ParkingsFromEntities(parkings)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("owner parkings fetched", response.ExploreItemsFromService(parkings)))
 }
 
-// GetOwnerParkingDetails godoc
+// GetParking godoc
 //
-//	@Summary		Owner parking details
+//	@Summary		Get parking with details
 //	@Description	Returns full parking details for a specific owner's listing.
 //	@Tags			Parkings
 //	@Produce		json
@@ -329,8 +245,8 @@ func (h *ParkingHandler) ListOwnerParkings(c echo.Context) error {
 //	@Failure		404			{object}	response.APIErrorResponse	"Not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/owner/{parking_id} [get]
-func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "GetOwnerParkingDetails")
+func (h *ParkingHandler) GetParking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetParking")
 
 	parkingID, err := parseUUIDParam(c, "parking_id")
 	if err != nil {
@@ -350,12 +266,12 @@ func (h *ParkingHandler) GetOwnerParkingDetails(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid owner_id")
 	}
 
-	details, err := h.svc.GetSpot(c.Request().Context(), ownerID, parkingID)
+	spot, err := h.svc.GetSpot(c.Request().Context(), parkingID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("owner parking details fetched", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("owner parking details fetched", response.ParkingDetailsFromService(details)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("owner parking details fetched", response.ParkingFromEntity(spot)))
 }
 
 // UpdateParkingDetails godoc
@@ -554,50 +470,6 @@ func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking rules updated", nil))
 }
 
-// PublishParking godoc
-//
-//	@Summary		Publish parking listing
-//	@Description	Publishes a parking listing for an owner.
-//	@Tags			Parkings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			request		body		request.PublishParking		true	"Publish payload (includes owner_id)"
-//	@Success		200			{object}	response.Response			"Published"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id}/publish [patch]
-func (h *ParkingHandler) PublishParking(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "PublishParking")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
-
-	var req request.PublishParking
-	if err = c.Bind(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
-	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
-	}
-
-	ownerID, err := uuid.Parse(strings.TrimSpace(req.OwnerID))
-	if err != nil {
-		return badRequest(c, logging, err, "invalid owner_id")
-	}
-
-	if err = h.svc.PublishListing(c.Request().Context(), ownerID, parkingID); err != nil {
-		return handleError(c, err, logging)
-	}
-	logging.Info("parking listing published", zap.String("owner_id", ownerID.String()), zap.String("parking_id", parkingID.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("parking listing published", nil))
-}
-
 // DeleteParking godoc
 //
 //	@Summary		Delete parking listing
@@ -613,43 +485,36 @@ func (h *ParkingHandler) PublishParking(c echo.Context) error {
 //	@Failure		501	{object}	response.APIErrorResponse	"Not implemented"
 //	@Router			/admin/parkings/{id} [delete]
 func (h *ParkingHandler) DeleteParking(c echo.Context) error {
-	loggerWithUsecase(h.l, "DeleteParking").Warn("endpoint not implemented")
-	return c.JSON(http.StatusNotImplemented, response.NewErrorResponse(nil, "parking deletion endpoint is not implemented yet"))
-}
+	l := loggerWithUsecase(h.l, "DeleteParking")
 
-func parseOptionalFloat(value, name string) (*float64, error) {
-	raw := strings.TrimSpace(value)
-	if raw == "" {
-		return nil, nil
+	// admin route uses :id, owner route uses :parking_id
+	paramName := "parking_id"
+	if c.Param("parking_id") == "" {
+		paramName = "id"
 	}
-
-	v, err := strconv.ParseFloat(raw, 64)
+	parkingID, err := parseUUIDParam(c, paramName)
 	if err != nil {
-		return nil, fmt.Errorf("%s must be a number", name)
-	}
-	return &v, nil
-}
-
-func parseRequiredFloat(value, name string) (float64, error) {
-	raw := strings.TrimSpace(value)
-	if raw == "" {
-		return 0, fmt.Errorf("%s is required", name)
+		return badRequest(c, l, err, "invalid parking_id format")
 	}
 
-	v, err := strconv.ParseFloat(raw, 64)
+	var req request.DeleteParking
+	if err = c.Bind(&req); err != nil {
+		return badRequest(c, l, err, "invalid request body")
+	}
+	if err = c.Validate(&req); err != nil {
+		return badRequest(c, l, err, "invalid request body")
+	}
+
+	ownerID, err := uuid.Parse(strings.TrimSpace(req.OwnerID))
 	if err != nil {
-		return 0, fmt.Errorf("%s must be a number", name)
+		return badRequest(c, l, err, "invalid owner_id")
 	}
-	return v, nil
-}
 
-func requireJWTOwner(c echo.Context, ownerID uuid.UUID) error {
-	jwtUserID, ok := utils.GetUserID(c.Request().Context())
-	if !ok {
-		return fmt.Errorf("missing authentication")
+	err = h.svc.DeleteParking(c.Request().Context(), ownerID, parkingID)
+	if err != nil {
+		return handleError(c, err, l)
 	}
-	if jwtUserID != ownerID {
-		return fmt.Errorf("authenticated user does not match owner id")
-	}
-	return nil
+
+	l.Info("parking deleted", zap.String("parking_id", parkingID.String()), zap.String("owner_id", ownerID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking deleted", nil))
 }

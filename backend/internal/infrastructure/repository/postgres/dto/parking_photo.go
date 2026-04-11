@@ -51,7 +51,6 @@ func (d *ParkingPhoto) ScanDest() []any {
 		&d.ParkingID,
 		&d.Photo.ID,
 		&d.Photo.StorageKey,
-		&d.Photo.UploadedBy,
 		&d.Photo.ContentType,
 		&d.Photo.CreatedAt,
 		&d.IsCover,

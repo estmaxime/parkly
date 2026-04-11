@@ -4,8 +4,6 @@ import (
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 )
 
-// TODO: separate endpoints for POST/GET images
-
 type ExploreParking struct {
 	ID                  string   `json:"id"`
 	Title               string   `json:"title"`

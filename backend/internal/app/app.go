@@ -2,10 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
-	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,6 +15,7 @@ import (
 	swaggerdocs "github.com/PureTeamLead/parkly/docs/swagger"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/logger"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
@@ -86,6 +88,11 @@ func InitApp(configPath string) (*App, error) {
 		return nil, fmt.Errorf("%s: init redis client: %w", op, err)
 	}
 
+	s3Client, err := s3.NewClient(ctx, &cfg.S3)
+	if err != nil {
+		return nil, fmt.Errorf("%s: init s3 client: %w", op, err)
+	}
+
 	// Postgres Repositories
 	userRepo := postgres.NewUserRepository(store)
 	refreshTokenRepo := postgres.NewRefreshTokenRepository(store)
@@ -108,12 +115,13 @@ func InitApp(configPath string) (*App, error) {
 		refreshTokenRepo,
 		oauthProviderRepo,
 		userCacheRepo,
+		s3Client,
 		cfg.SigningKey,
 		cfg.AccessTokenDuration,
 		cfg.RefreshTokenDuration,
 	)
-	parkingService := application.NewParkingService(parkingRepo, parkingPhotoRepo, reviewRepo, parkingCacheRepo)
-	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, parkingRepo, photoCacheRepo)
+	parkingService := application.NewParkingService(parkingRepo, parkingCacheRepo)
+	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, photoCacheRepo, s3Client)
 	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)
 	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo)
 
@@ -236,7 +244,10 @@ func registerAdmin(userSvc handler.UserService, userRepo application.UserReposit
 	_, err = userSvc.Register(ctx, adminFirstName, adminLastName,
 		cfg.Admin.Password, cfg.Admin.Email, string(entity.AdminRole), cfg.Admin.DeviceID)
 	if err != nil {
-		log.Println("ERROR: failed to register admin user:", err)
+		var appError *errs.AppError
+		if errors.As(err, &appError) {
+			l.Error("failed to register admin user", zap.Error(appError.ServiceErr))
+		}
 		return fmt.Errorf("register admin user: %w", err)
 	}
 	l.Info("admin user registered successfully")
