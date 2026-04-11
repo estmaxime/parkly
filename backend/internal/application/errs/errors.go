@@ -1,5 +1,7 @@
 package errs
 
+import "fmt"
+
 func ErrMaxPhotosReached(msg string) *AppError {
 	return NewAppError(msg, ErrorMaxPhotosReached, nil)
 }
@@ -85,7 +87,7 @@ func ErrInvalidUserRole(msg string) *AppError {
 }
 
 func ErrValidationFailed(msg string) *AppError {
-	return NewAppError(msg, ErrorValidationFailed, nil)
+	return NewAppError(msg, ErrorValidationFailed, fmt.Errorf("failed validation for access rules of parking"))
 }
 
 func ErrEmptyParkingRate() *AppError {
@@ -102,4 +104,12 @@ func ErrReviewAlreadyExists(msg string, err error) *AppError {
 
 func ErrPhotoAlreadyExists(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorPhotoAlreadyExists, err)
+}
+
+func ErrReviewNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorReviewNotFound, nil)
+}
+
+func ErrPhotoNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorPhotoNotFound, nil)
 }

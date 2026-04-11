@@ -16,14 +16,14 @@ func NewAppError(message string, err error, serviceErr error) *AppError {
 	}
 }
 
-func (e *AppError) Error() string {
+func (e AppError) Error() string {
 	if e.Err != nil {
 		return e.Err.Error()
 	}
 	return e.Message
 }
 
-func (e *AppError) Unwrap() error {
+func (e AppError) Unwrap() error {
 	if e.Err != nil {
 		return e.Err
 	}

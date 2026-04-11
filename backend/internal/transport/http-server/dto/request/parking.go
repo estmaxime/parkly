@@ -1,6 +1,32 @@
 package request
 
-import "github.com/google/uuid"
+import (
+	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/google/uuid"
+)
+
+type CreateParking struct {
+	Title       string  `json:"title" validate:"required,min=1,max=120"`
+	Description *string `json:"description" validate:"omitempty,max=2000"`
+	Address     string  `json:"address" validate:"required,min=1,max=255"`
+	Latitude    float64 `json:"latitude" validate:"required,gte=-90,lte=90"`
+	Longitude   float64 `json:"longitude" validate:"required,gte=-180,lte=180"`
+
+	SpotType       string `json:"spot_type" validate:"required,oneof=driveway garage street"`
+	MaxVehicleSize string `json:"max_vehicle_size" validate:"required,oneof=compact suv van"`
+
+	HourlyRate                  *float64 `json:"hourly_rate" validate:"required_without=DailyRate,gt=0"`
+	DailyRate                   *float64 `json:"daily_rate" validate:"required_without=HourlyRate,gt=0"`
+	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours" validate:"required,gt=0"`
+	
+	NoOvernightParking        bool    `json:"no_overnight_parking"`
+	OvernightRemovalTime      *string `json:"overnight_removal_time" validate:"required_if=NoOvernightParking true,omitempty"`
+	RequiresCallBeforeArrival bool    `json:"requires_call_before_arrival"`
+	CallBeforeArrivalMinutes  *int    `json:"call_before_arrival_minutes" validate:"required_if=RequiresCallBeforeArrival true,omitempty,gte=0"`
+	RequiresEntryCode         bool    `json:"requires_entry_code"`
+	EntryCode                 *string `json:"entry_code" validate:"required_if=RequiresEntryCode true,omitempty,min=1,max=64"`
+	EntryInstructions         *string `json:"entry_instructions" validate:"omitempty,max=500"`
+}
 
 type ExploreParkings struct {
 	OwnerID     *uuid.UUID `query:"owner_id" validate:"omitempty,uuid"`
@@ -60,6 +86,41 @@ type UpdateParkingRules struct {
 	EntryInstructions         *string `json:"entry_instructions" validate:"omitempty,max=500"`
 }
 
-type PublishParking struct {
+type DeleteParking struct {
 	OwnerID string `json:"owner_id" validate:"required,uuid"`
+}
+
+func (ep ExploreParkings) ToApplicationFilter() (*dto.ExploreParkingFilter, uint64, uint64) {
+	filter := &dto.ExploreParkingFilter{
+		OwnerID:     ep.OwnerID,
+		Query:       ep.Query,
+		VehicleType: ep.VehicleType,
+		SpotType:    ep.SpotType,
+		PriceMin:    ep.PriceMin,
+		PriceMax:    ep.PriceMax,
+	}
+
+	if ep.Lat != nil {
+		filter.Lat = *ep.Lat
+	}
+	if ep.Lng != nil {
+		filter.Lng = *ep.Lng
+	}
+	if ep.RadiusM != nil {
+		filter.RadiusM = ep.RadiusM
+	}
+	if ep.SortBy != nil {
+		filter.SortBy = *ep.SortBy
+	}
+
+	var limit uint64 = 50
+	if ep.Limit != nil {
+		limit = *ep.Limit
+	}
+	var offset uint64
+	if ep.Offset != nil {
+		offset = *ep.Offset
+	}
+
+	return filter, limit, offset
 }

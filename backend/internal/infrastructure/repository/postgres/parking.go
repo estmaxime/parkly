@@ -16,16 +16,16 @@ import (
 	"github.com/google/uuid"
 )
 
-type parkingRepo struct {
+type ParkingRepository struct {
 	db *postgres.DB
 }
 
-func NewParkingRepository(db *postgres.DB) *parkingRepo {
-	return &parkingRepo{db: db}
+func NewParkingRepository(db *postgres.DB) *ParkingRepository {
+	return &ParkingRepository{db: db}
 }
 
-func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregate.Parking) error {
-	const op = "postgres.(parkingRepository).CreateParking"
+func (r *ParkingRepository) CreateParking(ctx context.Context, parking *aggregate.Parking) error {
+	const op = "postgres.(ParkingRepositorysitory).CreateParking"
 
 	parkingDTO := dto.ParkingFromEntity(parking)
 	parkingQuery, parkingArgs, err := r.db.Builder.
@@ -44,8 +44,8 @@ func (r *parkingRepo) CreateParking(ctx context.Context, parking *aggregate.Park
 	return nil
 }
 
-func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
-	const op = "postgres.(parkingRepository).GetParkingByID"
+func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
+	const op = "postgres.(ParkingRepositorysitory).GetParkingByID"
 
 	row := r.db.QueryRow(ctx, GetFullParkingQuery, id)
 	parkingDTO, err := scanFullParkingRow(row)
@@ -58,8 +58,8 @@ func (r *parkingRepo) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggreg
 	return parkingDTO.ToEntity(), nil
 }
 
-func (r *parkingRepo) ListExploreParking(ctx context.Context, filter *appdto.ExploreParkingFilter, limit, offset uint64) ([]*appdto.ExploreParking, error) {
-	const op = "postgres.(parkingRepository).ListExploreParkings"
+func (r *ParkingRepository) ListExploreParking(ctx context.Context, filter *appdto.ExploreParkingFilter, limit, offset uint64) ([]*appdto.ExploreParking, error) {
+	const op = "postgres.(ParkingRepositorysitory).ListExploreParkings"
 
 	query, args, err := listExploreBuilder(r.db.Builder, filter, limit, offset)
 	if err != nil {
@@ -90,8 +90,8 @@ func (r *parkingRepo) ListExploreParking(ctx context.Context, filter *appdto.Exp
 	return out, nil
 }
 
-func (r *parkingRepo) ListParking(ctx context.Context, filter *appdto.ExploreParkingFilter, limit, offset uint64) ([]*aggregate.Parking, error) {
-	const op = "postgres.(parkingRepository).ListParkings"
+func (r *ParkingRepository) ListParking(ctx context.Context, filter *appdto.ExploreParkingFilter, limit, offset uint64) ([]*aggregate.Parking, error) {
+	const op = "postgres.(ParkingRepositorysitory).ListParkings"
 
 	query, args, err := listBuilder(filter, limit, offset, parkingColumns...)
 	if err != nil {
@@ -118,8 +118,8 @@ func (r *parkingRepo) ListParking(ctx context.Context, filter *appdto.ExplorePar
 	return out, nil
 }
 
-func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregate.Parking) error {
-	const op = "postgres.(parkingRepository).UpdateParking"
+func (r *ParkingRepository) UpdateParking(ctx context.Context, parking *aggregate.Parking) error {
+	const op = "postgres.(ParkingRepositorysitory).UpdateParking"
 	parkingDTO := dto.ParkingFromEntity(parking)
 
 	query, args, err := r.db.Builder.
@@ -156,8 +156,8 @@ func (r *parkingRepo) UpdateParking(ctx context.Context, parking *aggregate.Park
 	return nil
 }
 
-func (r *parkingRepo) DeleteParkingByOwner(ctx context.Context, ownerID uuid.UUID) error {
-	const op = "postgres.(parkingRepository).DeleteParkingByOwner"
+func (r *ParkingRepository) DeleteParkingByOwner(ctx context.Context, ownerID uuid.UUID) error {
+	const op = "postgres.(ParkingRepositorysitory).DeleteParkingByOwner"
 	query, args, err := r.db.Builder.
 		Update(parkingTable).
 		Set("deleted_at", time.Now()).
@@ -173,8 +173,8 @@ func (r *parkingRepo) DeleteParkingByOwner(ctx context.Context, ownerID uuid.UUI
 	return nil
 }
 
-func (r *parkingRepo) DeleteParking(ctx context.Context, id uuid.UUID) error {
-	const op = "postgres.(parkingRepository).DeleteParking"
+func (r *ParkingRepository) DeleteParking(ctx context.Context, id uuid.UUID) error {
+	const op = "postgres.(ParkingRepositorysitory).DeleteParking"
 	query, args, err := r.db.Builder.
 		Update(parkingTable).
 		Set("deleted_at", time.Now()).
@@ -320,6 +320,8 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 			"COALESCE(r.clean, false) AS clean",
 		).
 		FromSelect(filteredParkings, "fp").
+		// Only surface listings that have at least one cover photo — enforces the "photo required" invariant for public explore.
+		Join("parking_photos pp_cover ON pp_cover.parking_id = fp.id AND pp_cover.is_cover = true").
 		LeftJoin("(SELECT parking_id, AVG(rating)::numeric(10,2) AS avg_rating, COUNT(*)::int AS ratings_count, bool_or(easy_access) as easy_access, bool_or(safe) as safe, bool_or(accurate_listing) as accurate_listing, bool_or(great_host) as great_host, bool_or(clean) as clean FROM reviews WHERE deleted_at IS NULL GROUP BY parking_id) r ON r.parking_id = fp.id").
 		LeftJoin("(SELECT parking_id, COUNT(*)::int AS total_bookings FROM bookings WHERE deleted_at IS NULL GROUP BY parking_id) b ON b.parking_id = fp.id")
 

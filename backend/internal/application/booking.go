@@ -30,16 +30,16 @@ type BookingCache interface {
 	InvalidateBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) error
 }
 
-type bookingService struct {
+type BookingService struct {
 	repo  BookingRepository
 	cache BookingCache
 }
 
-func NewBookingService(repo BookingRepository, cache BookingCache) *bookingService {
-	return &bookingService{repo: repo, cache: cache}
+func NewBookingService(repo BookingRepository, cache BookingCache) *BookingService {
+	return &BookingService{repo: repo, cache: cache}
 }
 
-func (s *bookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error) {
+func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error) {
 	booking, err := aggregate.NewBooking(entity.ParkingID(parkingID), entity.UserID(userID), startTime, endTime, totalPrice)
 	if err != nil {
 		return nil, errs.NewAppError("invalid booking payload", errs.ErrorValidationFailed, err)
@@ -57,7 +57,7 @@ func (s *bookingService) CreateBooking(ctx context.Context, parkingID, userID uu
 	return booking, nil
 }
 
-func (s *bookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error) {
+func (s *BookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error) {
 	if cached, err := s.cache.GetBookingByID(ctx, bookingID); err == nil {
 		return cached, nil
 	}
@@ -71,7 +71,7 @@ func (s *bookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID
 	return booking, nil
 }
 
-func (s *bookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
+func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
 	if offset == 0 {
 		if cached, err := s.cache.GetBookingsByUserID(ctx, userID); err == nil {
 			return cached, nil
@@ -89,7 +89,7 @@ func (s *bookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UU
 	return bookings, nil
 }
 
-func (s *bookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
+func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
 	bookings, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
@@ -97,7 +97,7 @@ func (s *bookingService) GetAllBookings(ctx context.Context, filter *dto.Booking
 	return bookings, nil
 }
 
-func (s *bookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID) error {
+func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID) error {
 	booking, err := s.GetBookingByID(ctx, bookingID)
 	if err != nil {
 		return err
@@ -111,7 +111,7 @@ func (s *bookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID)
 	return nil
 }
 
-func (s *bookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string) error {
+func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string) error {
 	bookingStatus, err := entity.NewBookingStatusFromString(status)
 	if err != nil {
 		return errs.NewAppError("invalid booking status", errs.ErrorValidationFailed, err)

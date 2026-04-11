@@ -2,19 +2,17 @@ package stripe
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"go.uber.org/zap"
-	"io"
-	"log/slog"
-	"net/http"
 
-	"github.com/stripe/stripe-go/v85"
-	"github.com/stripe/stripe-go/v85/webhook"
+	"go.uber.org/zap"
 )
 
 type EventDedupe interface {
 	MarkSeen(ctx context.Context, eventID string) (fresh bool, err error)
+}
+
+// OrderStore is the domain interface for updating payment/booking state from webhook events.
+type OrderStore interface {
+	SyncPaymentStatus(ctx context.Context, paymentIntentID, status string) error
 }
 
 type WebhookHandler struct {

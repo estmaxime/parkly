@@ -20,6 +20,7 @@ func NewLocation(address string, latitude, longitude float64) (Location, error) 
 	}
 
 	return Location{
+		Address:   address,
 		Latitude:  latitude,
 		Longitude: longitude,
 	}, nil

@@ -9,6 +9,7 @@ import (
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/ilyakaznacheev/cleanenv"
@@ -20,6 +21,7 @@ import (
 type Config struct {
 	DB                   postgres.Config            `yaml:"db"                    validate:"required"`
 	RedisConfig          redis.Config               `yaml:"redis"                 validate:"required"`
+	S3                   s3.Config                  `yaml:"s3"                    validate:"required"`
 	SigningKey           string                     `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
 	AccessTokenDuration  time.Duration              `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
 	RefreshTokenDuration time.Duration              `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`

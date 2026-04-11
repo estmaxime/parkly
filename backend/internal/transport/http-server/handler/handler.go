@@ -11,6 +11,7 @@ import (
 )
 
 func handleError(c echo.Context, err error, l *zap.Logger) error {
+	l.Debug("Error encountered", zap.Error(err))
 	status, message, svcErr, clientErr := mapError(err)
 	if l != nil {
 		if status >= http.StatusInternalServerError {
@@ -25,7 +26,7 @@ func handleError(c echo.Context, err error, l *zap.Logger) error {
 func mapError(err error) (int, string, error, error) {
 	var appErr *errs.AppError
 	if !errors.As(err, &appErr) {
-		msg := "internal server error"
+		msg := "unknown error occurred"
 		return http.StatusInternalServerError, msg, err, errors.New(msg)
 	}
 
@@ -35,13 +36,17 @@ func mapError(err error) (int, string, error, error) {
 		message = "request failed"
 	}
 
-	// ServiceErr is internal-only; never expose it directly to clients.
 	clientErr := ensureClientErr(appErr.Err, root, message)
 
 	switch {
 	case errors.Is(root, errs.ErrorWrongPassword):
 		return http.StatusUnauthorized, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorUserNotFound), errors.Is(root, errs.ErrorParkingNotFound), errors.Is(root, errs.ErrorParkingPhotoNotFound), errors.Is(root, errs.ErrorBookingNotFound):
+	case errors.Is(root, errs.ErrorUserNotFound),
+		errors.Is(root, errs.ErrorParkingNotFound),
+		errors.Is(root, errs.ErrorParkingPhotoNotFound),
+		errors.Is(root, errs.ErrorBookingNotFound),
+		errors.Is(root, errs.ErrorReviewNotFound),
+		errors.Is(root, errs.ErrorPhotoNotFound):
 		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorEmailAlreadyExists),
 		errors.Is(root, errs.ErrorReviewAlreadyExists),

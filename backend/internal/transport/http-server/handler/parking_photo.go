@@ -9,16 +9,15 @@ import (
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
-	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
 
 type ParkingPhotoService interface {
-	UploadPhotoWithFile(ctx context.Context, parkingID, uploadedBy uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error)
+	UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error)
 	UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (string, uuid.UUID, error)
-	ConfirmPhotoUpload(ctx context.Context, parkingID, photoID, uploadedBy uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error)
+	ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error)
 	DownloadPhotoURL(ctx context.Context, photoID uuid.UUID) (string, error)
 	UpdatePhoto(ctx context.Context, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
 	DeletePhoto(ctx context.Context, parkingID, photoID uuid.UUID) error
@@ -41,11 +40,6 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid parking_id")
 	}
 
-	uploadedBy, ok := jwtOwnerID(c)
-	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
-	}
-
 	file, err := c.FormFile("image")
 	if err != nil {
 		return badRequest(c, logging, err, "image file is required")
@@ -62,7 +56,7 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 		return badRequest(c, logging, fmt.Errorf("missing content-type"), "image content type is required")
 	}
 
-	photo, err := h.service.UploadPhotoWithFile(c.Request().Context(), parkingID, uploadedBy, contentType, src)
+	photo, err := h.service.UploadPhotoWithFile(c.Request().Context(), parkingID, contentType, src)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -99,11 +93,6 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid parking_id")
 	}
 
-	uploadedBy, ok := jwtOwnerID(c)
-	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
-	}
-
 	var req request.ConfirmParkingPhotoUpload
 	if err = c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
@@ -117,7 +106,7 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid photo_id")
 	}
 
-	photo, err := h.service.ConfirmPhotoUpload(c.Request().Context(), parkingID, photoID, uploadedBy, req.ContentType)
+	photo, err := h.service.ConfirmPhotoUpload(c.Request().Context(), parkingID, photoID, req.ContentType)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -220,6 +209,3 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photos reordered", nil))
 }
 
-func jwtOwnerID(c echo.Context) (uuid.UUID, bool) {
-	return utils.GetUserID(c.Request().Context())
-}

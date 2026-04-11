@@ -33,16 +33,15 @@ type OAuthHandler interface {
 }
 
 type ParkingHandler interface {
-	GetExploreParkings(c echo.Context) error
-	GetPublicParkingDetails(c echo.Context) error
 	CreateParkingListing(c echo.Context) error
-	ListOwnerParkings(c echo.Context) error
-	GetOwnerParkingDetails(c echo.Context) error
+	ListExploreParking(c echo.Context) error
+	GetSpot(c echo.Context) error         // public, for any authorized user
+	ListFullParking(c echo.Context) error // private, only for owner
+	GetParking(c echo.Context) error      // private, only for owner
 	UpdateParkingDetails(c echo.Context) error
 	UpdateParkingLocation(c echo.Context) error
 	UpdateParkingPricing(c echo.Context) error
 	UpdateParkingRules(c echo.Context) error
-	PublishParking(c echo.Context) error
 	DeleteParking(c echo.Context) error
 }
 
@@ -198,21 +197,20 @@ func (r *Router) initParkingRoutes(api *echo.Group) {
 	g := api.Group("/parkings")
 
 	// Public
-	g.GET("", r.parkingHandler.GetExploreParkings)
-	g.GET("/:id", r.parkingHandler.GetPublicParkingDetails)
+	g.GET("", r.parkingHandler.ListExploreParking)
+	g.GET("/:id", r.parkingHandler.GetSpot)
 
 	// Protected (owner endpoints)
 	auth := g.Group("", middleware.JWTAuth(r.signingKey, r.logger))
 	auth.POST("", r.parkingHandler.CreateParkingListing)
 
 	owner := auth.Group("/owner")
-	owner.GET("", r.parkingHandler.ListOwnerParkings)
-	owner.GET("/:parking_id", r.parkingHandler.GetOwnerParkingDetails)
+	owner.GET("", r.parkingHandler.ListFullParking)
 	owner.PATCH("/:parking_id/details", r.parkingHandler.UpdateParkingDetails)
 	owner.PATCH("/:parking_id/location", r.parkingHandler.UpdateParkingLocation)
 	owner.PATCH("/:parking_id/pricing", r.parkingHandler.UpdateParkingPricing)
 	owner.PATCH("/:parking_id/rules", r.parkingHandler.UpdateParkingRules)
-	owner.PATCH("/:parking_id/publish", r.parkingHandler.PublishParking)
+	owner.DELETE("/:parking_id", r.parkingHandler.DeleteParking)
 }
 
 func (r *Router) initParkingPhotoRoutes(api *echo.Group) {

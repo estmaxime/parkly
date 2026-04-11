@@ -1,9 +1,19 @@
+create extension if not exists "pgcrypto";
+create extension if not exists "postgis";
 create type user_role as enum ('admin', 'parking_owner', 'normal_user');
 create type message_status as enum ('sent', 'delivered', 'read');
 create type spot_type as enum ('driveway', 'garage', 'street');
 create type vehicle_size as enum ('compact', 'suv', 'van');
 create type booking_status as enum ('pending', 'active', 'completed', 'cancelled');
-create type payment_status as enum ('pending', 'paid', 'failed', 'refunded');
+
+create table if not exists photos
+(
+    id           uuid primary key     default gen_random_uuid(),
+    storage_key  text        not null unique,
+    content_type text        not null,
+    created_at   timestamptz not null default now(),
+    deleted_at   timestamptz
+);
 
 create table users
 (
@@ -80,17 +90,6 @@ create table parkings
     constraint at_least_one_rate check (hourly_rate is not null or daily_rate is not null)
 );
 
-create table if not exists photos
-(
-    id           uuid primary key     default gen_random_uuid(),
-    storage_key  text        not null unique,
---     public_url   text,
-    content_type text        not null,
-    uploaded_by  uuid        references users (id) on delete set null,
-    created_at   timestamptz not null default now(),
-    deleted_at   timestamptz
-);
-
 create table if not exists parking_photos
 (
     id         uuid primary key default gen_random_uuid(),
@@ -99,41 +98,6 @@ create table if not exists parking_photos
     is_cover   boolean NOT NULL DEFAULT false,
     sort_order integer NOT NULL DEFAULT 0,
     UNIQUE (parking_id, sort_order)
-);
-
-CREATE INDEX IF NOT EXISTS idx_parking_photos_parking ON parking_photos (parking_id);
-CREATE INDEX IF NOT EXISTS idx_parking_photos_photo ON parking_photos (photo_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_parking_cover
-    ON parking_photos (parking_id)
-    WHERE (is_cover = true);
-
-CREATE INDEX IF NOT EXISTS idx_photos_not_deleted ON photos (id) WHERE deleted_at IS NULL;
-
--- CREATE TABLE orders
--- (
---     id                         uuid PRIMARY KEY,
---     user_id                    uuid        NOT NULL,
---     amount_cents               bigint      NOT NULL,
---     currency                   text        NOT NULL,
---     status                     text        NOT NULL,
---     stripe_customer_id         text,
---     stripe_checkout_session_id text,
---     stripe_payment_intent_id   text,
---     paid_at                    timestamptz,
---     created_at                 timestamptz NOT NULL DEFAULT now(),
---     updated_at                 timestamptz NOT NULL DEFAULT now()
--- );
---
--- CREATE INDEX ON orders (stripe_payment_intent_id);
--- CREATE INDEX ON orders (stripe_checkout_session_id);
-
-CREATE TABLE stripe_events
-(
-    id           text PRIMARY KEY,
-    type         text        NOT NULL,
-    payload      jsonb       NOT NULL,
-    received_at  timestamptz NOT NULL DEFAULT now(),
-    processed_at timestamptz
 );
 
 create table reviews
@@ -197,7 +161,6 @@ create index index_conversations_user1 on conversations (user1_id);
 create index index_conversations_user2 on conversations (user2_id);
 create index index_messages_conversation_sent on messages (conversation_id, sent_at);
 create index index_messages_sender on messages (sender_id);
-create unique index index_parking_photos_one_cover on parking_photos (parking_id) where (is_cover = true);
 create index index_parking_owner on parkings (owner_id);
 create index index_parking_photos_parking on parking_photos (parking_id);
 create index index_reviews_parking on reviews (parking_id);
@@ -209,4 +172,9 @@ create index index_bookings_times on bookings (start_time, end_time);
 create index index_sessions_user on sessions (user_id);
 create index index_sessions_hash on sessions (token_hash);
 create index index_sessions_user_device on sessions (user_id, device_id);
+create index if not exists idx_parking_photos_photo on parking_photos (photo_id);
+create index if not exists idx_photos_not_deleted on photos (id) where deleted_at is null;
 create index index_oauth_providers_user on oauth_providers (user_id);
+create unique index if not exists uq_parking_cover_active
+    on parking_photos (parking_id)
+    where (is_cover = true);

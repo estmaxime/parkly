@@ -7,21 +7,15 @@ import (
 )
 
 type Photo struct {
-	ID         uuid.UUID
-	UploadedBy UserID
-	//PublicURL   url.URL
+	ID          uuid.UUID
 	ContentType string
 	StorageKey  string
 	CreatedAt   time.Time
 }
 
-func NewPhoto(userID UserID,
-	//publicURL url.URL,
-	contentType string, storageKey string) (*Photo, error) {
+func NewPhoto(contentType string, storageKey string) (*Photo, error) {
 	photo := &Photo{
-		ID:         uuid.New(),
-		UploadedBy: userID,
-		//PublicURL:   publicURL,
+		ID:          uuid.New(),
 		StorageKey:  storageKey,
 		ContentType: contentType,
 		CreatedAt:   time.Now(),
@@ -42,12 +36,6 @@ func (p *Photo) validate() error {
 		"image/webp": true,
 	}
 
-	if p.UploadedBy.UUID() == uuid.Nil {
-		return errs.ErrInvalidUploader
-	}
-	//if p.PublicURL.String() == "" {
-	//	return errs.ErrInvalidPublicURL
-	//}
 	if !contentTypes[p.ContentType] {
 		return errs.ErrUnsupportedContentType
 	}
