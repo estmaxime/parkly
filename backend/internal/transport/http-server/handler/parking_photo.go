@@ -63,6 +63,7 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	if err != nil {
 		return handleError(c, err, logging)
 	}
+	logging.Info("parking photo added", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photo.ID.String()))
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking photo added", response.ParkingPhotoFromEntity(photo)))
 }
 
@@ -86,6 +87,7 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 		return handleError(c, err, logging)
 	}
 
+	logging.Info("parking photo upload url created", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo upload url created", response.ParkingPhotoUploadURLResponse{PhotoID: photoID.String(), UploadURL: uploadURL}))
 }
 
@@ -113,6 +115,7 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	if err != nil {
 		return handleError(c, err, logging)
 	}
+	logging.Info("parking photo upload confirmed", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo upload confirmed", response.ParkingPhotoFromEntity(photo)))
 }
 
@@ -127,6 +130,7 @@ func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	if err != nil {
 		return handleError(c, err, logging)
 	}
+	logging.Info("parking photo download url created", zap.String("photo_id", photoID.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: photoID.String(), DownloadURL: downloadURL}))
 }
 
@@ -153,6 +157,7 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	if err = h.service.UpdatePhoto(c.Request().Context(), parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
 		return handleError(c, err, logging)
 	}
+	logging.Info("parking photo updated", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo updated", nil))
 }
 
@@ -179,6 +184,7 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	if err = h.service.DeletePhoto(c.Request().Context(), parkingID, photoID); err != nil {
 		return handleError(c, err, logging)
 	}
+	logging.Info("parking photo deleted", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo deleted", nil))
 }
 
@@ -195,6 +201,7 @@ func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	}
 	defer body.Close()
 
+	logging.Info("streaming parking photo file", zap.String("photo_id", photoID.String()))
 	return c.Stream(http.StatusOK, contentType, body)
 }
 
@@ -225,5 +232,6 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	if err = h.service.ReorderPhotos(c.Request().Context(), parkingID, photoIDs); err != nil {
 		return handleError(c, err, logging)
 	}
+	logging.Info("parking photos reordered", zap.String("parking_id", parkingID.String()), zap.Int("count", len(photoIDs)))
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photos reordered", nil))
 }

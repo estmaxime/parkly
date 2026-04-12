@@ -9,15 +9,16 @@ import (
 )
 
 type UserDTO struct {
-	ID        uuid.UUID           `db:"id"`
-	Email     string              `db:"email"`
-	Password  string              `db:"password"`
-	FirstName string              `db:"first_name"`
-	LastName  string              `db:"last_name"`
-	Role      string              `db:"role"`
-	PhotoID   sql.Null[uuid.UUID] `db:"avatar"`
-	CreatedAt time.Time           `db:"created_at"`
-	UpdatedAt time.Time           `db:"updated_at"`
+	ID               uuid.UUID           `db:"id"`
+	Email            string              `db:"email"`
+	Password         string              `db:"password"`
+	FirstName        string              `db:"first_name"`
+	LastName         string              `db:"last_name"`
+	Role             string              `db:"role"`
+	PhotoID          sql.Null[uuid.UUID] `db:"avatar"`
+	StripeCustomerID *string             `db:"stripe_customer_id"`
+	CreatedAt        time.Time           `db:"created_at"`
+	UpdatedAt        time.Time           `db:"updated_at"`
 }
 
 type UserFilterDTO struct {
@@ -32,15 +33,16 @@ func FromUserEntity(u *entity.User) *UserDTO {
 	}
 
 	return &UserDTO{
-		ID:        u.ID.UUID(),
-		Email:     u.Email,
-		Password:  u.Password,
-		FirstName: u.Firstname,
-		LastName:  u.Lastname,
-		Role:      u.Role.String(),
-		PhotoID:   sql.Null[uuid.UUID]{Valid: u.PhotoID != nil && u.PhotoID != &uuid.Nil, V: photoID},
-		CreatedAt: u.CreatedAt,
-		UpdatedAt: u.UpdatedAt,
+		ID:               u.ID.UUID(),
+		Email:            u.Email,
+		Password:         u.Password,
+		FirstName:        u.Firstname,
+		LastName:         u.Lastname,
+		Role:             u.Role.String(),
+		PhotoID:          sql.Null[uuid.UUID]{Valid: u.PhotoID != nil && u.PhotoID != &uuid.Nil, V: photoID},
+		StripeCustomerID: u.StripeCustomerID,
+		CreatedAt:        u.CreatedAt,
+		UpdatedAt:        u.UpdatedAt,
 	}
 }
 
@@ -56,15 +58,16 @@ func (u *UserDTO) ToEntity() (*entity.User, error) {
 	}
 
 	return &entity.User{
-		ID:        entity.UserID(u.ID),
-		Email:     u.Email,
-		Password:  u.Password,
-		Firstname: u.FirstName,
-		Role:      role,
-		Lastname:  u.LastName,
-		PhotoID:   photoID,
-		CreatedAt: u.CreatedAt,
-		UpdatedAt: u.UpdatedAt,
+		ID:               entity.UserID(u.ID),
+		Email:            u.Email,
+		Password:         u.Password,
+		Firstname:        u.FirstName,
+		Role:             role,
+		Lastname:         u.LastName,
+		PhotoID:          photoID,
+		StripeCustomerID: u.StripeCustomerID,
+		CreatedAt:        u.CreatedAt,
+		UpdatedAt:        u.UpdatedAt,
 	}, nil
 }
 

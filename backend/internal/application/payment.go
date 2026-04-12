@@ -2,143 +2,172 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"time"
 
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/pkg/payment"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
+	pkgpayment "github.com/PureTeamLead/parkly/pkg/payment"
+	stripepkg "github.com/PureTeamLead/parkly/pkg/payment/stripe"
 	"github.com/google/uuid"
 )
 
-type Payment struct {
-	ID                    uuid.UUID
-	UserID                uuid.UUID
-	SpotID                *uuid.UUID
-	Status                string
-	StripePaymentIntentID *string
-	PriceCents            int64
-	CreatedAt             time.Time
+type UserPaymentRepository interface {
+	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
+	UpdateStripeID(ctx context.Context, userID entity.UserID, customerID string) error
 }
 
-type CustomerRepository interface {
-	SaveCustomer(ctx context.Context, userID, customerID string) error
-	GetCustomerByID(ctx context.Context, userID string) (string, error)
-}
-
-type PaymentEventRepository interface {
+type PaymentRepository interface {
+	CreatePayment(ctx context.Context, payment *appdto.Payment) error
+	GetPaymentByID(ctx context.Context, id uuid.UUID) (*appdto.Payment, error)
+	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*appdto.Payment, error)
+	GetByUserID(ctx context.Context, userID uuid.UUID) ([]*appdto.Payment, error)
+	GetByStripePaymentIntentID(ctx context.Context, intentID string) (*appdto.Payment, error)
+	ChangeStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error
 	AddEvent(ctx context.Context, eventType string, eventID string) error
 	GetEvent(ctx context.Context, eventID string) (bool, error)
 }
 
-type PaymentRepository interface {
-	CreatePayment(ctx context.Context, payment *Payment) error
-	GetPaymentByID(ctx context.Context, id uuid.UUID) (*Payment, error)
-	UpdatePaymentStatus(ctx context.Context, id uuid.UUID, status string) error
-}
-
 type PaymentService struct {
-	gateway      payment.Service
-	customers    CustomerRepository
-	payments     PaymentRepository
-	paymentEvent PaymentEventRepository
+	gateway  pkgpayment.Service
+	users    UserPaymentRepository
+	payments PaymentRepository
 }
 
-func NewPaymentService(gateway payment.Service, customers CustomerRepository, payments PaymentRepository, paymentEvent PaymentEventRepository) *PaymentService {
+func NewPaymentService(
+	gateway pkgpayment.Service,
+	users UserPaymentRepository,
+	payments PaymentRepository,
+) *PaymentService {
 	return &PaymentService{
-		gateway:      gateway,
-		customers:    customers,
-		payments:     payments,
-		paymentEvent: paymentEvent,
+		gateway:  gateway,
+		users:    users,
+		payments: payments,
 	}
 }
 
-func (s *PaymentService) SaveCustomer(ctx context.Context, userID uuid.UUID, customerID string) error {
-	if customerID == "" {
-		return errs.ErrValidationFailed("customer id must not be empty")
+func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error) {
+	const op = "PaymentService.CreatePayment"
+
+	if amountCents <= 0 {
+		return nil, errs.ErrValidationFailed("payment amount must be positive")
 	}
-	if err := s.customers.SaveCustomer(ctx, userID.String(), customerID); err != nil {
-		return errs.ErrInternal("failed to save stripe customer", err)
+	if currency == "" {
+		return nil, errs.ErrValidationFailed("currency is required")
 	}
+
+	user, err := s.users.GetByID(ctx, entity.UserID(userID))
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	customerID := ""
+	if user.StripeCustomerID != nil && *user.StripeCustomerID != "" {
+		customerID = *user.StripeCustomerID
+	} else {
+		cid, createErr := s.gateway.CreateCustomer(ctx, user.Email, userID.String())
+		if createErr != nil {
+			return nil, errs.ErrInternal(fmt.Sprintf("%s: create stripe customer", op), createErr)
+		}
+		if saveErr := s.users.UpdateStripeID(ctx, entity.UserID(userID), cid); saveErr != nil {
+			return nil, errs.ErrInternal(fmt.Sprintf("%s: save stripe customer id", op), saveErr)
+		}
+		customerID = cid
+	}
+
+	result, err := s.gateway.CreatePaymentIntent(ctx, customerID, amountCents, currency)
+	if err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: create payment intent", op), err)
+	}
+
+	record := &appdto.Payment{
+		ID:                    uuid.New(),
+		UserID:                userID,
+		SpotID:                parkingID,
+		Status:                string(entity.PaymentStatusPending),
+		StripePaymentIntentID: &result.IntentID,
+		PriceCents:            amountCents,
+		CreatedAt:             time.Now(),
+	}
+
+	if err = s.payments.CreatePayment(ctx, record); err != nil {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: persist payment", op), err)
+	}
+
+	return &appdto.CreatePaymentResponse{
+		PaymentID:    record.ID,
+		IntentID:     result.IntentID,
+		ClientSecret: result.ClientSecret,
+		EphemeralKey: result.EphemeralKey,
+		CustomerID:   result.CustomerID,
+	}, nil
+}
+
+func (s *PaymentService) GetPayment(ctx context.Context, paymentID uuid.UUID) (*appdto.Payment, error) {
+	record, err := s.payments.GetPaymentByID(ctx, paymentID)
+	if err != nil {
+		if errors.Is(err, repoerrs.ErrPaymentNotFound) {
+			return nil, errs.ErrPaymentNotFound("payment not found")
+		}
+		return nil, errs.ErrInternal("failed to retrieve payment", err)
+	}
+	return record, nil
+}
+
+func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error {
+	const op = "PaymentService.HandleWebhookEvent"
+
+	event, err := s.gateway.ParseWebhookEvent(payload, signature)
+	if err != nil {
+		return errs.ErrValidationFailed(fmt.Sprintf("%s: invalid webhook signature", op))
+	}
+
+	seen, err := s.payments.GetEvent(ctx, event.ID)
+	if err != nil {
+		return errs.ErrInternal("failed to check event dedup", err)
+	}
+	if seen {
+		return nil
+	}
+
+	if err = s.payments.AddEvent(ctx, event.Type, event.ID); err != nil {
+		return errs.ErrInternal("failed to record webhook event", err)
+	}
+
+	if event.IntentID == "" {
+		log.Println("webhook event does not have intent id", event.ID)
+		return nil
+	}
+
+	payment, err := s.payments.GetByStripePaymentIntentID(ctx, event.IntentID)
+	if err != nil {
+		if errors.Is(err, repoerrs.ErrPaymentNotFound) {
+			log.Println("payment not found for intent id", event.IntentID)
+			return nil
+		}
+		return errs.ErrInternal("failed to retrieve payment by intent id", err)
+	}
+
+	log.Println("handling webhook event", event.Type, "for payment", payment.ID)
+	switch event.Type {
+	case stripepkg.EventPaymentIntentSucceeded:
+		return s.setStatus(ctx, payment.ID, entity.PaymentStatusPaid)
+	case stripepkg.EventPaymentIntentPaymentFailed:
+		return s.setStatus(ctx, payment.ID, entity.PaymentStatusFailed)
+	case stripepkg.EventPaymentIntentCanceled:
+		return s.setStatus(ctx, payment.ID, entity.PaymentStatusCancelled)
+	}
+
 	return nil
 }
 
-func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, spotID *uuid.UUID, amountCents int64, currency string) (*Payment, string, error) {
-	if amountCents <= 0 {
-		return nil, "", errs.ErrValidationFailed("payment amount must be greater than zero")
+func (s *PaymentService) setStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error {
+	if err := s.payments.ChangeStatus(ctx, id, status); err != nil {
+		return errs.ErrInternal("failed to update payment status", err)
 	}
-	if currency == "" {
-		return nil, "", errs.ErrValidationFailed("currency must not be empty")
-	}
-
-	intentID, err := s.gateway.CreatePaymentIntent(float64(amountCents), currency)
-	if err != nil {
-		return nil, "", errs.ErrInternal("failed to create payment intent", err)
-	}
-
-	status := "pending"
-	now := time.Now()
-	paymentRecord := &Payment{
-		ID:                    uuid.New(),
-		UserID:                userID,
-		SpotID:                spotID,
-		Status:                status,
-		StripePaymentIntentID: &intentID,
-		PriceCents:            amountCents,
-		CreatedAt:             now,
-	}
-
-	if err = s.payments.CreatePayment(ctx, paymentRecord); err != nil {
-		return nil, "", errs.ErrInternal("failed to persist payment", err)
-	}
-
-	return paymentRecord, intentID, nil
-}
-
-func (s *PaymentService) GetPayment(ctx context.Context, paymentID uuid.UUID) (*Payment, error) {
-	p, err := s.payments.GetPaymentByID(ctx, paymentID)
-	if err != nil {
-		return nil, errs.ErrInternal("failed to load payment", err)
-	}
-	return p, nil
-}
-
-func (s *PaymentService) SyncPaymentStatus(ctx context.Context, paymentID uuid.UUID) (string, error) {
-	p, err := s.payments.GetPaymentByID(ctx, paymentID)
-	if err != nil {
-		return "", errs.ErrInternal("failed to load payment", err)
-	}
-	if p.StripePaymentIntentID == nil || *p.StripePaymentIntentID == "" {
-		return "", errs.ErrValidationFailed("payment does not have a stripe payment intent id")
-	}
-
-	status, err := s.gateway.GetPaymentStatus(*p.StripePaymentIntentID)
-	if err != nil {
-		return "", errs.ErrInternal("failed to read payment status from gateway", err)
-	}
-	if status != p.Status {
-		if err = s.payments.UpdatePaymentStatus(ctx, paymentID, status); err != nil {
-			return "", errs.ErrInternal("failed to update payment status", err)
-		}
-	}
-
-	return status, nil
-}
-
-func (s *PaymentService) RecordWebhookEvent(ctx context.Context, eventType, eventID string) (bool, error) {
-	if eventType == "" || eventID == "" {
-		return false, errs.ErrValidationFailed("event_type and event_id are required")
-	}
-
-	seen, err := s.paymentEvent.GetEvent(ctx, eventID)
-	if err != nil {
-		return false, errs.ErrInternal("failed to check webhook dedupe state", err)
-	}
-	if seen {
-		return false, nil
-	}
-
-	if err = s.paymentEvent.AddEvent(ctx, eventType, eventID); err != nil {
-		return false, errs.ErrInternal(fmt.Sprintf("failed to store webhook event %s", eventID), err)
-	}
-	return true, nil
+	return nil
 }

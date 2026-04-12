@@ -8,14 +8,15 @@ import (
 )
 
 type User struct {
-	ID        uuid.UUID
-	Firstname string
-	Lastname  string
-	Email     string
-	Role      string
-	PhotoID   *uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID               uuid.UUID
+	Firstname        string
+	Lastname         string
+	Email            string
+	Role             string
+	PhotoID          *uuid.UUID
+	StripeCustomerID *string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func UserEntityToDTO(user *entity.User) *User {
@@ -24,13 +25,14 @@ func UserEntityToDTO(user *entity.User) *User {
 	}
 
 	return &User{
-		ID:        user.ID.UUID(),
-		Firstname: user.Firstname,
-		Lastname:  user.Lastname,
-		Email:     user.Email,
-		Role:      user.Role.String(),
-		PhotoID:   user.PhotoID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
+		ID:               user.ID.UUID(),
+		Firstname:        user.Firstname,
+		Lastname:         user.Lastname,
+		Email:            user.Email,
+		Role:             user.Role.String(),
+		PhotoID:          user.PhotoID,
+		StripeCustomerID: user.StripeCustomerID,
+		CreatedAt:        user.CreatedAt,
+		UpdatedAt:        user.UpdatedAt,
 	}
 }

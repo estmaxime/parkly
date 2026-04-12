@@ -80,6 +80,20 @@ const (
 	cleanColumn           = "clean"
 )
 
+// Chat domain
+const (
+	conversationTable  = "conversations"
+	user1IDColumn      = "user1_id"
+	user2IDColumn      = "user2_id"
+	messageTable       = "messages"
+	senderIDColumn     = "sender_id"
+	contentColumn      = "content"
+	sentAtColumn       = "sent_at"
+	isEditedColumn     = "is_edited"
+	editedAtColumn     = "edited_at"
+	conversationIDColumn = "conversation_id"
+)
+
 // Parking domain
 const parkingTable = "parkings"
 

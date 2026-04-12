@@ -432,6 +432,7 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 		return handleError(c, err, logging)
 	}
 
+	logging.Info("avatar upload url created", zap.String("user_id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload url created", response.AvatarUploadURLResponse{UploadURL: uploadURL}))
 }
 
@@ -458,6 +459,7 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 		return handleError(c, err, logging)
 	}
 
+	logging.Info("avatar upload confirmed", zap.String("user_id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload confirmed", nil))
 }
 
@@ -477,6 +479,7 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 		return handleError(c, err, logging)
 	}
 
+	logging.Info("avatar download url created", zap.String("user_id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
 }
 
@@ -521,6 +524,7 @@ func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 	}
 	defer body.Close()
 
+	logging.Info("streaming avatar file", zap.String("user_id", id.String()))
 	return c.Stream(http.StatusOK, contentType, body)
 }
 

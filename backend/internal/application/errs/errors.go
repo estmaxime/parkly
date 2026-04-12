@@ -113,3 +113,35 @@ func ErrReviewNotFound(msg string) *AppError {
 func ErrPhotoNotFound(msg string) *AppError {
 	return NewAppError(msg, ErrorPhotoNotFound, nil)
 }
+
+func ErrPaymentNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorPaymentNotFound, nil)
+}
+
+func ErrConversationNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorConversationNotFound, nil)
+}
+
+func ErrMessageNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorMessageNotFound, nil)
+}
+
+func ErrNotParticipant(msg string) *AppError {
+	return NewAppError(msg, ErrorNotParticipant, nil)
+}
+
+func ErrNotMessageSender(msg string) *AppError {
+	return NewAppError(msg, ErrorNotMessageSender, nil)
+}
+
+func ErrEmptyContent(msg string) *AppError {
+	return NewAppError(msg, ErrorEmptyContent, nil)
+}
+
+func ErrContentTooLong(msg string) *AppError {
+	return NewAppError(msg, ErrorContentTooLong, nil)
+}
+
+func ErrSelfConversation(msg string) *AppError {
+	return NewAppError(msg, ErrorSelfConversation, nil)
+}

@@ -34,6 +34,17 @@ var (
 	ErrorReviewNotFound                     = errors.New("review not found")
 	ErrorPhotoNotFound                      = errors.New("photo not found")
 
+	ErrorPaymentNotFound = errors.New("payment not found")
+
+	// chat errs
+	ErrorConversationNotFound = errors.New("conversation not found")
+	ErrorMessageNotFound      = errors.New("message not found")
+	ErrorNotParticipant       = errors.New("user is not a participant in this conversation")
+	ErrorNotMessageSender     = errors.New("user is not the sender of this message")
+	ErrorEmptyContent         = errors.New("message content cannot be empty")
+	ErrorContentTooLong       = errors.New("message content is too long")
+	ErrorSelfConversation     = errors.New("cannot start a conversation with yourself")
+
 	// server errs
 
 	ErrorInternal = errors.New("internal server error")
