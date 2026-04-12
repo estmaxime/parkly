@@ -1,3 +1,0 @@
--- PostgreSQL does not support removing values from an enum type.
--- To roll back, recreate the type without 'cancelled' and update all dependent columns.
--- This migration is intentionally a no-op down migration.

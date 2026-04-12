@@ -6,7 +6,6 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
 )
@@ -14,7 +13,10 @@ import (
 type ConversationRepository interface {
 	GetOrCreate(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Conversation, error)
+	GetByIDForUser(ctx context.Context, convID, userID uuid.UUID) (*aggregate.Conversation, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
+	DeleteInbox(ctx context.Context, userID uuid.UUID) error
+	DeleteByID(ctx context.Context, convID uuid.UUID) error
 }
 
 type ConversationCache interface {
@@ -57,20 +59,19 @@ func (s *ConversationService) GetOrCreate(ctx context.Context, senderID, recipie
 // GetConversation returns a conversation by ID. Returns ErrNotParticipant if the
 // requester is not a member of the conversation.
 func (s *ConversationService) GetConversation(ctx context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-	conv, err := s.getConversation(ctx, convID)
+	conv, err := s.repo.GetByIDForUser(ctx, convID, requesterID)
 	if err != nil {
-		return nil, err
-	}
-
-	if !conv.IsParticipant(entity.UserID(requesterID)) {
-		return nil, errs.ErrNotParticipant("you are not a participant in this conversation")
+		if errors.Is(err, repoerrs.ErrConversationNotFound) {
+			return nil, errs.ErrConversationNotFound("conversation not found")
+		}
+		return nil, errs.ErrInternal("failed to fetch conversation", err)
 	}
 
 	return conv, nil
 }
 
 // GetInbox returns the paginated list of conversations for a user, ordered by
-// most recently updated. Only the first page (offset == 0) is cached.
+// most recently updated.
 func (s *ConversationService) GetInbox(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error) {
 	if offset == 0 {
 		if cached, err := s.cache.GetInbox(ctx, userID); err == nil {
@@ -87,6 +88,29 @@ func (s *ConversationService) GetInbox(ctx context.Context, userID uuid.UUID, li
 		_ = s.cache.SetInbox(ctx, userID, convs)
 	}
 	return convs, nil
+}
+
+// DeleteInbox soft-deletes all conversations for a user.
+func (s *ConversationService) DeleteInbox(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.DeleteInbox(ctx, userID); err != nil {
+		return errs.MapRepoError(err)
+	}
+	return s.cache.InvalidateInbox(ctx, userID)
+}
+
+// DeleteConversation marks a conversation deleted for both participants.
+func (s *ConversationService) DeleteConversation(ctx context.Context, convID uuid.UUID) error {
+	conv, err := s.getConversation(ctx, convID)
+	if err != nil {
+		return err
+	}
+
+	if err = s.repo.DeleteByID(ctx, convID); err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
+	return nil
 }
 
 // getConversation is an internal helper: tries cache first, falls back to DB.

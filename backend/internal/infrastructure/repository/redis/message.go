@@ -13,18 +13,10 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
-// Key layout:
-//   msg:{id}                         → JSON Message           TTL = msgTTL
-//   conv:messages:{convID}           → ZSET score=sentAtMs    TTL = msgTTL
-//                                        member=messageID
-//   conv:unread:{convID}:{readerID}  → integer counter        TTL = msgTTL
-//
-// The ZSET stores only message IDs (not full blobs) as members.
-// Individual message data lives in msg:{id} keys so edits only touch one key.
 const (
-	msgKeyPrefix        = "msg:"
-	convMessagesPrefix  = "conv:messages:"
-	convUnreadPrefix    = "conv:unread:"
+	msgKeyPrefix       = "msg:"
+	convMessagesPrefix = "conv:messages:"
+	convUnreadPrefix   = "conv:unread:"
 
 	// maxCachedMessagesPerConv is the maximum number of message IDs kept
 	// in the per-conversation sorted set. Oldest entries are trimmed on write.
@@ -61,7 +53,7 @@ func (r *MessageRepository) AddMessage(ctx context.Context, msg *aggregate.Messa
 	pipe.ZAdd(ctx, zsetKey, goredis.Z{Score: score, Member: msgID})
 	// Keep only the most recent maxCachedMessagesPerConv entries.
 	// ZREMRANGEBYRANK 0 -(N+1) removes everything below the Nth from the top.
-	pipe.ZRemRangeByRank(ctx, zsetKey, 0, -(maxCachedMessagesPerConv+1))
+	pipe.ZRemRangeByRank(ctx, zsetKey, 0, -(maxCachedMessagesPerConv + 1))
 	pipe.Expire(ctx, zsetKey, r.msgTTL)
 
 	if _, err = pipe.Exec(ctx); err != nil {
@@ -90,12 +82,11 @@ func (r *MessageRepository) GetMessages(ctx context.Context, convID uuid.UUID, l
 
 	zsetKey := convMessagesKey(convID.String())
 
-	// Use a pipeline to check existence and fetch the ID range in one round trip.
 	pipe := r.rds.Pipeline()
 	existsCmd := pipe.Exists(ctx, zsetKey)
 	start := int64(offset)
 	stop := int64(offset+limit) - 1
-	rangeCmd := pipe.ZRevRange(ctx, zsetKey, start, stop)
+	rangeCmd := pipe.ZRangeArgs(ctx, goredis.ZRangeArgs{Key: zsetKey, Start: start, Stop: stop})
 
 	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, goredis.Nil) {
 		return nil, fmt.Errorf("%s: pipeline exec: %w", op, err)
@@ -111,7 +102,6 @@ func (r *MessageRepository) GetMessages(ctx context.Context, convID uuid.UUID, l
 		return []*aggregate.Message{}, nil
 	}
 
-	// Batch-fetch all msg:{id} keys in a single pipeline to avoid N round trips.
 	return r.fetchMessagesByIDs(ctx, op, ids)
 }
 
