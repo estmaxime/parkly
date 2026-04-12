@@ -49,7 +49,8 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorParkingPhotoNotFound),
 		errors.Is(root, errs.ErrorBookingNotFound),
 		errors.Is(root, errs.ErrorReviewNotFound),
-		errors.Is(root, errs.ErrorPhotoNotFound):
+		errors.Is(root, errs.ErrorPhotoNotFound),
+		errors.Is(root, errs.ErrorPaymentNotFound):
 		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorEmailAlreadyExists),
 		errors.Is(root, errs.ErrorReviewAlreadyExists),

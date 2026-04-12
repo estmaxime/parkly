@@ -27,3 +27,13 @@ func (p *Payment) ScanDest() []any {
 		&p.CreatedAt,
 	}
 }
+
+type StripeEvent struct {
+	StripeEventID string
+	EventType     string
+	ProcessedAt   time.Time
+}
+
+func (e *StripeEvent) ScanDest() []any {
+	return []any{&e.StripeEventID, &e.EventType, &e.ProcessedAt}
+}

@@ -31,6 +31,12 @@ func MapRepoError(err error) *AppError {
 		return ErrReviewNotFound("the review with the specified ID does not exist")
 	case errors.Is(err, errs.ErrPhotoNotFound):
 		return ErrPhotoNotFound("the photo with the specified ID does not exist")
+	case errors.Is(err, errs.ErrPaymentNotFound):
+		return ErrPaymentNotFound("the payment with the specified ID does not exist")
+	case errors.Is(err, errs.ErrConversationNotFound):
+		return ErrConversationNotFound("the conversation with the specified ID does not exist")
+	case errors.Is(err, errs.ErrMessageNotFound):
+		return ErrMessageNotFound("the message with the specified ID does not exist")
 	default:
 		return ErrInternal(
 			"an unexpected error occurred while processing the request",

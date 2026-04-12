@@ -61,7 +61,7 @@ func (u *UserRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 	var userDTO dto.UserDTO
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, photoIDColumn,
+			emailColumn, roleColumn, photoIDColumn, "stripe_customer_id",
 			createdAtColumn, updatedAtColumn).
 		From(userTable).
 		Where(sq.Eq{"id": userID.UUID()}).
@@ -74,7 +74,7 @@ func (u *UserRepository) GetByID(ctx context.Context, userID entity.UserID) (*en
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
+		&userDTO.PhotoID, &userDTO.StripeCustomerID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
@@ -116,7 +116,7 @@ func (u *UserRepository) GetAll(ctx context.Context, filter *application.UserFil
 
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, photoIDColumn,
+			emailColumn, roleColumn, photoIDColumn, "stripe_customer_id",
 			createdAtColumn, updatedAtColumn).
 		From(userTable).
 		Where(where).
@@ -141,7 +141,7 @@ func (u *UserRepository) GetAll(ctx context.Context, filter *application.UserFil
 		err = rows.Scan(
 			&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 			&userDTO.Password, &userDTO.Email, &userDTO.Role,
-			&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
+			&userDTO.PhotoID, &userDTO.StripeCustomerID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("%s: scan row: %w", op, err)
 		}
@@ -166,7 +166,7 @@ func (u *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	var userDTO dto.UserDTO
 	query, args, err := u.db.Builder.
 		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, photoIDColumn,
+			emailColumn, roleColumn, photoIDColumn, "stripe_customer_id",
 			createdAtColumn, updatedAtColumn).
 		From(userTable).
 		Where(sq.Eq{"email": email}).
@@ -179,7 +179,7 @@ func (u *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.
 	err = u.db.QueryRow(ctx, query, args...).Scan(
 		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
 		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.PhotoID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
+		&userDTO.PhotoID, &userDTO.StripeCustomerID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.ErrUserNotFound
@@ -315,6 +315,28 @@ func (u *UserRepository) GetAvatarPhoto(ctx context.Context, userID entity.UserI
 	}
 
 	return d.ToEntity()
+}
+
+func (u *UserRepository) UpdateStripeID(ctx context.Context, userID entity.UserID, stripeCustomerID string) error {
+	const op = "postgres.(UserRepository).UpdateStripeID"
+	query, args, err := u.db.Builder.
+		Update(userTable).
+		Set("stripe_customer_id", stripeCustomerID).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.And{sq.Eq{idColumn: userID.UUID()}, sq.Eq{deletedAtColumn: nil}}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	result, err := u.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+	if result.RowsAffected() == 0 {
+		return errs.ErrUserNotFound
+	}
+	return nil
 }
 
 func (u *UserRepository) UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error {

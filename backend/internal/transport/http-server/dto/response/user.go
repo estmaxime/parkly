@@ -12,14 +12,15 @@ type LoginResponse struct {
 }
 
 type User struct {
-	ID        string  `json:"id"`
-	Firstname string  `json:"firstname"`
-	Lastname  string  `json:"lastname"`
-	Email     string  `json:"email"`
-	Role      string  `json:"role"`
-	PhotoID   *string `json:"photo_id,omitempty"`
-	CreatedAt string  `json:"created_at"`
-	UpdatedAt string  `json:"updated_at"`
+	ID               string  `json:"id"`
+	Firstname        string  `json:"firstname"`
+	Lastname         string  `json:"lastname"`
+	Email            string  `json:"email"`
+	Role             string  `json:"role"`
+	PhotoID          *string `json:"photo_id,omitempty"`
+	StripeCustomerID *string `json:"stripe_customer_id,omitempty"`
+	CreatedAt        string  `json:"created_at"`
+	UpdatedAt        string  `json:"updated_at"`
 }
 
 type AvatarUploadURLResponse struct {
@@ -42,14 +43,15 @@ func UserFromApplication(user *appdto.User) *User {
 	}
 
 	return &User{
-		ID:        user.ID.String(),
-		Firstname: user.Firstname,
-		Lastname:  user.Lastname,
-		Email:     user.Email,
-		Role:      user.Role,
-		PhotoID:   photoID,
-		CreatedAt: user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt: user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		ID:               user.ID.String(),
+		Firstname:        user.Firstname,
+		Lastname:         user.Lastname,
+		Email:            user.Email,
+		Role:             user.Role,
+		PhotoID:          photoID,
+		StripeCustomerID: user.StripeCustomerID,
+		CreatedAt:        user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:        user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
 

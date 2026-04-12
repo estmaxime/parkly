@@ -2,6 +2,16 @@ package entity
 
 import "github.com/PureTeamLead/parkly/internal/domain/errs"
 
+type PaymentStatus string
+
+const (
+	PaymentStatusPending   PaymentStatus = "pending"
+	PaymentStatusPaid      PaymentStatus = "paid"
+	PaymentStatusFailed    PaymentStatus = "failed"
+	PaymentStatusRefunded  PaymentStatus = "refunded"
+	PaymentStatusCancelled PaymentStatus = "cancelled"
+)
+
 type SpotType string
 
 const (
@@ -25,6 +35,14 @@ const (
 	BookingStatusActive    BookingStatus = "active"
 	BookingStatusCompleted BookingStatus = "completed"
 	BookingStatusCancelled BookingStatus = "cancelled"
+)
+
+type MessageStatus string
+
+const (
+	MessageStatusSent      MessageStatus = "sent"
+	MessageStatusDelivered MessageStatus = "delivered"
+	MessageStatusRead      MessageStatus = "read"
 )
 
 type UserRole string

@@ -22,6 +22,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
 	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
+	stripeclient "github.com/PureTeamLead/parkly/pkg/payment/stripe"
 
 	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
@@ -101,6 +102,7 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoRepo := postgres.NewParkingPhotoRepository(store)
 	reviewRepo := postgres.NewReviewRepository(store)
 	bookingRepo := postgres.NewBookingRepository(store)
+	paymentRepo := postgres.NewPaymentRepository(store)
 
 	// Cache repositories
 	userCacheRepo := redisrepo.NewUserRepository(rds, cfg.CacheTTL.User)
@@ -124,6 +126,13 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, photoCacheRepo, s3Client)
 	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo, parkingCacheRepo)
 	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo, parkingCacheRepo)
+
+	var paymentHandler *handler.PaymentHandler
+	if cfg.Stripe.SecretKey != "" {
+		stripeClient := stripeclient.NewClient(ctx, &cfg.Stripe)
+		paymentService := application.NewPaymentService(stripeClient, userRepo, paymentRepo)
+		paymentHandler = handler.NewPaymentHandler(paymentService, l)
+	}
 
 	// Registration of admin user on startup
 	if err = registerAdmin(userService, userRepo, cfg, l); err != nil {
@@ -157,6 +166,7 @@ func InitApp(configPath string) (*App, error) {
 		parkingPhotoHandler,
 		reviewHandler,
 		bookingHandler,
+		paymentHandler,
 		v,
 		signingKey,
 		cfg.Swagger.Enabled,

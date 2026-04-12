@@ -3,10 +3,12 @@ package entity
 import "github.com/google/uuid"
 
 type (
-	UserID    uuid.UUID
-	ParkingID uuid.UUID
-	ReviewID  uuid.UUID
-	BookingID uuid.UUID
+	UserID         uuid.UUID
+	ParkingID      uuid.UUID
+	ReviewID       uuid.UUID
+	BookingID      uuid.UUID
+	ConversationID uuid.UUID
+	MessageID      uuid.UUID
 )
 
 func NewUserID() UserID {
@@ -57,6 +59,30 @@ func NewBookingIDFromString(s string) (BookingID, error) {
 	return BookingID(id), nil
 }
 
+func NewConversationID() ConversationID {
+	return ConversationID(uuid.New())
+}
+
+func NewMessageID() MessageID {
+	return MessageID(uuid.New())
+}
+
+func NewConversationIDFromString(s string) (ConversationID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return ConversationID(uuid.Nil), err
+	}
+	return ConversationID(id), nil
+}
+
+func NewMessageIDFromString(s string) (MessageID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return MessageID(uuid.Nil), err
+	}
+	return MessageID(id), nil
+}
+
 func (u UserID) String() string {
 	return uuid.UUID(u).String()
 }
@@ -87,4 +113,20 @@ func (r ReviewID) UUID() uuid.UUID {
 
 func (b BookingID) UUID() uuid.UUID {
 	return uuid.UUID(b)
+}
+
+func (c ConversationID) String() string {
+	return uuid.UUID(c).String()
+}
+
+func (m MessageID) String() string {
+	return uuid.UUID(m).String()
+}
+
+func (c ConversationID) UUID() uuid.UUID {
+	return uuid.UUID(c)
+}
+
+func (m MessageID) UUID() uuid.UUID {
+	return uuid.UUID(m)
 }

@@ -15,4 +15,8 @@ var (
 	ErrReviewAlreadyExists         = errors.New("review already exists for this user and parking")
 	ErrReviewNotFound              = errors.New("review not found")
 	ErrPhotoAlreadyExists          = errors.New("photo already exists for this parking listing with the same sort order")
+	ErrPaymentNotFound             = errors.New("payment not found")
+	ErrStripeEventNotFound         = errors.New("stripe event not found")
+	ErrConversationNotFound        = errors.New("conversation not found")
+	ErrMessageNotFound             = errors.New("message not found")
 )

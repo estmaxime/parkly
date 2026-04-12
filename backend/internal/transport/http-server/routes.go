@@ -66,6 +66,12 @@ type ReviewHandler interface {
 	DeleteReview(c echo.Context) error
 }
 
+type PaymentHandler interface {
+	CreatePayment(c echo.Context) error
+	GetPayment(c echo.Context) error
+	HandleWebhook(c echo.Context) error
+}
+
 type BookingHandler interface {
 	CreateBooking(c echo.Context) error
 	GetBookingByID(c echo.Context) error
@@ -81,6 +87,7 @@ type Router struct {
 	parkingHandler      ParkingHandler
 	parkingPhotoHandler ParkingPhotoHandler
 	bookingHandler      BookingHandler
+	paymentHandler      PaymentHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
@@ -107,6 +114,7 @@ func NewRouter(
 	parkingPhotoHandler ParkingPhotoHandler,
 	reviewHandler ReviewHandler,
 	bookingHandler BookingHandler,
+	paymentHandler PaymentHandler,
 	v validation.Validator,
 	signingKey []byte,
 	swaggerEnabled bool,
@@ -127,6 +135,7 @@ func NewRouter(
 		parkingPhotoHandler: parkingPhotoHandler,
 		reviewHandler:       reviewHandler,
 		bookingHandler:      bookingHandler,
+		paymentHandler:      paymentHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
 		openAPIDoc:          openAPIDoc,
@@ -163,6 +172,7 @@ func (r *Router) initRoutes() {
 	r.initReviewRoutes(api)
 	r.initSwaggerRoutes(api)
 	r.initBookingRoutes(api)
+	r.initPaymentRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -273,6 +283,14 @@ func (r *Router) initBookingRoutes(api *echo.Group) {
 	g.DELETE("/:id", r.bookingHandler.DeleteBooking)
 	g.PATCH("/:id/cancel", r.bookingHandler.CancelBooking)
 	g.PATCH("/:id/status", r.bookingHandler.ChangeBookingStatus)
+}
+
+func (r *Router) initPaymentRoutes(api *echo.Group) {
+	api.POST("/webhooks/stripe", r.paymentHandler.HandleWebhook)
+
+	g := api.Group("/payments", middleware.JWTAuth(r.signingKey, r.logger))
+	g.POST("", r.paymentHandler.CreatePayment)
+	g.GET("/:id", r.paymentHandler.GetPayment)
 }
 
 func (r *Router) initSwaggerRoutes(api *echo.Group) {

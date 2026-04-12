@@ -42,6 +42,7 @@ type UserRepository interface {
 	GetAvatarPhoto(ctx context.Context, userID entity.UserID) (*entity.Photo, error)
 	UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error
 	UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error
+	UpdateStripeID(ctx context.Context, userID entity.UserID, stripeCustomerID string) error
 	Delete(ctx context.Context, userID entity.UserID) error
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 }

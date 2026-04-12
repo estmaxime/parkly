@@ -8,6 +8,7 @@ import (
 	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
@@ -29,6 +30,7 @@ type Config struct {
 	CacheTTL             redisRepo.TTL              `yaml:"cache_ttl"             validate:"required"`
 	Swagger              httpserver.SwaggerConfig   `yaml:"swagger"`
 	Admin                AdminCreds                 `yaml:"admin"                 validate:"required"`
+	Stripe               stripe.Config              `yaml:"stripe"`
 }
 
 type GoogleOAuthConfig struct {

@@ -8,15 +8,16 @@ import (
 )
 
 type User struct {
-	ID        UserID
-	Firstname string
-	Lastname  string
-	Password  string
-	Email     string
-	PhotoID   *uuid.UUID
-	Role      UserRole
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID               UserID
+	Firstname        string
+	Lastname         string
+	Password         string
+	Email            string
+	PhotoID          *uuid.UUID
+	Role             UserRole
+	StripeCustomerID *string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func NewUser(firstname, lastname string, password string, email string, role UserRole) (*User, error) {
