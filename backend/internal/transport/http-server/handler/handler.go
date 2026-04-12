@@ -50,13 +50,17 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorBookingNotFound),
 		errors.Is(root, errs.ErrorReviewNotFound),
 		errors.Is(root, errs.ErrorPhotoNotFound),
-		errors.Is(root, errs.ErrorPaymentNotFound):
+		errors.Is(root, errs.ErrorPaymentNotFound),
+		errors.Is(root, errs.ErrorConversationNotFound),
+		errors.Is(root, errs.ErrorMessageNotFound):
 		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorEmailAlreadyExists),
 		errors.Is(root, errs.ErrorReviewAlreadyExists),
 		errors.Is(root, errs.ErrorPhotoAlreadyExists):
 		return http.StatusConflict, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorNotOwner):
+	case errors.Is(root, errs.ErrorNotOwner),
+		errors.Is(root, errs.ErrorNotParticipant),
+		errors.Is(root, errs.ErrorNotMessageSender):
 		return http.StatusForbidden, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorValidationFailed),
 		errors.Is(root, errs.ErrorMaxPhotosReached),
@@ -72,7 +76,10 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorInvalidParkingOvernightRemovalTime),
 		errors.Is(root, errs.ErrorInvalidLocation),
 		errors.Is(root, errs.ErrorInvalidVehicleSize),
-		errors.Is(root, errs.ErrorInvalidSpotType):
+		errors.Is(root, errs.ErrorInvalidSpotType),
+		errors.Is(root, errs.ErrorSelfConversation),
+		errors.Is(root, errs.ErrorEmptyContent),
+		errors.Is(root, errs.ErrorContentTooLong):
 		return http.StatusBadRequest, message, appErr.ServiceErr, clientErr
 	default:
 		msg := "internal server error"

@@ -1,4 +1,4 @@
-create type payment_status as enum ('pending', 'paid', 'failed', 'refunded');
+create type payment_status as enum ('pending', 'paid', 'failed', 'refunded', 'cancelled');
 
 alter table users
     add column stripe_customer_id varchar(255) unique;

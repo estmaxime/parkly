@@ -84,8 +84,7 @@ func (s *MessageService) SendMessage(ctx context.Context, convID, senderID uuid.
 }
 
 // GetMessages returns the paginated message history for a conversation,
-// newest-first. Reads from cache; falls back to Postgres on a cold cache and
-// warms the sorted-set with the fetched page.
+// newest-first.
 func (s *MessageService) GetMessages(ctx context.Context, convID, requesterID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error) {
 	if _, err := s.convs.GetConversation(ctx, convID, requesterID); err != nil {
 		return nil, err
@@ -96,7 +95,6 @@ func (s *MessageService) GetMessages(ctx context.Context, convID, requesterID uu
 		return msgs, nil
 	}
 
-	// Cache miss — fetch from Postgres and warm the sorted set.
 	msgs, err = s.repo.GetByConversationID(ctx, convID, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)

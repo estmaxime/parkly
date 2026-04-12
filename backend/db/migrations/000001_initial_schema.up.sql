@@ -36,6 +36,8 @@ create table conversations
     user2_id   uuid                     not null references users (id) on delete cascade,
     created_at timestamp with time zone not null default now(),
     updated_at timestamp with time zone not null default now(),
+    deleted_at_user1 timestamp with time zone,
+    deleted_at_user2 timestamp with time zone,
     constraint conversation_users_ordered check (user1_id < user2_id),
     constraint conversation_unique unique (user1_id, user2_id)
 );
@@ -178,3 +180,20 @@ create index index_oauth_providers_user on oauth_providers (user_id);
 create unique index if not exists uq_parking_cover_active
     on parking_photos (parking_id)
     where (is_cover = true);
+
+create or replace function delete_conversation_if_both_deleted()
+    returns trigger as $$
+begin
+    if NEW.deleted_at_user1 is not null and NEW.deleted_at_user2 is not null then
+        delete from conversations where id = NEW.id;
+    end if;
+
+    return NEW;
+end;
+$$ language plpgsql;
+
+create trigger trigger_cleanup_conversations
+    after update of deleted_at_user1, deleted_at_user2
+    on conversations
+    for each row
+execute function delete_conversation_if_both_deleted();

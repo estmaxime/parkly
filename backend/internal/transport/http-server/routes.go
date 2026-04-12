@@ -83,10 +83,19 @@ type BookingHandler interface {
 	ChangeBookingStatus(c echo.Context) error
 }
 
+type ChatHandler interface {
+	HandleWS(c echo.Context) error
+	GetInbox(c echo.Context) error
+	GetConversation(c echo.Context) error
+	SendMessage(c echo.Context) error
+	CreateConversation(c echo.Context) error
+}
+
 type Router struct {
 	parkingHandler      ParkingHandler
 	parkingPhotoHandler ParkingPhotoHandler
 	bookingHandler      BookingHandler
+	chatHandler         ChatHandler
 	paymentHandler      PaymentHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandler
@@ -114,6 +123,7 @@ func NewRouter(
 	parkingPhotoHandler ParkingPhotoHandler,
 	reviewHandler ReviewHandler,
 	bookingHandler BookingHandler,
+	chatHandler ChatHandler,
 	paymentHandler PaymentHandler,
 	v validation.Validator,
 	signingKey []byte,
@@ -135,6 +145,7 @@ func NewRouter(
 		parkingPhotoHandler: parkingPhotoHandler,
 		reviewHandler:       reviewHandler,
 		bookingHandler:      bookingHandler,
+		chatHandler:         chatHandler,
 		paymentHandler:      paymentHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
@@ -173,6 +184,7 @@ func (r *Router) initRoutes() {
 	r.initSwaggerRoutes(api)
 	r.initBookingRoutes(api)
 	r.initPaymentRoutes(api)
+	r.initChatRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -291,6 +303,19 @@ func (r *Router) initPaymentRoutes(api *echo.Group) {
 	g := api.Group("/payments", middleware.JWTAuth(r.signingKey, r.logger))
 	g.POST("", r.paymentHandler.CreatePayment)
 	g.GET("/:id", r.paymentHandler.GetPayment)
+}
+
+func (r *Router) initChatRoutes(api *echo.Group) {
+	if r.chatHandler == nil {
+		return
+	}
+
+	g := api.Group("/chat", middleware.JWTAuth(r.signingKey, r.logger))
+	g.GET("/ws", r.chatHandler.HandleWS)
+	g.GET("/inbox", r.chatHandler.GetInbox)
+	g.POST("/conversations", r.chatHandler.CreateConversation)
+	g.GET("/conversations/:conversation_id", r.chatHandler.GetConversation)
+	g.POST("/conversations/:conversation_id/messages", r.chatHandler.SendMessage)
 }
 
 func (r *Router) initSwaggerRoutes(api *echo.Group) {

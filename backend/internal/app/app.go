@@ -103,6 +103,8 @@ func InitApp(configPath string) (*App, error) {
 	reviewRepo := postgres.NewReviewRepository(store)
 	bookingRepo := postgres.NewBookingRepository(store)
 	paymentRepo := postgres.NewPaymentRepository(store)
+	conversationRepo := postgres.NewConversationRepository(store)
+	messageRepo := postgres.NewMessageRepository(store)
 
 	// Cache repositories
 	userCacheRepo := redisrepo.NewUserRepository(rds, cfg.CacheTTL.User)
@@ -110,6 +112,8 @@ func InitApp(configPath string) (*App, error) {
 	photoCacheRepo := redisrepo.NewParkingPhotoRepository(rds, cfg.CacheTTL.ParkingPhoto)
 	reviewCacheRepo := redisrepo.NewReviewRepository(rds, cfg.CacheTTL.Review)
 	bookingCacheRepo := redisrepo.NewBookingRepository(rds, cfg.CacheTTL.Booking)
+	conversationCacheRepo := redisrepo.NewConversationRepository(rds, cfg.CacheTTL.Conversation)
+	messageCacheRepo := redisrepo.NewMessageRepository(rds, cfg.CacheTTL.Message)
 
 	// Services
 	userService := application.NewUserService(
@@ -126,6 +130,8 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, photoCacheRepo, s3Client)
 	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo, parkingCacheRepo)
 	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo, parkingCacheRepo)
+	conversationService := application.NewConversationService(conversationRepo, conversationCacheRepo)
+	messageService := application.NewMessageService(messageRepo, messageCacheRepo, conversationService)
 
 	var paymentHandler *handler.PaymentHandler
 	if cfg.Stripe.SecretKey != "" {
@@ -148,6 +154,7 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoHandler := handler.NewParkingPhotoHandler(parkingPhotoService, l)
 	reviewHandler := handler.NewReviewHandler(reviewService, l)
 	bookingHandler := handler.NewBookingHandler(bookingService, l)
+	chatHandler := handler.NewChatHandler(conversationService, messageService, l)
 
 	var oauthHandler *handler.OAuthHandler
 	if cfg.GoogleOAuth.ClientID != "" {
@@ -166,6 +173,7 @@ func InitApp(configPath string) (*App, error) {
 		parkingPhotoHandler,
 		reviewHandler,
 		bookingHandler,
+		chatHandler,
 		paymentHandler,
 		v,
 		signingKey,
