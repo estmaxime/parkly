@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/PureTeamLead/parkly/internal/config"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/labstack/echo/v4"
@@ -11,17 +12,13 @@ import (
 	"google.golang.org/api/idtoken"
 )
 
-type OAuthHandlerConfig struct {
-	ClientID string `yaml:"client_id" env:"GOOGLE_CLIENT_ID" validate:"required"`
-}
-
 type OAuthHandler struct {
 	userService UserService
 	l           *zap.Logger
-	cfg         *OAuthHandlerConfig
+	cfg         *config.GoogleOAuthConfig
 }
 
-func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *OAuthHandlerConfig) *OAuthHandler {
+func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *config.GoogleOAuthConfig) *OAuthHandler {
 	return &OAuthHandler{
 		userService: userService,
 		l:           l,

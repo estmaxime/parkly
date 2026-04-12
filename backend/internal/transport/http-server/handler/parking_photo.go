@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
@@ -18,10 +19,12 @@ type ParkingPhotoService interface {
 	UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error)
 	UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (string, uuid.UUID, error)
 	ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error)
+	DownloadPhotoFile(ctx context.Context, photoID uuid.UUID) (io.ReadCloser, string, error)
 	DownloadPhotoURL(ctx context.Context, photoID uuid.UUID) (string, error)
 	UpdatePhoto(ctx context.Context, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
 	DeletePhoto(ctx context.Context, parkingID, photoID uuid.UUID) error
 	ReorderPhotos(ctx context.Context, parkingID uuid.UUID, photoIDs []uuid.UUID) error
+	BulkUploadPhotos(ctx context.Context, parkingID uuid.UUID, inputs []appdto.PhotoUploadInput) ([]*aggregate.ParkingPhoto, error)
 }
 
 type ParkingPhotoHandler struct {
@@ -179,6 +182,22 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo deleted", nil))
 }
 
+func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetParkingPhotoFile")
+	photoID, err := parseUUIDParam(c, "photo_id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid photo_id")
+	}
+
+	body, contentType, err := h.service.DownloadPhotoFile(c.Request().Context(), photoID)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+	defer body.Close()
+
+	return c.Stream(http.StatusOK, contentType, body)
+}
+
 func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ReorderParkingPhotos")
 	parkingID, err := parseUUIDParam(c, "parking_id")
@@ -208,4 +227,3 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photos reordered", nil))
 }
-

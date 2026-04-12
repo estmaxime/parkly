@@ -14,4 +14,6 @@ type ExploreParkingFilter struct {
 	PriceMax    *float64 // needed?
 	SortBy      string   // do the sort in sql query
 	Desc        bool
+	// OwnerView skips the cover-photo INNER JOIN so owners can see listings without photos.
+	OwnerView bool
 }

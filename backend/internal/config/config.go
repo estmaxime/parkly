@@ -7,7 +7,6 @@ import (
 
 	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -25,11 +24,15 @@ type Config struct {
 	SigningKey           string                     `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
 	AccessTokenDuration  time.Duration              `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
 	RefreshTokenDuration time.Duration              `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`
-	GoogleOAuth          handler.OAuthHandlerConfig `yaml:"google_oauth"          validate:"required"`
+	GoogleOAuth          GoogleOAuthConfig          `yaml:"google_oauth"          validate:"required"`
 	HTTP                 httpserver.ServerConfig    `yaml:"http_server"           validate:"required"`
 	CacheTTL             redisRepo.TTL              `yaml:"cache_ttl"             validate:"required"`
 	Swagger              httpserver.SwaggerConfig   `yaml:"swagger"`
 	Admin                AdminCreds                 `yaml:"admin"                 validate:"required"`
+}
+
+type GoogleOAuthConfig struct {
+	ClientID string `yaml:"client_id" env:"GOOGLE_CLIENT_ID" validate:"required"`
 }
 
 type AdminCreds struct {

@@ -18,10 +18,10 @@ type Login struct {
 }
 
 type GetAllUsers struct {
-	Limit  uint64  `query:"limit"  validate:"required,gte=1"`
-	Offset uint64  `query:"offset" validate:"gte=0"`
-	Search *string `query:"search" validate:"omitempty,max=255"`
-	Role   *string `query:"role"   validate:"omitempty,oneof=normal_user parking_owner admin"`
+	Limit  uint64  `json:"limit"  validate:"required,gte=1"`
+	Offset uint64  `json:"offset" validate:"gte=0"`
+	Search *string `json:"search" validate:"omitempty,max=255"`
+	Role   *string `json:"role"   validate:"omitempty,oneof=normal_user parking_owner admin"`
 }
 
 type UpdateName struct {

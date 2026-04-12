@@ -6,7 +6,6 @@ import (
 	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
@@ -26,17 +25,17 @@ func NewParkingRepository(rds *pkgredis.RedisClient, ttl time.Duration) *Parking
 	return &ParkingRepository{rds: rds, ttl: ttl}
 }
 
-func (r *ParkingRepository) SetParking(ctx context.Context, parking *aggregate.Parking) error {
+func (r *ParkingRepository) SetParking(ctx context.Context, parking *application.Parking) error {
 	const op = "redis.(ParkingRepository).SetParking"
-	if err := r.rds.SetJSON(ctx, parkingKeyPrefix+parking.ID.String(), parking, r.ttl); err != nil {
+	if err := r.rds.SetJSON(ctx, parkingKeyPrefix+parking.Parking.ID.String(), parking, r.ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil
 }
 
-func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*aggregate.Parking, error) {
+func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*application.Parking, error) {
 	const op = "redis.(ParkingRepository).GetParkingByID"
-	var p aggregate.Parking
+	var p application.Parking
 	if err := r.rds.GetJSON(ctx, parkingKeyPrefix+id.String(), &p); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

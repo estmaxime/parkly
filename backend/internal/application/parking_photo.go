@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"io"
 	"os"
 
@@ -29,22 +30,6 @@ type ParkingPhotoRepository interface {
 	UpdateAll(ctx context.Context, photos []*aggregate.ParkingPhoto) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
-}
-
-// PhotoUploadInput carries one file in a bulk upload request.
-type PhotoUploadInput struct {
-	ContentType string
-	Body        io.Reader
-}
-
-// PhotoDownloadResult is one entry in a bulk download response.
-// The caller MUST close Body — closing also removes the backing temp file.
-type PhotoDownloadResult struct {
-	PhotoID     uuid.UUID
-	SortOrder   int
-	IsCover     bool
-	ContentType string
-	Body        io.ReadCloser
 }
 
 type ParkingPhotoCache interface {
@@ -385,7 +370,7 @@ func (s *ParkingPhotoService) ReorderPhotos(ctx context.Context, parkingID uuid.
 // All files are uploaded to S3 first; on any S3 failure the method returns immediately and
 // no metadata is written to the repo (already-uploaded objects become orphans cleaned up by
 // S3 lifecycle rules). On success, all metadata is persisted via a single BulkAdd call.
-func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uuid.UUID, inputs []PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
+func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uuid.UUID, inputs []dto.PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
 	const op = "ParkingPhotoService.BulkUploadPhotos"
 
 	if len(inputs) == 0 {
@@ -458,7 +443,7 @@ func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uu
 // BulkGetPhotosByParkingID downloads all photos for a parking listing concurrently.
 // If the parking has no photos, an empty slice is returned without error.
 // Each PhotoDownloadResult.Body MUST be closed by the caller — closing removes the temp file.
-func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*PhotoDownloadResult, error) {
+func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*dto.PhotoDownloadResult, error) {
 	const op = "ParkingPhotoService.BulkGetPhotosByParkingID"
 
 	all, err := s.cachedPhotosByParkingID(ctx, parkingID)
@@ -466,12 +451,12 @@ func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 		return nil, errs.MapRepoError(err)
 	}
 	if len(all) == 0 {
-		return []*PhotoDownloadResult{}, nil
+		return []*dto.PhotoDownloadResult{}, nil
 	}
 
 	type result struct {
 		idx int
-		*PhotoDownloadResult
+		*dto.PhotoDownloadResult
 		err error
 	}
 
@@ -511,7 +496,7 @@ func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 
 			resultCh <- result{
 				idx: idx,
-				PhotoDownloadResult: &PhotoDownloadResult{
+				PhotoDownloadResult: &dto.PhotoDownloadResult{
 					PhotoID:     pp.ID,
 					SortOrder:   pp.SortOrder,
 					IsCover:     pp.IsCover,
@@ -522,7 +507,7 @@ func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 		}(i, pp)
 	}
 
-	ordered := make([]*PhotoDownloadResult, len(all))
+	ordered := make([]*dto.PhotoDownloadResult, len(all))
 	var firstErr error
 	var opened []io.ReadCloser
 

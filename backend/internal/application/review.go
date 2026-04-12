@@ -24,13 +24,18 @@ type ReviewCache interface {
 	InvalidateReview(ctx context.Context, reviewID uuid.UUID, parkingID uuid.UUID) error
 }
 
-type ReviewService struct {
-	repo  ReviewRepository
-	cache ReviewCache
+type ParkingInvalidatorCache interface {
+	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
 }
 
-func NewReviewService(repo ReviewRepository, cache ReviewCache) *ReviewService {
-	return &ReviewService{repo: repo, cache: cache}
+type ReviewService struct {
+	repo               ReviewRepository
+	cache              ReviewCache
+	parkingInvalidator ParkingInvalidatorCache
+}
+
+func NewReviewService(repo ReviewRepository, cache ReviewCache, parkingInvalidator ParkingInvalidatorCache) *ReviewService {
+	return &ReviewService{repo: repo, cache: cache, parkingInvalidator: parkingInvalidator}
 }
 
 func (s *ReviewService) CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
@@ -39,6 +44,7 @@ func (s *ReviewService) CreateReview(ctx context.Context, review *aggregate.Revi
 		return uuid.Nil, errs.MapRepoError(err)
 	}
 	_ = s.cache.DeleteReviewsByParkingID(ctx, review.ParkingID.UUID())
+	_ = s.parkingInvalidator.InvalidateParking(ctx, review.ParkingID.UUID(), review.UserID.UUID())
 	return id, nil
 }
 
@@ -76,5 +82,6 @@ func (s *ReviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
 	}
 
 	_ = s.cache.InvalidateReview(ctx, id, review.ParkingID.UUID())
+	_ = s.parkingInvalidator.InvalidateParking(ctx, review.ParkingID.UUID(), review.UserID.UUID())
 	return nil
 }

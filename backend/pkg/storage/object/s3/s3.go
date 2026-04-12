@@ -3,6 +3,7 @@ package s3
 import (
 	"context"
 	"fmt"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"io"
 	"os"
 	"time"
@@ -27,10 +28,17 @@ type S3Client struct {
 }
 
 func NewClient(ctx context.Context, cfg *Config) (*S3Client, error) {
+	const r2Session = ""
 	awsCfg, err := config.LoadDefaultConfig(ctx,
-		config.WithSharedCredentialsFiles([]string{cfg.CredentialsFile}),
-		config.WithSharedConfigProfile(cfg.CredentialsProfile),
 		config.WithRegion(cfg.Region),
+		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, r2Session)),
+		config.WithEndpointResolverWithOptions(aws.EndpointResolverWithOptionsFunc(
+			func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+				return aws.Endpoint{
+					URL: cfg.Endpoint,
+				}, nil
+			},
+		)),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load AWS config: %w", err)

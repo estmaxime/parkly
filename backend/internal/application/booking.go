@@ -15,6 +15,7 @@ type BookingRepository interface {
 	Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error)
 	GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error)
 	GetByUserID(ctx context.Context, userID entity.UserID, limit, offset uint64) ([]*aggregate.Booking, error)
+	GetByParkingID(ctx context.Context, parkingID entity.ParkingID, limit, offset uint64) ([]*aggregate.Booking, error)
 	GetAll(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
 	Delete(ctx context.Context, bookingID entity.BookingID) error
 	ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error
@@ -30,13 +31,18 @@ type BookingCache interface {
 	InvalidateBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) error
 }
 
-type BookingService struct {
-	repo  BookingRepository
-	cache BookingCache
+type ParkingBookingInvalidatorCache interface {
+	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
 }
 
-func NewBookingService(repo BookingRepository, cache BookingCache) *BookingService {
-	return &BookingService{repo: repo, cache: cache}
+type BookingService struct {
+	repo               BookingRepository
+	cache              BookingCache
+	parkingInvalidator ParkingBookingInvalidatorCache
+}
+
+func NewBookingService(repo BookingRepository, cache BookingCache, parkingInvalidator ParkingInvalidatorCache) *BookingService {
+	return &BookingService{repo: repo, cache: cache, parkingInvalidator: parkingInvalidator}
 }
 
 func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error) {
@@ -53,6 +59,7 @@ func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uu
 
 	_ = s.cache.SetBooking(ctx, booking)
 	_ = s.cache.DeleteBookingsByUserID(ctx, userID)
+	_ = s.parkingInvalidator.InvalidateParking(ctx, parkingID, userID)
 
 	return booking, nil
 }
@@ -89,6 +96,14 @@ func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UU
 	return bookings, nil
 }
 
+func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
+	bookings, err := s.repo.GetByParkingID(ctx, entity.ParkingID(parkingID), limit, offset)
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+	return bookings, nil
+}
+
 func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
 	bookings, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
@@ -108,6 +123,7 @@ func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID)
 	}
 
 	_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
+	_ = s.parkingInvalidator.InvalidateParking(ctx, booking.ParkingID.UUID(), booking.UserID.UUID())
 	return nil
 }
 

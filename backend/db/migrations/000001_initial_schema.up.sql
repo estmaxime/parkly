@@ -77,7 +77,7 @@ create table parkings
     requires_call_before_arrival   boolean                  not null default false,
     call_before_arrival_minutes    integer,
     requires_entry_code            boolean                  not null default false,
-    entry_code                     varchar(4),
+    entry_code                     text,
     location_point                 geometry(Point, 4326) generated always as (
         case
             when longitude is not null and latitude is not null

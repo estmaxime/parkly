@@ -122,8 +122,8 @@ func InitApp(configPath string) (*App, error) {
 	)
 	parkingService := application.NewParkingService(parkingRepo, parkingCacheRepo)
 	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, photoCacheRepo, s3Client)
-	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo)
-	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo)
+	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo, parkingCacheRepo)
+	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo, parkingCacheRepo)
 
 	// Registration of admin user on startup
 	if err = registerAdmin(userService, userRepo, cfg, l); err != nil {
