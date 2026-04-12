@@ -26,6 +26,7 @@ type UserHandler interface {
 	CreateAvatarUploadURL(c echo.Context) error
 	ConfirmAvatarUpload(c echo.Context) error
 	GetAvatarDownloadURL(c echo.Context) error
+	GetAvatarFile(c echo.Context) error
 }
 
 type OAuthHandler interface {
@@ -34,10 +35,11 @@ type OAuthHandler interface {
 
 type ParkingHandler interface {
 	CreateParkingListing(c echo.Context) error
-	ListExploreParking(c echo.Context) error
-	GetSpot(c echo.Context) error         // public, for any authorized user
-	ListFullParking(c echo.Context) error // private, only for owner
-	GetParking(c echo.Context) error      // private, only for owner
+	GetSpot(c echo.Context) error               // public, for any authorized user
+	ListParking(c echo.Context) error           // private, only for owner — minified (explore-style)
+	ListOwnerParkingsFull(c echo.Context) error // private, only for owner — full details + stats
+	ListExploreParking(c echo.Context) error    // used for explore page, public
+	GetParking(c echo.Context) error            // private, only for owner.
 	UpdateParkingDetails(c echo.Context) error
 	UpdateParkingLocation(c echo.Context) error
 	UpdateParkingPricing(c echo.Context) error
@@ -52,6 +54,7 @@ type ParkingPhotoHandler interface {
 	GetParkingPhotoDownloadURL(c echo.Context) error
 	UpdateParkingPhoto(c echo.Context) error
 	DeleteParkingPhoto(c echo.Context) error
+	GetParkingPhotoFile(c echo.Context) error
 	ReorderParkingPhotos(c echo.Context) error
 }
 
@@ -66,6 +69,7 @@ type BookingHandler interface {
 	CreateBooking(c echo.Context) error
 	GetBookingByID(c echo.Context) error
 	GetBookingsByUserID(c echo.Context) error
+	GetBookingsByParkingID(c echo.Context) error
 	GetAllBookings(c echo.Context) error
 	DeleteBooking(c echo.Context) error
 	CancelBooking(c echo.Context) error
@@ -177,6 +181,7 @@ func (r *Router) initUserRoutes(api *echo.Group) {
 	userManagementGroup.POST("/:id/avatar/upload-url", r.userHandler.CreateAvatarUploadURL)
 	userManagementGroup.POST("/:id/avatar/confirm", r.userHandler.ConfirmAvatarUpload)
 	userManagementGroup.GET("/:id/avatar/url", r.userHandler.GetAvatarDownloadURL)
+	userManagementGroup.GET("/:id/avatar/file", r.userHandler.GetAvatarFile)
 	userManagementGroup.DELETE("/:id", r.userHandler.DeleteUserAccount)
 }
 
@@ -205,7 +210,9 @@ func (r *Router) initParkingRoutes(api *echo.Group) {
 	auth.POST("", r.parkingHandler.CreateParkingListing)
 
 	owner := auth.Group("/owner")
-	owner.GET("", r.parkingHandler.ListFullParking)
+	owner.GET("", r.parkingHandler.ListParking)
+	owner.GET("/full", r.parkingHandler.ListOwnerParkingsFull) // full details + stats
+	owner.GET("/:parking_id", r.parkingHandler.GetParking)
 	owner.PATCH("/:parking_id/details", r.parkingHandler.UpdateParkingDetails)
 	owner.PATCH("/:parking_id/location", r.parkingHandler.UpdateParkingLocation)
 	owner.PATCH("/:parking_id/pricing", r.parkingHandler.UpdateParkingPricing)
@@ -229,6 +236,7 @@ func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 
 	photoURL := api.Group("/parking-photos", middleware.JWTAuth(r.signingKey, r.logger))
 	photoURL.GET("/:photo_id/url", r.parkingPhotoHandler.GetParkingPhotoDownloadURL)
+	photoURL.GET("/:photo_id/file", r.parkingPhotoHandler.GetParkingPhotoFile)
 }
 
 func (r *Router) initAdminRoutes(api *echo.Group) {
@@ -258,6 +266,7 @@ func (r *Router) initBookingRoutes(api *echo.Group) {
 	g := api.Group("/bookings", middleware.JWTAuth(r.signingKey, r.logger))
 	g.POST("", r.bookingHandler.CreateBooking)
 	g.GET("/user/:user_id", r.bookingHandler.GetBookingsByUserID)
+	g.GET("/parking/:parking_id", r.bookingHandler.GetBookingsByParkingID)
 	g.GET("/:id", r.bookingHandler.GetBookingByID)
 	g.DELETE("/:id", r.bookingHandler.DeleteBooking)
 	g.PATCH("/:id/cancel", r.bookingHandler.CancelBooking)

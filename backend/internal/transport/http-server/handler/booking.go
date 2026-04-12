@@ -19,6 +19,7 @@ type BookingService interface {
 	CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error)
 	GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error)
 	GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error)
+	GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error)
 	GetAllBookings(ctx context.Context, filter *appdto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
 	DeleteBooking(ctx context.Context, bookingID uuid.UUID) error
 	ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string) error
@@ -65,13 +66,13 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	if err != nil {
 		return badRequest(c, logging, err, "invalid user_id")
 	}
-	startTime, err := time.Parse(time.RFC3339, req.StartTime)
+	startTime, err := time.Parse(time.DateTime, req.StartTime)
 	if err != nil {
-		return badRequest(c, logging, err, "invalid start_time, expected RFC3339")
+		return badRequest(c, logging, err, "invalid start_time, expected in format '2006-01-02 15:04:05'")
 	}
-	endTime, err := time.Parse(time.RFC3339, req.EndTime)
+	endTime, err := time.Parse(time.DateTime, req.EndTime)
 	if err != nil {
-		return badRequest(c, logging, err, "invalid end_time, expected RFC3339")
+		return badRequest(c, logging, err, "invalid end_time, expected in format '2006-01-02 15:04:05")
 	}
 
 	booking, err := h.service.CreateBooking(c.Request().Context(), parkingID, userID, startTime, endTime, req.TotalPrice)
@@ -146,6 +147,42 @@ func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 	}
 
 	logging.Info("user bookings fetched", zap.String("user_id", userID.String()), zap.Int("count", len(bookings)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
+}
+
+// GetBookingsByParkingID godoc
+//
+//	@Summary		List bookings by parking
+//	@Description	Returns paginated bookings for a specific parking listing.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string				true	"Parking ID (UUID)"
+//	@Param			limit		query		integer				false	"Page size"
+//	@Param			offset		query		integer				false	"Page offset"
+//	@Success		200			{object}	response.Response		"Bookings fetched"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/parking/{parking_id} [get]
+func (h *BookingHandler) GetBookingsByParkingID(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetBookingsByParkingID")
+
+	parkingID, err := parseUUIDParam(c, "parking_id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid parking id")
+	}
+
+	var q request.GetBookingsByParking
+	if err = c.Bind(&q); err != nil {
+		return badRequest(c, logging, err, "invalid query params")
+	}
+
+	bookings, err := h.service.GetBookingsByParkingID(c.Request().Context(), parkingID, q.Limit, q.Offset)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("parking bookings fetched", zap.String("parking_id", parkingID.String()), zap.Int("count", len(bookings)))
 	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
 }
 

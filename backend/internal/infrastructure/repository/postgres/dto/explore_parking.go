@@ -22,7 +22,7 @@ type ExploreParking struct {
 	MinimumBookingHours int
 	VehicleType         string
 	SpotType            string
-	DistanceKM          float64
+	DistanceM           float64
 	AvgRating           float64
 	RatingsCount        int
 	TotalBookings       int
@@ -71,7 +71,7 @@ func (ep *ExploreParking) ToApplication() (*appdto.ExploreParking, error) {
 		Lat:          ep.Lat,
 		Lng:          ep.Lng,
 		Price:        priceRate,
-		DistanceToKM: ep.DistanceKM,
+		DistanceToKM: ep.DistanceM / 1000.0,
 		Stats:        stats,
 		Perks:        perks,
 	}, nil

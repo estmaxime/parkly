@@ -1,6 +1,7 @@
 package response
 
 import (
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"time"
 )
@@ -60,7 +61,7 @@ func ParkingFromEntity(p *aggregate.Parking) ParkingResponse {
 		pr.EntryInstructions = p.Rules.EntryInstructions
 		pr.NoOvernightParking = p.Rules.NoOvernightParking
 		if p.Rules.OvernightRemovalTime != nil {
-			t := p.Rules.OvernightRemovalTime.Format(time.RFC3339)
+			t := p.Rules.OvernightRemovalTime.Format(time.TimeOnly)
 			pr.OvernightRemovalTime = &t
 		}
 		pr.RequiresCallBeforeArrival = p.Rules.RequiresCallBeforeArrival
@@ -75,10 +76,22 @@ func ParkingFromEntity(p *aggregate.Parking) ParkingResponse {
 	return pr
 }
 
-func ParkingsFromEntities(parkings []*aggregate.Parking) []ParkingResponse {
+func ParkingFromApplication(p *dto.Parking) ParkingResponse {
+	pr := ParkingFromEntity(p.Parking)
+
+	if p.Stats != nil {
+		pr.Rating = &p.Stats.RatingAvg
+		pr.RatingCount = &p.Stats.RatingCount
+		pr.TotalBookings = p.Stats.TotalBookings
+	}
+
+	return pr
+}
+
+func BulkParkingFromApplication(parkings []*dto.Parking) []ParkingResponse {
 	resp := make([]ParkingResponse, 0, len(parkings))
 	for _, parking := range parkings {
-		resp = append(resp, ParkingFromEntity(parking))
+		resp = append(resp, ParkingFromApplication(parking))
 	}
 	return resp
 }

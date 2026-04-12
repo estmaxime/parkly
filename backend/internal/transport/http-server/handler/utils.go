@@ -24,7 +24,7 @@ func badRequest(e echo.Context, l *zap.Logger, err error, msg string) error {
 	if l != nil {
 		l.Error("failed to parse request", zap.String("reason", msg), zap.Error(err))
 	}
-	return e.JSON(http.StatusBadRequest, response.NewErrorResponse(nil, msg))
+	return e.JSON(http.StatusBadRequest, response.NewErrorResponse(err, msg))
 }
 
 func parseUUIDParam(e echo.Context, key string) (uuid.UUID, error) {

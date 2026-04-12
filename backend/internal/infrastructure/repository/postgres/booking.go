@@ -88,6 +88,11 @@ func (r *BookingRepository) GetByUserID(ctx context.Context, userID entity.UserI
 	return r.GetAll(ctx, filter, limit, offset)
 }
 
+func (r *BookingRepository) GetByParkingID(ctx context.Context, parkingID entity.ParkingID, limit, offset uint64) ([]*aggregate.Booking, error) {
+	filter := &application.BookingFilter{ParkingID: &parkingID}
+	return r.GetAll(ctx, filter, limit, offset)
+}
+
 func (r *BookingRepository) GetAll(ctx context.Context, filter *application.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
 	const op = "postgres.(BookingRepository).GetAll"
 

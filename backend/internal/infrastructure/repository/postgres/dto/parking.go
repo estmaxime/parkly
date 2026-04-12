@@ -29,7 +29,7 @@ type Parking struct {
 	RatingCount                 int             `db:"rating_count"`
 	EntryInstructions           sql.NullString  `db:"entry_instructions"`
 	NoOvernightParking          bool            `db:"no_overnight_parking"`
-	OvernightRemovalTime        sql.NullTime    `db:"overnight_removal_time"`
+	OvernightRemovalTime        *time.Time      `db:"overnight_removal_time"`
 	RequiresCallBeforeArrival   bool            `db:"requires_call_before_arrival"`
 	CallBeforeArrivalMinutes    sql.NullInt64   `db:"call_before_arrival_minutes"`
 	RequiresEntryCode           bool            `db:"requires_entry_code"`
@@ -72,7 +72,7 @@ func ParkingFromApplication(p *appdto.Parking) (*Parking, error) {
 		RatingCount:                 p.Stats.RatingCount,
 		EntryInstructions:           stringPtrToNullString(p.Parking.Rules.EntryInstructions),
 		NoOvernightParking:          p.Parking.Rules.NoOvernightParking,
-		OvernightRemovalTime:        timeToNullTime(p.Parking.Rules.OvernightRemovalTime),
+		OvernightRemovalTime:        p.Parking.Rules.OvernightRemovalTime,
 		RequiresCallBeforeArrival:   p.Parking.Rules.RequiresCallBeforeArrival,
 		CallBeforeArrivalMinutes:    intPtrToNullInt64(p.Parking.Rules.CallBeforeArrivalMinutes),
 		RequiresEntryCode:           p.Parking.Rules.RequiresEntryCode,
@@ -109,7 +109,7 @@ func ParkingFromEntity(p *aggregate.Parking) *Parking {
 	if p.Rules != nil {
 		d.EntryInstructions = stringPtrToNullString(p.Rules.EntryInstructions)
 		d.NoOvernightParking = p.Rules.NoOvernightParking
-		d.OvernightRemovalTime = timeToNullTime(p.Rules.OvernightRemovalTime)
+		d.OvernightRemovalTime = p.Rules.OvernightRemovalTime
 		d.RequiresCallBeforeArrival = p.Rules.RequiresCallBeforeArrival
 		d.CallBeforeArrivalMinutes = intPtrToNullInt64(p.Rules.CallBeforeArrivalMinutes)
 		d.RequiresEntryCode = p.Rules.RequiresEntryCode
@@ -144,7 +144,7 @@ func (p *Parking) ToEntity() *aggregate.Parking {
 	rules := &entity.AccessRules{
 		EntryInstructions:         nullStringToPtr(p.EntryInstructions),
 		NoOvernightParking:        p.NoOvernightParking,
-		OvernightRemovalTime:      nullTimeToTimePtr(p.OvernightRemovalTime),
+		OvernightRemovalTime:      p.OvernightRemovalTime,
 		RequiresCallBeforeArrival: p.RequiresCallBeforeArrival,
 		CallBeforeArrivalMinutes:  nullInt64ToIntPtr(p.CallBeforeArrivalMinutes),
 		RequiresEntryCode:         p.RequiresEntryCode,

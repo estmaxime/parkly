@@ -5,10 +5,19 @@ import "time"
 type Config struct {
 	// CredentialsFile is the path to the AWS shared credentials file.
 	// If empty, the default credential chain is used (env vars, IAM role, etc.).
-	CredentialsFile string `yaml:"credentials_file" json:"credentials_file" env:"S3_CREDENTIALS_FILE" env-default:"" validate:"omitempty,filepath"`
+	CredentialsFile string `yaml:"credentials_file" json:"credentials_file" env:"S3_CREDENTIALS_FILE" env-default:"" validate:"required_without=AccessKeyID,omitempty,filepath"`
 
 	// CredentialsProfile is the named profile inside the shared credentials file.
-	CredentialsProfile string `yaml:"credentials_profile" json:"credentials_profile" env:"S3_CREDENTIALS_PROFILE" env-default:"default" validate:"omitempty,min=1,max=64"`
+	CredentialsProfile string `yaml:"credentials_profile" json:"credentials_profile" env:"S3_CREDENTIALS_PROFILE" env-default:"default" validate:"required_without=AccessKeyID,omitempty,min=1,max=64"`
+
+	// TokenValue is the token value for temporary credentials (e.g. from STS).
+	TokenValue string `yaml:"token_value" json:"token_value" env:"S3_TOKEN_VALUE" env-default:"" validate:"required_without=CredentialsFile,omitempty,min=1,max=512"`
+
+	// AccessKeyID is the AWS access key ID (required if not using credentials file).
+	AccessKeyID string `yaml:"access_key_id" json:"access_key_id" env:"S3_ACCESS_KEY_ID" env-default:"" validate:"required_without=CredentialsFile,omitempty,min=1,max=128"`
+
+	// SecretAccessKey is the AWS secret access key (required if not using credentials file).
+	SecretAccessKey string `yaml:"secret_access_key" json:"secret_access_key" env:"S3_SECRET_ACCESS_KEY" env-default:"" validate:"required_without=CredentialsFile,omitempty,min=1,max=128"`
 
 	// Region is the AWS region where the bucket resides (e.g. "eu-central-1").
 	Region string `yaml:"region" json:"region" env:"S3_REGION" env-default:"auto" validate:"required,min=1,max=64"`

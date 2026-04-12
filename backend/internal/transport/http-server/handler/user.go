@@ -18,7 +18,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// TODO: verify the file extension of image
 // TODO: limit the max size of photo
 
 type UserService interface {
@@ -35,6 +34,7 @@ type UserService interface {
 	UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error)
 	ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error
 	DownloadAvatarURL(ctx context.Context, id uuid.UUID) (string, error)
+	DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.ReadCloser, string, error)
 }
 
 type UserHandler struct {
@@ -477,6 +477,26 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
+}
+
+func (h *UserHandler) GetAvatarFile(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetAvatarFile")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+	if err = requireJWTUser(c, id); err != nil {
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	}
+
+	body, contentType, err := h.service.DownloadAvatarFile(c.Request().Context(), id)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+	defer body.Close()
+
+	return c.Stream(http.StatusOK, contentType, body)
 }
 
 func requireJWTUser(c echo.Context, userID uuid.UUID) error {

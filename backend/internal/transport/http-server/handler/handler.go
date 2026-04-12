@@ -31,11 +31,14 @@ func mapError(err error) (int, string, error, error) {
 	}
 
 	root := appErr.Unwrap()
-	message := appErr.Error()
+
+	// Use the human-readable Message field for the client-visible response body.
+	message := appErr.Message
 	if message == "" {
 		message = "request failed"
 	}
 
+	// clientErr surfaces the sentinel error text as the "error" field — acts as a machine-readable error code.
 	clientErr := ensureClientErr(appErr.Err, root, message)
 
 	switch {
@@ -63,7 +66,12 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorInvalidRefreshToken),
 		errors.Is(root, errs.ErrorInvalidEmail),
 		errors.Is(root, errs.ErrorLowPasswordLength),
-		errors.Is(root, errs.ErrorCommonPassword):
+		errors.Is(root, errs.ErrorCommonPassword),
+		errors.Is(root, errs.ErrorInvalidParkingPricing),
+		errors.Is(root, errs.ErrorInvalidParkingOvernightRemovalTime),
+		errors.Is(root, errs.ErrorInvalidLocation),
+		errors.Is(root, errs.ErrorInvalidVehicleSize),
+		errors.Is(root, errs.ErrorInvalidSpotType):
 		return http.StatusBadRequest, message, appErr.ServiceErr, clientErr
 	default:
 		msg := "internal server error"
