@@ -44,6 +44,10 @@ type Logout struct {
 	DeviceID     string `json:"device_id"     validate:"required,max=255"`
 }
 
+type UpdateUserRole struct {
+	Role string `json:"role" validate:"required,oneof=normal_user parking_owner"`
+}
+
 type CreateAvatarUploadURL struct {
 	ContentType string `json:"content_type" validate:"required"`
 }

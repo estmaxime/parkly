@@ -27,6 +27,7 @@ type UserHandler interface {
 	ConfirmAvatarUpload(c echo.Context) error
 	GetAvatarDownloadURL(c echo.Context) error
 	GetAvatarFile(c echo.Context) error
+	UpdateUserRole(c echo.Context) error
 }
 
 type OAuthHandler interface {
@@ -182,6 +183,7 @@ func (r *Router) initUserRoutes(api *echo.Group) {
 	userManagementGroup.POST("/:id/avatar/confirm", r.userHandler.ConfirmAvatarUpload)
 	userManagementGroup.GET("/:id/avatar/url", r.userHandler.GetAvatarDownloadURL)
 	userManagementGroup.GET("/:id/avatar/file", r.userHandler.GetAvatarFile)
+	userManagementGroup.PATCH("/:id/role", r.userHandler.UpdateUserRole)
 	userManagementGroup.DELETE("/:id", r.userHandler.DeleteUserAccount)
 }
 

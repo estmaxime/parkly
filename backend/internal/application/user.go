@@ -41,6 +41,7 @@ type UserRepository interface {
 	UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error
 	GetAvatarPhoto(ctx context.Context, userID entity.UserID) (*entity.Photo, error)
 	UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error
+	UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error
 	Delete(ctx context.Context, userID entity.UserID) error
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 }
@@ -307,6 +308,20 @@ func (s *UserService) UpdateName(ctx context.Context, id uuid.UUID, firstname, l
 	const op = "UserService.UpdateName"
 	err := s.repo.UpdateName(ctx, entity.UserID(id), firstname, lastname)
 	if err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.DeleteUser(ctx, id)
+	return nil
+}
+
+func (s *UserService) UpdateRole(ctx context.Context, id uuid.UUID, role string) error {
+	const op = "UserService.UpdateRole"
+	if role != string(entity.UserRoleRegular) && role != string(entity.OwnerRole) {
+		return errs.NewAppError("role must be normal_user or parking_owner", errs.ErrorValidationFailed, fmt.Errorf("%s: invalid role: %s", op, role))
+	}
+
+	if err := s.repo.UpdateRole(ctx, entity.UserID(id), entity.UserRole(role)); err != nil {
 		return errs.MapRepoError(err)
 	}
 

@@ -35,6 +35,7 @@ type UserService interface {
 	ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error
 	DownloadAvatarURL(ctx context.Context, id uuid.UUID) (string, error)
 	DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.ReadCloser, string, error)
+	UpdateRole(ctx context.Context, id uuid.UUID, role string) error
 }
 
 type UserHandler struct {
@@ -477,6 +478,30 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
+}
+
+func (h *UserHandler) UpdateUserRole(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "UpdateUserRole")
+
+	id, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user ID")
+	}
+
+	var req request.UpdateUserRole
+	if err = c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body")
+	}
+	if err = c.Validate(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body")
+	}
+
+	if err = h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("updated user role", zap.String("id", id.String()), zap.String("role", req.Role))
+	return c.JSON(http.StatusOK, response.NewOkResponse("user role updated", nil))
 }
 
 func (h *UserHandler) GetAvatarFile(c echo.Context) error {
