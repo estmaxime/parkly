@@ -2,6 +2,7 @@ package response
 
 import (
 	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"math"
 )
 
 type ExploreParking struct {
@@ -36,7 +37,7 @@ func ExploreParkingFromService(item *dto.ExploreParking) *ExploreParking {
 		RatingAvg:           item.Stats.RatingAvg,
 		RatingCount:         item.Stats.RatingCount,
 		TotalBookings:       item.Stats.TotalBookings,
-		DistanceKM:          item.DistanceToKM,
+		DistanceKM:          math.Round(item.DistanceToKM*10000) / 10000,
 	}
 }
 

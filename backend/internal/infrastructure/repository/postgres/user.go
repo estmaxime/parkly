@@ -250,6 +250,20 @@ func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 		}
 	}()
 
+	photoQuery, photoArgs, err := u.db.Builder.
+		Insert(photoTable).
+		Columns(idColumn, storageKeyColumn, contentTypeColumn, createdAtColumn).
+		Values(photo.ID, photo.StorageKey, photo.ContentType, photo.CreatedAt).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	_, err = tx.Exec(ctx, photoQuery, photoArgs...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+
 	userQuery, userArgs, err := u.db.Builder.
 		Update(userTable).
 		Set(photoIDColumn, photo.ID).
@@ -267,20 +281,6 @@ func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 
 	if tag.RowsAffected() == 0 {
 		return errs.ErrUserNotFound
-	}
-
-	photoQuery, photoArgs, err := u.db.Builder.
-		Insert(photoTable).
-		Columns(idColumn, storageKeyColumn, contentTypeColumn, createdAtColumn).
-		Values(photo.ID, photo.StorageKey, photo.ContentType, photo.CreatedAt).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	_, err = tx.Exec(ctx, photoQuery, photoArgs...)
-	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
 	}
 
 	if err = tx.Commit(ctx); err != nil {
@@ -315,6 +315,28 @@ func (u *UserRepository) GetAvatarPhoto(ctx context.Context, userID entity.UserI
 	}
 
 	return d.ToEntity()
+}
+
+func (u *UserRepository) UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error {
+	const op = "postgres.(UserRepository).UpdateRole"
+	query, args, err := u.db.Builder.
+		Update(userTable).
+		Set(roleColumn, string(role)).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.And{sq.Eq{idColumn: userID.UUID()}, sq.Eq{deletedAtColumn: nil}}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	result, err := u.db.Exec(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("%s: execute query: %w", op, err)
+	}
+	if result.RowsAffected() == 0 {
+		return errs.ErrUserNotFound
+	}
+	return nil
 }
 
 func (u *UserRepository) UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error {
