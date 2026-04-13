@@ -26,7 +26,7 @@ func handleError(c echo.Context, err error, l *zap.Logger) error {
 func mapError(err error) (int, string, error, error) {
 	var appErr *errs.AppError
 	if !errors.As(err, &appErr) {
-		msg := "unknown error occurred"
+		msg := "internal server error"
 		return http.StatusInternalServerError, msg, err, errors.New(msg)
 	}
 
@@ -52,7 +52,8 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorPhotoNotFound),
 		errors.Is(root, errs.ErrorPaymentNotFound),
 		errors.Is(root, errs.ErrorConversationNotFound),
-		errors.Is(root, errs.ErrorMessageNotFound):
+		errors.Is(root, errs.ErrorMessageNotFound),
+		errors.Is(root, errs.ErrorAvatarNotFound):
 		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
 	case errors.Is(root, errs.ErrorEmailAlreadyExists),
 		errors.Is(root, errs.ErrorReviewAlreadyExists),
@@ -77,13 +78,17 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(root, errs.ErrorInvalidLocation),
 		errors.Is(root, errs.ErrorInvalidVehicleSize),
 		errors.Is(root, errs.ErrorInvalidSpotType),
+		errors.Is(root, errs.ErrorInvalidUserRole),
+		errors.Is(root, errs.ErrorEmptyParkingRate),
 		errors.Is(root, errs.ErrorSelfConversation),
 		errors.Is(root, errs.ErrorEmptyContent),
 		errors.Is(root, errs.ErrorContentTooLong):
 		return http.StatusBadRequest, message, appErr.ServiceErr, clientErr
 	default:
-		msg := "internal server error"
-		return http.StatusInternalServerError, msg, appErr.ServiceErr, errors.New(msg)
+		// ErrorInternal and any unrecognised sentinel: always 500, but surface
+		// the AppError's Message so the caller gets a meaningful description
+		// instead of a generic "internal server error".
+		return http.StatusInternalServerError, message, appErr.ServiceErr, clientErr
 	}
 }
 
