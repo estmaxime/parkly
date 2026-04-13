@@ -1,12 +1,24 @@
 package request
 
-type AddParkingPhotoRequest struct {
-	OwnerID string `json:"owner_id" validate:"omitempty,uuid"`
-	Image   []byte `json:"image"    validate:"required,min=1"`
+type CreateParkingPhotoUploadURL struct {
+	ContentType string `json:"content_type" validate:"required"`
 }
 
-type UpdateParkingPhotoRequest struct {
-	OwnerID   string `json:"owner_id"   validate:"omitempty,uuid"`
+type ConfirmParkingPhotoUpload struct {
+	PhotoID     string `json:"photo_id" validate:"required,uuid"`
+	ContentType string `json:"content_type" validate:"required"`
+}
+
+type UpdateParkingPhoto struct {
+	PhotoID   string `json:"photo_id" validate:"required,uuid"`
 	IsCover   *bool  `json:"is_cover"`
 	SortOrder *int   `json:"sort_order" validate:"omitempty,gte=1"`
+}
+
+type DeleteParkingPhoto struct {
+	PhotoID string `json:"photo_id" validate:"required,uuid"`
+}
+
+type ReorderParkingPhotos struct {
+	PhotoIDs []string `json:"photo_ids" validate:"required,min=1,max=10,dive,uuid"`
 }

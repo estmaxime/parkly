@@ -7,6 +7,8 @@ description: Update title/description/spot info.
 headers:
   - key: Content-Type
     value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
 body:
   type: json
   content: |-

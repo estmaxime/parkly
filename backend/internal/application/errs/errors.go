@@ -1,14 +1,147 @@
 package errs
 
-import "errors"
+import "fmt"
 
-var (
-	ErrMaxPhotosReached      = errors.New("maximum number of photos reached for this parking listing")
-	ErrParkingPhotoNotFound  = errors.New("parking photo not found")
-	ErrParkingNotFound       = errors.New("parking listing not found")
-	ErrPhotoNotBelonging     = errors.New("photo does not belong to the specified parking listing")
-	ErrNotOwner              = errors.New("user is not the owner of this parking listing")
-	ErrPriceNotPositive      = errors.New("price must be a positive value")
-	ErrMissingRequiredFields = errors.New("missing required fields for parking listing")
-	ErrEntryCodeRequired     = errors.New("entry code is required for this parking listing")
-)
+func ErrMaxPhotosReached(msg string) *AppError {
+	return NewAppError(msg, ErrorMaxPhotosReached, nil)
+}
+
+func ErrParkingPhotoNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorParkingPhotoNotFound, nil)
+}
+
+func ErrParkingNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorParkingNotFound, nil)
+}
+
+func ErrPhotoNotBelonging(msg string) *AppError {
+	return NewAppError(msg, ErrorPhotoNotBelonging, nil)
+}
+
+func ErrNotOwner(msg string) *AppError {
+	return NewAppError(msg, ErrorNotOwner, nil)
+}
+
+func ErrPriceNotPositive(msg string) *AppError {
+	return NewAppError(msg, ErrorPriceNotPositive, nil)
+}
+
+func ErrMissingRequiredFields(msg string) *AppError {
+	return NewAppError(msg, ErrorMissingRequiredFields, nil)
+}
+
+func ErrEntryCodeRequired(msg string) *AppError {
+	return NewAppError(msg, ErrorEntryCodeRequired, nil)
+}
+
+func ErrWrongPassword(msg string) *AppError {
+	return NewAppError(msg, ErrorWrongPassword, nil)
+}
+
+func ErrUserNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorUserNotFound, nil)
+}
+
+func ErrInternal(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInternal, err)
+}
+
+func ErrEmailAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorEmailAlreadyExists, err)
+}
+
+func ErrInvalidEmail(err error) *AppError {
+	return NewAppError("the provided email is not valid", ErrorInvalidEmail, err)
+}
+
+func ErrInvalidRefreshToken(err error) *AppError {
+	return NewAppError("the provided refresh token is not valid", ErrorInvalidRefreshToken, err)
+}
+
+func ErrBookingNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorBookingNotFound, nil)
+}
+
+func ErrInvalidParkingPricing(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidParkingPricing, nil)
+}
+
+func ErrInvalidOvernightRemovalTime(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidParkingOvernightRemovalTime, nil)
+}
+
+func ErrInvalidLocation(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidLocation, nil)
+}
+
+func ErrInvalidVehicleSize(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidVehicleSize, nil)
+}
+
+func ErrInvalidSpotType(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidSpotType, nil)
+}
+
+func ErrInvalidUserRole(msg string) *AppError {
+	return NewAppError(msg, ErrorInvalidUserRole, nil)
+}
+
+func ErrValidationFailed(msg string) *AppError {
+	return NewAppError(msg, ErrorValidationFailed, fmt.Errorf("failed validation for access rules of parking"))
+}
+
+func ErrEmptyParkingRate() *AppError {
+	return NewAppError("parking rate cannot be empty", ErrorEmptyParkingRate, nil)
+}
+
+func ErrAvatarNotFound(serviceErr error) *AppError {
+	return NewAppError("user's avatar not found", ErrorAvatarNotFound, serviceErr)
+}
+
+func ErrReviewAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorReviewAlreadyExists, err)
+}
+
+func ErrPhotoAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorPhotoAlreadyExists, err)
+}
+
+func ErrReviewNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorReviewNotFound, nil)
+}
+
+func ErrPhotoNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorPhotoNotFound, nil)
+}
+
+func ErrPaymentNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorPaymentNotFound, nil)
+}
+
+func ErrConversationNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorConversationNotFound, nil)
+}
+
+func ErrMessageNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorMessageNotFound, nil)
+}
+
+func ErrNotParticipant(msg string) *AppError {
+	return NewAppError(msg, ErrorNotParticipant, nil)
+}
+
+func ErrNotMessageSender(msg string) *AppError {
+	return NewAppError(msg, ErrorNotMessageSender, nil)
+}
+
+func ErrEmptyContent(msg string) *AppError {
+	return NewAppError(msg, ErrorEmptyContent, nil)
+}
+
+func ErrContentTooLong(msg string) *AppError {
+	return NewAppError(msg, ErrorContentTooLong, nil)
+}
+
+func ErrSelfConversation(msg string) *AppError {
+	return NewAppError(msg, ErrorSelfConversation, nil)
+}
