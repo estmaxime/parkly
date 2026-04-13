@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
@@ -84,11 +85,18 @@ type BookingHandler interface {
 }
 
 type ChatHandler interface {
-	HandleWS(c echo.Context) error
 	GetInbox(c echo.Context) error
 	GetConversation(c echo.Context) error
 	SendMessage(c echo.Context) error
 	CreateConversation(c echo.Context) error
+	DeleteConversationForAll(c echo.Context) error
+	DeleteConversationForMe(c echo.Context) error
+	DeleteMessage(c echo.Context) error
+}
+
+type FileHandler interface {
+	Upload(c echo.Context) error
+	Download(c echo.Context) error
 }
 
 type Router struct {
@@ -96,10 +104,12 @@ type Router struct {
 	parkingPhotoHandler ParkingPhotoHandler
 	bookingHandler      BookingHandler
 	chatHandler         ChatHandler
+	wsServer            *ws.Server
 	paymentHandler      PaymentHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
+	fileHandler         FileHandler
 	e                   *echo.Echo
 	signingKey          []byte
 	swaggerEnabled      bool
@@ -124,7 +134,9 @@ func NewRouter(
 	reviewHandler ReviewHandler,
 	bookingHandler BookingHandler,
 	chatHandler ChatHandler,
+	wsServer *ws.Server,
 	paymentHandler PaymentHandler,
+	fileHandler FileHandler,
 	v validation.Validator,
 	signingKey []byte,
 	swaggerEnabled bool,
@@ -146,7 +158,9 @@ func NewRouter(
 		reviewHandler:       reviewHandler,
 		bookingHandler:      bookingHandler,
 		chatHandler:         chatHandler,
+		wsServer:            wsServer,
 		paymentHandler:      paymentHandler,
+		fileHandler:         fileHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
 		openAPIDoc:          openAPIDoc,
@@ -185,6 +199,7 @@ func (r *Router) initRoutes() {
 	r.initBookingRoutes(api)
 	r.initPaymentRoutes(api)
 	r.initChatRoutes(api)
+	r.initFileRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -306,16 +321,26 @@ func (r *Router) initPaymentRoutes(api *echo.Group) {
 }
 
 func (r *Router) initChatRoutes(api *echo.Group) {
-	if r.chatHandler == nil {
-		return
-	}
+	r.wsServer.InitEndpoint(api)
 
 	g := api.Group("/chat", middleware.JWTAuth(r.signingKey, r.logger))
-	g.GET("/ws", r.chatHandler.HandleWS)
 	g.GET("/inbox", r.chatHandler.GetInbox)
 	g.POST("/conversations", r.chatHandler.CreateConversation)
 	g.GET("/conversations/:conversation_id", r.chatHandler.GetConversation)
 	g.POST("/conversations/:conversation_id/messages", r.chatHandler.SendMessage)
+	g.DELETE("/conversations/:conversation_id", r.chatHandler.DeleteConversationForAll)
+	g.DELETE("/conversations/:conversation_id/me", r.chatHandler.DeleteConversationForMe)
+	g.DELETE("/messages/:message_id", r.chatHandler.DeleteMessage)
+}
+
+func (r *Router) initFileRoutes(api *echo.Group) {
+	if r.fileHandler == nil {
+		return
+	}
+
+	g := api.Group("/files", middleware.JWTAuth(r.signingKey, r.logger))
+	g.POST("", r.fileHandler.Upload)
+	g.GET("/:file_id", r.fileHandler.Download)
 }
 
 func (r *Router) initSwaggerRoutes(api *echo.Group) {

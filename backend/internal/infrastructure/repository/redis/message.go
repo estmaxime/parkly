@@ -160,12 +160,20 @@ func (r *MessageRepository) IncrUnread(ctx context.Context, convID, readerID uui
 	return nil
 }
 
-// ResetUnread sets the unread counter to 0 after the reader opens the conversation.
-func (r *MessageRepository) ResetUnread(ctx context.Context, convID, readerID uuid.UUID) error {
-	const op = "redis.(MessageRepository).ResetUnread"
+// DecrUnread atomically decrements the unread-message counter for readerID in convID.
+// The counter is clamped to 0 so it never goes negative.
+func (r *MessageRepository) DecrUnread(ctx context.Context, convID, readerID uuid.UUID) error {
+	const op = "redis.(MessageRepository).DecrUnread"
+
 	key := unreadKey(convID.String(), readerID.String())
-	if err := r.rds.Set(ctx, key, 0, r.msgTTL); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+	val, err := r.rds.Decr(ctx, key)
+	if err != nil {
+		return fmt.Errorf("%s: decr: %w", op, err)
+	}
+	if val < 0 {
+		if err = r.rds.Set(ctx, key, 0, r.msgTTL); err != nil {
+			return fmt.Errorf("%s: clamp to zero: %w", op, err)
+		}
 	}
 	return nil
 }

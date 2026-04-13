@@ -128,6 +128,16 @@ func (cl *RedisClient) Incr(ctx context.Context, key string) (int64, error) {
 	return val, nil
 }
 
+// Decr decrements the integer value at key by 1 and returns the new value.
+// If the key does not exist it is set to 0 before the operation.
+func (cl *RedisClient) Decr(ctx context.Context, key string) (int64, error) {
+	val, err := cl.c.Decr(ctx, key).Result()
+	if err != nil {
+		return 0, cl.handleErr(err)
+	}
+	return val, nil
+}
+
 // GetInt returns the integer value stored at key.
 func (cl *RedisClient) GetInt(ctx context.Context, key string) (int64, error) {
 	val, err := cl.c.Get(ctx, key).Int64()

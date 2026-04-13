@@ -164,16 +164,19 @@ func (r *MessageRepository) MarkDelivered(ctx context.Context, id uuid.UUID) err
 	return nil
 }
 
-// MarkReadByConversation marks all unread messages in a conversation as 'read',
-// excluding messages sent by the reader themselves.
-func (r *MessageRepository) MarkReadByConversation(ctx context.Context, convID, readerID uuid.UUID) error {
-	const op = "postgres.(MessageRepository).MarkReadByConversation"
+// MarkRead transitions a single message to 'read' status.
+// The operation is a no-op (returns ErrMessageNotFound) if:
+//   - the message does not exist or is soft-deleted
+//   - readerID is the sender (you cannot read your own message)
+//   - the message is already marked 'read'
+func (r *MessageRepository) MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error {
+	const op = "postgres.(MessageRepository).MarkRead"
 
 	query, args, err := r.db.Builder.
 		Update(messageTable).
 		Set(statusColumn, string(entity.MessageStatusRead)).
 		Where(sq.And{
-			sq.Eq{conversationIDColumn: convID},
+			sq.Eq{idColumn: msgID},
 			sq.NotEq{senderIDColumn: readerID},
 			sq.NotEq{statusColumn: string(entity.MessageStatusRead)},
 			sq.Expr(deletedAtColumn + " IS NULL"),
@@ -183,8 +186,12 @@ func (r *MessageRepository) MarkReadByConversation(ctx context.Context, convID, 
 		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+	tag, err := r.db.Exec(ctx, query, args...)
+	if err != nil {
 		return fmt.Errorf("%s: execute: %w", op, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return repoerrs.ErrMessageNotFound
 	}
 	return nil
 }
