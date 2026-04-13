@@ -39,15 +39,6 @@ func (r *ParkingPhotoRepo) Add(ctx context.Context, photo *aggregate.ParkingPhot
 		}
 	}()
 
-	parkingPhotoQuery, parkingPhotoArgs, err := r.db.Builder.
-		Insert(parkingPhotoTable).
-		Columns(parkingPhotoColumns...).
-		Values(photoDTO.ID, photoDTO.ParkingID, photoDTO.Photo.ID, photoDTO.IsCover, photoDTO.SortOrder).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build create parking photo query: %w", op, err)
-	}
-
 	photoQuery, photoArgs, err := r.db.Builder.
 		Insert(photoTable).
 		Columns(photoColumns...).
@@ -63,6 +54,15 @@ func (r *ParkingPhotoRepo) Add(ctx context.Context, photo *aggregate.ParkingPhot
 	}
 	if tag.RowsAffected() == 0 {
 		return errs.ErrPhotoAlreadyExists
+	}
+
+	parkingPhotoQuery, parkingPhotoArgs, err := r.db.Builder.
+		Insert(parkingPhotoTable).
+		Columns(parkingPhotoColumns...).
+		Values(photoDTO.ID, photoDTO.ParkingID, photoDTO.Photo.ID, photoDTO.IsCover, photoDTO.SortOrder).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build create parking photo query: %w", op, err)
 	}
 
 	_, err = tx.Exec(ctx, parkingPhotoQuery, parkingPhotoArgs...)
