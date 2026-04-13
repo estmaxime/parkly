@@ -42,6 +42,11 @@ Or via go run:
     make run-web
 ```
 
+Run tests:
+```bash
+    make test
+```
+
 4. Start up the React Native app:
 ```bash
 
