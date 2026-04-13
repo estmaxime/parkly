@@ -1,0 +1,653 @@
+{
+  "info": {
+    "name": "Parkly - Negative Cases API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Requests for validating expected error responses and access control."
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Setup request: register a user for subsequent negative-case checks.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"John\",\n  \"lastname\": \"Doe\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"role\": \"parking_owner\",\n  \"device_id\": \"{{testDeviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runId = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"testEmail\", `john.doe.${runId}@example.com`);",
+                  "pm.collectionVariables.set(\"testPassword\", \"StrongPass123!\");",
+                  "pm.collectionVariables.set(\"testDeviceId\", `ios-sim-${runId}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "let json = {};",
+                  "try { json = pm.response.json(); } catch (e) {}",
+                  "const attached = json.attached || {};",
+                  "if (attached.access_token) pm.collectionVariables.set(\"accessToken\", attached.access_token);",
+                  "if (attached.refresh_token) pm.collectionVariables.set(\"refreshToken\", attached.refresh_token);",
+                  "if (attached.user_id) {",
+                  "  pm.collectionVariables.set(\"userId\", attached.user_id);",
+                  "  pm.collectionVariables.set(\"ownerId\", attached.user_id);",
+                  "}",
+                  "if (attached.role) pm.collectionVariables.set(\"userRole\", attached.role);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Duplicate",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: reusing the same email must return conflict.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"John\",\n  \"lastname\": \"Doe\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"role\": \"parking_owner\",\n  \"device_id\": \"{{testDeviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Create Parking Listing",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/parkings",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "description": "Setup request: create a parking listing used by negative-case requests.",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "owner_id",
+              "type": "text",
+              "value": "{{ownerId}}"
+            },
+            {
+              "key": "title",
+              "type": "text",
+              "value": "Main Street Garage"
+            },
+            {
+              "key": "description",
+              "type": "text",
+              "value": "Covered spot near city center"
+            },
+            {
+              "key": "spot_type",
+              "type": "text",
+              "value": "garage"
+            },
+            {
+              "key": "max_vehicle_size",
+              "type": "text",
+              "value": "suv"
+            },
+            {
+              "key": "address",
+              "type": "text",
+              "value": "Main St 10, Bratislava"
+            },
+            {
+              "key": "latitude",
+              "type": "text",
+              "value": "48.148596"
+            },
+            {
+              "key": "longitude",
+              "type": "text",
+              "value": "17.107748"
+            },
+            {
+              "key": "hourly_rate",
+              "type": "text",
+              "value": "3.5"
+            },
+            {
+              "key": "minimum_booking_duration_hours",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "images",
+              "type": "file",
+              "src": "assets/test-image.png"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", function () {",
+              "  pm.response.to.have.status(201);",
+              "});",
+              "",
+              "let json = {};",
+              "try { json = pm.response.json(); } catch (e) {}",
+              "const attached = json.attached || {};",
+              "if (attached.id) {",
+              "  pm.collectionVariables.set(\"parkingId\", attached.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "OAuth",
+      "item": [
+        {
+          "name": "Google Login Invalid Token",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/oauth/google",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: invalid/empty Google token should be rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"device_id\": \"{{testDeviceId}}\",\n  \"id_token\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Get All Bookings Forbidden",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/bookings?limit=50&offset=0",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: non-admin token cannot access admin bookings endpoint."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Owner Parkings",
+      "item": [
+        {
+          "name": "Delete Parking Admin Forbidden",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/parkings/{{parkingId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: non-admin token cannot delete parking via admin endpoint."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unpublish Parking Missing Route",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/parkings/owner/{{parkingId}}/unpublish",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: unpublish route is not implemented and should return not found."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Cancel Booking Invalid ID",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/bookings/not-a-uuid/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: invalid booking ID format should return bad request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Booking Invalid ID",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/bookings/not-a-uuid",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: invalid booking ID format should return bad request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Get Public Parking Details Unpublished",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings/{{parkingId}}",
+        "description": "Negative case: public details must return not found for unpublished listing."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const parkingId = pm.collectionVariables.get(\"parkingId\");",
+              "pm.expect(parkingId, \"parkingId is not set\").to.be.a(\"string\").and.not.empty;",
+              "",
+              "pm.test(\"Status is 404\", function () {",
+              "  pm.response.to.have.status(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Excludes Unpublished",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=list&q=Main Street Garage",
+        "description": "Negative case: public explore must not expose unpublished listing."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const parkingId = pm.collectionVariables.get(\"parkingId\");",
+              "pm.expect(parkingId, \"parkingId is not set\").to.be.a(\"string\").and.not.empty;",
+              "",
+              "pm.test(\"Status is 200\", function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Unpublished parking is excluded\", function () {",
+              "  const json = pm.response.json();",
+              "  const items = json.attached || [];",
+              "  const ids = items.map((item) => item.id);",
+              "  pm.expect(ids).to.not.include(parkingId);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Invalid Mode",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=tiles",
+        "description": "Negative case: unsupported explore mode should return bad request."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", function () {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Map Missing Zoom",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=map&sw_lat=48.1200&sw_lng=17.0500&ne_lat=48.1900&ne_lng=17.1600",
+        "description": "Negative case: map mode requires zoom."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", function () {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Map Invalid Zoom",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=map&sw_lat=48.1200&sw_lng=17.0500&ne_lat=48.1900&ne_lng=17.1600&zoom=99",
+        "description": "Negative case: map zoom must be between 0 and 22."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", function () {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Map Mixed List Params",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=map&sw_lat=48.1200&sw_lng=17.0500&ne_lat=48.1900&ne_lng=17.1600&zoom=14&lat=48.1486&lng=17.1077&radius_m=3000",
+        "description": "Negative case: lat/lng/radius/sort_by are list-only and rejected in map mode."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", function () {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Availability Missing End",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=list&start_at=2026-04-09T10:00:00Z",
+        "description": "Negative case: start_at and end_at must be provided together."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", function () {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Explore Parkings Availability Invalid RFC3339",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/parkings?mode=list&start_at=2026-04-09 10:00:00&end_at=2026-04-09T12:00:00Z",
+        "description": "Negative case: availability window must use RFC3339 timestamps."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", function () {",
+              "  pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "ownerId",
+      "value": ""
+    },
+    {
+      "key": "parkingId",
+      "value": ""
+    },
+    {
+      "key": "photoId",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "reviewId",
+      "value": ""
+    },
+    {
+      "key": "testEmail",
+      "value": ""
+    },
+    {
+      "key": "testPassword",
+      "value": "StrongPass123!"
+    },
+    {
+      "key": "testDeviceId",
+      "value": "ios-sim-001"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "adminAccessToken",
+      "value": ""
+    },
+    {
+      "key": "adminUserId",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "adminDeviceId",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "googleIdToken",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "userRole",
+      "value": ""
+    }
+  ]
+}
