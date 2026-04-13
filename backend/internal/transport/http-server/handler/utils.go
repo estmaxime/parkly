@@ -67,6 +67,21 @@ func parseRequiredFloat(value, name string) (float64, error) {
 	return v, nil
 }
 
+func normalizeUploadedImageContentType(rawContentType, ext string) string {
+	contentType := strings.ToLower(strings.TrimSpace(rawContentType))
+	if idx := strings.Index(contentType, ";"); idx >= 0 {
+		contentType = strings.TrimSpace(contentType[:idx])
+	}
+
+	if contentType == "" || contentType == echo.MIMEOctetStream || contentType == "binary/octet-stream" {
+		if mapped, ok := extToMIME[strings.ToLower(ext)]; ok {
+			return mapped
+		}
+	}
+
+	return contentType
+}
+
 func requireJWTOwner(c echo.Context, ownerID uuid.UUID) error {
 	jwtUserID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {

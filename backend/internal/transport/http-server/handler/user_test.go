@@ -358,6 +358,31 @@ func TestUserHandler_UpdateAvatar(t *testing.T) {
 		require.NoError(t, h.UpdateAvatar(c))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
+
+	t.Run("normalizes octet-stream uploads by extension", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		userID := uuid.New()
+		svc := &mocks.FakeUserService{
+			UploadWithFileFn: func(_ context.Context, id uuid.UUID, contentType string, body io.Reader) error {
+				assert.Equal(t, userID, id)
+				assert.Equal(t, "image/png", contentType)
+				bytes, err := io.ReadAll(body)
+				require.NoError(t, err)
+				assert.Equal(t, "avatar-bytes", string(bytes))
+				return nil
+			},
+		}
+
+		h := handler.NewUserHandler(svc, zap.NewNop())
+		c, rec := multipartCtxWithContentType(t, e, http.MethodPatch, "/users/"+userID.String()+"/avatar", "image", "avatar.png", "application/octet-stream", []byte("avatar-bytes"))
+		c.SetParamNames("id")
+		c.SetParamValues(userID.String())
+		withAuth(c, userID, string(entity.UserRoleRegular))
+
+		require.NoError(t, h.UpdateAvatar(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+	})
 }
 
 func TestUserHandler_CreateAvatarUploadURL(t *testing.T) {

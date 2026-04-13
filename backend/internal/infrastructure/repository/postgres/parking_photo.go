@@ -288,18 +288,25 @@ func (r *ParkingPhotoRepo) DeleteByParkingID(ctx context.Context, parkingID uuid
 	return nil
 }
 
-func (r *ParkingPhotoRepo) Delete(ctx context.Context, photoID uuid.UUID) error {
+func (r *ParkingPhotoRepo) Delete(ctx context.Context, parkingPhotoID uuid.UUID) error {
 	const op = "postgres.(ParkingPhotoRepo).Delete"
 
 	var parkingID uuid.UUID
+	var photoID uuid.UUID
 	lookupQuery, lookupArgs, err := r.db.Builder.
-		Select("parking_id").
+		Select("parking_id", "photo_id").
 		From(parkingPhotoTable).
-		Where(sq.Eq{"photo_id": photoID}).
+		Where(sq.Eq{"id": parkingPhotoID}).
 		Limit(1).
 		ToSql()
-	if err == nil {
-		_ = r.db.QueryRow(ctx, lookupQuery, lookupArgs...).Scan(&parkingID)
+	if err != nil {
+		return fmt.Errorf("%s: build lookup parking photo query: %w", op, err)
+	}
+	if err = r.db.QueryRow(ctx, lookupQuery, lookupArgs...).Scan(&parkingID, &photoID); err != nil {
+		if pg.NoRowsFound(err) {
+			return errs.ErrParkingPhotoNotFound
+		}
+		return fmt.Errorf("%s: lookup parking photo: %w", op, err)
 	}
 
 	query, args, err := r.db.Builder.

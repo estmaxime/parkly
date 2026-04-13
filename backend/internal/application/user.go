@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/config"
-	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	"io"
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/pkg/storage/object"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"

@@ -224,6 +224,7 @@ func (h *UserHandler) Logout(c echo.Context) error {
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/users/{id} [delete]
+//	@Router			/admin/users/{id} [delete]
 func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteAccount")
 
@@ -395,10 +396,7 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 		return badRequest(c, logging, fmt.Errorf("empty file"), "image file is empty")
 	}
 
-	contentType := imageHeader.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = extToMIME[ext]
-	}
+	contentType := normalizeUploadedImageContentType(imageHeader.Header.Get("Content-Type"), ext)
 
 	if err = h.service.UploadWithFile(c.Request().Context(), id, contentType, imageFile); err != nil {
 		return handleError(c, err, logging)
@@ -408,6 +406,22 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar updated", nil))
 }
 
+// CreateAvatarUploadURL godoc
+//
+//	@Summary		Create avatar upload URL
+//	@Description	Creates a presigned upload URL for a user's avatar image.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string							true	"User ID (UUID)"
+//	@Param			request	body		request.CreateAvatarUploadURL	true	"Avatar upload URL payload"
+//	@Success		200		{object}	response.Response				"Avatar upload URL created"
+//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse		"Forbidden"
+//	@Failure		404		{object}	response.APIErrorResponse		"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/users/{id}/avatar/upload-url [post]
 func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateAvatarUploadURL")
 
@@ -436,6 +450,22 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload url created", response.AvatarUploadURLResponse{UploadURL: uploadURL}))
 }
 
+// ConfirmAvatarUpload godoc
+//
+//	@Summary		Confirm avatar upload
+//	@Description	Confirms a previously uploaded avatar and links it to the user profile.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string							true	"User ID (UUID)"
+//	@Param			request	body		request.ConfirmAvatarUpload		true	"Avatar confirmation payload"
+//	@Success		200		{object}	response.Response				"Avatar upload confirmed"
+//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse		"Forbidden"
+//	@Failure		404		{object}	response.APIErrorResponse		"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/users/{id}/avatar/confirm [post]
 func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmAvatarUpload")
 
@@ -463,6 +493,20 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload confirmed", nil))
 }
 
+// GetAvatarDownloadURL godoc
+//
+//	@Summary		Get avatar download URL
+//	@Description	Returns a signed download URL for the user's avatar image.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string					true	"User ID (UUID)"
+//	@Success		200	{object}	response.Response		"Avatar download URL created"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/avatar/url [get]
 func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarDownloadURL")
 
@@ -483,6 +527,21 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
 }
 
+// UpdateUserRole godoc
+//
+//	@Summary		Update user role
+//	@Description	Updates the role for the specified user account.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string						true	"User ID (UUID)"
+//	@Param			request	body		request.UpdateUserRole		true	"Update role payload"
+//	@Success		200		{object}	response.Response			"User role updated"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/role [patch]
 func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateUserRole")
 
@@ -507,6 +566,20 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user role updated", nil))
 }
 
+// GetAvatarFile godoc
+//
+//	@Summary		Download avatar file
+//	@Description	Streams the stored avatar image file for the specified user.
+//	@Tags			Users
+//	@Produce		octet-stream
+//	@Security		parkly_access
+//	@Param			id	path		string					true	"User ID (UUID)"
+//	@Success		200	{file}		file					"Avatar file stream"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/avatar/file [get]
 func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarFile")
 
