@@ -40,21 +40,23 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 // ListExploreParking godoc
 //
 //	@Summary		Explore parkings
-//	@Description	Returns public parking listings for explore page.
-//	@Tags			Parking
+//	@Description	Returns public parking listings filtered by location, vehicle type, spot type, price range and sort order.
+//	@Tags			Parkings
 //	@Produce		json
-//	@Param			latitude		body		number	true	"Latitude"
-//	@Param			longitude		body		number	true	"Longitude"
-//	@Param			query			body		string	false	"Search query"
-//	@Param			vehicle_type	body		string	false	"Vehicle type"
-//	@Param			spot_type		body		string	false	"Spot type"
-//	@Param			sort_by			body		string	false	"Sort field"
-//	@Param			radius_m		body		number	false	"Search radius meters"
-//	@Param			price_min		body		number	false	"Minimum price"
-//	@Param			price_max		body		number	false	"Maximum price"
-//	@Success		200			{object}	response.Response		"Explore parkings"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Param			lat				query		number	true	"Latitude (-90 to 90)"
+//	@Param			lng				query		number	true	"Longitude (-180 to 180)"
+//	@Param			radius_m		query		number	false	"Search radius in metres (> 0)"
+//	@Param			query			query		string	false	"Free-text search query (max 255)"
+//	@Param			vehicle_type	query		string	false	"Max vehicle size (compact | suv | van)"
+//	@Param			spot_type		query		string	false	"Spot type (driveway | garage | street)"
+//	@Param			price_min		query		number	false	"Minimum price (> 0)"
+//	@Param			price_max		query		number	false	"Maximum price (> 0)"
+//	@Param			sort_by			query		string	false	"Sort field (price | rating | distance | created_at)"
+//	@Param			limit			query		integer	false	"Page size (>= 1, default 20)"
+//	@Param			offset			query		integer	false	"Page offset (>= 0)"
+//	@Success		200				{object}	response.Response		"Explore parkings list"
+//	@Failure		400				{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500				{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings [get]
 func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ListExploreParking")

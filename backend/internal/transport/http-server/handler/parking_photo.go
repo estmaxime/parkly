@@ -36,6 +36,22 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 	return &ParkingPhotoHandler{service: service, l: logger}
 }
 
+// AddParkingPhoto godoc
+//
+//	@Summary		Upload parking photo (multipart)
+//	@Description	Uploads an image as multipart/form-data and attaches it to the parking listing.
+//	@Tags			Parking Photos
+//	@Accept			multipart/form-data
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
+//	@Param			image		formData	file					true	"Image file (jpg, jpeg, png, webp)"
+//	@Success		201			{object}	response.Response		"Photo added"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
+//	@Failure		409			{object}	response.APIErrorResponse	"Photo already exists"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parkings/{parking_id}/photos [post]
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
 	parkingID, err := parseUUIDParam(c, "parking_id")
@@ -67,6 +83,21 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking photo added", response.ParkingPhotoFromEntity(photo)))
 }
 
+// CreateParkingPhotoUploadURL godoc
+//
+//	@Summary		Create parking photo presigned upload URL
+//	@Description	Returns a presigned S3 PUT URL and the photo ID. Client uploads directly to S3 then calls /confirm.
+//	@Tags			Parking Photos
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string									true	"Parking ID (UUID)"
+//	@Param			request		body		request.CreateParkingPhotoUploadURL		true	"Content-type of the image"
+//	@Success		200			{object}	response.Response						"Upload URL and photo ID returned"
+//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse				"Parking not found"
+//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
+//	@Router			/parkings/{parking_id}/photos/upload-url [post]
 func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingPhotoUploadURL")
 	parkingID, err := parseUUIDParam(c, "parking_id")
@@ -91,6 +122,21 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo upload url created", response.ParkingPhotoUploadURLResponse{PhotoID: photoID.String(), UploadURL: uploadURL}))
 }
 
+// ConfirmParkingPhotoUpload godoc
+//
+//	@Summary		Confirm parking photo upload
+//	@Description	Persists photo metadata after the client has PUT the file to the presigned URL.
+//	@Tags			Parking Photos
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string								true	"Parking ID (UUID)"
+//	@Param			request		body		request.ConfirmParkingPhotoUpload	true	"Photo ID and content-type"
+//	@Success		200			{object}	response.Response					"Photo confirmed"
+//	@Failure		400			{object}	response.APIErrorResponse			"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse			"Parking or photo not found"
+//	@Failure		500			{object}	response.APIErrorResponse			"Internal server error"
+//	@Router			/parkings/{parking_id}/photos/confirm [post]
 func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmParkingPhotoUpload")
 	parkingID, err := parseUUIDParam(c, "parking_id")
@@ -119,6 +165,19 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo upload confirmed", response.ParkingPhotoFromEntity(photo)))
 }
 
+// GetParkingPhotoDownloadURL godoc
+//
+//	@Summary		Get parking photo presigned download URL
+//	@Description	Returns a presigned S3 GET URL for the specified parking photo.
+//	@Tags			Parking Photos
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			photo_id	path		string					true	"Photo ID (UUID)"
+//	@Success		200			{object}	response.Response		"Download URL returned"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Photo not found"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parking-photos/{photo_id}/url [get]
 func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoDownloadURL")
 	photoID, err := parseUUIDParam(c, "photo_id")
@@ -134,6 +193,21 @@ func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: photoID.String(), DownloadURL: downloadURL}))
 }
 
+// UpdateParkingPhoto godoc
+//
+//	@Summary		Update parking photo metadata
+//	@Description	Sets the cover flag or sort order for a parking photo.
+//	@Tags			Parking Photos
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string						true	"Parking ID (UUID)"
+//	@Param			request		body		request.UpdateParkingPhoto	true	"Photo ID and fields to update"
+//	@Success		200			{object}	response.Response			"Photo updated"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parkings/{parking_id}/photos [patch]
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
 	parkingID, err := parseUUIDParam(c, "parking_id")
@@ -161,6 +235,21 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo updated", nil))
 }
 
+// DeleteParkingPhoto godoc
+//
+//	@Summary		Delete parking photo
+//	@Description	Removes a photo from the parking listing.
+//	@Tags			Parking Photos
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string						true	"Parking ID (UUID)"
+//	@Param			request		body		request.DeleteParkingPhoto	true	"Photo ID to delete"
+//	@Success		200			{object}	response.Response			"Photo deleted"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parkings/{parking_id}/photos [delete]
 func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteParkingPhoto")
 	parkingID, err := parseUUIDParam(c, "parking_id")
@@ -188,6 +277,19 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo deleted", nil))
 }
 
+// GetParkingPhotoFile godoc
+//
+//	@Summary		Stream parking photo file
+//	@Description	Streams the parking photo binary directly.
+//	@Tags			Parking Photos
+//	@Produce		octet-stream
+//	@Security		parkly_access
+//	@Param			photo_id	path		string					true	"Photo ID (UUID)"
+//	@Success		200			{file}		binary					"Image binary"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Photo not found"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parking-photos/{photo_id}/file [get]
 func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoFile")
 	photoID, err := parseUUIDParam(c, "photo_id")
