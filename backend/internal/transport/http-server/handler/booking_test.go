@@ -109,6 +109,34 @@ func TestBookingHandler_CreateBooking(t *testing.T) {
 		require.NoError(t, h.CreateBooking(c))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
+
+	t.Run("accepts RFC3339 timestamps", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		parkingID := uuid.New()
+		userID := uuid.New()
+		startTime := time.Date(2026, 4, 13, 10, 0, 0, 0, time.UTC)
+		endTime := startTime.Add(2 * time.Hour)
+		expected := validHandlerBooking(t)
+
+		svc := &mocks.FakeBookingService{
+			CreateBookingFn: func(_ context.Context, gotParkingID, gotUserID uuid.UUID, gotStart, gotEnd time.Time, totalPrice float64) (*aggregate.Booking, error) {
+				assert.Equal(t, parkingID, gotParkingID)
+				assert.Equal(t, userID, gotUserID)
+				assert.Equal(t, startTime, gotStart)
+				assert.Equal(t, endTime, gotEnd)
+				assert.Equal(t, 30.0, totalPrice)
+				return expected, nil
+			},
+		}
+
+		body := `{"parking_id":"` + parkingID.String() + `","user_id":"` + userID.String() + `","start_time":"` + startTime.Format(time.RFC3339) + `","end_time":"` + endTime.Format(time.RFC3339) + `","total_price":30}`
+		h := handler.NewBookingHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodPost, "/bookings", body)
+
+		require.NoError(t, h.CreateBooking(c))
+		assert.Equal(t, http.StatusCreated, rec.Code)
+	})
 }
 
 func TestBookingHandler_GetBookingByID(t *testing.T) {

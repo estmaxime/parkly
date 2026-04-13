@@ -57,6 +57,24 @@ type App struct {
 // @tag.name OAuth
 // @tag.description Google OAuth login flow endpoints.
 //
+// @tag.name Users
+// @tag.description User profile, avatar, and admin user-management endpoints.
+//
+// @tag.name Bookings
+// @tag.description Booking creation, listing, lifecycle, and admin booking endpoints.
+//
+// @tag.name Reviews
+// @tag.description Review creation, lookup, and deletion endpoints.
+//
+// @tag.name ParkingPhotos
+// @tag.description Parking photo upload, management, ordering, and download endpoints.
+//
+// @tag.name Payments
+// @tag.description Payment creation, lookup, and Stripe webhook endpoints.
+//
+// @tag.name Chat
+// @tag.description Conversation, inbox, messaging, and websocket chat endpoints.
+//
 // @tag.name Parkings
 // @tag.description Public parking explore and owner parking management endpoints.
 //

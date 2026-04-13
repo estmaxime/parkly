@@ -46,6 +46,7 @@ type ParkingHandler interface {
 	UpdateParkingPricing(c echo.Context) error
 	UpdateParkingRules(c echo.Context) error
 	DeleteParking(c echo.Context) error
+	AdminDeleteParking(c echo.Context) error
 }
 
 type ParkingPhotoHandler interface {
@@ -272,7 +273,7 @@ func (r *Router) initAdminRoutes(api *echo.Group) {
 	users.DELETE("/:id", r.userHandler.DeleteUserAccount)
 
 	parkings := admin.Group("/parkings")
-	parkings.DELETE("/:id", r.parkingHandler.DeleteParking)
+	parkings.DELETE("/:id", r.parkingHandler.AdminDeleteParking)
 
 	bookings := admin.Group("/bookings")
 	bookings.GET("", r.bookingHandler.GetAllBookings)

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"net/http"
 	"time"
@@ -66,13 +67,13 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	if err != nil {
 		return badRequest(c, logging, err, "invalid user_id")
 	}
-	startTime, err := time.Parse(time.DateTime, req.StartTime)
+	startTime, err := parseBookingTime(req.StartTime)
 	if err != nil {
-		return badRequest(c, logging, err, "invalid start_time, expected in format '2006-01-02 15:04:05'")
+		return badRequest(c, logging, err, "invalid start_time, expected RFC3339 or '2006-01-02 15:04:05'")
 	}
-	endTime, err := time.Parse(time.DateTime, req.EndTime)
+	endTime, err := parseBookingTime(req.EndTime)
 	if err != nil {
-		return badRequest(c, logging, err, "invalid end_time, expected in format '2006-01-02 15:04:05")
+		return badRequest(c, logging, err, "invalid end_time, expected RFC3339 or '2006-01-02 15:04:05'")
 	}
 
 	booking, err := h.service.CreateBooking(c.Request().Context(), parkingID, userID, startTime, endTime, req.TotalPrice)
@@ -82,6 +83,16 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 
 	logging.Info("booking created", zap.String("booking_id", booking.ID.String()))
 	return c.JSON(http.StatusCreated, response.NewOkResponse("booking created", response.BookingFromEntity(booking)))
+}
+
+func parseBookingTime(raw string) (time.Time, error) {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, time.DateTime} {
+		if parsed, err := time.Parse(layout, raw); err == nil {
+			return parsed, nil
+		}
+	}
+
+	return time.Time{}, fmt.Errorf("unsupported time format")
 }
 
 // GetBookingByID godoc

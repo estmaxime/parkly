@@ -64,6 +64,17 @@ type wsServerEvent struct {
 	Data    interface{} `json:"data,omitempty"`
 }
 
+// HandleWS godoc
+//
+//	@Summary		Open chat websocket
+//	@Description	Upgrades the connection to a websocket for real-time chat events.
+//	@Tags			Chat
+//	@Produce		json
+//	@Security		parkly_access
+//	@Success		101	{string}	string	"Switching Protocols"
+//	@Failure		401	{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/chat/ws [get]
 func (h *ChatHandler) HandleWS(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ChatWS")
 
@@ -96,6 +107,20 @@ func (h *ChatHandler) HandleWS(c echo.Context) error {
 	return nil
 }
 
+// GetInbox godoc
+//
+//	@Summary		Get chat inbox
+//	@Description	Returns the authenticated user's conversation inbox.
+//	@Tags			Chat
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			limit	query		int						false	"Page size"
+//	@Param			offset	query		int						false	"Page offset"
+//	@Success		200		{object}	response.Response		"Inbox fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/chat/inbox [get]
 func (h *ChatHandler) GetInbox(e echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetInbox")
 
@@ -117,6 +142,23 @@ func (h *ChatHandler) GetInbox(e echo.Context) error {
 	return e.JSON(http.StatusOK, response.NewOkResponse("inbox fetched", response.ConversationsFromEntities(convs)))
 }
 
+// GetConversation godoc
+//
+//	@Summary		Get conversation
+//	@Description	Returns conversation details and paginated messages for the authenticated user.
+//	@Tags			Chat
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			conversation_id	path		string					true	"Conversation ID (UUID)"
+//	@Param			limit			query		int						false	"Page size"
+//	@Param			offset			query		int						false	"Page offset"
+//	@Success		200				{object}	response.Response		"Conversation fetched"
+//	@Failure		400				{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401				{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		403				{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		404				{object}	response.APIErrorResponse	"Conversation not found"
+//	@Failure		500				{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/chat/conversations/{conversation_id} [get]
 func (h *ChatHandler) GetConversation(e echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetConversation")
 
@@ -151,6 +193,23 @@ func (h *ChatHandler) GetConversation(e echo.Context) error {
 	))
 }
 
+// SendMessage godoc
+//
+//	@Summary		Send chat message
+//	@Description	Sends a message in an existing conversation.
+//	@Tags			Chat
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			conversation_id	path		string					true	"Conversation ID (UUID)"
+//	@Param			request			body		request.SendMessage		true	"Send message payload"
+//	@Success		201				{object}	response.Response		"Message sent"
+//	@Failure		400				{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401				{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		403				{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		404				{object}	response.APIErrorResponse	"Conversation not found"
+//	@Failure		500				{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/chat/conversations/{conversation_id}/messages [post]
 func (h *ChatHandler) SendMessage(e echo.Context) error {
 	logging := loggerWithUsecase(h.l, "SendMessage")
 
@@ -180,6 +239,20 @@ func (h *ChatHandler) SendMessage(e echo.Context) error {
 	return e.JSON(http.StatusCreated, response.NewOkResponse("message sent", response.MessageFromEntity(msg)))
 }
 
+// CreateConversation godoc
+//
+//	@Summary		Create conversation
+//	@Description	Creates or fetches a direct conversation between the authenticated user and a recipient.
+//	@Tags			Chat
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.CreateConversation	true	"Create conversation payload"
+//	@Success		201		{object}	response.Response			"Conversation ready"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/chat/conversations [post]
 func (h *ChatHandler) CreateConversation(e echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateConversation")
 

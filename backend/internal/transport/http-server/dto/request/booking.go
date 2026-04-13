@@ -13,16 +13,16 @@ type ChangeBookingStatus struct {
 }
 
 type GetBookingsByUser struct {
-	Limit  uint64 `json:"limit"`
-	Offset uint64 `json:"offset"`
+	Limit  uint64 `json:"limit" query:"limit"`
+	Offset uint64 `json:"offset" query:"offset"`
 }
 
 type GetBookingsByParking struct {
-	Limit  uint64 `json:"limit"`
-	Offset uint64 `json:"offset"`
+	Limit  uint64 `json:"limit" query:"limit"`
+	Offset uint64 `json:"offset" query:"offset"`
 }
 
 type GetAllBookings struct {
-	Limit  uint64 `json:"limit"`
-	Offset uint64 `json:"offset"`
+	Limit  uint64 `json:"limit" query:"limit"`
+	Offset uint64 `json:"offset" query:"offset"`
 }

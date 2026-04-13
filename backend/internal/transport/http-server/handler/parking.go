@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -41,7 +42,7 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 //
 //	@Summary		Explore parkings
 //	@Description	Returns public parking listings for explore page.
-//	@Tags			Parking
+//	@Tags			Parkings
 //	@Produce		json
 //	@Param			latitude		body		number	true	"Latitude"
 //	@Param			longitude		body		number	true	"Longitude"
@@ -63,6 +64,7 @@ func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "failed to parse explore filter")
 	}
+	populateExploreQuery(&req, c)
 	if err := c.Validate(&req); err != nil {
 		return badRequest(c, logging, err, "invalid explore filter")
 	}
@@ -145,6 +147,9 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	if err := c.Validate(&req); err != nil {
 		return badRequest(c, logging, err, "validation failed for create parking request")
 	}
+	if req.HourlyRate == nil && req.DailyRate == nil {
+		return badRequest(c, logging, nil, "hourly_rate or daily_rate is required")
+	}
 
 	ownerID, exists := utils.GetUserID(c.Request().Context())
 	if !exists {
@@ -183,6 +188,57 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	}
 	logging.Info("parking created", zap.String("parking_id", parking.ID.UUID().String()), zap.String("owner_id", ownerID.String()))
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking created", response.ParkingFromEntity(parking)))
+}
+
+func populateExploreQuery(req *request.ExploreParkings, c echo.Context) {
+	if req.Lat == nil {
+		if v, err := parseOptionalFloat(c.QueryParam("latitude"), "latitude"); err == nil {
+			req.Lat = v
+		}
+	}
+	if req.Lng == nil {
+		if v, err := parseOptionalFloat(c.QueryParam("longitude"), "longitude"); err == nil {
+			req.Lng = v
+		}
+	}
+	if req.OwnerID == nil {
+		req.OwnerID = optionalTrimmedString(c.QueryParam("owner_id"))
+	}
+	if req.Query == nil {
+		req.Query = optionalTrimmedString(c.QueryParam("query"))
+	}
+	if req.RadiusM == nil {
+		if v, err := parseOptionalFloat(c.QueryParam("radius_m"), "radius_m"); err == nil {
+			req.RadiusM = v
+		}
+	}
+	if req.VehicleType == nil {
+		req.VehicleType = optionalTrimmedString(c.QueryParam("vehicle_type"))
+	}
+	if req.SpotType == nil {
+		req.SpotType = optionalTrimmedString(c.QueryParam("spot_type"))
+	}
+	if req.PriceMin == nil {
+		if v, err := parseOptionalFloat(c.QueryParam("price_min"), "price_min"); err == nil {
+			req.PriceMin = v
+		}
+	}
+	if req.PriceMax == nil {
+		if v, err := parseOptionalFloat(c.QueryParam("price_max"), "price_max"); err == nil {
+			req.PriceMax = v
+		}
+	}
+	if req.SortBy == nil {
+		req.SortBy = optionalTrimmedString(c.QueryParam("sort_by"))
+	}
+}
+
+func optionalTrimmedString(raw string) *string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 // ListParking godoc
