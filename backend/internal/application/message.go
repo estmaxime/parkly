@@ -182,13 +182,9 @@ func (s *MessageService) DeleteMessage(ctx context.Context, msgID, senderID uuid
 }
 
 // MarkDelivered transitions a single message from 'sent' to 'delivered'.
-// Typically called when the recipient's device acknowledges receipt.
 func (s *MessageService) MarkDelivered(ctx context.Context, msgID uuid.UUID) error {
 	if err := s.repo.MarkDelivered(ctx, msgID); err != nil {
-		if errors.Is(err, repoerrs.ErrMessageNotFound) {
-			return errs.ErrMessageNotFound("message not found or already past 'sent' status")
-		}
-		return errs.ErrInternal("failed to mark message as delivered", err)
+		return errs.MapRepoError(err)
 	}
 
 	// Refresh the cached message object if present.
@@ -222,6 +218,15 @@ func (s *MessageService) GetUnreadCount(ctx context.Context, convID, readerID uu
 		return 0, errs.ErrInternal("failed to fetch unread count", err)
 	}
 	return count, nil
+}
+
+func (s *MessageService) GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error) {
+	msg, err := s.getMessage(ctx, msgID)
+	if err != nil {
+		return nil, err
+	}
+
+	return msg, nil
 }
 
 // getMessage is an internal helper: tries cache first, falls back to DB.

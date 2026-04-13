@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/config"
-	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	"io"
 	"log/slog"
 	"os"
@@ -17,6 +15,7 @@ import (
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/pkg/hasher"
+	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	mailValidator "github.com/badoux/checkmail"
 	pswdValidator "github.com/go-passwd/validator"
 	"github.com/google/uuid"
@@ -71,7 +70,6 @@ type UserService struct {
 	cache                UserCache
 	refreshTokenRepo     RefreshTokenRepository
 	oauthProviderRepo    OAuthProviderRepository
-	adminCreds           *config.AdminCreds
 	objectStore          object.ObjectStore
 	signingKey           []byte
 	accessTokenDuration  time.Duration

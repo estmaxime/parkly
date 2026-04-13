@@ -154,7 +154,7 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoHandler := handler.NewParkingPhotoHandler(parkingPhotoService, l)
 	reviewHandler := handler.NewReviewHandler(reviewService, l)
 	bookingHandler := handler.NewBookingHandler(bookingService, l)
-	wsServer := ws.NewServer(l, signingKey, messageService)
+	wsServer := ws.NewServer(l, signingKey, messageService, conversationService)
 	chatHandler := handler.NewChatHandler(conversationService, messageService, l)
 
 	fileHandler, err := handler.NewFileHandler(cfg.LocalStorage.Dir, cfg.LocalStorage.MaxFileSizeMB, l)
