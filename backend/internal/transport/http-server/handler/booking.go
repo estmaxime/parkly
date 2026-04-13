@@ -1,0 +1,315 @@
+package handler
+
+import (
+	"context"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"net/http"
+	"time"
+
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
+	"go.uber.org/zap"
+)
+
+type BookingService interface {
+	CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error)
+	GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error)
+	GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error)
+	GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error)
+	GetAllBookings(ctx context.Context, filter *appdto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
+	DeleteBooking(ctx context.Context, bookingID uuid.UUID) error
+	ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string) error
+}
+
+type BookingHandler struct {
+	service BookingService
+	l       *zap.Logger
+}
+
+func NewBookingHandler(service BookingService, l *zap.Logger) *BookingHandler {
+	return &BookingHandler{service: service, l: l}
+}
+
+// CreateBooking godoc
+//
+//	@Summary		Create booking
+//	@Description	Creates a booking for a parking spot.
+//	@Tags			Bookings
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.CreateBooking	true	"Create booking payload"
+//	@Success		201		{object}	response.Response		"Created"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings [post]
+func (h *BookingHandler) CreateBooking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CreateBooking")
+
+	var req request.CreateBooking
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid create booking request")
+	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+
+	parkingID, err := uuid.Parse(req.ParkingID)
+	if err != nil {
+		return badRequest(c, logging, err, "invalid parking_id")
+	}
+	userID, err := uuid.Parse(req.UserID)
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user_id")
+	}
+	startTime, err := time.Parse(time.DateTime, req.StartTime)
+	if err != nil {
+		return badRequest(c, logging, err, "invalid start_time, expected in format '2006-01-02 15:04:05'")
+	}
+	endTime, err := time.Parse(time.DateTime, req.EndTime)
+	if err != nil {
+		return badRequest(c, logging, err, "invalid end_time, expected in format '2006-01-02 15:04:05")
+	}
+
+	booking, err := h.service.CreateBooking(c.Request().Context(), parkingID, userID, startTime, endTime, req.TotalPrice)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("booking created", zap.String("booking_id", booking.ID.String()))
+	return c.JSON(http.StatusCreated, response.NewOkResponse("booking created", response.BookingFromEntity(booking)))
+}
+
+// GetBookingByID godoc
+//
+//	@Summary		Get booking by ID
+//	@Description	Returns booking details by booking ID.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string				true	"Booking ID (UUID)"
+//	@Success		200	{object}	response.Response		"Booking fetched"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id} [get]
+func (h *BookingHandler) GetBookingByID(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetBookingByID")
+
+	bookingID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid booking id")
+	}
+
+	booking, err := h.service.GetBookingByID(c.Request().Context(), bookingID)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("booking fetched", zap.String("booking_id", bookingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("booking fetched", response.BookingFromEntity(booking)))
+}
+
+// GetBookingsByUserID godoc
+//
+//	@Summary		List user bookings
+//	@Description	Returns paginated bookings for a user.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			user_id	path		string				true	"User ID (UUID)"
+//	@Param			limit	query		integer			false	"Page size"
+//	@Param			offset	query		integer			false	"Page offset"
+//	@Success		200		{object}	response.Response		"Bookings fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/user/{user_id} [get]
+func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetBookingsByUserID")
+
+	userID, err := parseUUIDParam(c, "user_id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user id")
+	}
+
+	var q request.GetBookingsByUser
+	if err = c.Bind(&q); err != nil {
+		return badRequest(c, logging, err, "invalid bookings query")
+	}
+
+	bookings, err := h.service.GetBookingsByUserID(c.Request().Context(), userID, q.Limit, q.Offset)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("user bookings fetched", zap.String("user_id", userID.String()), zap.Int("count", len(bookings)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
+}
+
+// GetBookingsByParkingID godoc
+//
+//	@Summary		List bookings by parking
+//	@Description	Returns paginated bookings for a specific parking listing.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string				true	"Parking ID (UUID)"
+//	@Param			limit		query		integer				false	"Page size"
+//	@Param			offset		query		integer				false	"Page offset"
+//	@Success		200			{object}	response.Response		"Bookings fetched"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/parking/{parking_id} [get]
+func (h *BookingHandler) GetBookingsByParkingID(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetBookingsByParkingID")
+
+	parkingID, err := parseUUIDParam(c, "parking_id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid parking id")
+	}
+
+	var q request.GetBookingsByParking
+	if err = c.Bind(&q); err != nil {
+		return badRequest(c, logging, err, "invalid query params")
+	}
+
+	bookings, err := h.service.GetBookingsByParkingID(c.Request().Context(), parkingID, q.Limit, q.Offset)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("parking bookings fetched", zap.String("parking_id", parkingID.String()), zap.Int("count", len(bookings)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
+}
+
+// GetAllBookings godoc
+//
+//	@Summary		List all bookings (admin)
+//	@Description	Returns paginated bookings across all users.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			limit	query		integer			false	"Page size"
+//	@Param			offset	query		integer			false	"Page offset"
+//	@Success		200		{object}	response.Response		"All bookings fetched"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/admin/bookings [get]
+func (h *BookingHandler) GetAllBookings(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GetAllBookings")
+
+	var q request.GetAllBookings
+	if err := c.Bind(&q); err != nil {
+		return badRequest(c, logging, err, "invalid bookings query")
+	}
+
+	bookings, err := h.service.GetAllBookings(c.Request().Context(), nil, q.Limit, q.Offset)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("all bookings fetched", zap.Int("count", len(bookings)))
+	return c.JSON(http.StatusOK, response.NewOkResponse("all bookings fetched", response.BookingsFromEntities(bookings)))
+}
+
+// DeleteBooking godoc
+//
+//	@Summary		Delete booking
+//	@Description	Deletes booking by ID.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string				true	"Booking ID (UUID)"
+//	@Success		200	{object}	response.Response		"Booking deleted"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id} [delete]
+func (h *BookingHandler) DeleteBooking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "DeleteBooking")
+
+	bookingID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid booking id")
+	}
+
+	if err = h.service.DeleteBooking(c.Request().Context(), bookingID); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("booking deleted", zap.String("booking_id", bookingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("booking deleted", nil))
+}
+
+// CancelBooking godoc
+//
+//	@Summary		Cancel booking
+//	@Description	Cancels booking by setting status to cancelled.
+//	@Tags			Bookings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string				true	"Booking ID (UUID)"
+//	@Success		200	{object}	response.Response		"Booking cancelled"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id}/cancel [patch]
+func (h *BookingHandler) CancelBooking(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CancelBooking")
+
+	bookingID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid booking id")
+	}
+
+	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, string(entity.BookingStatusCancelled)); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("booking cancelled", zap.String("booking_id", bookingID.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("booking cancelled", nil))
+}
+
+// ChangeBookingStatus godoc
+//
+//	@Summary		Change booking status
+//	@Description	Updates booking status to one of allowed values.
+//	@Tags			Bookings
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"Booking ID (UUID)"
+//	@Param			request	body		request.ChangeBookingStatus	true	"Change status payload"
+//	@Success		200		{object}	response.Response		"Booking status changed"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"Not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/bookings/{id}/status [patch]
+func (h *BookingHandler) ChangeBookingStatus(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "ChangeBookingStatus")
+
+	bookingID, err := parseUUIDParam(c, "id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid booking id")
+	}
+
+	var req request.ChangeBookingStatus
+	if err = c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid booking status request")
+	}
+	if err = c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+
+	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, req.Status); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("booking status changed", zap.String("booking_id", bookingID.String()), zap.String("status", req.Status))
+	return c.JSON(http.StatusOK, response.NewOkResponse("booking status changed", nil))
+}

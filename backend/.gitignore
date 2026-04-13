@@ -4,6 +4,7 @@
 *.dll
 *.so
 *.dylib
+bin/
 
 # Test binary, built with `go test -c`
 *.test
@@ -15,7 +16,7 @@ coverage.*
 profile.cov
 
 # Dependency directories (remove the comment below to include it)
-# vendor/
+vendor/
 
 # Go workspace file
 go.work
@@ -23,6 +24,7 @@ go.work.sum
 
 # env file
 .env
+.env.docker
 
 # tmp files
 tmp/
@@ -44,6 +46,7 @@ docker-compose_NODB.yaml
 
 # out directory
 out/
+docs/export/
 
 # logs
 ./logs
@@ -59,9 +62,13 @@ configs/drive_creds.json
 ./pkg/api/excel_debug.go
 ./pkg/api/upload_main.go
 
-configs/
+configs/config.yaml
 config.json
 
 # AI configs
 CLAUDE.md
 ai.md
+
+# CI/CD junk
+report.json
+coverage.out

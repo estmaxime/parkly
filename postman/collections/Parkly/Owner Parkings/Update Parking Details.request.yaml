@@ -1,0 +1,27 @@
+$kind: http-request
+name: Update Parking Details
+method: PATCH
+url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/details'
+order: 3000
+description: Update title/description/spot info.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "title": "Updated Garage Spot",
+      "description": "Updated description",
+      "spot_type": "garage",
+      "max_vehicle_size": "van"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

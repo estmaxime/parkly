@@ -1,0 +1,29 @@
+$kind: http-request
+name: Update Parking Rules
+method: PATCH
+url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}/{{parkingId}}/rules'
+order: 6000
+description: Update access rules.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "no_overnight_parking": false,
+      "requires_call_before_arrival": true,
+      "call_before_arrival_minutes": 15,
+      "requires_entry_code": true,
+      "entry_code": "2468",
+      "entry_instructions": "Use side gate"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
