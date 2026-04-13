@@ -29,6 +29,21 @@ func NewPaymentHandler(service PaymentService, l *zap.Logger) *PaymentHandler {
 	return &PaymentHandler{service: service, l: l}
 }
 
+// CreatePayment godoc
+//
+//	@Summary		Create payment
+//	@Description	Creates a payment intent and returns client-facing payment details.
+//	@Tags			Payments
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.CreatePayment	true	"Create payment payload"
+//	@Success		201		{object}	response.Response		"Payment created"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		404		{object}	response.APIErrorResponse	"User or parking not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/payments [post]
 func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreatePayment")
 
@@ -70,6 +85,19 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 	}))
 }
 
+// GetPayment godoc
+//
+//	@Summary		Get payment
+//	@Description	Returns payment details by payment ID.
+//	@Tags			Payments
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string					true	"Payment ID (UUID)"
+//	@Success		200	{object}	response.Response		"Payment fetched"
+//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404	{object}	response.APIErrorResponse	"Payment not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/payments/{id} [get]
 func (h *PaymentHandler) GetPayment(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetPayment")
 
@@ -87,6 +115,18 @@ func (h *PaymentHandler) GetPayment(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("payment fetched", response.PaymentFromDTO(payment)))
 }
 
+// HandleWebhook godoc
+//
+//	@Summary		Handle Stripe webhook
+//	@Description	Processes incoming Stripe webhook events.
+//	@Tags			Payments
+//	@Accept			json
+//	@Produce		json
+//	@Param			Stripe-Signature	header		string	true	"Stripe webhook signature"
+//	@Success		200					{string}	string	"Webhook processed"
+//	@Failure		400					{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		500					{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/webhooks/stripe [post]
 func (h *PaymentHandler) HandleWebhook(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "HandleWebhook")
 
