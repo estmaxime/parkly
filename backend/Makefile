@@ -1,4 +1,4 @@
-.PHONY: all-web all-cli test build-web build-cli
+.PHONY: all-web all-cli test test-unit test-race deps verify build-web build-cli
 .PHONY: vendor run-web run-cli check-quality lint fmt tidy
 .PHONY: clean docker-up docker-down generate_mocks help
 .PHONY: swagger swagger-check swagger-download swagger-markdown swagger-docx
@@ -67,6 +67,23 @@ test: ## runs tests and create generates coverage report
 	make tidy
 	make vendor
 	go test -v -timeout 10m ./... -coverprofile=coverage.out -json > report.json
+
+test-unit: ## runs unit tests for internal packages only (no DB/Redis required)
+	go test -timeout 5m ./internal/... -coverprofile=coverage-unit.out
+
+test-race: ## runs unit tests with the race detector enabled
+	go test -race -timeout 5m ./internal/...
+
+deps: ## download and tidy module dependencies
+	go mod download
+	go mod tidy
+
+verify: ## full pre-merge check: tidy, vet, lint, unit tests, race detector
+	$(MAKE) deps
+	$(MAKE) vet
+	$(MAKE) lint
+	$(MAKE) test-unit
+	$(MAKE) test-race
 
 coverage: ## displays test coverage report in html mode
 	make test
