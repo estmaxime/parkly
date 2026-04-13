@@ -66,7 +66,7 @@ tidy: ## runs tidy to fix go.mod dependencies
 test: ## runs tests and create generates coverage report
 	make tidy
 	make vendor
-	go test -v -timeout 10m ./... -coverprofile=coverage.out -json > report.json
+	go test -v -cover -timeout 10m ./...
 
 test-unit: ## runs unit tests for internal packages only (no DB/Redis required)
 	go test -timeout 5m ./internal/... -coverprofile=coverage-unit.out
