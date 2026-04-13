@@ -413,6 +413,21 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar updated", nil))
 }
 
+// CreateAvatarUploadURL godoc
+//
+//	@Summary		Create avatar presigned upload URL
+//	@Description	Generates a presigned S3 PUT URL. Client uploads directly to S3, then calls /avatar/confirm.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string							true	"User ID (UUID)"
+//	@Param			request	body		request.CreateAvatarUploadURL	true	"Content-type of the image to upload"
+//	@Success		200		{object}	response.Response				"Upload URL created"
+//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse		"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/users/{id}/avatar/upload-url [post]
 func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateAvatarUploadURL")
 
@@ -441,6 +456,21 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload url created", response.AvatarUploadURLResponse{UploadURL: uploadURL}))
 }
 
+// ConfirmAvatarUpload godoc
+//
+//	@Summary		Confirm avatar upload
+//	@Description	Persists avatar metadata after the client has PUT the file to the presigned S3 URL.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string						true	"User ID (UUID)"
+//	@Param			request	body		request.ConfirmAvatarUpload	true	"Content-type of the uploaded image"
+//	@Success		200		{object}	response.Response			"Avatar upload confirmed"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/avatar/confirm [post]
 func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmAvatarUpload")
 
@@ -468,6 +498,19 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload confirmed", nil))
 }
 
+// GetAvatarDownloadURL godoc
+//
+//	@Summary		Get avatar presigned download URL
+//	@Description	Returns a presigned S3 GET URL for the user's current avatar.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string					true	"User ID (UUID)"
+//	@Success		200	{object}	response.Response		"Download URL returned"
+//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/avatar/url [get]
 func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarDownloadURL")
 
@@ -488,6 +531,21 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
 }
 
+// UpdateUserRole godoc
+//
+//	@Summary		Update user role
+//	@Description	Updates the role of the user with the given ID. Allowed values: normal_user, parking_owner.
+//	@Tags			Users
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id		path		string					true	"User ID (UUID)"
+//	@Param			request	body		request.UpdateUserRole	true	"New role"
+//	@Success		200		{object}	response.Response		"Role updated"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/role [patch]
 func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateUserRole")
 
@@ -512,6 +570,19 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user role updated", nil))
 }
 
+// GetAvatarFile godoc
+//
+//	@Summary		Stream avatar file
+//	@Description	Streams the user's avatar image binary directly (no redirect). Useful when a presigned URL is not desired.
+//	@Tags			Users
+//	@Produce		octet-stream
+//	@Security		parkly_access
+//	@Param			id	path		string					true	"User ID (UUID)"
+//	@Success		200	{file}		binary					"Image binary"
+//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
+//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/users/{id}/avatar/file [get]
 func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarFile")
 
