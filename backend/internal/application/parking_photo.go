@@ -16,6 +16,8 @@ import (
 	"github.com/google/uuid"
 )
 
+// TODO: add check for the parking ID if exists at all for uploading photo
+
 const (
 	maxPhotosPerParking     = 10
 	ParkingStorageKeyPrefix = "parkings"
