@@ -319,7 +319,7 @@ func (d *diContainer) UserService(ctx context.Context) *application.UserService 
 			d.SessionRepo(ctx),
 			d.OAuthRepo(ctx),
 			d.UserCache(),
-			d.s3,
+			d.S3(),
 			d.cfg.SigningKey,
 			d.cfg.AccessTokenDuration,
 			d.cfg.RefreshTokenDuration,
@@ -345,7 +345,7 @@ func (d *diContainer) ParkingPhotoService(ctx context.Context) *application.Park
 		d.parkingPhotoService = application.NewParkingPhotoService(
 			d.ParkingPhotoRepo(ctx),
 			d.ParkingPhotoCache(),
-			d.s3,
+			d.S3(),
 		)
 	}
 
@@ -379,7 +379,7 @@ func (d *diContainer) BookingService(ctx context.Context) *application.BookingSe
 func (d *diContainer) PaymentService(ctx context.Context) *application.PaymentService {
 	if d.paymentService == nil {
 		d.paymentService = application.NewPaymentService(
-			d.stripe,
+			d.Stripe(),
 			d.UserRepo(ctx),
 			d.PaymentRepo(ctx),
 		)
@@ -415,7 +415,7 @@ func (d *diContainer) UserHandler(ctx context.Context) *handler.UserHandler {
 	if d.userHandler == nil {
 		d.userHandler = handler.NewUserHandler(
 			d.UserService(ctx),
-			d.l,
+			d.Logger(),
 		)
 
 		// Registration of admin user on startup
@@ -431,7 +431,7 @@ func (d *diContainer) ParkingHandler(ctx context.Context) *handler.ParkingHandle
 	if d.parkingHandler == nil {
 		d.parkingHandler = handler.NewParkingHandler(
 			d.ParkingService(ctx),
-			d.l,
+			d.Logger(),
 		)
 	}
 
@@ -442,7 +442,7 @@ func (d *diContainer) BookingHandler(ctx context.Context) *handler.BookingHandle
 	if d.bookingHandler == nil {
 		d.bookingHandler = handler.NewBookingHandler(
 			d.BookingService(ctx),
-			d.l,
+			d.Logger(),
 		)
 	}
 
@@ -453,7 +453,7 @@ func (d *diContainer) PaymentHandler(ctx context.Context) *handler.PaymentHandle
 	if d.paymentHandler == nil {
 		d.paymentHandler = handler.NewPaymentHandler(
 			d.PaymentService(ctx),
-			d.l,
+			d.Logger(),
 		)
 	}
 
@@ -464,7 +464,7 @@ func (d *diContainer) ReviewHandler(ctx context.Context) *handler.ReviewHandler 
 	if d.reviewHandler == nil {
 		d.reviewHandler = handler.NewReviewHandler(
 			d.ReviewService(ctx),
-			d.l,
+			d.Logger(),
 		)
 	}
 
@@ -475,7 +475,7 @@ func (d *diContainer) ParkingPhotoHandler(ctx context.Context) *handler.ParkingP
 	if d.parkingPhotoHandler == nil {
 		d.parkingPhotoHandler = handler.NewParkingPhotoHandler(
 			d.ParkingPhotoService(ctx),
-			d.l,
+			d.Logger(),
 		)
 	}
 
@@ -486,7 +486,7 @@ func (d *diContainer) OAuthHandler(ctx context.Context) *handler.OAuthHandler {
 	if d.oauthHandler == nil && d.cfg.GoogleOAuth.ClientID != "" {
 		d.oauthHandler = handler.NewOAuthHandler(
 			d.UserService(ctx),
-			d.l,
+			d.Logger(),
 			&d.cfg.GoogleOAuth,
 		)
 	}
@@ -499,7 +499,7 @@ func (d *diContainer) ChatHandler(ctx context.Context) *handler.ChatHandler {
 		d.chatHandler = handler.NewChatHandler(
 			d.ConversationService(ctx),
 			d.MessageService(ctx),
-			d.l,
+			d.Logger(),
 		)
 	}
 
@@ -512,7 +512,7 @@ func (d *diContainer) FileHandler() *handler.FileHandler {
 		d.fileHandler, err = handler.NewFileHandler(
 			d.cfg.LocalStorage.Dir,
 			d.cfg.LocalStorage.MaxFileSizeMB,
-			d.l,
+			d.Logger(),
 		)
 		if err != nil {
 			d.l.Error("failed to initialize file handler", zap.Error(err))
@@ -531,6 +531,21 @@ func (d *diContainer) WSServer() *ws.Server {
 	return d.wsServer
 }
 
+func (d *diContainer) HealthHandler(ctx context.Context) *handler.HealthHandler {
+	return handler.NewHealthHandler(d.l, map[string]handler.Pinger{
+		"postgres": d.DB(ctx),
+		"redis":    redisPingerAdapter{d.Cache()},
+	})
+}
+
+// redisPingerAdapter adapts *redis.RedisClient (which exposes HealthCheck) to
+// the handler.Pinger interface (which expects Ping).
+type redisPingerAdapter struct{ c *redis.RedisClient }
+
+func (a redisPingerAdapter) Ping(ctx context.Context) error {
+	return a.c.HealthCheck(ctx)
+}
+
 func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 	if d.httpServer == nil {
 		router := http_server.NewRouter(
@@ -544,6 +559,7 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.WSServer(),
 			d.PaymentHandler(ctx),
 			d.FileHandler(),
+			d.HealthHandler(ctx),
 			d.Validator(),
 			[]byte(d.cfg.SigningKey),
 			d.cfg.Swagger.Enabled,

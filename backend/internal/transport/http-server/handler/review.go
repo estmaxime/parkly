@@ -60,7 +60,7 @@ func (h *ReviewHandler) CreateReview(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding create review request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid create review request")
+		return validationError(c, logging, err)
 	}
 
 	parkingID, err := uuid.Parse(r.ParkingID)

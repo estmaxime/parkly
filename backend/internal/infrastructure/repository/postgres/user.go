@@ -244,6 +244,9 @@ func (u *UserRepository) UpdateName(ctx context.Context, userID entity.UserID, f
 func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error {
 	const op = "postgres.(UserRepository).UpdateAvatar"
 	tx, err := u.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("%s: begin transaction: %w", op, err)
+	}
 	defer func() {
 		if tx != nil {
 			_ = tx.Rollback(ctx)

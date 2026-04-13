@@ -47,7 +47,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
+		return validationError(c, logging, err)
 	}
 
 	if req.IDToken == "" || req.DeviceID == "" {

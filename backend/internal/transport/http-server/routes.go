@@ -99,6 +99,11 @@ type FileHandler interface {
 	Download(c echo.Context) error
 }
 
+type HealthCheckHandler interface {
+	Health(c echo.Context) error
+	Ready(c echo.Context) error
+}
+
 type Router struct {
 	parkingHandler      ParkingHandler
 	parkingPhotoHandler ParkingPhotoHandler
@@ -110,6 +115,7 @@ type Router struct {
 	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
 	fileHandler         FileHandler
+	healthHandler       HealthCheckHandler
 	e                   *echo.Echo
 	signingKey          []byte
 	swaggerEnabled      bool
@@ -137,6 +143,7 @@ func NewRouter(
 	wsServer *ws.Server,
 	paymentHandler PaymentHandler,
 	fileHandler FileHandler,
+	healthHandler HealthCheckHandler,
 	v validation.Validator,
 	signingKey []byte,
 	swaggerEnabled bool,
@@ -161,6 +168,7 @@ func NewRouter(
 		wsServer:            wsServer,
 		paymentHandler:      paymentHandler,
 		fileHandler:         fileHandler,
+		healthHandler:       healthHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
 		openAPIDoc:          openAPIDoc,
@@ -170,6 +178,14 @@ func NewRouter(
 
 	r.initRoutes()
 	return r
+}
+
+func (r *Router) initHealthRoutes() {
+	if r.healthHandler == nil {
+		return
+	}
+	r.e.GET("/health", r.healthHandler.Health)
+	r.e.GET("/ready", r.healthHandler.Ready)
 }
 
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -186,6 +202,8 @@ func (r *Router) initRoutes() {
 		AllowCredentials: r.corsCfg.AllowCredentials,
 		MaxAge:           r.corsCfg.MaxAgeSeconds,
 	}))
+
+	r.initHealthRoutes()
 
 	api := r.e.Group("/api", middleware.IncludeLogger(r.logger), middleware.RequestID())
 

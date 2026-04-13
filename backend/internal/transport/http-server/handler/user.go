@@ -74,7 +74,7 @@ func (h *UserHandler) RegisterUser(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding register request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid register request")
+		return validationError(c, logging, err)
 	}
 
 	role := r.Role
@@ -121,7 +121,7 @@ func (h *UserHandler) LoginUser(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding login request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid login request")
+		return validationError(c, logging, err)
 	}
 
 	authResult, err := h.service.Login(c.Request().Context(), r.Email, r.Password, r.DeviceID)
@@ -161,7 +161,7 @@ func (h *UserHandler) RefreshToken(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding refresh token request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid refresh token request")
+		return validationError(c, logging, err)
 	}
 
 	authResult, err := h.service.RefreshTokens(c.Request().Context(), r.RefreshToken, r.DeviceID)
@@ -200,7 +200,7 @@ func (h *UserHandler) Logout(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding logout request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid logout request")
+		return validationError(c, logging, err)
 	}
 
 	if err := h.service.Logout(c.Request().Context(), r.RefreshToken, r.DeviceID); err != nil {
@@ -230,6 +230,11 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	id, err := parseUUIDParam(c, "id")
 	if err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
+	}
+
+	userID, exists := utils.GetUserID(c.Request().Context())
+	if !exists || userID != id {
+		return c.JSON(http.StatusForbidden, response.NewErrorResponse(fmt.Errorf("failed to delete user"), "authenticated user does not match user id"))
 	}
 
 	if err = h.service.DeleteUser(c.Request().Context(), id); err != nil {
@@ -263,7 +268,7 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	}
 
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid get all users request")
+		return validationError(c, logging, err)
 	}
 
 	users, err := h.service.GetUsers(
@@ -338,7 +343,7 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding update name request")
 	}
 	if err = c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid update name request")
+		return validationError(c, logging, err)
 	}
 
 	if err = h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
@@ -424,7 +429,7 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	uploadURL, err := h.service.UploadURL(c.Request().Context(), id, req.ContentType)
@@ -452,7 +457,7 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	if err = h.service.ConfirmAvatarUpload(c.Request().Context(), id, req.ContentType); err != nil {
@@ -496,7 +501,7 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	if err = h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {

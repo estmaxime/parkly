@@ -64,7 +64,7 @@ func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 		return badRequest(c, logging, err, "failed to parse explore filter")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid explore filter")
+		return validationError(c, logging, err)
 	}
 
 	filter, limit, offset := req.ToApplicationFilter()
@@ -143,7 +143,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	}
 
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "validation failed for create parking request")
+		return validationError(c, logging, err)
 	}
 
 	ownerID, exists := utils.GetUserID(c.Request().Context())
@@ -347,7 +347,7 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	in := dto.UpdateDetailsInput{
@@ -400,7 +400,7 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	in := dto.LocationInput{Address: req.Address, Latitude: req.Latitude, Longitude: req.Longitude}
@@ -446,7 +446,7 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	in := dto.UpdatePricingInput{HourlyRate: req.HourlyRate, DailyRate: req.DailyRate, MinimumBookingDurationHours: req.MinimumBookingDurationHours}
@@ -492,7 +492,7 @@ func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	in := dto.UpdateRulesInput{

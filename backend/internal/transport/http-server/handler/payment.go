@@ -43,7 +43,7 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	var parkingID *uuid.UUID
