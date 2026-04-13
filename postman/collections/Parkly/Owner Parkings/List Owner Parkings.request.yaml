@@ -4,6 +4,9 @@ method: GET
 url: '{{baseUrl}}/api/parkings/owner/{{ownerId}}'
 order: 1000
 description: List all listings for owner.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
 scripts:
   - type: afterResponse
     language: text/javascript

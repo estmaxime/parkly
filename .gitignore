@@ -12,3 +12,6 @@
 
 secrets/**
 secrets
+
+.claude
+CLAUDE.md

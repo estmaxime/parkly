@@ -1,0 +1,97 @@
+package response
+
+import (
+	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"time"
+)
+
+type ParkingResponse struct {
+	ID                          string   `json:"id"`
+	OwnerID                     string   `json:"owner_id"`
+	Title                       string   `json:"title"`
+	Description                 *string  `json:"description,omitempty"`
+	Address                     *string  `json:"address,omitempty"`
+	Latitude                    *float64 `json:"latitude,omitempty"`
+	Longitude                   *float64 `json:"longitude,omitempty"`
+	SpotType                    string   `json:"spot_type"`
+	MaxVehicleSize              string   `json:"max_vehicle_size"`
+	HourlyRate                  *float64 `json:"hourly_rate,omitempty"`
+	DailyRate                   *float64 `json:"daily_rate,omitempty"`
+	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours"`
+	Rating                      *float64 `json:"rating,omitempty"`
+	RatingCount                 *int     `json:"rating_count,omitempty"`
+	TotalBookings               int      `json:"total_bookings"`
+	EntryInstructions           *string  `json:"entry_instructions,omitempty"`
+	NoOvernightParking          bool     `json:"no_overnight_parking"`
+	OvernightRemovalTime        *string  `json:"overnight_removal_time,omitempty"`
+	RequiresCallBeforeArrival   bool     `json:"requires_call_before_arrival"`
+	CallBeforeArrivalMinutes    *int64   `json:"call_before_arrival_minutes,omitempty"`
+	RequiresEntryCode           bool     `json:"requires_entry_code"`
+	EntryCode                   *string  `json:"entry_code,omitempty"`
+	CreatedAt                   string   `json:"created_at"`
+	UpdatedAt                   string   `json:"updated_at"`
+}
+
+func ParkingFromEntity(p *aggregate.Parking) ParkingResponse {
+	pr := ParkingResponse{
+		ID:                          p.ID.String(),
+		OwnerID:                     p.OwnerID.String(),
+		Title:                       p.Title,
+		Description:                 p.Description,
+		SpotType:                    string(p.SpotType),
+		MaxVehicleSize:              string(p.MaxVehicleSize),
+		HourlyRate:                  p.Rate.HourlyRate,
+		DailyRate:                   p.Rate.DailyRate,
+		MinimumBookingDurationHours: p.Rate.MinimumBookingDurationHours,
+		CreatedAt:                   p.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:                   p.UpdatedAt.Format(time.RFC3339),
+	}
+
+	if p.Location != nil {
+		addr := p.Location.Address
+		lat := p.Location.Latitude
+		lng := p.Location.Longitude
+		pr.Address = &addr
+		pr.Latitude = &lat
+		pr.Longitude = &lng
+	}
+
+	if p.Rules != nil {
+		pr.EntryInstructions = p.Rules.EntryInstructions
+		pr.NoOvernightParking = p.Rules.NoOvernightParking
+		if p.Rules.OvernightRemovalTime != nil {
+			t := p.Rules.OvernightRemovalTime.Format(time.TimeOnly)
+			pr.OvernightRemovalTime = &t
+		}
+		pr.RequiresCallBeforeArrival = p.Rules.RequiresCallBeforeArrival
+		if p.Rules.CallBeforeArrivalMinutes != nil {
+			v := int64(*p.Rules.CallBeforeArrivalMinutes)
+			pr.CallBeforeArrivalMinutes = &v
+		}
+		pr.RequiresEntryCode = p.Rules.RequiresEntryCode
+		pr.EntryCode = p.Rules.EntryCode
+	}
+
+	return pr
+}
+
+func ParkingFromApplication(p *dto.Parking) ParkingResponse {
+	pr := ParkingFromEntity(p.Parking)
+
+	if p.Stats != nil {
+		pr.Rating = &p.Stats.RatingAvg
+		pr.RatingCount = &p.Stats.RatingCount
+		pr.TotalBookings = p.Stats.TotalBookings
+	}
+
+	return pr
+}
+
+func BulkParkingFromApplication(parkings []*dto.Parking) []ParkingResponse {
+	resp := make([]ParkingResponse, 0, len(parkings))
+	for _, parking := range parkings {
+		resp = append(resp, ParkingFromApplication(parking))
+	}
+	return resp
+}

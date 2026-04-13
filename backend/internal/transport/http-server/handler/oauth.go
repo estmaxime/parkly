@@ -1,0 +1,101 @@
+package handler
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
+	"github.com/labstack/echo/v4"
+	"go.uber.org/zap"
+	"google.golang.org/api/idtoken"
+)
+
+type OAuthHandler struct {
+	userService UserService
+	l           *zap.Logger
+	cfg         *config.GoogleOAuthConfig
+}
+
+func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *config.GoogleOAuthConfig) *OAuthHandler {
+	return &OAuthHandler{
+		userService: userService,
+		l:           l,
+		cfg:         cfg,
+	}
+}
+
+// GoogleLogin godoc
+//
+//	@Summary		Google OAuth login
+//	@Description	Validates Google ID token and logs in (or creates) a user.
+//	@Tags			OAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		request.OAuthLogin		true	"Google OAuth payload"
+//	@Success		200		{object}	response.Response		"OAuth login success"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/oauth/google [post]
+func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "GoogleLogin")
+
+	var req request.OAuthLogin
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
+	}
+	if err := c.Validate(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
+	}
+
+	if req.IDToken == "" || req.DeviceID == "" {
+		return badRequest(c, logging, fmt.Errorf("id_token and device_id are required"), "missing id_token or device_id for Google OAuth login")
+	}
+
+	payload, err := idtoken.Validate(c.Request().Context(), req.IDToken, h.cfg.ClientID)
+	if err != nil {
+		logging.Info("invalid Google token", zap.Error(err))
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "invalid Google ID token"))
+	}
+
+	email, _ := payload.Claims["email"].(string)
+	emailVerified, _ := payload.Claims["email_verified"].(bool)
+	googleID := payload.Subject
+	givenName, _ := payload.Claims["given_name"].(string)
+	familyName, _ := payload.Claims["family_name"].(string)
+
+	if email == "" || googleID == "" {
+		logging.Warn("google token payload missing required claims")
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "Google token payload is invalid"))
+	}
+
+	if !emailVerified {
+		logging.Warn("google email is not verified", zap.String("email", email))
+		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(nil, "Google email not verified"))
+	}
+
+	authResult, err := h.userService.LoginOrCreateOAuthUser(
+		c.Request().Context(),
+		"google",
+		googleID,
+		email,
+		givenName,
+		familyName,
+		req.DeviceID,
+	)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	loginResp := response.LoginResponse{
+		AccessToken:  authResult.TokenPair.AccessToken,
+		RefreshToken: authResult.TokenPair.RefreshToken,
+		UserID:       authResult.UserID.String(),
+		Role:         authResult.Role,
+	}
+
+	logging.Info("oauth login succeeded", zap.String("user_id", loginResp.UserID), zap.String("email", email))
+	return c.JSON(http.StatusOK, response.NewOkResponse("logged in successfully via Google OAuth", loginResp))
+}
