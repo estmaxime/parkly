@@ -31,6 +31,12 @@ type Config struct {
 	Swagger              httpserver.SwaggerConfig   `yaml:"swagger"`
 	Admin                AdminCreds                 `yaml:"admin"                 validate:"required"`
 	Stripe               stripe.Config              `yaml:"stripe"`
+	LocalStorage         LocalStorageConfig         `yaml:"local_storage"`
+}
+
+type LocalStorageConfig struct {
+	Dir           string `yaml:"dir"              env:"LOCAL_STORAGE_DIR"              env-default:"./uploads"`
+	MaxFileSizeMB int64  `yaml:"max_file_size_mb" env:"LOCAL_STORAGE_MAX_FILE_SIZE_MB" env-default:"10"`
 }
 
 type GoogleOAuthConfig struct {

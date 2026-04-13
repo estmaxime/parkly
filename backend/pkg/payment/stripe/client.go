@@ -72,7 +72,8 @@ func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amo
 
 func (c *Client) ParseWebhookEvent(payload []byte, signature string) (*pkgpayment.WebhookEvent, error) {
 	stripelib.Key = c.cfg.SecretKey
-	event, err := webhook.ConstructEvent(payload, signature, c.cfg.WebhookSecret)
+	event, err := webhook.ConstructEventWithOptions(payload, signature, c.cfg.WebhookSecret,
+		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {
 		return nil, fmt.Errorf("stripe: construct webhook event: %w", err)
 	}

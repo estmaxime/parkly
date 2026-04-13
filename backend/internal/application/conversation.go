@@ -17,6 +17,7 @@ type ConversationRepository interface {
 	GetByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
 	DeleteInbox(ctx context.Context, userID uuid.UUID) error
 	DeleteByID(ctx context.Context, convID uuid.UUID) error
+	DeleteByIDForUser(ctx context.Context, convID, userID uuid.UUID) error
 }
 
 type ConversationCache interface {
@@ -110,6 +111,29 @@ func (s *ConversationService) DeleteConversation(ctx context.Context, convID uui
 	}
 
 	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
+	return nil
+}
+
+// DeleteConversationForUser soft-deletes the conversation only for the requesting user.
+// The conversation remains visible to the other participant.
+// Returns ErrConversationNotFound if the user is not a participant or the conversation
+// is already deleted for them.
+func (s *ConversationService) DeleteConversationForUser(ctx context.Context, convID, userID uuid.UUID) error {
+	// GetByIDForUser enforces participant membership and visibility in one query.
+	conv, err := s.repo.GetByIDForUser(ctx, convID, userID)
+	if err != nil {
+		if errors.Is(err, repoerrs.ErrConversationNotFound) {
+			return errs.ErrConversationNotFound("conversation not found")
+		}
+		return errs.ErrInternal("failed to fetch conversation", err)
+	}
+
+	if err = s.repo.DeleteByIDForUser(ctx, convID, userID); err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
+	_ = s.cache.InvalidateInbox(ctx, userID)
 	return nil
 }
 

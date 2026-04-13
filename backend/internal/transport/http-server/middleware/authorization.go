@@ -1,13 +1,12 @@
 package middleware
 
 import (
-	"net/http"
-
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/PureTeamLead/parkly/pkg/logger"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
+	"net/http"
 )
 
 func RequireRole(role string) echo.MiddlewareFunc {

@@ -2,19 +2,16 @@ package handler
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
-	"golang.org/x/net/websocket"
 )
 
 type ConversationService interface {
@@ -23,6 +20,7 @@ type ConversationService interface {
 	GetInbox(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
 	DeleteInbox(ctx context.Context, userID uuid.UUID) error
 	DeleteConversation(ctx context.Context, convID uuid.UUID) error
+	DeleteConversationForUser(ctx context.Context, convID, userID uuid.UUID) error
 }
 
 type MessageService interface {
@@ -49,53 +47,6 @@ func NewChatHandler(convSvc ConversationService, msgSvc MessageService, l *zap.L
 	}
 }
 
-type wsClientEvent struct {
-	Type      string `json:"type"`
-	ConvID    string `json:"conversation_id,omitempty"`
-	MessageID string `json:"message_id,omitempty"`
-	Content   string `json:"content,omitempty"`
-	Limit     uint64 `json:"limit,omitempty"`
-	Offset    uint64 `json:"offset,omitempty"`
-}
-
-type wsServerEvent struct {
-	Type    string      `json:"type"`
-	Message string      `json:"message,omitempty"`
-	Data    interface{} `json:"data,omitempty"`
-}
-
-func (h *ChatHandler) HandleWS(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "ChatWS")
-
-	userID, ok := utils.GetUserID(c.Request().Context())
-	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
-	}
-
-	websocket.Handler(func(ws *websocket.Conn) {
-		defer ws.Close()
-
-		for {
-			var event wsClientEvent
-			if err := websocket.JSON.Receive(ws, &event); err != nil {
-				if logging != nil {
-					logging.Warn("chat websocket receive failed", zap.Error(err), zap.String("user_id", userID.String()))
-				}
-				return
-			}
-
-			if err := h.handleWSEvent(c.Request().Context(), ws, userID, event); err != nil {
-				if logging != nil {
-					logging.Warn("chat websocket event failed", zap.Error(err), zap.String("type", event.Type), zap.String("user_id", userID.String()))
-				}
-				_ = websocket.JSON.Send(ws, wsServerEvent{Type: "error", Message: err.Error()})
-			}
-		}
-	}).ServeHTTP(c.Response(), c.Request())
-
-	return nil
-}
-
 func (h *ChatHandler) GetInbox(e echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetInbox")
 
@@ -114,6 +65,7 @@ func (h *ChatHandler) GetInbox(e echo.Context) error {
 		return handleError(e, err, logging)
 	}
 
+	logging.Info("inbox fetched", zap.String("user_id", userID.String()), zap.Int("count", len(convs)))
 	return e.JSON(http.StatusOK, response.NewOkResponse("inbox fetched", response.ConversationsFromEntities(convs)))
 }
 
@@ -145,6 +97,11 @@ func (h *ChatHandler) GetConversation(e echo.Context) error {
 		return handleError(e, err, logging)
 	}
 
+	logging.Info("conversation fetched",
+		zap.String("user_id", userID.String()),
+		zap.String("conversation_id", convID.String()),
+		zap.Int("message_count", len(messages)),
+	)
 	return e.JSON(http.StatusOK, response.NewOkResponse(
 		"conversation fetched",
 		response.ConversationDetailsFromEntities(conv, messages),
@@ -177,6 +134,11 @@ func (h *ChatHandler) SendMessage(e echo.Context) error {
 		return handleError(e, err, logging)
 	}
 
+	logging.Info("message sent",
+		zap.String("user_id", userID.String()),
+		zap.String("conversation_id", convID.String()),
+		zap.String("message_id", msg.ID.String()),
+	)
 	return e.JSON(http.StatusCreated, response.NewOkResponse("message sent", response.MessageFromEntity(msg)))
 }
 
@@ -206,69 +168,94 @@ func (h *ChatHandler) CreateConversation(e echo.Context) error {
 		return handleError(e, err, logging)
 	}
 
+	logging.Info("conversation ready",
+		zap.String("user_id", userID.String()),
+		zap.String("conversation_id", conv.ID.String()),
+		zap.String("recipient_id", recipientID.String()),
+	)
 	return e.JSON(http.StatusCreated, response.NewOkResponse("conversation ready", response.ConversationFromEntity(conv)))
 }
 
-func (h *ChatHandler) handleWSEvent(ctx context.Context, ws *websocket.Conn, userID uuid.UUID, event wsClientEvent) error {
-	switch strings.ToLower(strings.TrimSpace(event.Type)) {
-	case "ping":
-		return websocket.JSON.Send(ws, wsServerEvent{Type: "pong", Data: map[string]string{"at": time.Now().UTC().Format(time.RFC3339Nano)}})
-	case "send_message":
-		convID, err := parseUUID(event.ConvID, "conversation_id")
-		if err != nil {
-			return err
-		}
-		content := strings.TrimSpace(event.Content)
-		if content == "" {
-			return fmt.Errorf("content is required")
-		}
+// DeleteConversationForAll deletes a conversation for both participants.
+// Regular users may call this only if they are a participant; admins may delete any conversation.
+func (h *ChatHandler) DeleteConversationForAll(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "DeleteConversationForAll")
 
-		msg, err := h.msgSvc.SendMessage(ctx, convID, userID, content)
-		if err != nil {
-			return err
-		}
-		return websocket.JSON.Send(ws, wsServerEvent{Type: "message_sent", Data: response.MessageFromEntity(msg)})
-	case "get_messages":
-		convID, err := parseUUID(event.ConvID, "conversation_id")
-		if err != nil {
-			return err
-		}
-		messages, err := h.msgSvc.GetMessages(ctx, convID, userID, event.Limit, event.Offset)
-		if err != nil {
-			return err
-		}
-		return websocket.JSON.Send(ws, wsServerEvent{Type: "messages", Data: response.MessagesFromEntities(messages)})
-	case "mark_read":
-		convID, err := parseUUID(event.ConvID, "conversation_id")
-		if err != nil {
-			return err
-		}
-		if err = h.msgSvc.MarkConversationRead(ctx, convID, userID); err != nil {
-			return err
-		}
-		return websocket.JSON.Send(ws, wsServerEvent{Type: "marked_read", Data: map[string]string{"conversation_id": convID.String()}})
-	case "mark_delivered":
-		msgID, err := parseUUID(event.MessageID, "message_id")
-		if err != nil {
-			return err
-		}
-		if err = h.msgSvc.MarkDelivered(ctx, msgID); err != nil {
-			return err
-		}
-		return websocket.JSON.Send(ws, wsServerEvent{Type: "marked_delivered", Data: map[string]string{"message_id": msgID.String()}})
-	default:
-		return fmt.Errorf("unsupported websocket event type: %s", event.Type)
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
 	}
+
+	convID, err := parseUUIDParam(c, "conversation_id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid conversation_id")
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
+	if role != string(entity.AdminRole) {
+		if _, err = h.convSvc.GetConversation(c.Request().Context(), convID, userID); err != nil {
+			return handleError(c, err, logging)
+		}
+	}
+
+	if err = h.convSvc.DeleteConversation(c.Request().Context(), convID); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("conversation deleted for all",
+		zap.String("conversation_id", convID.String()),
+		zap.String("user_id", userID.String()),
+		zap.String("role", role),
+	)
+	return c.JSON(http.StatusOK, response.NewOkResponse("conversation deleted", nil))
 }
 
-func parseUUID(raw, field string) (uuid.UUID, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return uuid.Nil, fmt.Errorf("%s is required", field)
+// DeleteConversationForMe soft-deletes the conversation for the calling user only.
+func (h *ChatHandler) DeleteConversationForMe(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "DeleteConversationForMe")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
 	}
-	id, err := uuid.Parse(trimmed)
+
+	convID, err := parseUUIDParam(c, "conversation_id")
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%s must be a valid UUID", field)
+		return badRequest(c, logging, err, "invalid conversation_id")
 	}
-	return id, nil
+
+	if err = h.convSvc.DeleteConversationForUser(c.Request().Context(), convID, userID); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("conversation deleted for user",
+		zap.String("conversation_id", convID.String()),
+		zap.String("user_id", userID.String()),
+	)
+	return c.JSON(http.StatusOK, response.NewOkResponse("conversation deleted for you", nil))
+}
+
+// DeleteMessage soft-deletes a single message. Only the original sender may delete their message.
+func (h *ChatHandler) DeleteMessage(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "DeleteMessage")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+	}
+
+	msgID, err := parseUUIDParam(c, "message_id")
+	if err != nil {
+		return badRequest(c, logging, err, "invalid message_id")
+	}
+
+	if err = h.msgSvc.DeleteMessage(c.Request().Context(), msgID, userID); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("message deleted",
+		zap.String("message_id", msgID.String()),
+		zap.String("user_id", userID.String()),
+	)
+	return c.JSON(http.StatusOK, response.NewOkResponse("message deleted", nil))
 }

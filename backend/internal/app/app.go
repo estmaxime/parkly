@@ -22,6 +22,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
 	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
 	stripeclient "github.com/PureTeamLead/parkly/pkg/payment/stripe"
 
 	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -38,12 +39,12 @@ const (
 )
 
 type App struct {
-	cfg    *config.Config
-	srv    *httpserver.Server
-	logger *zap.Logger
-	db     *pgstore.DB
-	cache  *redis.RedisClient
-	// payment service
+	cfg      *config.Config
+	srv      *httpserver.Server
+	wsServer *ws.Server
+	logger   *zap.Logger
+	db       *pgstore.DB
+	cache    *redis.RedisClient
 }
 
 // @title Parkly API
@@ -133,17 +134,16 @@ func InitApp(configPath string) (*App, error) {
 	conversationService := application.NewConversationService(conversationRepo, conversationCacheRepo)
 	messageService := application.NewMessageService(messageRepo, messageCacheRepo, conversationService)
 
-	var paymentHandler *handler.PaymentHandler
-	if cfg.Stripe.SecretKey != "" {
-		stripeClient := stripeclient.NewClient(ctx, &cfg.Stripe)
-		paymentService := application.NewPaymentService(stripeClient, userRepo, paymentRepo)
-		paymentHandler = handler.NewPaymentHandler(paymentService, l)
-	}
+	stripeClient := stripeclient.NewClient(ctx, &cfg.Stripe)
+	paymentService := application.NewPaymentService(stripeClient, userRepo, paymentRepo)
+	paymentHandler := handler.NewPaymentHandler(paymentService, l)
 
 	// Registration of admin user on startup
 	if err = registerAdmin(userService, userRepo, cfg, l); err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
+
+	signingKey := []byte(cfg.SigningKey)
 
 	// Handlers
 	userHandler := handler.NewUserHandler(
@@ -154,7 +154,13 @@ func InitApp(configPath string) (*App, error) {
 	parkingPhotoHandler := handler.NewParkingPhotoHandler(parkingPhotoService, l)
 	reviewHandler := handler.NewReviewHandler(reviewService, l)
 	bookingHandler := handler.NewBookingHandler(bookingService, l)
+	wsServer := ws.NewServer(l, signingKey, messageService)
 	chatHandler := handler.NewChatHandler(conversationService, messageService, l)
+
+	fileHandler, err := handler.NewFileHandler(cfg.LocalStorage.Dir, cfg.LocalStorage.MaxFileSizeMB, l)
+	if err != nil {
+		return nil, fmt.Errorf("%s: init file handler: %w", op, err)
+	}
 
 	var oauthHandler *handler.OAuthHandler
 	if cfg.GoogleOAuth.ClientID != "" {
@@ -164,8 +170,6 @@ func InitApp(configPath string) (*App, error) {
 			&cfg.GoogleOAuth,
 		)
 	}
-
-	signingKey := []byte(cfg.SigningKey)
 	router := httpserver.NewRouter(
 		userHandler,
 		oauthHandler,
@@ -174,7 +178,9 @@ func InitApp(configPath string) (*App, error) {
 		reviewHandler,
 		bookingHandler,
 		chatHandler,
+		wsServer,
 		paymentHandler,
+		fileHandler,
 		v,
 		signingKey,
 		cfg.Swagger.Enabled,
@@ -185,11 +191,12 @@ func InitApp(configPath string) (*App, error) {
 	server := httpserver.NewServer(cfg.HTTP, router, l)
 
 	return &App{
-		cfg:    cfg,
-		srv:    server,
-		logger: l,
-		db:     store,
-		cache:  rds,
+		cfg:      cfg,
+		srv:      server,
+		wsServer: wsServer,
+		logger:   l,
+		db:       store,
+		cache:    rds,
 	}, nil
 }
 
@@ -206,6 +213,7 @@ func (a *App) Run() {
 		)
 		a.srv.Run()
 	}()
+	a.logger.Info("ws server ready")
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -230,6 +238,10 @@ func (a *App) Run() {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.wsServer != nil {
+		a.wsServer.Stop()
+	}
+
 	if a.srv != nil {
 		a.srv.Shutdown()
 	}
