@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -12,17 +13,37 @@ import (
 	"google.golang.org/api/idtoken"
 )
 
+type GoogleIDTokenValidator interface {
+	Validate(ctx context.Context, idToken string, audience string) (*idtoken.Payload, error)
+}
+
+type googleIDTokenValidatorFunc func(ctx context.Context, idToken string, audience string) (*idtoken.Payload, error)
+
+func (f googleIDTokenValidatorFunc) Validate(ctx context.Context, idToken string, audience string) (*idtoken.Payload, error) {
+	return f(ctx, idToken, audience)
+}
+
 type OAuthHandler struct {
 	userService UserService
 	l           *zap.Logger
 	cfg         *config.GoogleOAuthConfig
+	validator   GoogleIDTokenValidator
 }
 
 func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *config.GoogleOAuthConfig) *OAuthHandler {
+	return NewOAuthHandlerWithValidator(userService, l, cfg, nil)
+}
+
+func NewOAuthHandlerWithValidator(userService UserService, l *zap.Logger, cfg *config.GoogleOAuthConfig, validator GoogleIDTokenValidator) *OAuthHandler {
+	if validator == nil {
+		validator = googleIDTokenValidatorFunc(idtoken.Validate)
+	}
+
 	return &OAuthHandler{
 		userService: userService,
 		l:           l,
 		cfg:         cfg,
+		validator:   validator,
 	}
 }
 
@@ -54,7 +75,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 		return badRequest(c, logging, fmt.Errorf("id_token and device_id are required"), "missing id_token or device_id for Google OAuth login")
 	}
 
-	payload, err := idtoken.Validate(c.Request().Context(), req.IDToken, h.cfg.ClientID)
+	payload, err := h.validator.Validate(c.Request().Context(), req.IDToken, h.cfg.ClientID)
 	if err != nil {
 		logging.Info("invalid Google token", zap.Error(err))
 		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "invalid Google ID token"))
