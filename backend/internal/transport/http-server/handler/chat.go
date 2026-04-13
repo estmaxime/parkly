@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"github.com/PureTeamLead/parkly/internal/application"
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -12,6 +13,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
+)
+
+var (
+	_ ConversationService = (*application.ConversationService)(nil)
+	_ MessageService      = (*application.MessageService)(nil)
 )
 
 type ConversationService interface {
@@ -26,11 +32,12 @@ type ConversationService interface {
 type MessageService interface {
 	SendMessage(ctx context.Context, convID, senderID uuid.UUID, content string) (*aggregate.Message, error)
 	GetMessages(ctx context.Context, convID, requesterID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
-	MarkConversationRead(ctx context.Context, convID, readerID uuid.UUID) error
+	MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error
 	EditMessage(ctx context.Context, msgID, senderID uuid.UUID, newContent string) error
 	DeleteMessage(ctx context.Context, msgID, senderID uuid.UUID) error
 	MarkDelivered(ctx context.Context, msgID uuid.UUID) error
 	GetUnreadCount(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
+	GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error)
 }
 
 type ChatHandler struct {

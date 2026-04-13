@@ -10,9 +10,8 @@ import (
 
 const outboundBufSize = 64
 
-// hub maintains the set of active WebSocket connections.
-// It is an internal implementation detail of Server; nothing outside this
-// package should interact with it directly.
+// hub maintains active WebSocket connections grouped by user.
+// It supports multiple concurrent sessions per user (e.g. mobile + web).
 type hub struct {
 	mu      sync.RWMutex
 	clients map[string]chan []byte
@@ -65,7 +64,7 @@ func (h *hub) disconnect(userID string) {
 
 // sendToUser enqueues a ServerEvent for delivery to userID.
 // Drops silently if the user is offline or the outbound buffer is full.
-func (h *hub) sendToUser(userID string, event ServerEvent) {
+func (h *hub) sendToUser(userID string, event *serverEvent) {
 	h.mu.RLock()
 	ch, exists := h.clients[userID]
 	h.mu.RUnlock()
