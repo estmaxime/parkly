@@ -7,3 +7,11 @@
 
 # Mac files
 .DS_Store
+
+.postman
+
+secrets/**
+secrets
+
+.claude
+CLAUDE.md

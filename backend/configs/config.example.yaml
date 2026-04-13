@@ -1,0 +1,71 @@
+db:
+  host: postgres
+  port: 5432
+  database: parkly
+  username: parkly
+  min-conns: 2
+  max-conns: 10
+  mig-path: ./db/migrations
+
+redis:
+  host: redis
+  port: 6379
+  database: 0
+  protocol: 3
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+  retries: 3
+  min_retry_backoff: 8ms
+  max_retry_backoff: 512ms
+  pool_size: 10
+  min_idle_conns: 2
+
+s3:
+  endpoint: <YOUR_ENDPOINT_CLOUDFLARE_R2>
+  bucket_name: parkly-bucket
+  region: auto
+  force_path_style: true
+  upload_link_expiration_time: 15m
+  download_link_expiration_time: 15m
+  max_upload_size_mb: 10
+
+cache_ttl:
+  user: 12h
+  parking: 24h
+  review: 168h
+  parking_photo: 168h
+  booking: 24h
+
+#signing_key: should be kept in .env
+access_token_duration: 15m
+refresh_token_duration: 168h
+
+# google_oauth: should be kept in .env
+
+http_server:
+  host: 0.0.0.0
+  port: "8080"
+  rw_timeout: 15s
+  idle_timeout: 60s
+  cors:
+    allowed_origins:
+      - http://localhost:3000
+      - ws://localhost:3000
+      - ws://localhost:8080
+      - http://localhost:8080
+    allowed_methods:
+      - GET
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
+    allowed_headers:
+      - Authorization
+      - Content-Type
+      - X-Request-ID
+    exposed_headers:
+      - X-Request-ID
+    allow_credentials: true
+    max_age_seconds: 300
