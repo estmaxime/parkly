@@ -1,0 +1,26 @@
+$kind: http-request
+name: Get Owner Parking Details
+method: GET
+url: "{{baseUrl}}/api/parkings/owner/{{parkingId}}"
+order: 2100
+description: Get owner parking details.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+queryParams:
+  owner_id: "{{ownerId}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      const photos = Array.isArray(attached.photos) ? attached.photos : [];
+      if (photos.length > 0 && photos[0].id) {
+        pm.collectionVariables.set("photoId", photos[0].id);
+      }

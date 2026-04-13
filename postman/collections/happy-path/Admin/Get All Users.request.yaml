@@ -1,0 +1,28 @@
+$kind: http-request
+name: Get All Users (Admin)
+method: GET
+url: "{{baseUrl}}/api/admin/users"
+order: 4950
+description: Admin-only endpoint returning paginated user list with optional search/role filter.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{adminAccessToken}}
+queryParams:
+  limit: "50"
+  offset: "0"
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const adminToken = String(pm.collectionVariables.get("adminAccessToken") || "").trim();
+      if (!adminToken) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

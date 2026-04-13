@@ -1,0 +1,24 @@
+$kind: http-request
+name: Delete User (Admin)
+method: DELETE
+url: "{{baseUrl}}/api/admin/users/{{adminDeleteTargetId}}"
+order: 4970
+description: Admin-only hard-delete of any user account. Revokes all sessions. Run after other user-dependent tests.
+headers:
+  - key: Authorization
+    value: Bearer {{adminAccessToken}}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const adminToken = String(pm.collectionVariables.get("adminAccessToken") || "").trim();
+      const targetId = String(pm.variables.get("adminDeleteTargetId") || "").trim();
+      if (!adminToken || !targetId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

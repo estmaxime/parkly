@@ -1,0 +1,19 @@
+$kind: http-request
+name: List Owner Parkings Full
+method: GET
+url: "{{baseUrl}}/api/parkings/owner/full"
+order: 2050
+description: List all owner's parking spots with full details and stats (booking counts, revenue). Owner-only endpoint.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+queryParams:
+  limit: "20"
+  offset: "0"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

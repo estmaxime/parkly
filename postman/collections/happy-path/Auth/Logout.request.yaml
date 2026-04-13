@@ -1,0 +1,23 @@
+$kind: http-request
+name: Logout
+method: POST
+url: "{{baseUrl}}/api/auth/logout"
+order: 1300
+description: Revoke current refresh token for a specific device.
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refresh_token": "{{refreshToken}}",
+      "device_id": "{{testDeviceId}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

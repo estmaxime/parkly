@@ -1,0 +1,23 @@
+$kind: http-request
+name: Google Login Invalid Token
+method: POST
+url: "{{baseUrl}}/api/oauth/google"
+order: 2000
+description: "Negative case: invalid/empty Google token should be rejected."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "device_id": "{{testDeviceId}}",
+      "id_token": ""
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });

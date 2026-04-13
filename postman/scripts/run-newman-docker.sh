@@ -2,13 +2,18 @@
 set -eu
 
 BASE_URL="${NEWMAN_BASE_URL:-http://app:8080}"
+COLLECTION="${NEWMAN_COLLECTION:-}"
 FOLDER="${NEWMAN_FOLDER:-}"
 ADMIN_EMAIL="${NEWMAN_ADMIN_EMAIL:-}"
 ADMIN_PASSWORD="${NEWMAN_ADMIN_PASSWORD:-}"
 ADMIN_DEVICE_ID="${NEWMAN_ADMIN_DEVICE_ID:-}"
 GOOGLE_ID_TOKEN="${NEWMAN_GOOGLE_ID_TOKEN:-}"
 
-npm run newman:build
+if [ -n "$COLLECTION" ]; then
+  npm run newman:build -- --collection "$COLLECTION"
+else
+  npm run newman:build
+fi
 
 if [ -n "$FOLDER" ]; then
   set -- --folder "$FOLDER" "$@"

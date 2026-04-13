@@ -1,0 +1,22 @@
+$kind: http-request
+name: Update Parking No Auth
+method: PATCH
+url: "{{baseUrl}}/api/parkings/owner/{{parkingId}}/details"
+order: 3250
+description: "Negative case: PATCH without a JWT must be rejected by JWTAuth middleware with 401."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Hacked title"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 401", function () {
+        pm.response.to.have.status(401);
+      });

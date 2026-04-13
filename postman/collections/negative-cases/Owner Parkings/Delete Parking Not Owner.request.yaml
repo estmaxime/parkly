@@ -1,0 +1,24 @@
+$kind: http-request
+name: Delete Parking Not Owner
+method: DELETE
+url: "{{baseUrl}}/api/parkings/owner/{{parkingId}}"
+order: 3200
+description: "Negative case: a user who is not the owner attempts to delete a parking listing and must receive 403 Forbidden."
+headers:
+  - key: Authorization
+    value: Bearer {{adminAccessToken}}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const token = String(pm.collectionVariables.get("adminAccessToken") || "").trim();
+      const parkingId = String(pm.collectionVariables.get("parkingId") || "").trim();
+      if (!token || !parkingId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 403", function () {
+        pm.response.to.have.status(403);
+      });

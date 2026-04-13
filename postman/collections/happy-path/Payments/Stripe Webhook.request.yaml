@@ -1,0 +1,42 @@
+$kind: http-request
+name: Stripe Webhook
+method: POST
+url: "{{baseUrl}}/api/webhooks/stripe"
+order: 3700
+description: Simulate a Stripe webhook event. In production this endpoint is called by Stripe; the Stripe-Signature header must contain a valid HMAC. This request is provided for local testing with stripe-cli (stripe listen --forward-to ...).
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Stripe-Signature
+    value: "{{stripeWebhookSignature}}"
+body:
+  type: json
+  content: |-
+    {
+      "id": "evt_test_webhook",
+      "object": "event",
+      "type": "payment_intent.succeeded",
+      "data": {
+        "object": {
+          "id": "pi_test_123",
+          "object": "payment_intent",
+          "amount": 1850,
+          "currency": "usd",
+          "status": "succeeded"
+        }
+      }
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const signature = String(pm.variables.get("stripeWebhookSignature") || "").trim();
+      if (!signature) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

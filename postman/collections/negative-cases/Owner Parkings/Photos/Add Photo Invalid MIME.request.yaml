@@ -1,0 +1,23 @@
+$kind: http-request
+name: Add Photo Invalid MIME
+method: POST
+url: "{{baseUrl}}/api/parkings/{{parkingId}}/photos"
+order: 2750
+description: "Negative case: uploading a PDF as a parking photo must be rejected with 400 — only image/* types are allowed."
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: formdata
+  content:
+    - key: image
+      type: file
+      src: assets/test-image.png
+      contentType: application/pdf
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });

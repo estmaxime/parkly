@@ -1,0 +1,23 @@
+$kind: http-request
+name: Create Payment No Auth
+method: POST
+url: "{{baseUrl}}/api/payments"
+order: 3500
+description: "Negative case: creating a payment without a JWT must return 401."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount_cents": 1000,
+      "currency": "usd"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 401", function () {
+        pm.response.to.have.status(401);
+      });

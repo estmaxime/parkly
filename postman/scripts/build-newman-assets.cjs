@@ -131,6 +131,9 @@ function buildFolderItems(folderDir) {
 
     if (entry.isFile() && entry.name.endsWith(".request.yaml")) {
       const requestSpec = readYaml(fullPath);
+      if (requestSpec.$kind && requestSpec.$kind !== "http-request") {
+        continue;
+      }
       const requestItem = buildRequestItem(requestSpec, fullPath);
       collected.push({
         kind: "request",
@@ -309,6 +312,11 @@ function normalizeFormDataEntry(entry) {
       normalized.src = fileSrc;
     } else {
       normalized.disabled = true;
+    }
+    const contentType =
+      entry && entry.contentType != null ? String(entry.contentType).trim() : "";
+    if (contentType) {
+      normalized.contentType = contentType;
     }
     return normalized;
   }

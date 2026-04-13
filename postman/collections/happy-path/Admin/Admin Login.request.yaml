@@ -1,0 +1,39 @@
+$kind: http-request
+name: Admin Login
+method: POST
+url: "{{baseUrl}}/api/auth/login"
+order: 4900
+description: Login as admin before admin-only requests.
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{adminEmail}}",
+      "password": "{{adminPassword}}",
+      "device_id": "{{adminDeviceId}}"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const email = String(pm.variables.get("adminEmail") || "").trim();
+      const password = String(pm.variables.get("adminPassword") || "").trim();
+      const deviceId = String(pm.variables.get("adminDeviceId") || "").trim();
+      if (!email || !password || !deviceId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.access_token) pm.collectionVariables.set("adminAccessToken", attached.access_token);
+      if (attached.user_id) pm.collectionVariables.set("adminUserId", attached.user_id);

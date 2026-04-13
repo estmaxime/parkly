@@ -1,0 +1,24 @@
+$kind: http-request
+name: Login Not Found
+method: POST
+url: "{{baseUrl}}/api/auth/login"
+order: 1300
+description: "Negative case: email that has never been registered must return 404."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "ghost.nobody.xzy@example.com",
+      "password": "StrongPass123!",
+      "device_id": "device-ghost-001"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 404", function () {
+        pm.response.to.have.status(404);
+      });

@@ -1,0 +1,23 @@
+$kind: http-request
+name: Refresh Invalid Token
+method: POST
+url: "{{baseUrl}}/api/auth/refresh"
+order: 1400
+description: "Negative case: sending a bogus refresh token must return 400 (validation failed / token not found)."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refresh_token": "this-is-not-a-valid-token",
+      "device_id": "device-invalid-001"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 400", function () {
+        pm.response.to.have.status(400);
+      });

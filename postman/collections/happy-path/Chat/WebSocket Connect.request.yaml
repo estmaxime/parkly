@@ -1,0 +1,30 @@
+$kind: websocket-request
+name: WebSocket Connect
+url: "ws://127.0.0.1:8080/api/chat/ws"
+order: 3999
+description: |-
+  Real-time chat WebSocket. Connect with a valid JWT in the Authorization header.
+  After connecting, send JSON events to the server:
+
+  Ping:
+    { "type": "ping" }
+
+  Send a message:
+    { "type": "send_message", "conversation_id": "<uuid>", "content": "Hello!" }
+
+  Fetch messages:
+    { "type": "get_messages", "conversation_id": "<uuid>", "limit": 50, "offset": 0 }
+
+  Mark conversation read:
+    { "type": "mark_read", "conversation_id": "<uuid>" }
+
+  Mark message delivered:
+    { "type": "mark_delivered", "message_id": "<uuid>" }
+
+  Server responds with typed events: pong, message_sent, messages, marked_read, marked_delivered, error.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+messages:
+  - type: text
+    value: '{"type":"ping"}'

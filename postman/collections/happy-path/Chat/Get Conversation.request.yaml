@@ -1,0 +1,33 @@
+$kind: http-request
+name: Get Conversation
+method: GET
+url: "{{baseUrl}}/api/chat/conversations/{{conversationId}}"
+order: 3900
+description: Fetch conversation details and paginated message history. Caller must be a participant.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+queryParams:
+  limit: "50"
+  offset: "0"
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const conversationId = String(pm.collectionVariables.get("conversationId") || "").trim();
+      if (!conversationId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      pm.test("Response has conversation", function () {
+        pm.expect(attached).to.have.property("conversation");
+      });

@@ -1,0 +1,45 @@
+$kind: http-request
+name: Register
+method: POST
+url: "{{baseUrl}}/api/auth/register"
+order: 1000
+description: "Setup request: register a user for subsequent negative-case checks."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstname": "John",
+      "lastname": "Doe",
+      "email": "{{testEmail}}",
+      "password": "{{testPassword}}",
+      "role": "parking_owner",
+      "device_id": "{{testDeviceId}}"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const runId = pm.variables.replaceIn("{{$guid}}");
+      pm.collectionVariables.set("testEmail", `john.doe.${runId}@example.com`);
+      pm.collectionVariables.set("testPassword", "StrongPass123!");
+      pm.collectionVariables.set("testDeviceId", `ios-sim-${runId}`);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.access_token) pm.collectionVariables.set("accessToken", attached.access_token);
+      if (attached.refresh_token) pm.collectionVariables.set("refreshToken", attached.refresh_token);
+      if (attached.user_id) {
+        pm.collectionVariables.set("userId", attached.user_id);
+        pm.collectionVariables.set("ownerId", attached.user_id);
+      }
+      if (attached.role) pm.collectionVariables.set("userRole", attached.role);

@@ -1,0 +1,36 @@
+$kind: http-request
+name: Create Review
+method: POST
+url: "{{baseUrl}}/api/reviews"
+order: 4000
+description: Create a review for a parking listing.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "parking_id": "{{parkingId}}",
+      "rating": 5,
+      "review_text": "Great spot, easy to find!",
+      "easy_access": true,
+      "safe": true,
+      "accurate_listing": true,
+      "great_host": false,
+      "clean": true
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.id) pm.collectionVariables.set("reviewId", attached.id);

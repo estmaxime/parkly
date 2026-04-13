@@ -1,0 +1,23 @@
+$kind: http-request
+name: Get Payment
+method: GET
+url: "{{baseUrl}}/api/payments/{{paymentId}}"
+order: 3600
+description: Retrieve a payment record by its UUID. Requires JWT.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      pm.test("Response has id", function () {
+        pm.expect(attached).to.have.property("id");
+      });

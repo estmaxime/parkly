@@ -102,6 +102,314 @@
               }
             }
           ]
+        },
+        {
+          "name": "Login Wrong Password",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: correct email but wrong password must return 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"WrongPassword99!\",\n  \"device_id\": \"{{testDeviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Not Found",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: email that has never been registered must return 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ghost.nobody.xzy@example.com\",\n  \"password\": \"StrongPass123!\",\n  \"device_id\": \"device-ghost-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Invalid Token",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: sending a bogus refresh token must return 400 (validation failed / token not found).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"this-is-not-a-valid-token\",\n  \"device_id\": \"device-invalid-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Get User Not Found",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/00000000-0000-0000-0000-000000000000",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: fetching a user with a valid but non-existent UUID must return 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get User Invalid ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/not-a-uuid",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: non-UUID path parameter must return 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Name Missing Fields",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/users/{{userId}}/name",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: empty firstname and lastname must fail validation and return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"\",\n  \"lastname\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Role Invalid",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/users/{{userId}}/role",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: setting role to an unrecognised value must return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"superadmin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Avatar Forbidden",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/{{userId}}/avatar/url",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "description": "Negative case: accessing another user's avatar download URL without matching JWT must return 403."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const adminToken = String(pm.collectionVariables.get(\"adminAccessToken\") || \"\").trim();",
+                  "const userId = String(pm.collectionVariables.get(\"userId\") || \"\").trim();",
+                  "if (!adminToken || !userId) {",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete User No Auth",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/users/{{userId}}",
+            "description": "Negative case: deleting a user without a JWT must be rejected by the JWTAuth middleware with 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -241,40 +549,82 @@
       ]
     },
     {
-      "name": "Admin",
-      "item": [
-        {
-          "name": "Get All Bookings Forbidden",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/api/admin/bookings?limit=50&offset=0",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "description": "Negative case: non-admin token cannot access admin bookings endpoint."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 403\", function () {",
-                  "  pm.response.to.have.status(403);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
       "name": "Owner Parkings",
       "item": [
+        {
+          "name": "Photos",
+          "item": [
+            {
+              "name": "Add Photo Invalid MIME",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/parkings/{{parkingId}}/photos",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "description": "Negative case: uploading a PDF as a parking photo must be rejected with 400 — only image/* types are allowed.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "image",
+                      "type": "file",
+                      "src": "assets/test-image.png",
+                      "contentType": "application/pdf"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", function () {",
+                      "  pm.response.to.have.status(400);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Add Photo No Auth",
+              "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/parkings/{{parkingId}}/photos",
+                "description": "Negative case: uploading a photo without JWT must return 401.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "image",
+                      "type": "file",
+                      "src": "assets/test-image.png"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 401\", function () {",
+                      "  pm.response.to.have.status(401);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
         {
           "name": "Delete Parking Admin Forbidden",
           "request": {
@@ -289,6 +639,46 @@
             "description": "Negative case: non-admin token cannot delete parking via admin endpoint."
           },
           "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Parking Not Owner",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/parkings/owner/{{parkingId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "description": "Negative case: a user who is not the owner attempts to delete a parking listing and must receive 403 Forbidden."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = String(pm.collectionVariables.get(\"adminAccessToken\") || \"\").trim();",
+                  "const parkingId = String(pm.collectionVariables.get(\"parkingId\") || \"\").trim();",
+                  "if (!token || !parkingId) {",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -328,12 +718,147 @@
               }
             }
           ]
+        },
+        {
+          "name": "Update Parking No Auth",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/parkings/owner/{{parkingId}}/details",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: PATCH without a JWT must be rejected by JWTAuth middleware with 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Hacked title\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Get All Bookings Forbidden",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/bookings?limit=50&offset=0",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: non-admin token cannot access admin bookings endpoint."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
       "name": "Bookings",
       "item": [
+        {
+          "name": "Create Booking Missing Fields",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/bookings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: empty body must fail required-field validation and return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Booking Not Found",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/bookings/00000000-0000-0000-0000-000000000000",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: fetching a booking with a valid but non-existent UUID must return 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Cancel Booking Invalid ID",
           "request": {
@@ -346,6 +871,46 @@
               }
             ],
             "description": "Negative case: invalid booking ID format should return bad request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change Status Invalid",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/bookings/{{bookingId}}/status",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: submitting an unrecognised booking status value must return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"flying\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -391,183 +956,366 @@
       ]
     },
     {
-      "name": "Get Public Parking Details Unpublished",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings/{{parkingId}}",
-        "description": "Negative case: public details must return not found for unpublished listing."
-      },
-      "event": [
+      "name": "Payments",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "const parkingId = pm.collectionVariables.get(\"parkingId\");",
-              "pm.expect(parkingId, \"parkingId is not set\").to.be.a(\"string\").and.not.empty;",
-              "",
-              "pm.test(\"Status is 404\", function () {",
-              "  pm.response.to.have.status(404);",
-              "});"
-            ]
-          }
+          "name": "Create Payment No Auth",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: creating a payment without a JWT must return 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount_cents\": 1000,\n  \"currency\": \"usd\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Payment Invalid Body",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/payments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: missing required fields (amount_cents, currency) must return 400 validation error.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Payment Not Found",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/payments/00000000-0000-0000-0000-000000000000",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: fetching a payment by a valid but non-existent UUID must return 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "Explore Parkings Excludes Unpublished",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=list&q=Main Street Garage",
-        "description": "Negative case: public explore must not expose unpublished listing."
-      },
-      "event": [
+      "name": "Chat",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "const parkingId = pm.collectionVariables.get(\"parkingId\");",
-              "pm.expect(parkingId, \"parkingId is not set\").to.be.a(\"string\").and.not.empty;",
-              "",
-              "pm.test(\"Status is 200\", function () {",
-              "  pm.response.to.have.status(200);",
-              "});",
-              "",
-              "pm.test(\"Unpublished parking is excluded\", function () {",
-              "  const json = pm.response.json();",
-              "  const items = json.attached || [];",
-              "  const ids = items.map((item) => item.id);",
-              "  pm.expect(ids).to.not.include(parkingId);",
-              "});"
-            ]
-          }
+          "name": "Create Conversation Invalid Recipient",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat/conversations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: creating a conversation with a malformed recipient_id (not a UUID) must return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_id\": \"not-a-valid-uuid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send Message No Auth",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat/conversations/{{conversationId}}/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: sending a message without a JWT must return 401 from JWTAuth middleware.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"This should not go through\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send Message Empty Content",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat/conversations/{{conversationId}}/messages",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: sending a message with empty content must fail validation and return 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Conversation Forbidden",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/chat/conversations/00000000-0000-0000-0000-000000000000",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: requesting a conversation the authenticated user is not a participant of must return 403 or 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403 or 404\", function () {",
+                  "  pm.expect([403, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "Explore Parkings Invalid Mode",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=tiles",
-        "description": "Negative case: unsupported explore mode should return bad request."
-      },
-      "event": [
+      "name": "Reviews",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", function () {",
-              "  pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Explore Parkings Map Missing Zoom",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=map&sw_lat=48.1200&sw_lng=17.0500&ne_lat=48.1900&ne_lng=17.1600",
-        "description": "Negative case: map mode requires zoom."
-      },
-      "event": [
+          "name": "Create Review No Auth",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/reviews",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Negative case: submitting a review without a JWT must be rejected by JWTAuth middleware with 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parking_id\": \"{{parkingId}}\",\n  \"rating\": 5,\n  \"review_text\": \"Great spot!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", function () {",
-              "  pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Explore Parkings Map Invalid Zoom",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=map&sw_lat=48.1200&sw_lng=17.0500&ne_lat=48.1900&ne_lng=17.1600&zoom=99",
-        "description": "Negative case: map zoom must be between 0 and 22."
-      },
-      "event": [
+          "name": "Create Review Invalid Rating",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/reviews",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: rating outside the 1-5 range (e.g. 6) must be rejected with 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parking_id\": \"{{parkingId}}\",\n  \"rating\": 6,\n  \"review_text\": \"Too good to be true\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", function () {",
-              "  pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Explore Parkings Map Mixed List Params",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=map&sw_lat=48.1200&sw_lng=17.0500&ne_lat=48.1900&ne_lng=17.1600&zoom=14&lat=48.1486&lng=17.1077&radius_m=3000",
-        "description": "Negative case: lat/lng/radius/sort_by are list-only and rejected in map mode."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", function () {",
-              "  pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Explore Parkings Availability Missing End",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=list&start_at=2026-04-09T10:00:00Z",
-        "description": "Negative case: start_at and end_at must be provided together."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", function () {",
-              "  pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Explore Parkings Availability Invalid RFC3339",
-      "request": {
-        "method": "GET",
-        "url": "{{baseUrl}}/api/parkings?mode=list&start_at=2026-04-09 10:00:00&end_at=2026-04-09T12:00:00Z",
-        "description": "Negative case: availability window must use RFC3339 timestamps."
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", function () {",
-              "  pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
+          "name": "Delete Review Not Found",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/reviews/00000000-0000-0000-0000-000000000000",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "description": "Negative case: deleting a review that does not exist must return 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
@@ -647,6 +1395,14 @@
     },
     {
       "key": "userRole",
+      "value": ""
+    },
+    {
+      "key": "conversationId",
+      "value": ""
+    },
+    {
+      "key": "paymentId",
       "value": ""
     }
   ]

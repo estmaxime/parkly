@@ -1,0 +1,39 @@
+$kind: http-request
+name: Send Message
+method: POST
+url: "{{baseUrl}}/api/chat/conversations/{{conversationId}}/messages"
+order: 3850
+description: Send a text message inside an existing conversation. Sender must be a participant of the conversation.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "content": "Hello! Is this parking spot still available?"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const conversationId = String(pm.collectionVariables.get("conversationId") || "").trim();
+      if (!conversationId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.id) pm.collectionVariables.set("messageId", attached.id);
+      pm.test("Response has message id", function () {
+        pm.expect(attached).to.have.property("id");
+      });

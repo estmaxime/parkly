@@ -1,0 +1,33 @@
+$kind: http-request
+name: Refresh Tokens
+method: POST
+url: "{{baseUrl}}/api/auth/refresh"
+order: 1200
+description: Rotate tokens using refresh token and device ID.
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refresh_token": "{{refreshToken}}",
+      "device_id": "{{testDeviceId}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.access_token) pm.collectionVariables.set("accessToken", attached.access_token);
+      if (attached.refresh_token) pm.collectionVariables.set("refreshToken", attached.refresh_token);
+      if (attached.user_id) {
+        pm.collectionVariables.set("userId", attached.user_id);
+        pm.collectionVariables.set("ownerId", attached.user_id);
+      }

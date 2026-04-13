@@ -1,0 +1,39 @@
+$kind: http-request
+name: Create Parking Listing
+method: POST
+url: "{{baseUrl}}/api/parkings"
+order: 1500
+description: Create a new parking listing. Photos are handled by the dedicated photo endpoints later in the suite.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "title": "Main Street Garage",
+      "description": "Covered spot near city center",
+      "spot_type": "garage",
+      "max_vehicle_size": "suv",
+      "address": "Main St 10, Bratislava",
+      "latitude": 48.148596,
+      "longitude": 17.107748,
+      "hourly_rate": 3.5,
+      "minimum_booking_duration_hours": 1
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 201", function () {
+        pm.response.to.have.status(201);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.id) {
+        pm.collectionVariables.set("parkingId", attached.id);
+      }

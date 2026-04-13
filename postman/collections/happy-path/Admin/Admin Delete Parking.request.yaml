@@ -1,0 +1,24 @@
+$kind: http-request
+name: Admin Delete Parking
+method: DELETE
+url: "{{baseUrl}}/api/admin/parkings/{{adminDeleteParkingId}}"
+order: 4980
+description: Admin-only endpoint for removing any parking listing regardless of owner. Requires admin JWT.
+headers:
+  - key: Authorization
+    value: Bearer {{adminAccessToken}}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const adminToken = String(pm.collectionVariables.get("adminAccessToken") || "").trim();
+      const parkingId = String(pm.variables.get("adminDeleteParkingId") || "").trim();
+      if (!adminToken || !parkingId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

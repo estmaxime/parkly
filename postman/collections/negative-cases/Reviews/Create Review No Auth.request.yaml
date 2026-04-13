@@ -1,0 +1,24 @@
+$kind: http-request
+name: Create Review No Auth
+method: POST
+url: "{{baseUrl}}/api/reviews"
+order: 4000
+description: "Negative case: submitting a review without a JWT must be rejected by JWTAuth middleware with 401."
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "parking_id": "{{parkingId}}",
+      "rating": 5,
+      "review_text": "Great spot!"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 401", function () {
+        pm.response.to.have.status(401);
+      });

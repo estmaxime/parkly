@@ -1,0 +1,40 @@
+$kind: http-request
+name: Google Login
+method: POST
+url: "{{baseUrl}}/api/oauth/google"
+order: 2000
+description: Login using Google ID token.
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "device_id": "ios-sim-001",
+      "id_token": "{{googleIdToken}}"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const idToken = String(pm.variables.get("googleIdToken") || "").trim();
+      if (idToken.length === 0) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      if (attached.access_token) pm.collectionVariables.set("accessToken", attached.access_token);
+      if (attached.refresh_token) pm.collectionVariables.set("refreshToken", attached.refresh_token);
+      if (attached.user_id) {
+        pm.collectionVariables.set("userId", attached.user_id);
+        pm.collectionVariables.set("ownerId", attached.user_id);
+      }

@@ -1,0 +1,25 @@
+$kind: http-request
+name: Update Name
+method: PATCH
+url: "{{baseUrl}}/api/users/{{userId}}/name"
+order: 1360
+description: Update first and last name of the authenticated user.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "firstname": "Jane",
+      "lastname": "Smith"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });

@@ -1,0 +1,24 @@
+$kind: http-request
+name: Get Avatar Forbidden
+method: GET
+url: "{{baseUrl}}/api/users/{{userId}}/avatar/url"
+order: 1540
+description: "Negative case: accessing another user's avatar download URL without matching JWT must return 403."
+headers:
+  - key: Authorization
+    value: Bearer {{adminAccessToken}}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const adminToken = String(pm.collectionVariables.get("adminAccessToken") || "").trim();
+      const userId = String(pm.collectionVariables.get("userId") || "").trim();
+      if (!adminToken || !userId) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 403", function () {
+        pm.response.to.have.status(403);
+      });

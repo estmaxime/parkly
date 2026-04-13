@@ -1,0 +1,26 @@
+$kind: collection
+name: Parkly - Happy Path API
+description: Positive-path requests for validating successful endpoint behavior.
+variables:
+  baseUrl: http://127.0.0.1:8080
+  ownerId: ""
+  parkingId: ""
+  photoId: ""
+  bookingId: ""
+  reviewId: ""
+  testEmail: ""
+  testPassword: StrongPass123!
+  testDeviceId: ios-sim-001
+  accessToken: ""
+  adminAccessToken: ""
+  adminUserId: ""
+  adminEmail: ""
+  adminPassword: ""
+  adminDeviceId: ""
+  refreshToken: ""
+  googleIdToken: ""
+  userId: ""
+  userRole: ""
+  conversationId: ""
+  paymentId: ""
+  messageId: ""

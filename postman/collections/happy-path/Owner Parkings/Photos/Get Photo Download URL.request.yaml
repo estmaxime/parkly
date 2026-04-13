@@ -1,0 +1,23 @@
+$kind: http-request
+name: Get Photo Download URL
+method: GET
+url: "{{baseUrl}}/api/parking-photos/{{photoId}}/url"
+order: 2860
+description: Get a short-lived presigned S3 GET URL for a specific parking photo.
+headers:
+  - key: Authorization
+    value: Bearer {{accessToken}}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      pm.test("Response has download_url", function () {
+        pm.expect(attached).to.have.property("download_url");
+      });

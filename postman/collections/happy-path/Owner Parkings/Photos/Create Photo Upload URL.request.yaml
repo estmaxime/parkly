@@ -1,0 +1,31 @@
+$kind: http-request
+name: Create Photo Upload URL
+method: POST
+url: "{{baseUrl}}/api/parkings/{{parkingId}}/photos/upload-url"
+order: 2720
+description: Generate a presigned S3 PUT URL for a parking photo. Use the returned URL to upload the image directly to S3, then call Confirm Photo Upload.
+headers:
+  - key: Content-Type
+    value: application/json
+  - key: Authorization
+    value: Bearer {{accessToken}}
+body:
+  type: json
+  content: |-
+    {
+      "content_type": "image/png"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Status is 200", function () {
+        pm.response.to.have.status(200);
+      });
+
+      let json = {};
+      try { json = pm.response.json(); } catch (e) {}
+      const attached = json.attached || {};
+      pm.test("Response has upload_url", function () {
+        pm.expect(attached).to.have.property("upload_url");
+      });
