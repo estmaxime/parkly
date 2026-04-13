@@ -12,6 +12,22 @@ type Validator interface {
 	Validate(s any) error
 }
 
+// ValidationError preserves per-field validation details so handlers can
+// return structured field-level error responses instead of a flat string.
+type ValidationError struct {
+	fields map[string]string
+}
+
+func (e *ValidationError) Fields() map[string]string { return e.fields }
+
+func (e *ValidationError) Error() string {
+	msgs := make([]string, 0, len(e.fields))
+	for f, m := range e.fields {
+		msgs = append(msgs, f+": "+m)
+	}
+	return strings.Join(msgs, "; ")
+}
+
 type Validation struct {
 	v *validator.Validate
 }
@@ -38,11 +54,11 @@ func (v *Validation) Validate(s any) error {
 
 		var ve validator.ValidationErrors
 		if errors.As(err, &ve) {
-			msgs := make([]string, 0, len(ve))
+			fields := make(map[string]string, len(ve))
 			for _, fe := range ve {
-				msgs = append(msgs, fieldErrorMessage(fe))
+				fields[fe.Field()] = fieldErrorMessage(fe)
 			}
-			return errors.New(strings.Join(msgs, "; "))
+			return &ValidationError{fields: fields}
 		}
 	}
 	return nil
@@ -75,6 +91,8 @@ func fieldErrorMessage(fe validator.FieldError) string {
 		return fmt.Sprintf("'%s' must be a valid UUID", field)
 	case "email":
 		return fmt.Sprintf("'%s' must be a valid email address", field)
+	case "datetime":
+		return fmt.Sprintf("'%s' must be a valid datetime in format '%s'", field, fe.Param())
 	default:
 		return fmt.Sprintf("'%s' failed '%s' validation", field, fe.Tag())
 	}

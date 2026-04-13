@@ -24,7 +24,7 @@ func MapRepoError(err error) *AppError {
 	case errors.Is(err, errs.ErrReviewAlreadyExists):
 		return ErrReviewAlreadyExists("review for this parking by the user already exists", err)
 	case errors.Is(err, errs.ErrPhotoAlreadyExists):
-		return ErrPhotoAlreadyExists("photo with the same identifier already exists", err)
+		return ErrPhotoAlreadyExists("photo is already attached to this parking listing", err)
 	case errors.Is(err, errs.ErrInvalidUserRole):
 		return ErrInvalidUserRole("the provided user role is invalid")
 	case errors.Is(err, errs.ErrReviewNotFound):

@@ -79,7 +79,7 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	uploadURL, photoID, err := h.service.UploadPhotoURL(c.Request().Context(), parkingID, req.ContentType)
@@ -103,7 +103,7 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	photoID, err := uuid.Parse(req.PhotoID)
@@ -146,7 +146,7 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	photoID, err := uuid.Parse(req.PhotoID)
@@ -173,7 +173,7 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	photoID, err := uuid.Parse(req.PhotoID)
@@ -217,7 +217,7 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+		return validationError(c, logging, err)
 	}
 
 	photoIDs := make([]uuid.UUID, 0, len(req.PhotoIDs))

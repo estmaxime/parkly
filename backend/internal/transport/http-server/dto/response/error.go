@@ -11,3 +11,11 @@ func NewErrorResponse(err error, errMsg string) Response {
 		Message: errMsg,
 	}
 }
+
+func NewValidationErrorResponse(fields map[string]string) Response {
+	msg := "validation failed"
+	return Response{
+		Message: msg,
+		Errors:  fields,
+	}
+}

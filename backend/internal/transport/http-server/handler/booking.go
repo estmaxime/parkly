@@ -55,7 +55,7 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid create booking request")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid create booking request")
+		return validationError(c, logging, err)
 	}
 
 	parkingID, err := uuid.Parse(req.ParkingID)
@@ -303,7 +303,7 @@ func (h *BookingHandler) ChangeBookingStatus(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid booking status request")
 	}
 	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid booking status request")
+		return validationError(c, logging, err)
 	}
 
 	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, req.Status); err != nil {

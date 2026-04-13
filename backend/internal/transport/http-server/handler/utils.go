@@ -1,13 +1,15 @@
 package handler
 
 import (
+	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/utils"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
+	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
@@ -25,6 +27,17 @@ func badRequest(e echo.Context, l *zap.Logger, err error, msg string) error {
 		l.Error("failed to parse request", zap.String("reason", msg), zap.Error(err))
 	}
 	return e.JSON(http.StatusBadRequest, response.NewErrorResponse(err, msg))
+}
+
+func validationError(e echo.Context, l *zap.Logger, err error) error {
+	var ve *validation.ValidationError
+	if errors.As(err, &ve) {
+		if l != nil {
+			l.Warn("validation failed", zap.Any("fields", ve.Fields()))
+		}
+		return e.JSON(http.StatusBadRequest, response.NewValidationErrorResponse(ve.Fields()))
+	}
+	return badRequest(e, l, err, "validation failed")
 }
 
 func parseUUIDParam(e echo.Context, key string) (uuid.UUID, error) {
