@@ -15,8 +15,8 @@ type CreateParking struct {
 	SpotType       string `json:"spot_type" validate:"required,oneof=driveway garage street"`
 	MaxVehicleSize string `json:"max_vehicle_size" validate:"required,oneof=compact suv van"`
 
-	HourlyRate                  *float64 `json:"hourly_rate" validate:"required_without=DailyRate,gt=0"`
-	DailyRate                   *float64 `json:"daily_rate" validate:"required_without=HourlyRate,gt=0"`
+	HourlyRate                  *float64 `json:"hourly_rate" validate:"required_without=DailyRate,omitempty,gt=0"`
+	DailyRate                   *float64 `json:"daily_rate" validate:"required_without=HourlyRate,omitempty,gt=0"`
 	MinimumBookingDurationHours int      `json:"minimum_booking_duration_hours" validate:"required,gt=0"`
 
 	NoOvernightParking        bool    `json:"no_overnight_parking"`

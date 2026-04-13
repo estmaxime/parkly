@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -61,7 +60,7 @@ func (s *ParkingService) ExploreList(ctx context.Context, f *dto.ExploreParkingF
 
 	parkings, err := s.repo.ListExploreParking(ctx, f, limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
+		return nil, errs.MapRepoError(err)
 	}
 	return parkings, nil
 }

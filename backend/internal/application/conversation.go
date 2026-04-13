@@ -96,7 +96,8 @@ func (s *ConversationService) DeleteInbox(ctx context.Context, userID uuid.UUID)
 	if err := s.repo.DeleteInbox(ctx, userID); err != nil {
 		return errs.MapRepoError(err)
 	}
-	return s.cache.InvalidateInbox(ctx, userID)
+	_ = s.cache.InvalidateInbox(ctx, userID)
+	return nil
 }
 
 // DeleteConversation marks a conversation deleted for both participants.
