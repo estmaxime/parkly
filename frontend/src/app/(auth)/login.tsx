@@ -19,6 +19,7 @@ import { z } from 'zod';
 
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
+import { trackLogin } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
 
@@ -69,7 +70,10 @@ export default function LoginScreen() {
 
   const onSubmit = async (values: LoginFormValues): Promise<void> => {
     dispatch(clearError());
-    await dispatch(signIn(values));
+    const result = await dispatch(signIn(values));
+    if (signIn.fulfilled.match(result)) {
+      trackLogin();
+    }
   };
 
   const onGoogleSignIn = async (): Promise<void> => {

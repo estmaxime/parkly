@@ -19,6 +19,7 @@ import { z } from 'zod';
 
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
+import { trackSignup } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
 
@@ -89,7 +90,7 @@ export default function RegisterScreen() {
   const onSubmit = async (values: RegisterFormValues): Promise<void> => {
     const { firstName, lastName } = splitFullName(values.fullName);
     dispatch(clearError());
-    await dispatch(
+    const result = await dispatch(
       signUp({
         firstname: firstName,
         lastname: lastName,
@@ -97,6 +98,9 @@ export default function RegisterScreen() {
         password: values.password,
       }),
     );
+    if (signUp.fulfilled.match(result)) {
+      trackSignup();
+    }
   };
 
   const onGoogleSignIn = async (): Promise<void> => {

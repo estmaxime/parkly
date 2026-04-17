@@ -1,6 +1,6 @@
 import type { Region } from 'react-native-maps';
 
-import { USER_COORDINATE } from '@/constants/explore';
+import { INITIAL_COORDINATE } from '@/constants/explore';
 import type { ExploreParkingItem } from '@/services/parking';
 import type { Coordinate } from '@/utils/geo';
 import { distanceMeters } from '@/utils/geo';
@@ -113,7 +113,7 @@ export function matchesSearchQuery(item: ExploreParkingItem, normalizedQuery: st
     return true;
   }
 
-  const haystack = `${item.title} ${item.addressShort}`.toLowerCase();
+  const haystack = (item.searchText ?? `${item.title} ${item.addressShort}`).toLowerCase();
   return haystack.includes(normalizedQuery);
 }
 
@@ -137,11 +137,11 @@ export function buildListItems(
   return sortListItems(filtered, priceSort);
 }
 
-// Convenience wrapper using the app's fixed user coordinate.
 export function buildExploreListItems(
   spots: ExploreParkingItem[],
   searchQuery: string,
   priceSort: PriceSort,
+  userCoordinate: Coordinate = INITIAL_COORDINATE,
 ): ExploreListItem[] {
-  return buildListItems(spots, USER_COORDINATE, searchQuery, priceSort);
+  return buildListItems(spots, userCoordinate, searchQuery, priceSort);
 }

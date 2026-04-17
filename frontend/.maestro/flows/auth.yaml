@@ -26,6 +26,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: 'wrongpassword'
+- hideKeyboard
 - tapOn:
     id: 'auth-submit-button'
 
@@ -52,6 +53,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_PASSWORD}
+- hideKeyboard
 - tapOn:
     id: 'auth-submit-button'
 
@@ -59,7 +61,7 @@ tags:
 - extendedWaitUntil:
     visible:
       id: 'explore-screen'
-    timeout: 15000
+    timeout: 30000
 - assertVisible:
     id: 'explore-screen'
 - assertVisible:

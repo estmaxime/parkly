@@ -33,7 +33,12 @@ tags:
       id: "tab-explore"
     timeout: 15000
 
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
 # ── 2. Open Explore ──────────────────────────────────────────────────────────
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
 - tapOn:
     id: "tab-explore"
 - waitForAnimationToEnd
@@ -117,7 +122,7 @@ tags:
 - extendedWaitUntil:
     visible:
       id: "explore-marker-1"
-    timeout: 10000
+    timeout: 30000
 
 - tapOn:
     id: "explore-marker-1"

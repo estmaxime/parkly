@@ -1,7 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import type {
+  NativeSyntheticEvent,
+  TextInputEndEditingEventData,
+  TextInputSubmitEditingEventData,
+} from 'react-native';
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,36 +17,37 @@ import { ExploreParkingListCard } from '@/components/explore/explore-parking-lis
 import { ExploreSelectedParkingCard } from '@/components/explore/explore-selected-parking-card';
 import { ExploreTopControls } from '@/components/explore/explore-top-controls';
 import { PriceMarkerBubble } from '@/components/explore/price-marker-bubble';
-import { config } from '@/config/env';
-import { INITIAL_REGION } from '@/constants/explore';
+import { type ExploreMode, INITIAL_REGION, isHttpParkingMode } from '@/constants/explore';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useExploreMapState } from '@/hooks/use-explore-map-state';
+import { useLocation } from '@/hooks/use-location';
+import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
 import {
   buildExploreListItems,
   getPriceButtonLabel,
   getVehicleTypeButtonLabel,
   type PriceSort,
+  regionFromCoordinate,
   regionFromParking,
   VEHICLE_TYPES,
   type VehicleType,
 } from '@/utils/explore';
 
-type ExploreMode = 'map' | 'list';
-
-const isHttpMode = config.EXPO_PUBLIC_PARKING_MODE === 'http';
-
 export default function ExploreScreen() {
   const { dark } = useTheme();
   const { screenWidth } = useDevice();
   const previewCardWidth = Math.min(screenWidth - 72, 290);
+  const { location, hasCheckedPermission } = useLocation({ autoRequestPermission: true });
 
   const [mode, setMode] = useState<ExploreMode>('map');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPriceSort, setSelectedPriceSort] = useState<PriceSort>('none');
   const [selectedVehicleTypes, setSelectedVehicleTypes] = useState<VehicleType[]>([]);
   const [isVehicleTypeMenuOpen, setIsVehicleTypeMenuOpen] = useState(false);
+  const [hasInteractedWithMap, setHasInteractedWithMap] = useState(false);
+  const activeSearchQueryRef = useRef<string | null>(null);
 
   const {
     mapRef,
@@ -55,11 +61,16 @@ export default function ExploreScreen() {
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
-  } = useExploreMapState();
+  } = useExploreMapState(location, {
+    autoCenterEnabled: !hasInteractedWithMap,
+    hasResolvedInitialLocation: hasCheckedPermission,
+  });
+  const initialMapRegion = location ? regionFromCoordinate(location) : INITIAL_REGION;
 
   const listItems = useMemo(
-    () => buildExploreListItems(parkingSpots, searchQuery, selectedPriceSort),
-    [parkingSpots, searchQuery, selectedPriceSort],
+    () =>
+      buildExploreListItems(parkingSpots, searchQuery, selectedPriceSort, location ?? undefined),
+    [location, parkingSpots, searchQuery, selectedPriceSort],
   );
 
   const vehicleTypeLabel = getVehicleTypeButtonLabel(selectedVehicleTypes);
@@ -79,6 +90,55 @@ export default function ExploreScreen() {
   const switchToMapMode = () => {
     setIsVehicleTypeMenuOpen(false);
     setMode('map');
+  };
+
+  const handleSearchFocus = useCallback(() => {
+    setHasInteractedWithMap(true);
+  }, []);
+
+  const handleSearchSubmit = useCallback(
+    async (submittedQuery?: string) => {
+      const query = (submittedQuery ?? searchQuery).trim();
+
+      if (!query) {
+        Keyboard.dismiss();
+        return;
+      }
+
+      if (activeSearchQueryRef.current === query) {
+        Keyboard.dismiss();
+        return;
+      }
+
+      activeSearchQueryRef.current = query;
+      setHasInteractedWithMap(true);
+
+      try {
+        const targetCoordinate = await resolveSearchCoordinate(query);
+        if (!targetCoordinate) {
+          return;
+        }
+
+        const targetRegion = regionFromCoordinate(targetCoordinate);
+        setSelectedParkingId(null);
+        mapRef.current?.animateToRegion(targetRegion, 350);
+        handleRegionChangeComplete(targetRegion);
+      } catch {
+        // A failed geocode should not block the search filter or keyboard dismissal.
+      } finally {
+        activeSearchQueryRef.current = null;
+        Keyboard.dismiss();
+      }
+    },
+    [handleRegionChangeComplete, mapRef, searchQuery, setSelectedParkingId],
+  );
+
+  const handleSearchInputSubmit = (
+    event:
+      | NativeSyntheticEvent<TextInputSubmitEditingEventData>
+      | NativeSyntheticEvent<TextInputEndEditingEventData>,
+  ) => {
+    void handleSearchSubmit(event.nativeEvent.text);
   };
 
   const handleMarkerPress = (spot: ExploreParkingItem) => {
@@ -138,21 +198,27 @@ export default function ExploreScreen() {
           className="relative flex-1 overflow-hidden"
           style={{ backgroundColor: ParklyTheme.exploreMapBackground }}
         >
-          <MapView
-            ref={mapRef}
-            style={{ flex: 1 }}
-            initialRegion={INITIAL_REGION}
-            showsCompass={false}
-            toolbarEnabled={false}
-            rotateEnabled={false}
-            pitchEnabled={false}
-            userInterfaceStyle={dark ? 'dark' : 'light'}
-            onMapReady={scheduleProjectedPointsUpdate}
-            onRegionChange={scheduleProjectedPointsUpdate}
-            onRegionChangeComplete={onRegionChangeComplete}
-            onLayout={scheduleProjectedPointsUpdate}
-            onPress={handleMapPress}
-          />
+          {hasCheckedPermission ? (
+            <MapView
+              ref={mapRef}
+              testID="explore-map-view"
+              style={{ flex: 1 }}
+              initialRegion={initialMapRegion}
+              showsCompass={false}
+              toolbarEnabled={false}
+              rotateEnabled={false}
+              pitchEnabled={false}
+              userInterfaceStyle={dark ? 'dark' : 'light'}
+              onMapReady={scheduleProjectedPointsUpdate}
+              onRegionChange={scheduleProjectedPointsUpdate}
+              onRegionChangeComplete={onRegionChangeComplete}
+              onLayout={scheduleProjectedPointsUpdate}
+              onPanDrag={() => setHasInteractedWithMap(true)}
+              onPress={handleMapPress}
+            />
+          ) : (
+            <View testID="explore-map-initializing" className="flex-1" />
+          )}
 
           <View className="absolute inset-0" pointerEvents="box-none">
             {parkingSpots.map((spot) => {
@@ -182,12 +248,12 @@ export default function ExploreScreen() {
               );
             })}
 
-            {!!userPoint && (
+            {location && (
               <View
                 className="absolute size-12 items-center justify-center rounded-full bg-[#3B82F6]/95"
                 style={{
-                  left: userPoint.x - 24,
-                  top: userPoint.y - 24,
+                  left: userPoint?.x ? userPoint.x - 24 : 0,
+                  top: userPoint?.y ? userPoint.y - 24 : 0,
                 }}
               >
                 <View className="size-4 rounded-full bg-white/85" />
@@ -204,13 +270,21 @@ export default function ExploreScreen() {
           )}
 
           <ExploreTopControls
+            searchQuery={searchQuery}
+            onSearchFocus={handleSearchFocus}
+            onSearchQueryChange={setSearchQuery}
+            onSearchSubmit={handleSearchSubmit}
             isVehicleTypeMenuOpen={isVehicleTypeMenuOpen}
             selectedVehicleTypes={selectedVehicleTypes}
             onToggleVehicleTypeMenu={toggleVehicleTypeMenu}
             onToggleVehicleType={toggleVehicleType}
           />
 
-          {isLoadingSpots && <ExploreLoadingIndicator />}
+          {!hasCheckedPermission ? (
+            <ExploreLoadingIndicator label="Finding your location..." />
+          ) : isLoadingSpots ? (
+            <ExploreLoadingIndicator />
+          ) : null}
 
           <ExploreActionButtons onListPress={switchToListMode} onRecenterPress={recenterMap} />
         </View>
@@ -253,14 +327,16 @@ export default function ExploreScreen() {
               testID="explore-search-input"
               value={searchQuery}
               onChangeText={setSearchQuery}
+              onFocus={handleSearchFocus}
+              onSubmitEditing={handleSearchInputSubmit}
+              onEndEditing={handleSearchInputSubmit}
               className="ml-3 flex-1 py-3 text-[15px]"
               style={{ color: ParklyTheme.textPrimary }}
-              placeholder="Search by name or address"
+              placeholder="Search by name, address, or city"
               placeholderTextColor={ParklyTheme.textSecondary}
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
-              onSubmitEditing={() => Keyboard.dismiss()}
             />
             <View className="ml-2">
               <Feather name="sliders" size={18} color={ParklyTheme.textSecondary} />
@@ -268,7 +344,7 @@ export default function ExploreScreen() {
           </View>
 
           <View className="mt-3 flex-row">
-            {!isHttpMode && (
+            {!isHttpParkingMode && (
               <Pressable
                 testID="explore-vehicle-type-button"
                 className="h-9 flex-row items-center rounded-full px-4"
@@ -308,7 +384,7 @@ export default function ExploreScreen() {
             </Pressable>
           </View>
 
-          {!isHttpMode && isVehicleTypeMenuOpen && (
+          {!isHttpParkingMode && isVehicleTypeMenuOpen && (
             <View
               testID="explore-vehicle-type-menu"
               className="mt-2 w-[170px] overflow-hidden rounded-xl border"

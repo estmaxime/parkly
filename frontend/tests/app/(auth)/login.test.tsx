@@ -23,6 +23,10 @@ jest.mock('@/services/auth', () => ({
   }),
 }));
 
+jest.mock('@/services/firebase/utils', () => ({
+  reportError: jest.fn(),
+}));
+
 function makeStore() {
   return configureStore({ reducer: { auth: authReducer } });
 }
