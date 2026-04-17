@@ -119,3 +119,54 @@ jobs:
             echo "npm run format:check  # confirm no remaining issues" >> $GITHUB_STEP_SUMMARY
             echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
           fi
+
+  # ── Job 3: Unit Tests ─────────────────────────────────────────────────────
+  # Runs `npm test` with jest-expo preset.
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      # 1. Check out the full source tree.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install the pinned Node.js version and restore the npm cache.
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # 3. Clean install — reproducible dependency tree.
+      - name: Install dependencies
+        run: npm ci
+
+      # 4. Run the test suite.
+      - name: Run unit tests
+        run: npm test -- --ci --coverage --coverageReporters=text-summary
+
+      # 5. Write a human-readable summary to the workflow run page.
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "## ✅ Unit tests passed" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "All unit tests completed successfully." >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## ❌ Unit tests failed" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "One or more tests failed." >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "**Fix locally:**" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
+            echo "cd frontend" >> $GITHUB_STEP_SUMMARY
+            echo "npm test            # run full test suite" >> $GITHUB_STEP_SUMMARY
+            echo "npm run test:watch  # run in watch mode during development" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          fi
