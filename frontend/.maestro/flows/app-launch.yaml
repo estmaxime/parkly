@@ -1,41 +1,60 @@
 # Flow: App Launch
-# Scenario A — Verify the app launches successfully and the home screen renders
+# Scenario A — Verify the app launches and lands on the login screen when unauthenticated
 appId: ${MAESTRO_APP_ID}
 env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
 tags:
   - smoke
   - launch
 
 ---
-# Launch app and wait for home screen
-- runFlow: ../helpers/launch-app.yaml
+# Launch app (clears state so we start unauthenticated)
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
 
-# Verify the home screen testID is present
-- assertVisible:
-    id: 'home-screen'
-- assertVisible:
-    id: 'home-welcome-title'
+# Optional Expo Go bootstrap for local development runs
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
 
-# Verify stable elements on the home screen
-- assertVisible: 'Step 1: Try it'
+# Verify the login screen is shown for an unauthenticated user
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-email-input'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: 'auth-password-input'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: 'auth-submit-button'
+    timeout: 5000
+
 - scrollUntilVisible:
     element:
-      id: 'home-step-2'
+      id: 'auth-sign-up'
     direction: DOWN
-    timeout: 15000
+    timeout: 10000
 - assertVisible:
-    id: 'home-step-2'
-- scrollUntilVisible:
-    element:
-      id: 'home-step-3'
-    direction: DOWN
-    timeout: 15000
-- assertVisible:
-    id: 'home-step-3'
-
-# Verify bottom tab bar is present
-- assertVisible:
-    id: 'tab-home'
-- assertVisible:
-    id: 'tab-explore'
+    id: 'auth-sign-up'
