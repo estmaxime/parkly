@@ -46,7 +46,13 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Parkly to use your location to find nearby parking spots."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

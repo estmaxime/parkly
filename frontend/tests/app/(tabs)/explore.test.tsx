@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 
 import ExploreScreenRoute from '@/app/(tabs)/explore';
 import { useExploreMapState } from '@/hooks/use-explore-map-state';
+import { useLocation } from '@/hooks/use-location';
+import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
 
 jest.mock('@react-navigation/native', () => {
@@ -19,8 +21,8 @@ jest.mock('react-native-maps', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { View } = require('react-native');
 
-  const MockMapView = React.forwardRef((props: Record<string, unknown>, ref: unknown) => (
-    <View ref={ref} {...props} />
+  const MockMapView = React.forwardRef((props: Record<string, unknown>, _ref: unknown) => (
+    <View {...props} />
   ));
   MockMapView.displayName = 'MockMapView';
 
@@ -31,15 +33,28 @@ jest.mock('@/hooks/use-explore-map-state', () => ({
   useExploreMapState: jest.fn(),
 }));
 
+jest.mock('@/hooks/use-location', () => ({
+  useLocation: jest.fn(),
+}));
+
+jest.mock('@/services/geocoding', () => ({
+  resolveSearchCoordinate: jest.fn(),
+}));
+
 type ExploreMapState = ReturnType<typeof useExploreMapState>;
 
 const mockUseExploreMapState = useExploreMapState as jest.MockedFunction<typeof useExploreMapState>;
+const mockUseLocation = useLocation as jest.MockedFunction<typeof useLocation>;
+const mockResolveSearchCoordinate = resolveSearchCoordinate as jest.MockedFunction<
+  typeof resolveSearchCoordinate
+>;
 
 const BASE_ITEMS: ExploreParkingItem[] = [
   {
     id: '1',
     title: 'Central Plaza Garage',
     addressShort: '123 Main St, Downtown',
+    searchText: 'Central Plaza Garage 123 Main St Downtown San Francisco',
     latitude: 37.7761,
     longitude: -122.4189,
     priceFrom: 4.5,
@@ -53,6 +68,7 @@ const BASE_ITEMS: ExploreParkingItem[] = [
     id: '2',
     title: 'City Center Parking',
     addressShort: '80 Market St, Downtown',
+    searchText: 'City Center Parking 80 Market St Downtown Oakland',
     latitude: 37.7773,
     longitude: -122.4159,
     priceFrom: 10,
@@ -66,6 +82,7 @@ const BASE_ITEMS: ExploreParkingItem[] = [
     id: '3',
     title: 'Mission Garage',
     addressShort: '450 Mission St',
+    searchText: 'Mission Garage 450 Mission St San Jose',
     latitude: 37.7732,
     longitude: -122.4177,
     priceFrom: 7,
@@ -97,6 +114,14 @@ function makeExploreMapState(overrides?: Partial<ExploreMapState>): ExploreMapSt
 describe('ExploreScreenRoute', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseLocation.mockReturnValue({
+      location: null,
+      permissionStatus: 'denied',
+      hasCheckedPermission: true,
+      isLoading: false,
+      error: null,
+      requestPermission: jest.fn(),
+    });
     mockUseExploreMapState.mockReturnValue(makeExploreMapState());
   });
 
@@ -104,7 +129,49 @@ describe('ExploreScreenRoute', () => {
     render(<ExploreScreenRoute />);
 
     expect(screen.getByTestId('explore-map-mode')).toBeTruthy();
+    expect(screen.getByTestId('explore-map-view')).toBeTruthy();
     expect(screen.queryByTestId('explore-list-mode')).toBeNull();
+  });
+
+  it('waits for the initial location decision before mounting the map', () => {
+    mockUseLocation.mockReturnValueOnce({
+      location: null,
+      permissionStatus: 'undetermined',
+      hasCheckedPermission: false,
+      isLoading: true,
+      error: null,
+      requestPermission: jest.fn(),
+    });
+
+    render(<ExploreScreenRoute />);
+
+    expect(screen.getByTestId('explore-map-initializing')).toBeTruthy();
+    expect(screen.queryByTestId('explore-map-view')).toBeNull();
+    expect(screen.getByText('Finding your location...')).toBeTruthy();
+  });
+
+  it('uses the current location as the initial map region once resolved', () => {
+    mockUseLocation.mockReturnValueOnce({
+      location: {
+        latitude: 48.1486,
+        longitude: 17.1077,
+        accuracy: 12,
+      },
+      permissionStatus: 'granted',
+      hasCheckedPermission: true,
+      isLoading: false,
+      error: null,
+      requestPermission: jest.fn(),
+    });
+
+    render(<ExploreScreenRoute />);
+
+    expect(screen.getByTestId('explore-map-view').props.initialRegion).toEqual({
+      latitude: 48.1486,
+      longitude: 17.1077,
+      latitudeDelta: 0.012,
+      longitudeDelta: 0.012,
+    });
   });
 
   it('switches from map mode to list mode when List is pressed', () => {
@@ -145,6 +212,58 @@ describe('ExploreScreenRoute', () => {
     expect(screen.getByTestId('explore-list-card-3')).toBeTruthy();
     expect(screen.queryByTestId('explore-list-card-1')).toBeNull();
     expect(screen.queryByTestId('explore-list-card-2')).toBeNull();
+  });
+
+  it('filters list cards by city search text', () => {
+    render(<ExploreScreenRoute />);
+
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+    fireEvent.changeText(screen.getByTestId('explore-search-input'), 'san francisco');
+
+    expect(screen.getByTestId('explore-list-card-1')).toBeTruthy();
+    expect(screen.queryByTestId('explore-list-card-2')).toBeNull();
+    expect(screen.queryByTestId('explore-list-card-3')).toBeNull();
+  });
+
+  it('recenters the map when a city search is submitted', async () => {
+    const animateToRegion = jest.fn();
+    const handleRegionChangeComplete = jest.fn();
+    const exploreMapState = makeExploreMapState({
+      mapRef: { current: { animateToRegion } as never },
+      handleRegionChangeComplete,
+    });
+
+    mockResolveSearchCoordinate.mockResolvedValueOnce({ latitude: 48.1486, longitude: 17.1077 });
+    mockUseExploreMapState.mockReturnValue(exploreMapState);
+
+    render(<ExploreScreenRoute />);
+
+    fireEvent.changeText(screen.getByTestId('explore-header-search-input'), 'Bratislava');
+    fireEvent(screen.getByTestId('explore-header-search-input'), 'focus');
+    fireEvent(screen.getByTestId('explore-header-search-input'), 'endEditing', {
+      nativeEvent: { text: 'Bratislava' },
+    });
+
+    await waitFor(() => {
+      expect(mockResolveSearchCoordinate).toHaveBeenCalledWith('Bratislava');
+      expect(animateToRegion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          latitude: 48.1486,
+          longitude: 17.1077,
+          latitudeDelta: 0.012,
+          longitudeDelta: 0.012,
+        }),
+        350,
+      );
+      expect(handleRegionChangeComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          latitude: 48.1486,
+          longitude: 17.1077,
+          latitudeDelta: 0.012,
+          longitudeDelta: 0.012,
+        }),
+      );
+    });
   });
 
   it('sorts list cards by price directly when pressing the price chip', () => {

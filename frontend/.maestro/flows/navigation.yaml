@@ -3,6 +3,7 @@
 appId: ${MAESTRO_APP_ID}
 env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
   MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
   MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
 tags:
@@ -15,6 +16,24 @@ tags:
     appId: ${MAESTRO_APP_ID}
     clearState: true
 
+# Optional Expo Go bootstrap for local development runs
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
+
 - extendedWaitUntil:
     visible:
       id: 'auth-login-screen'
@@ -26,6 +45,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_PASSWORD}
+- hideKeyboard
 - tapOn:
     id: 'auth-submit-button'
 
@@ -33,6 +53,17 @@ tags:
     visible:
       id: 'explore-screen'
     timeout: 15000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+- extendedWaitUntil:
+    visible:
+      id: 'tab-bookings'
+    timeout: 10000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
 
 # Verify we land on the Explore tab
 - assertVisible:
@@ -44,6 +75,10 @@ tags:
 - waitForAnimationToEnd
 
 # Verify Bookings screen renders
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-screen'
+    timeout: 10000
 - assertVisible:
     id: 'bookings-screen'
 - assertVisible:
@@ -62,5 +97,9 @@ tags:
 - tapOn:
     id: 'tab-bookings'
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-screen'
+    timeout: 10000
 - assertVisible:
     id: 'bookings-screen'

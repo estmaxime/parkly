@@ -2,6 +2,7 @@ export interface ExploreParkingItem {
   id: string;
   title: string;
   addressShort: string;
+  searchText?: string;
   latitude: number;
   longitude: number;
   priceFrom: number;

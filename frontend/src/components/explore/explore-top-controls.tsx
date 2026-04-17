@@ -1,5 +1,10 @@
 import { Feather } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import type {
+  NativeSyntheticEvent,
+  TextInputEndEditingEventData,
+  TextInputSubmitEditingEventData,
+} from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { ParklyTheme } from '@/constants/theme';
 import { getVehicleTypeButtonLabel, VEHICLE_TYPES, type VehicleType } from '@/utils/explore';
@@ -7,6 +12,10 @@ import { getVehicleTypeButtonLabel, VEHICLE_TYPES, type VehicleType } from '@/ut
 export type { VehicleType };
 
 type ExploreTopControlsProps = {
+  searchQuery: string;
+  onSearchFocus: () => void;
+  onSearchQueryChange: (value: string) => void;
+  onSearchSubmit: (submittedQuery?: string) => void;
   isVehicleTypeMenuOpen: boolean;
   selectedVehicleTypes: VehicleType[];
   onToggleVehicleTypeMenu: () => void;
@@ -14,12 +23,23 @@ type ExploreTopControlsProps = {
 };
 
 export function ExploreTopControls({
+  searchQuery,
+  onSearchFocus,
+  onSearchQueryChange,
+  onSearchSubmit,
   isVehicleTypeMenuOpen,
   selectedVehicleTypes,
   onToggleVehicleTypeMenu,
   onToggleVehicleType,
 }: ExploreTopControlsProps) {
   const buttonLabel = getVehicleTypeButtonLabel(selectedVehicleTypes);
+  const handleSearchSubmit = (
+    event:
+      | NativeSyntheticEvent<TextInputSubmitEditingEventData>
+      | NativeSyntheticEvent<TextInputEndEditingEventData>,
+  ) => {
+    onSearchSubmit(event.nativeEvent.text);
+  };
 
   return (
     <View className="absolute left-0 right-0 top-0 px-4 pb-4 pt-3">
@@ -36,9 +56,21 @@ export function ExploreTopControls({
         }}
       >
         <Feather name="search" size={20} color={ParklyTheme.textSecondary} />
-        <Text className="ml-3 text-[15px] text-parkly-text-secondary">
-          Where do you need parking?
-        </Text>
+        <TextInput
+          testID="explore-header-search-input"
+          className="ml-3 flex-1 text-[15px] text-white"
+          style={{ color: ParklyTheme.textPrimary }}
+          value={searchQuery}
+          onFocus={onSearchFocus}
+          onChangeText={onSearchQueryChange}
+          onSubmitEditing={handleSearchSubmit}
+          onEndEditing={handleSearchSubmit}
+          placeholder="Search by name, address, or city"
+          placeholderTextColor={ParklyTheme.textSecondary}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+        />
       </View>
 
       <View className="mt-4 self-start">

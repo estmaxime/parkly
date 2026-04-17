@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { getAuthRepository } from '@/services/auth';
 import type { AuthUser, LoginInput, RegisterInput } from '@/services/auth/types';
+import { reportError } from '@/services/firebase/utils';
 import { normalizeError } from '@/utils/error';
 
 export interface AuthState {
@@ -28,6 +29,7 @@ export const signIn = createAsyncThunk(
     try {
       return await getAuthRepository().signIn(input);
     } catch (error) {
+      reportError(error, 'signIn');
       return rejectWithValue(normalizeError(error).message);
     }
   },
@@ -39,6 +41,7 @@ export const signInWithGoogle = createAsyncThunk(
     try {
       return await getAuthRepository().signInWithGoogle();
     } catch (error) {
+      reportError(error, 'signInWithGoogle');
       return rejectWithValue(normalizeError(error).message);
     }
   },
@@ -50,6 +53,7 @@ export const signUp = createAsyncThunk(
     try {
       return await getAuthRepository().signUp(input);
     } catch (error) {
+      reportError(error, 'signUp');
       return rejectWithValue(normalizeError(error).message);
     }
   },

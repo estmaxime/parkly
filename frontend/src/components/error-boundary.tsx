@@ -1,10 +1,12 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 
+import { reportError } from '@/services/firebase/utils';
 import { logger } from '@/utils/logger';
 
 interface Props {
   children: React.ReactNode;
+  onError?: (error: Error, errorInfo: React.ErrorInfo) => void;
 }
 
 interface State {
@@ -20,8 +22,16 @@ export class ErrorBoundary extends React.Component<Props, State> {
     return { hasError: true, message };
   }
 
-  componentDidCatch(error: unknown, info: React.ErrorInfo): void {
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
     logger.error('Unhandled render error:', error, info.componentStack);
+
+    // Report through the shared error pipeline
+    reportError(error, `ErrorBoundary: ${info.componentStack}`);
+
+    // Call the optional onError prop if provided
+    if (this.props.onError) {
+      this.props.onError(error, info);
+    }
   }
 
   handleReset = (): void => {

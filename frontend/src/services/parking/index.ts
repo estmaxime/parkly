@@ -1,4 +1,6 @@
 import { config } from '@/config/env';
+import { reportError } from '@/services/firebase/utils';
+import { trackParkingSearch, trackParkingSearchFailed } from '@/services/parking/analytics';
 
 import { HttpParkingRepository } from './http-parking-repository';
 import { MockParkingRepository } from './mock-parking-repository';
@@ -14,25 +16,35 @@ export type {
 let _repository: ParkingRepository | null = null;
 
 export function getParkingRepository(): ParkingRepository {
-  if (!_repository) {
-    if (config.EXPO_PUBLIC_PARKING_MODE === 'http') {
-      // Lazy require breaks the store → services → store circular module reference.
-      // By the time any feature calls getParkingRepository(), the store is already initialised.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { store } = require('@/store/store') as typeof import('@/store/store');
-      _repository = new HttpParkingRepository(store.dispatch);
-    } else {
-      _repository = new MockParkingRepository();
-    }
+  if (_repository) {
+    return _repository;
   }
 
+  if (config.EXPO_PUBLIC_PARKING_MODE === 'http') {
+    // Lazy require breaks the store → services → store circular module reference.
+    // By the time any feature calls getParkingRepository(), the store is already initialised.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { store } = require('@/store/store') as typeof import('@/store/store');
+    _repository = new HttpParkingRepository(store.dispatch);
+    return _repository;
+  }
+
+  _repository = new MockParkingRepository();
   return _repository;
 }
 
 export async function searchParkingSpots(
   params?: SearchParkingSpotsParams,
 ): Promise<ExploreParkingItem[]> {
-  return getParkingRepository().searchParkingSpots(params);
+  try {
+    const spots = await getParkingRepository().searchParkingSpots(params);
+    trackParkingSearch(params, spots.length);
+    return spots;
+  } catch (error) {
+    trackParkingSearchFailed(params);
+    reportError(error, 'parking/searchParkingSpots');
+    throw error;
+  }
 }
 
 export const getParkingSpots = searchParkingSpots;
