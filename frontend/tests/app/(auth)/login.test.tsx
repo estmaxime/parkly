@@ -83,7 +83,7 @@ describe('LoginScreen — form validation', () => {
 
   it('dispatches signIn with valid credentials', async () => {
     mockSignIn.mockResolvedValueOnce({
-      user: { id: '1', email: 'user@test.com', name: 'Test' },
+      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
       accessToken: 'token',
       refreshToken: 'refresh',
     });
