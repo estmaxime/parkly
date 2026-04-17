@@ -2,11 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type {
-  NativeSyntheticEvent,
-  TextInputEndEditingEventData,
-  TextInputSubmitEditingEventData,
-} from 'react-native';
+import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -134,9 +130,7 @@ export default function ExploreScreen() {
   );
 
   const handleSearchInputSubmit = (
-    event:
-      | NativeSyntheticEvent<TextInputSubmitEditingEventData>
-      | NativeSyntheticEvent<TextInputEndEditingEventData>,
+    event: NativeSyntheticEvent<TextInputSubmitEditingEventData>,
   ) => {
     void handleSearchSubmit(event.nativeEvent.text);
   };
@@ -329,7 +323,6 @@ export default function ExploreScreen() {
               onChangeText={setSearchQuery}
               onFocus={handleSearchFocus}
               onSubmitEditing={handleSearchInputSubmit}
-              onEndEditing={handleSearchInputSubmit}
               className="ml-3 flex-1 py-3 text-[15px]"
               style={{ color: ParklyTheme.textPrimary }}
               placeholder="Search by name, address, or city"

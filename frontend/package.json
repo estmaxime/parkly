@@ -22,7 +22,7 @@
     "security:osv:ci": "bash ./scripts/security/run-osv-scan.sh --ci",
     "security:scan": "npm run security:audit && npm run security:semgrep && npm run security:osv",
     "security:scan:ci": "npm run security:audit:report && npm run security:semgrep:ci && npm run security:osv:ci",
-    "build:ios:verify": "xcodebuild -workspace ios/frontend.xcworkspace -scheme frontend -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build build",
+    "build:ios:verify": "node scripts/ios/run-build-ios-verify.mjs",
     "maestro": "maestro test .maestro/flows/",
     "maestro:precommit": "node scripts/maestro/run-precommit-maestro.mjs",
     "maestro:flow": "maestro test",

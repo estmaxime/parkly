@@ -240,7 +240,7 @@ describe('ExploreScreenRoute', () => {
 
     fireEvent.changeText(screen.getByTestId('explore-header-search-input'), 'Bratislava');
     fireEvent(screen.getByTestId('explore-header-search-input'), 'focus');
-    fireEvent(screen.getByTestId('explore-header-search-input'), 'endEditing', {
+    fireEvent(screen.getByTestId('explore-header-search-input'), 'submitEditing', {
       nativeEvent: { text: 'Bratislava' },
     });
 

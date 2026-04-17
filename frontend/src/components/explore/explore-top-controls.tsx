@@ -1,9 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import type {
-  NativeSyntheticEvent,
-  TextInputEndEditingEventData,
-  TextInputSubmitEditingEventData,
-} from 'react-native';
+import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { ParklyTheme } from '@/constants/theme';
@@ -33,11 +29,7 @@ export function ExploreTopControls({
   onToggleVehicleType,
 }: ExploreTopControlsProps) {
   const buttonLabel = getVehicleTypeButtonLabel(selectedVehicleTypes);
-  const handleSearchSubmit = (
-    event:
-      | NativeSyntheticEvent<TextInputSubmitEditingEventData>
-      | NativeSyntheticEvent<TextInputEndEditingEventData>,
-  ) => {
+  const handleSearchSubmit = (event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => {
     onSearchSubmit(event.nativeEvent.text);
   };
 
@@ -64,7 +56,6 @@ export function ExploreTopControls({
           onFocus={onSearchFocus}
           onChangeText={onSearchQueryChange}
           onSubmitEditing={handleSearchSubmit}
-          onEndEditing={handleSearchSubmit}
           placeholder="Search by name, address, or city"
           placeholderTextColor={ParklyTheme.textSecondary}
           autoCapitalize="none"

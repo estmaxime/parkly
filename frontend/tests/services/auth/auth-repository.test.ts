@@ -128,7 +128,7 @@ describe('MockAuthRepository', () => {
 
   it('resolves for the mock user with a valid password', async () => {
     const promise = repo.signIn({ email: 'test@parkly.app', password: 'password123' });
-    jest.runAllTimersAsync();
+    await jest.runAllTimersAsync();
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('test@parkly.app');
@@ -141,7 +141,7 @@ describe('MockAuthRepository', () => {
       email: 'new@parkly.app',
       password: 'password123',
     });
-    jest.runAllTimersAsync();
+    await jest.runAllTimersAsync();
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('new@parkly.app');
@@ -151,7 +151,7 @@ describe('MockAuthRepository', () => {
 
   it('returns a valid session for signInWithGoogle', async () => {
     const promise = repo.signInWithGoogle();
-    jest.runAllTimersAsync();
+    await jest.runAllTimersAsync();
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('test@parkly.app');
@@ -164,19 +164,22 @@ describe('MockAuthRepository', () => {
       email: 'new@parkly.app',
       password: '12345',
     });
-    jest.runAllTimersAsync();
-    await expect(promise).rejects.toThrow('Password must be at least 8 characters');
+    const expectation = expect(promise).rejects.toThrow('Password must be at least 8 characters');
+    await jest.runAllTimersAsync();
+    await expectation;
   });
 
   it('rejects when password is shorter than 8 characters', async () => {
     const promise = repo.signIn({ email: 'test@parkly.app', password: '12345' });
-    jest.runAllTimersAsync();
-    await expect(promise).rejects.toThrow('Invalid credentials');
+    const expectation = expect(promise).rejects.toThrow('Invalid credentials');
+    await jest.runAllTimersAsync();
+    await expectation;
   });
 
   it('rejects when email does not match the mock user', async () => {
     const promise = repo.signIn({ email: 'bad@test.com', password: 'password123' });
-    jest.runAllTimersAsync();
-    await expect(promise).rejects.toThrow('Invalid credentials');
+    const expectation = expect(promise).rejects.toThrow('Invalid credentials');
+    await jest.runAllTimersAsync();
+    await expectation;
   });
 });
