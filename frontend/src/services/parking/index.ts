@@ -20,7 +20,7 @@ export function getParkingRepository(): ParkingRepository {
     return _repository;
   }
 
-  if (config.EXPO_PUBLIC_PARKING_MODE === 'http') {
+  if (config.EXPO_PUBLIC_API_MODE === 'http') {
     // Lazy require breaks the store → services → store circular module reference.
     // By the time any feature calls getParkingRepository(), the store is already initialised.
     // eslint-disable-next-line @typescript-eslint/no-require-imports

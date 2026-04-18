@@ -5,6 +5,7 @@ import {
   authReducer,
   clearError,
   setHydrated,
+  setProfileModePreference,
   signIn,
   signInWithGoogle,
   signOut,
@@ -60,6 +61,7 @@ describe('authSlice — reducer transitions', () => {
       user: null,
       accessToken: null,
       refreshToken: null,
+      profileModePreferences: {},
       error: 'Something failed',
       isHydrated: true,
     };
@@ -75,6 +77,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: 'old',
         isHydrated: true,
       },
@@ -91,6 +94,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: null,
         isHydrated: true,
       },
@@ -109,6 +113,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: null,
         isHydrated: true,
       },
@@ -125,6 +130,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: 'old',
         isHydrated: true,
       },
@@ -141,6 +147,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: null,
         isHydrated: true,
       },
@@ -159,6 +166,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: null,
         isHydrated: true,
       },
@@ -175,6 +183,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: 'old',
         isHydrated: true,
       },
@@ -191,6 +200,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: null,
         isHydrated: true,
       },
@@ -214,6 +224,7 @@ describe('authSlice — reducer transitions', () => {
         user: null,
         accessToken: null,
         refreshToken: null,
+        profileModePreferences: {},
         error: null,
         isHydrated: true,
       },
@@ -234,6 +245,9 @@ describe('authSlice — reducer transitions', () => {
       user: MOCK_SESSION.user,
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
+      profileModePreferences: {
+        '1': 'owner',
+      },
       error: null,
       isHydrated: true,
     };
@@ -242,6 +256,24 @@ describe('authSlice — reducer transitions', () => {
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
     expect(state.isHydrated).toBe(true);
+    expect(state.profileModePreferences).toEqual({ '1': 'owner' });
+  });
+
+  it('setProfileModePreference stores the selected mode per user', () => {
+    const state = authReducer(
+      {
+        status: 'authenticated',
+        user: MOCK_SESSION.user,
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        profileModePreferences: {},
+        error: null,
+        isHydrated: true,
+      },
+      setProfileModePreference({ userId: '1', mode: 'owner' }),
+    );
+
+    expect(state.profileModePreferences).toEqual({ '1': 'owner' });
   });
 });
 

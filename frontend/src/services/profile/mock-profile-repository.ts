@@ -1,0 +1,52 @@
+import { MOCK_DELAY_MS, MOCK_PROFILE } from './constants';
+import type { ProfileRepository, ProfileUser, UpdateProfileNameInput } from './types';
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function cloneProfile(profile: ProfileUser): ProfileUser {
+  return {
+    ...profile,
+  };
+}
+
+function normalizeNameField(value: string, label: string): string {
+  const normalized = value.trim();
+
+  if (normalized.length < 2) {
+    throw new Error(`${label} must be at least 2 characters`);
+  }
+
+  return normalized;
+}
+
+export class MockProfileRepository implements ProfileRepository {
+  private profile: ProfileUser = cloneProfile(MOCK_PROFILE);
+
+  async getProfile(userId: string): Promise<ProfileUser> {
+    await delay(MOCK_DELAY_MS);
+
+    if (this.profile.id !== userId) {
+      return {
+        ...this.profile,
+        id: userId,
+      };
+    }
+
+    return cloneProfile(this.profile);
+  }
+
+  async updateName(userId: string, input: UpdateProfileNameInput): Promise<ProfileUser> {
+    await delay(MOCK_DELAY_MS);
+
+    this.profile = {
+      ...this.profile,
+      id: userId,
+      firstname: normalizeNameField(input.firstname, 'First name'),
+      lastname: normalizeNameField(input.lastname, 'Last name'),
+    };
+
+    return cloneProfile(this.profile);
+  }
+}
