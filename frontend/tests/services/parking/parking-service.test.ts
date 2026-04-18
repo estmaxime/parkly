@@ -20,20 +20,19 @@ jest.mock('@/store/store', () => ({
 jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
-    EXPO_PUBLIC_AUTH_MODE: 'http',
-    EXPO_PUBLIC_PARKING_MODE: 'mock',
+    EXPO_PUBLIC_API_MODE: 'mock',
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
   },
 }));
 
 describe('getParkingRepository — mode selection', () => {
   const envConfig = jest.requireMock('@/config/env').config as {
-    EXPO_PUBLIC_PARKING_MODE: 'mock' | 'http';
+    EXPO_PUBLIC_API_MODE: 'mock' | 'http';
   };
 
   beforeEach(() => {
     _resetParkingRepository();
-    envConfig.EXPO_PUBLIC_PARKING_MODE = 'mock';
+    envConfig.EXPO_PUBLIC_API_MODE = 'mock';
   });
 
   it('returns MockParkingRepository when mode is "mock"', () => {
@@ -42,7 +41,7 @@ describe('getParkingRepository — mode selection', () => {
   });
 
   it('returns HttpParkingRepository when mode is "http"', () => {
-    envConfig.EXPO_PUBLIC_PARKING_MODE = 'http';
+    envConfig.EXPO_PUBLIC_API_MODE = 'http';
 
     const repository = getParkingRepository();
     expect(repository).toBeInstanceOf(HttpParkingRepository);

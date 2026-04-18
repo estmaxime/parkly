@@ -1,16 +1,474 @@
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ProfileAppearanceModal } from '@/components/profile/profile-appearance-modal';
+import { ProfileErrorBanner } from '@/components/profile/profile-error-banner';
+import { ProfileHero } from '@/components/profile/profile-hero';
+import { ProfileOwnerModeCard } from '@/components/profile/profile-owner-mode-card';
+import { ProfileOwnerModeModal } from '@/components/profile/profile-owner-mode-modal';
+import { ProfileSettingRow } from '@/components/profile/profile-setting-row';
+import {
+  buildFallbackProfile,
+  getProfileDisplayName,
+  getProfileMemberSinceLabel,
+  getProfileRoleChipLabel,
+} from '@/constants/profile';
+import type { AppearancePreference } from '@/constants/theme';
+import { useDevice } from '@/hooks/use-device';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import { getUserProfile, type ProfileUser } from '@/services/profile';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { setProfileModePreference, signOut } from '@/store/slices/auth-slice';
+import { setAppearancePreference } from '@/store/slices/theme-slice';
+import { normalizeError } from '@/utils/error';
+
 export default function ProfileScreen() {
-  return (
-    <SafeAreaView testID="profile-screen" className="flex-1 bg-parkly-bg" edges={['top']}>
-      <StatusBar style="light" />
-      <View className="flex-1 items-center justify-center px-6">
-        <Text className="text-[32px] font-semibold text-parkly-text-primary">Profile</Text>
-        <Text testID="profile-placeholder" className="mt-3 text-center text-parkly-text-secondary">
-          Account settings and preferences will appear here.
+  const router = useRouter();
+  const dispatch = useAppDispatch();
+  const { appearancePreference, theme } = useParklyTheme();
+  const { isTablet, screenWidth } = useDevice();
+  const authStatus = useAppSelector((state) => state.auth.status);
+  const authError = useAppSelector((state) => state.auth.error);
+  const authUser = useAppSelector((state) => state.auth.user);
+  const profileModePreference = useAppSelector((state) =>
+    authUser?.id ? (state.auth.profileModePreferences[authUser.id] ?? 'driver') : 'driver',
+  );
+
+  const [profile, setProfile] = useState<ProfileUser | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [isOwnerModeModalVisible, setIsOwnerModeModalVisible] = useState(false);
+  const [isAppearanceModalVisible, setIsAppearanceModalVisible] = useState(false);
+
+  const fallbackProfile = authUser ? buildFallbackProfile(authUser) : null;
+  const resolvedProfile = profile ?? fallbackProfile;
+  const canUseOwnerMode =
+    resolvedProfile?.role === 'parking_owner' || resolvedProfile?.role === 'admin';
+  const isOwnerModeEnabled = canUseOwnerMode && profileModePreference === 'owner';
+  const memberSinceLabel = resolvedProfile
+    ? getProfileMemberSinceLabel(resolvedProfile.createdAt)
+    : null;
+  const displayName = resolvedProfile ? getProfileDisplayName(resolvedProfile) : '';
+  const roleChipLabel = getProfileRoleChipLabel(isOwnerModeEnabled);
+  const isSigningOut = authStatus === 'loading';
+  const usesTwoColumnLayout = isTablet && screenWidth >= 960;
+  const contentMaxWidth = isTablet ? Math.min(screenWidth - 48, 1100) : undefined;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfile(): Promise<void> {
+      if (!authUser?.id) {
+        setProfile(null);
+        setProfileError('Sign in again to view your profile.');
+        setIsLoadingProfile(false);
+        return;
+      }
+
+      setIsLoadingProfile(true);
+      setProfileError(null);
+
+      try {
+        const nextProfile = await getUserProfile(authUser.id);
+        if (cancelled) {
+          return;
+        }
+
+        setProfile(nextProfile);
+      } catch (error) {
+        if (!cancelled) {
+          setProfileError(normalizeError(error).message);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingProfile(false);
+        }
+      }
+    }
+
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    if (!authUser?.id) {
+      return;
+    }
+
+    setProfile((currentProfile) => {
+      if (!currentProfile || currentProfile.id !== authUser.id) {
+        return currentProfile;
+      }
+
+      if (
+        currentProfile.firstname === authUser.firstname &&
+        currentProfile.lastname === authUser.lastname
+      ) {
+        return currentProfile;
+      }
+
+      return {
+        ...currentProfile,
+        firstname: authUser.firstname,
+        lastname: authUser.lastname,
+      };
+    });
+  }, [authUser?.firstname, authUser?.id, authUser?.lastname]);
+
+  const handleRetryProfileLoad = async (): Promise<void> => {
+    if (!authUser?.id) {
+      return;
+    }
+
+    setIsLoadingProfile(true);
+    setProfileError(null);
+
+    try {
+      const nextProfile = await getUserProfile(authUser.id);
+      setProfile(nextProfile);
+    } catch (error) {
+      setProfileError(normalizeError(error).message);
+    } finally {
+      setIsLoadingProfile(false);
+    }
+  };
+
+  const openPersonalInformationScreen = () => {
+    if (!resolvedProfile) {
+      return;
+    }
+
+    router.push('/personal-information');
+  };
+
+  const openNotificationSettingsScreen = () => {
+    if (!resolvedProfile) {
+      return;
+    }
+
+    router.push('/notification-settings');
+  };
+
+  const handleSignOut = async (): Promise<void> => {
+    await dispatch(signOut());
+  };
+
+  const handleOwnerModeChange = (nextValue: boolean) => {
+    if (!authUser?.id || !canUseOwnerMode) {
+      return;
+    }
+
+    if (nextValue) {
+      setIsOwnerModeModalVisible(true);
+      return;
+    }
+
+    dispatch(
+      setProfileModePreference({
+        userId: authUser.id,
+        mode: 'driver',
+      }),
+    );
+  };
+
+  const handleEnableOwnerMode = () => {
+    if (!authUser?.id || !canUseOwnerMode) {
+      setIsOwnerModeModalVisible(false);
+      return;
+    }
+
+    dispatch(
+      setProfileModePreference({
+        userId: authUser.id,
+        mode: 'owner',
+      }),
+    );
+    setIsOwnerModeModalVisible(false);
+  };
+
+  const handleApplyAppearancePreference = (nextPreference: AppearancePreference) => {
+    dispatch(setAppearancePreference(nextPreference));
+    setIsAppearanceModalVisible(false);
+  };
+
+  const settingsSections = (
+    <>
+      <View style={{ marginBottom: isTablet ? 32 : 24 }}>
+        <Text
+          className="mb-2 font-bold uppercase tracking-[0.6px]"
+          style={{
+            color: theme.textSecondary,
+            fontSize: isTablet ? 13 : 12,
+          }}
+        >
+          Account Settings
         </Text>
+
+        <View
+          className="overflow-hidden rounded-[12px] border"
+          style={{
+            backgroundColor: theme.surface,
+            borderColor: theme.surfaceBorder,
+          }}
+        >
+          <ProfileSettingRow
+            testID="profile-personal-info-button"
+            title="Personal Information"
+            isTablet={isTablet}
+            onPress={openPersonalInformationScreen}
+            icon={<Feather name="user" size={isTablet ? 19 : 18} color={theme.textSecondary} />}
+          />
+        </View>
+      </View>
+
+      <View style={{ marginBottom: isTablet ? 32 : 24 }}>
+        <Text
+          className="mb-2 font-bold uppercase tracking-[0.6px]"
+          style={{
+            color: theme.textSecondary,
+            fontSize: isTablet ? 13 : 12,
+          }}
+        >
+          Preferences
+        </Text>
+
+        <View
+          className="overflow-hidden rounded-[12px] border"
+          style={{
+            backgroundColor: theme.surface,
+            borderColor: theme.surfaceBorder,
+          }}
+        >
+          <ProfileSettingRow
+            testID="profile-notifications-button"
+            title="Notifications"
+            isTablet={isTablet}
+            onPress={openNotificationSettingsScreen}
+            icon={<Feather name="bell" size={isTablet ? 19 : 18} color={theme.textSecondary} />}
+          />
+          <ProfileSettingRow
+            testID="profile-appearance-button"
+            title="Appearance"
+            isTablet={isTablet}
+            onPress={() => setIsAppearanceModalVisible(true)}
+            showTopBorder
+            icon={
+              <MaterialCommunityIcons
+                name="palette-outline"
+                size={isTablet ? 20 : 19}
+                color={theme.textSecondary}
+              />
+            }
+          />
+        </View>
+      </View>
+    </>
+  );
+
+  const signOutButton = (
+    <Pressable
+      testID="profile-logout-button"
+      accessibilityRole="button"
+      onPress={() => void handleSignOut()}
+      disabled={isSigningOut}
+      className="flex-row items-center justify-center rounded-[12px] px-4"
+      style={{
+        backgroundColor: theme.dangerBackground,
+        borderWidth: 1,
+        borderColor: theme.dangerBorder,
+        height: isTablet ? 56 : 52,
+        opacity: isSigningOut ? 0.65 : 1,
+      }}
+    >
+      {isSigningOut ? (
+        <ActivityIndicator size="small" color={theme.dangerText} />
+      ) : (
+        <>
+          <Feather name="log-out" size={isTablet ? 17 : 16} color={theme.dangerText} />
+          <Text
+            className="ml-2 font-bold"
+            style={{
+              color: theme.dangerText,
+              fontSize: isTablet ? 17 : 16,
+            }}
+          >
+            Log Out
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+
+  if (isLoadingProfile && !resolvedProfile && !profileError) {
+    return (
+      <SafeAreaView
+        testID="profile-screen"
+        className="flex-1 items-center justify-center"
+        style={{ backgroundColor: theme.background }}
+        edges={['top']}
+      >
+        <StatusBar style={theme.statusBarStyle} />
+        <ActivityIndicator testID="profile-loading-indicator" size="large" color={theme.accent} />
+        <Text className="mt-4 text-[14px]" style={{ color: theme.textSecondary }}>
+          Loading your profile...
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!resolvedProfile) {
+    return (
+      <SafeAreaView
+        testID="profile-screen"
+        className="flex-1 items-center justify-center px-6"
+        style={{ backgroundColor: theme.background }}
+        edges={['top']}
+      >
+        <StatusBar style={theme.statusBarStyle} />
+        <Text
+          className="text-center text-[18px] font-semibold"
+          style={{ color: theme.textPrimary }}
+        >
+          Profile unavailable
+        </Text>
+        <Text className="mt-3 text-center text-[14px]" style={{ color: theme.textSecondary }}>
+          Sign in again to access your account settings.
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView
+      testID="profile-screen"
+      className="flex-1"
+      style={{ backgroundColor: theme.background }}
+      edges={['top']}
+    >
+      <StatusBar style={theme.statusBarStyle} />
+
+      <View className="flex-1">
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingBottom: isTablet ? 56 : 40,
+          }}
+        >
+          <View
+            style={{
+              alignSelf: 'center',
+              maxWidth: contentMaxWidth,
+              paddingHorizontal: isTablet ? 24 : 16,
+              width: '100%',
+            }}
+          >
+            <View
+              className="items-center"
+              style={{ paddingBottom: isTablet ? 12 : 8, paddingTop: 6 }}
+            >
+              <Text
+                className="font-bold"
+                style={{
+                  color: theme.textPrimary,
+                  fontSize: isTablet ? 24 : 18,
+                  lineHeight: isTablet ? 30 : 24,
+                }}
+              >
+                Profile
+              </Text>
+            </View>
+
+            <View
+              testID={usesTwoColumnLayout ? 'profile-tablet-columns' : 'profile-single-column'}
+              style={{
+                flexDirection: usesTwoColumnLayout ? 'row' : 'column',
+              }}
+            >
+              <View
+                style={{
+                  flex: usesTwoColumnLayout ? 0.92 : undefined,
+                  marginRight: usesTwoColumnLayout ? 24 : 0,
+                  maxWidth: usesTwoColumnLayout ? 420 : undefined,
+                }}
+              >
+                <ProfileHero
+                  profile={resolvedProfile}
+                  displayName={displayName}
+                  isTablet={isTablet}
+                  memberSinceLabel={memberSinceLabel ?? 'Member since recently'}
+                  roleChipLabel={roleChipLabel}
+                />
+
+                {profileError ? (
+                  <ProfileErrorBanner
+                    isTablet={isTablet}
+                    message={profileError}
+                    onRetry={() => void handleRetryProfileLoad()}
+                  />
+                ) : null}
+
+                <ProfileOwnerModeCard
+                  canUseOwnerMode={canUseOwnerMode}
+                  isTablet={isTablet}
+                  isOwnerModeEnabled={isOwnerModeEnabled}
+                  onValueChange={handleOwnerModeChange}
+                />
+
+                {usesTwoColumnLayout ? (
+                  <>
+                    {!!authError ? (
+                      <Text
+                        className="mb-3 text-center"
+                        style={{
+                          color: theme.error,
+                          fontSize: isTablet ? 14 : 13,
+                        }}
+                      >
+                        {authError}
+                      </Text>
+                    ) : null}
+
+                    {signOutButton}
+                  </>
+                ) : null}
+              </View>
+
+              <View style={{ flex: usesTwoColumnLayout ? 1.08 : undefined }}>
+                {settingsSections}
+
+                {!usesTwoColumnLayout && !!authError ? (
+                  <Text className="mb-3 text-center text-[13px]" style={{ color: theme.error }}>
+                    {authError}
+                  </Text>
+                ) : null}
+
+                {!usesTwoColumnLayout ? signOutButton : null}
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+
+        {isAppearanceModalVisible ? (
+          <ProfileAppearanceModal
+            initialPreference={appearancePreference}
+            onClose={() => setIsAppearanceModalVisible(false)}
+            onApply={handleApplyAppearancePreference}
+          />
+        ) : null}
+
+        {isOwnerModeModalVisible ? (
+          <ProfileOwnerModeModal
+            onClose={() => setIsOwnerModeModalVisible(false)}
+            onConfirm={handleEnableOwnerMode}
+          />
+        ) : null}
       </View>
     </SafeAreaView>
   );
