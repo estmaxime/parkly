@@ -4,21 +4,23 @@ import React from 'react';
 import { Platform } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 export default function TabLayout() {
+  const { theme } = useParklyTheme();
+
   return (
     <Tabs
       initialRouteName="explore"
       screenOptions={{
-        tabBarActiveTintColor: ParklyTheme.accent,
-        tabBarInactiveTintColor: ParklyTheme.tabBarInactive,
+        tabBarActiveTintColor: theme.accent,
+        tabBarInactiveTintColor: theme.tabBarInactive,
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarStyle: {
-          backgroundColor: ParklyTheme.tabBarBackground,
+          backgroundColor: theme.tabBarBackground,
           borderTopWidth: 1,
-          borderTopColor: ParklyTheme.tabBarBorder,
+          borderTopColor: theme.tabBarBorder,
           height: Platform.OS === 'ios' ? 88 : 78,
           paddingTop: 8,
           paddingBottom: Platform.OS === 'ios' ? 10 : 8,

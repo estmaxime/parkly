@@ -10,7 +10,7 @@ let _repository: AuthRepository | null = null;
 
 export function getAuthRepository(): AuthRepository {
   if (!_repository) {
-    if (config.EXPO_PUBLIC_AUTH_MODE === 'http') {
+    if (config.EXPO_PUBLIC_API_MODE === 'http') {
       // Lazy require breaks the store → services → store circular module reference.
       // By the time any thunk calls getAuthRepository(), the store is already initialised.
       // eslint-disable-next-line @typescript-eslint/no-require-imports

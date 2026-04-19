@@ -1,14 +1,14 @@
 import 'react-native-reanimated';
 import '../global.css';
 
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { AuthGate } from '@/components/auth-gate';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { StoreProvider } from '@/components/store-provider';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 export const unstable_settings = {
   anchor: '(auth)',
@@ -25,17 +25,19 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
-  const colorScheme = useColorScheme();
+  const { navigationTheme, theme } = useParklyTheme();
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navigationTheme}>
       <AuthGate />
       <Stack>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
+        <Stack.Screen name="personal-information" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
-      <StatusBar style="auto" />
+      <StatusBar style={theme.statusBarStyle} />
     </ThemeProvider>
   );
 }

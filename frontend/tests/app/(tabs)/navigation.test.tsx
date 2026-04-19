@@ -1,12 +1,14 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { View } from 'react-native';
+import { Provider } from 'react-redux';
 
 import TabLayout from '@/app/(tabs)/_layout';
 import BookingsScreen from '@/app/(tabs)/bookings';
 import InboxScreen from '@/app/(tabs)/inbox';
 import TabsIndexRedirect from '@/app/(tabs)/index';
-import ProfileScreen from '@/app/(tabs)/profile';
+import { themeReducer } from '@/store/slices/theme-slice';
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react') as typeof import('react');
@@ -38,9 +40,19 @@ jest.mock('expo-router', () => {
   };
 });
 
+function renderWithTheme(children: React.ReactNode) {
+  const store = configureStore({
+    reducer: {
+      theme: themeReducer,
+    },
+  });
+
+  return render(<Provider store={store}>{children}</Provider>);
+}
+
 describe('Tabs navigation shell', () => {
   it('contains Explore, Bookings, Inbox, and Profile tabs', () => {
-    render(<TabLayout />);
+    renderWithTheme(<TabLayout />);
 
     expect(screen.getByTestId('tabs-screen-explore')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-bookings')).toBeTruthy();
@@ -62,12 +74,11 @@ describe('Tabs navigation shell', () => {
 });
 
 describe('Placeholder tab screens', () => {
-  it('renders Bookings, Inbox, and Profile placeholders', () => {
-    render(
+  it('renders Bookings and Inbox placeholders', () => {
+    renderWithTheme(
       <View>
         <BookingsScreen />
         <InboxScreen />
-        <ProfileScreen />
       </View>,
     );
 
@@ -75,7 +86,5 @@ describe('Placeholder tab screens', () => {
     expect(screen.getByTestId('bookings-placeholder')).toBeTruthy();
     expect(screen.getByTestId('inbox-screen')).toBeTruthy();
     expect(screen.getByTestId('inbox-placeholder')).toBeTruthy();
-    expect(screen.getByTestId('profile-screen')).toBeTruthy();
-    expect(screen.getByTestId('profile-placeholder')).toBeTruthy();
   });
 });

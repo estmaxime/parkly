@@ -1,11 +1,16 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
+import { StyleSheet } from 'react-native';
+import { Provider } from 'react-redux';
 
 import ExploreScreenRoute from '@/app/(tabs)/explore';
+import { useDevice } from '@/hooks/use-device';
 import { useExploreMapState } from '@/hooks/use-explore-map-state';
 import { useLocation } from '@/hooks/use-location';
 import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
+import { themeReducer } from '@/store/slices/theme-slice';
 
 jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
@@ -37,6 +42,10 @@ jest.mock('@/hooks/use-location', () => ({
   useLocation: jest.fn(),
 }));
 
+jest.mock('@/hooks/use-device', () => ({
+  useDevice: jest.fn(),
+}));
+
 jest.mock('@/services/geocoding', () => ({
   resolveSearchCoordinate: jest.fn(),
 }));
@@ -45,6 +54,7 @@ type ExploreMapState = ReturnType<typeof useExploreMapState>;
 
 const mockUseExploreMapState = useExploreMapState as jest.MockedFunction<typeof useExploreMapState>;
 const mockUseLocation = useLocation as jest.MockedFunction<typeof useLocation>;
+const mockUseDevice = useDevice as jest.MockedFunction<typeof useDevice>;
 const mockResolveSearchCoordinate = resolveSearchCoordinate as jest.MockedFunction<
   typeof resolveSearchCoordinate
 >;
@@ -111,9 +121,32 @@ function makeExploreMapState(overrides?: Partial<ExploreMapState>): ExploreMapSt
   };
 }
 
+function renderExplore() {
+  const store = configureStore({
+    reducer: {
+      theme: themeReducer,
+    },
+  });
+
+  return render(
+    <Provider store={store}>
+      <ExploreScreenRoute />
+    </Provider>,
+  );
+}
+
 describe('ExploreScreenRoute', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseDevice.mockReturnValue({
+      isLandscape: false,
+      isLargeTablet: false,
+      isTablet: false,
+      longestSide: 844,
+      screenHeight: 844,
+      screenWidth: 390,
+      shortestSide: 390,
+    });
     mockUseLocation.mockReturnValue({
       location: null,
       permissionStatus: 'denied',
@@ -126,7 +159,7 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('starts in map mode by default', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     expect(screen.getByTestId('explore-map-mode')).toBeTruthy();
     expect(screen.getByTestId('explore-map-view')).toBeTruthy();
@@ -143,7 +176,7 @@ describe('ExploreScreenRoute', () => {
       requestPermission: jest.fn(),
     });
 
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     expect(screen.getByTestId('explore-map-initializing')).toBeTruthy();
     expect(screen.queryByTestId('explore-map-view')).toBeNull();
@@ -164,7 +197,7 @@ describe('ExploreScreenRoute', () => {
       requestPermission: jest.fn(),
     });
 
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     expect(screen.getByTestId('explore-map-view').props.initialRegion).toEqual({
       latitude: 48.1486,
@@ -174,8 +207,34 @@ describe('ExploreScreenRoute', () => {
     });
   });
 
+  it('passes a wider search radius and viewport to the map hook on tablets', () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1024,
+      screenHeight: 768,
+      screenWidth: 1024,
+      shortestSide: 768,
+    });
+
+    renderExplore();
+
+    expect(mockUseExploreMapState).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({
+        initialRegion: expect.objectContaining({
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
+        }),
+        mapRegionDelta: 0.02,
+        searchRadiusMeters: 2000,
+      }),
+    );
+  });
+
   it('switches from map mode to list mode when List is pressed', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
 
@@ -184,7 +243,7 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('switches back to map mode when Map is pressed in list mode', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
     fireEvent.press(screen.getByTestId('explore-map-mode-button'));
@@ -194,7 +253,7 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('renders list cards from fetched parking data', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
 
@@ -203,8 +262,34 @@ describe('ExploreScreenRoute', () => {
     expect(screen.getByTestId('explore-list-card-3')).toBeTruthy();
   });
 
+  it('uses a two-column list layout on wider tablets', () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1024,
+      screenHeight: 768,
+      screenWidth: 1024,
+      shortestSide: 768,
+    });
+
+    renderExplore();
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+
+    expect(screen.getByTestId('explore-list-results').props.style).toEqual(
+      expect.objectContaining({
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+      }),
+    );
+    expect(StyleSheet.flatten(screen.getByTestId('explore-list-card-1').props.style)?.width).toBe(
+      480,
+    );
+  });
+
   it('filters list cards by search query (title and addressShort)', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
     fireEvent.changeText(screen.getByTestId('explore-search-input'), 'mission');
@@ -215,7 +300,7 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('filters list cards by city search text', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
     fireEvent.changeText(screen.getByTestId('explore-search-input'), 'san francisco');
@@ -236,7 +321,7 @@ describe('ExploreScreenRoute', () => {
     mockResolveSearchCoordinate.mockResolvedValueOnce({ latitude: 48.1486, longitude: 17.1077 });
     mockUseExploreMapState.mockReturnValue(exploreMapState);
 
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.changeText(screen.getByTestId('explore-header-search-input'), 'Bratislava');
     fireEvent(screen.getByTestId('explore-header-search-input'), 'focus');
@@ -267,7 +352,7 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('sorts list cards by price directly when pressing the price chip', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
     expect(screen.queryByTestId('explore-price-filter-menu')).toBeNull();
@@ -292,7 +377,7 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('keeps vehicle type selection state when switching between modes', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     // Select SUV in map mode via ExploreTopControls
     const mapVehicleTypeButton = screen.getByTestId('explore-vehicle-type-button');
@@ -310,7 +395,7 @@ describe('ExploreScreenRoute', () => {
   it('shows loading indicator while parking data is being fetched', () => {
     mockUseExploreMapState.mockReturnValueOnce(makeExploreMapState({ isLoadingSpots: true }));
 
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     expect(screen.getByText('Loading parking data...')).toBeTruthy();
   });
@@ -323,13 +408,13 @@ describe('ExploreScreenRoute', () => {
       }),
     );
 
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     expect(screen.getByTestId('explore-selected-parking-card')).toBeTruthy();
   });
 
   it('shows empty state when no list items match the search query', () => {
-    render(<ExploreScreenRoute />);
+    renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
     fireEvent.changeText(screen.getByTestId('explore-search-input'), 'zzznomatch');
