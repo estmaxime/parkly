@@ -34,7 +34,13 @@ var (
 	ErrorReviewNotFound                     = errors.New("review not found")
 	ErrorPhotoNotFound                      = errors.New("photo not found")
 
-	ErrorPaymentNotFound = errors.New("payment not found")
+	ErrorPaymentNotFound      = errors.New("payment not found")
+	ErrorStripeEventNotFound  = errors.New("stripe event not found")
+	ErrorBookingSlotTaken     = errors.New("booking slot is already taken")
+	ErrorConstraintViolation  = errors.New("database constraint violation")
+	ErrorInvalidInput         = errors.New("invalid input")
+	ErrorReferencedRowMissing = errors.New("referenced record does not exist")
+	ErrorUnauthenticated      = errors.New("authentication required")
 
 	// chat errs
 	ErrorConversationNotFound = errors.New("conversation not found")

@@ -6,6 +6,7 @@ var (
 	ErrParkingNotFound             = errors.New("parking not found")
 	ErrParkingPhotoNotFound        = errors.New("parking photo not found")
 	ErrBookingNotFound             = errors.New("booking not found")
+	ErrBookingSlotTaken            = errors.New("booking slot already taken")
 	ErrUserNotFound                = errors.New("user not found")
 	ErrEmailAlreadyExists          = errors.New("email already exists")
 	ErrUserNotFoundByRefreshToken  = errors.New("user not found by refresh token")
@@ -19,4 +20,8 @@ var (
 	ErrStripeEventNotFound         = errors.New("stripe event not found")
 	ErrConversationNotFound        = errors.New("conversation not found")
 	ErrMessageNotFound             = errors.New("message not found")
+
+	ErrConstraintViolation = errors.New("database constraint violation")
+	ErrForeignKeyMissing   = errors.New("referenced row does not exist")
+	ErrInvalidInput        = errors.New("invalid input for database operation")
 )

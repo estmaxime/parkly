@@ -38,6 +38,9 @@ func (r *ParkingRepository) CreateParking(ctx context.Context, parking *aggregat
 	}
 
 	if _, err = r.db.Exec(ctx, parkingQuery, parkingArgs...); err != nil {
+		if translated := errs.TranslatePG(err); translated != err {
+			return translated
+		}
 		return fmt.Errorf("%s: insert parking %s: %w", op, parking.ID, err)
 	}
 
@@ -252,16 +255,7 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 		).
 		Column("COALESCE(ST_Distance(p.location_point::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography), 0) AS distance_m", filter.Lng, filter.Lat).
 		From("parkings p").
-		Where(sq.Expr("p.deleted_at IS NULL")).
-		// Exclude parkings that have an active booking occupying the spot right now.
-		Where(sq.Expr(`NOT EXISTS (
-			SELECT 1 FROM bookings b
-			WHERE b.parking_id = p.id
-			  AND b.deleted_at IS NULL
-			  AND b.status NOT IN ('cancelled')
-			  AND b.start_time <= NOW()
-			  AND b.end_time >= NOW()
-		)`))
+		Where(sq.Expr("p.deleted_at IS NULL"))
 
 	orderBy := "e.created_at"
 	if filter.SortBy != "" {
@@ -372,6 +366,10 @@ func buildListFilter(filter *appdto.ExploreParkingFilter) sq.And {
 	if filter.RadiusM != nil {
 		where = append(where, sq.Expr("ST_DWithin(location_point::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)",
 			filter.Lng, filter.Lat, *filter.RadiusM))
+	}
+
+	if len(filter.ExcludedParkingIDs) > 0 {
+		where = append(where, sq.NotEq{"id": filter.ExcludedParkingIDs})
 	}
 
 	return where

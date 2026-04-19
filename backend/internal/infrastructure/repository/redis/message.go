@@ -28,8 +28,8 @@ type MessageRepository struct {
 	msgTTL time.Duration
 }
 
-func NewMessageRepository(rds *pkgredis.RedisClient, msgTTL time.Duration) *MessageRepository {
-	return &MessageRepository{rds: rds, msgTTL: msgTTL}
+func NewMessageRepository(rds *pkgredis.RedisClient) *MessageRepository {
+	return &MessageRepository{rds: rds, msgTTL: messageTTL}
 }
 
 // AddMessage stores the message JSON and inserts its ID into the per-conversation

@@ -3,9 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/PureTeamLead/parkly/pkg/oauth"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
+	"github.com/PureTeamLead/parkly/pkg/tls"
 	"time"
 
-	redisRepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
@@ -19,28 +21,19 @@ import (
 )
 
 type Config struct {
-	DB                   postgres.Config            `yaml:"db"                    validate:"required"`
-	RedisConfig          redis.Config               `yaml:"redis"                 validate:"required"`
-	S3                   s3.Config                  `yaml:"s3"                    validate:"required"`
-	SigningKey           string                     `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
-	AccessTokenDuration  time.Duration              `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
-	RefreshTokenDuration time.Duration              `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`
-	GoogleOAuth          GoogleOAuthConfig          `yaml:"google_oauth"          validate:"required"`
-	HTTP                 httpserver.ServerConfig    `yaml:"http_server"           validate:"required"`
-	CacheTTL             redisRepo.TTL              `yaml:"cache_ttl"             validate:"required"`
-	Swagger              httpserver.SwaggerConfig   `yaml:"swagger"`
-	Admin                AdminCreds                 `yaml:"admin"                 validate:"required"`
-	Stripe               stripe.Config              `yaml:"stripe"`
-	LocalStorage         LocalStorageConfig         `yaml:"local_storage"`
-}
-
-type LocalStorageConfig struct {
-	Dir           string `yaml:"dir"              env:"LOCAL_STORAGE_DIR"              env-default:"./uploads"`
-	MaxFileSizeMB int64  `yaml:"max_file_size_mb" env:"LOCAL_STORAGE_MAX_FILE_SIZE_MB" env-default:"10"`
-}
-
-type GoogleOAuthConfig struct {
-	ClientID string `yaml:"client_id" env:"GOOGLE_CLIENT_ID" validate:"required"`
+	DB                   postgres.Config          `yaml:"db"                    validate:"required"`
+	RedisConfig          redis.Config             `yaml:"redis"                 validate:"required"`
+	S3                   s3.Config                `yaml:"s3"                    validate:"required"`
+	SigningKey           string                   `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
+	AccessTokenDuration  time.Duration            `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
+	RefreshTokenDuration time.Duration            `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`
+	GoogleOAuth          oauth.GoogleOAuthConfig  `yaml:"google_oauth"          validate:"required"`
+	HTTP                 httpserver.ServerConfig  `yaml:"http_server"           validate:"required"`
+	Swagger              httpserver.SwaggerConfig `yaml:"swagger" validate:"required"`
+	Admin                AdminCreds               `yaml:"admin"                 validate:"required"`
+	Stripe               stripe.Config            `yaml:"stripe" validate:"required"`
+	LocalStorage         local.StorageConfig      `yaml:"local_storage" validate:"required"`
+	TLSManager           tls.ManagerConfig        `yaml:"tls_manager"           validate:"required"`
 }
 
 type AdminCreds struct {

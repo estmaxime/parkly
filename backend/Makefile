@@ -106,9 +106,6 @@ clean: ## cleans binary and other generated files
 vendor: ## all packages required to support builds and tests in the /vendor directory
 	go mod vendor
 
-wire: ## for wiring dependencies (update if using some other DI tool)
-	wire ./...
-
 swagger: ## generate OpenAPI artifacts into docs/swagger
 	$(SWAGGER_GEN) init \
 		--v3.1 \

@@ -145,3 +145,27 @@ func ErrContentTooLong(msg string) *AppError {
 func ErrSelfConversation(msg string) *AppError {
 	return NewAppError(msg, ErrorSelfConversation, nil)
 }
+
+func ErrStripeEventNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorStripeEventNotFound, nil)
+}
+
+func ErrBookingSlotTaken(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorBookingSlotTaken, err)
+}
+
+func ErrConstraintViolation(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorConstraintViolation, err)
+}
+
+func ErrInvalidInput(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInvalidInput, err)
+}
+
+func ErrReferencedRowMissing(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorReferencedRowMissing, err)
+}
+
+func ErrUnauthenticated(msg string) *AppError {
+	return NewAppError(msg, ErrorUnauthenticated, nil)
+}

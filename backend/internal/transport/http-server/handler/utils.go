@@ -2,11 +2,9 @@ package handler
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
 
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/PureTeamLead/parkly/pkg/validation"
@@ -40,53 +38,26 @@ func validationError(e echo.Context, l *zap.Logger, err error) error {
 	return badRequest(e, l, err, "validation failed")
 }
 
-func parseUUIDParam(e echo.Context, key string) (uuid.UUID, error) {
-	param := e.Param(key)
-	raw := strings.TrimSpace(param)
-	if raw == "" {
-		return uuid.Nil, fmt.Errorf("%s is required", key)
-	}
-
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("%s must be a valid UUID", key)
-	}
-	return id, nil
+// unauthorized emits a 401 response through the unified error pipeline.
+// Use at call sites that previously did inline `c.JSON(401, ...)`.
+func unauthorized(c echo.Context, l *zap.Logger) error {
+	return handleError(c, errs.ErrUnauthenticated("missing authentication"), l)
 }
 
-func parseOptionalFloat(value, name string) (*float64, error) {
-	raw := strings.TrimSpace(value)
-	if raw == "" {
-		return nil, nil
-	}
-
-	v, err := strconv.ParseFloat(raw, 64)
-	if err != nil {
-		return nil, fmt.Errorf("%s must be a number", name)
-	}
-	return &v, nil
-}
-
-func parseRequiredFloat(value, name string) (float64, error) {
-	raw := strings.TrimSpace(value)
-	if raw == "" {
-		return 0, fmt.Errorf("%s is required", name)
-	}
-
-	v, err := strconv.ParseFloat(raw, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%s must be a number", name)
-	}
-	return v, nil
+// forbiddenNotOwner emits a 403 through the unified pipeline for
+// ownership-mismatch cases. Kept distinct from unauthorized to preserve
+// the 401 vs 403 semantic split.
+func forbiddenNotOwner(c echo.Context, l *zap.Logger, msg string) error {
+	return handleError(c, errs.ErrNotOwner(msg), l)
 }
 
 func requireJWTOwner(c echo.Context, ownerID uuid.UUID) error {
 	jwtUserID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return fmt.Errorf("missing authentication")
+		return errs.ErrUnauthenticated("missing authentication")
 	}
 	if jwtUserID != ownerID {
-		return fmt.Errorf("authenticated user does not match owner id")
+		return errs.ErrNotOwner("authenticated user does not match owner id")
 	}
 	return nil
 }

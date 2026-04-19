@@ -5,3 +5,7 @@ type CreatePayment struct {
 	Currency    string `json:"currency"     validate:"required,len=3"`
 	ParkingID   string `json:"parking_id"   validate:"omitempty,uuid"`
 }
+
+type GetPayment struct {
+	ID string `param:"id" validate:"required,uuid"`
+}

@@ -2,6 +2,7 @@ package errs
 
 import (
 	"errors"
+
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 )
 
@@ -21,6 +22,8 @@ func MapRepoError(err error) *AppError {
 		return ErrUserNotFound("user not found by oauth provider")
 	case errors.Is(err, errs.ErrBookingNotFound):
 		return ErrBookingNotFound("the booking with the specified ID does not exist")
+	case errors.Is(err, errs.ErrBookingSlotTaken):
+		return ErrBookingSlotTaken("the selected time slot is already booked for this parking", err)
 	case errors.Is(err, errs.ErrReviewAlreadyExists):
 		return ErrReviewAlreadyExists("review for this parking by the user already exists", err)
 	case errors.Is(err, errs.ErrPhotoAlreadyExists):
@@ -33,10 +36,18 @@ func MapRepoError(err error) *AppError {
 		return ErrPhotoNotFound("the photo with the specified ID does not exist")
 	case errors.Is(err, errs.ErrPaymentNotFound):
 		return ErrPaymentNotFound("the payment with the specified ID does not exist")
+	case errors.Is(err, errs.ErrStripeEventNotFound):
+		return ErrStripeEventNotFound("the stripe event with the specified ID has not been processed")
 	case errors.Is(err, errs.ErrConversationNotFound):
 		return ErrConversationNotFound("the conversation with the specified ID does not exist")
 	case errors.Is(err, errs.ErrMessageNotFound):
 		return ErrMessageNotFound("the message with the specified ID does not exist")
+	case errors.Is(err, errs.ErrForeignKeyMissing):
+		return ErrReferencedRowMissing("referenced record does not exist", err)
+	case errors.Is(err, errs.ErrConstraintViolation):
+		return ErrConstraintViolation("the request violates a uniqueness constraint", err)
+	case errors.Is(err, errs.ErrInvalidInput):
+		return ErrInvalidInput("the request contains invalid field values", err)
 	default:
 		return ErrInternal(
 			"an unexpected error occurred while processing the request",
