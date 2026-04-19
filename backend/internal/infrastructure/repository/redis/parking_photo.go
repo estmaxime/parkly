@@ -20,8 +20,8 @@ type ParkingPhotoRepository struct {
 	ttl time.Duration
 }
 
-func NewParkingPhotoRepository(rds *pkgredis.RedisClient, ttl time.Duration) *ParkingPhotoRepository {
-	return &ParkingPhotoRepository{rds: rds, ttl: ttl}
+func NewParkingPhotoRepository(rds *pkgredis.RedisClient) *ParkingPhotoRepository {
+	return &ParkingPhotoRepository{rds: rds, ttl: parkingPhotoTTL}
 }
 
 func (r *ParkingPhotoRepository) SetPhoto(ctx context.Context, photo *aggregate.ParkingPhoto) error {

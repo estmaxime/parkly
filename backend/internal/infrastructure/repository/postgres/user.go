@@ -50,6 +50,9 @@ func (u *UserRepository) Create(ctx context.Context, user *entity.User) (uuid.UU
 		if postgres.UniqueConstraintViolation(err) {
 			return uuid.Nil, errs.ErrEmailAlreadyExists
 		}
+		if translated := errs.TranslatePG(err); translated != err {
+			return uuid.Nil, translated
+		}
 		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 

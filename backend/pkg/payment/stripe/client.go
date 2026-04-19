@@ -7,7 +7,6 @@ import (
 
 	pkgpayment "github.com/PureTeamLead/parkly/pkg/payment"
 	stripelib "github.com/stripe/stripe-go/v85"
-	"github.com/stripe/stripe-go/v85/ephemeralkey"
 	"github.com/stripe/stripe-go/v85/webhook"
 )
 
@@ -23,8 +22,12 @@ func NewClient(_ context.Context, config *Config) *Client {
 	return &Client{c: sc, cfg: config}
 }
 
+func (c *Client) TestConnection(ctx context.Context) error {
+	listCustomers := c.c.V1Customers.List(ctx, &stripelib.CustomerListParams{})
+	return listCustomers.Err()
+}
+
 func (c *Client) CreateCustomer(ctx context.Context, email, userID string) (string, error) {
-	stripelib.Key = c.cfg.SecretKey
 	params := &stripelib.CustomerCreateParams{
 		Email: stripelib.String(email),
 		Metadata: map[string]string{
@@ -41,20 +44,20 @@ func (c *Client) CreateCustomer(ctx context.Context, email, userID string) (stri
 }
 
 func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amountCents int64, currency string) (*pkgpayment.CreatePaymentResult, error) {
-	stripelib.Key = c.cfg.SecretKey
 	intent, err := c.c.V1PaymentIntents.Create(ctx, &stripelib.PaymentIntentCreateParams{
 		Amount:   stripelib.Int64(amountCents),
 		Currency: stripelib.String(currency),
 		Customer: stripelib.String(customerID),
 		AutomaticPaymentMethods: &stripelib.PaymentIntentCreateAutomaticPaymentMethodsParams{
-			Enabled: stripelib.Bool(true),
+			Enabled:        stripelib.Bool(true),
+			AllowRedirects: stripelib.String("never"),
 		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("stripe: create payment intent: %w", err)
 	}
 
-	ephKey, err := ephemeralkey.New(&stripelib.EphemeralKeyParams{
+	ephKey, err := c.c.V1EphemeralKeys.Create(ctx, &stripelib.EphemeralKeyCreateParams{
 		Customer:      stripelib.String(customerID),
 		StripeVersion: stripelib.String(stripelib.APIVersion),
 	})
@@ -71,7 +74,6 @@ func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amo
 }
 
 func (c *Client) ParseWebhookEvent(payload []byte, signature string) (*pkgpayment.WebhookEvent, error) {
-	stripelib.Key = c.cfg.SecretKey
 	event, err := webhook.ConstructEventWithOptions(payload, signature, c.cfg.WebhookSecret,
 		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {

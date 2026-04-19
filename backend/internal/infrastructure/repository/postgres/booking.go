@@ -45,6 +45,9 @@ func (r *BookingRepository) Create(ctx context.Context, booking *aggregate.Booki
 	row := r.db.QueryRow(ctx, query, args...)
 	err = row.Scan(&id)
 	if err != nil {
+		if translated := repoerrs.TranslatePG(err); translated != err {
+			return uuid.Nil, translated
+		}
 		return uuid.Nil, fmt.Errorf("%s: failed to execute query: %w", op, err)
 	}
 
@@ -191,6 +194,42 @@ func (r *BookingRepository) ChangeStatus(ctx context.Context, bookingID entity.B
 		return repoerrs.ErrBookingNotFound
 	}
 	return nil
+}
+
+// GetBookedParkingIDsInRange returns IDs of parkings that have at least one
+// active (non-cancelled, non-deleted) booking overlapping [start, end).
+func (r *BookingRepository) GetBookedParkingIDsInRange(ctx context.Context, start, end time.Time) ([]uuid.UUID, error) {
+	const op = "postgres.(BookingRepository).GetBookedParkingIDsInRange"
+
+	query, args, err := r.db.Builder.
+		Select("DISTINCT " + parkingIDColumn).
+		From(bookingTable).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
+		Where(sq.NotEq{statusColumn: "cancelled"}).
+		Where(sq.Expr(startTimeColumn+" < ? AND "+endTimeColumn+" > ?", end, start)).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
+	}
+	return ids, nil
 }
 
 func buildBookingSQLFilter(f *application.BookingFilter) sq.And {

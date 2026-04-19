@@ -1,38 +1,28 @@
-drop index if exists uq_parking_cover_active;
-drop index if exists index_oauth_providers_user;
-drop index if exists index_sessions_user_device;
-drop index if exists index_sessions_hash;
-drop index if exists index_sessions_user;
-drop index if exists index_bookings_times;
-drop index if exists index_bookings_status;
-drop index if exists index_bookings_user;
-drop index if exists index_bookings_parking;
-drop index if exists index_reviews_user;
-drop index if exists index_reviews_parking;
-drop index if exists index_parking_owner;
-drop index if exists index_messages_sender;
-drop index if exists index_messages_conversation_sent;
-drop index if exists index_conversations_user2;
-drop index if exists index_conversations_user1;
-drop index if exists idx_parkings_location;
-drop index if exists idx_photos_not_deleted;
-drop index if exists idx_parking_photos_photo;
-drop index if exists index_parking_photos_parking;
+-- triggers & functions
+drop trigger if exists trigger_cleanup_conversations on conversations;
+drop trigger if exists trigger_bookings_updated_at on bookings;
+drop trigger if exists trigger_reviews_updated_at on reviews;
+drop trigger if exists trigger_parkings_updated_at on parkings;
+drop trigger if exists trigger_users_updated_at on users;
 
+drop function if exists delete_conversation_if_both_deleted();
+drop function if exists set_updated_at();
+
+-- tables (CASCADE drops dependent indices, constraints, and FKs)
 drop table if exists oauth_providers cascade;
 drop table if exists sessions cascade;
 drop table if exists bookings cascade;
 drop table if exists reviews cascade;
 drop table if exists parking_photos cascade;
-drop table if exists photos cascade;
 drop table if exists parkings cascade;
-drop table if exists parking cascade;
 drop table if exists messages cascade;
 drop table if exists conversations cascade;
 drop table if exists users cascade;
+drop table if exists photos cascade;
 
-drop type if exists booking_status cascade;
-drop type if exists vehicle_size cascade;
-drop type if exists spot_type cascade;
-drop type if exists message_status cascade;
-drop type if exists user_role cascade;      
+-- enums
+drop type if exists booking_status;
+drop type if exists vehicle_size;
+drop type if exists spot_type;
+drop type if exists message_status;
+drop type if exists user_role;

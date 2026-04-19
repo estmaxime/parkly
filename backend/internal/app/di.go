@@ -14,14 +14,13 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/closer"
 	"github.com/PureTeamLead/parkly/pkg/logger"
 	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"go.uber.org/zap"
 	"os"
 )
-
-// TODO: complete and inject into app.go
 
 type diContainer struct {
 	// config
@@ -35,6 +34,7 @@ type diContainer struct {
 	s3     *s3.S3Client
 	stripe *stripe.Client
 	v      *validation.Validation
+	local  *local.StorageClient
 
 	// Repositories
 	oauthRepo        *postgresrepo.OAuthProviderRepository
@@ -155,6 +155,20 @@ func (d *diContainer) S3() *s3.S3Client {
 	return d.s3
 }
 
+func (d *diContainer) LocalStorage() *local.StorageClient {
+	if d.local == nil {
+		localClient, err := local.NewClient(&d.cfg.LocalStorage)
+		if err != nil {
+			d.l.Error("failed to initialize local storage client", zap.Error(err))
+			os.Exit(1)
+		}
+
+		d.local = localClient
+	}
+
+	return d.local
+}
+
 func (d *diContainer) Stripe() *stripe.Client {
 	if d.stripe == nil {
 		d.stripe = stripe.NewClient(context.Background(), &d.cfg.Stripe)
@@ -178,7 +192,7 @@ func (d *diContainer) Validator() *validation.Validation {
 
 func (d *diContainer) UserCache() *redisrepo.UserRepository {
 	if d.userCache == nil {
-		d.userCache = redisrepo.NewUserRepository(d.Cache(), d.cfg.CacheTTL.User)
+		d.userCache = redisrepo.NewUserRepository(d.Cache())
 	}
 
 	return d.userCache
@@ -186,7 +200,7 @@ func (d *diContainer) UserCache() *redisrepo.UserRepository {
 
 func (d *diContainer) ParkingCache() *redisrepo.ParkingRepository {
 	if d.parkingCache == nil {
-		d.parkingCache = redisrepo.NewParkingRepository(d.Cache(), d.cfg.CacheTTL.Parking)
+		d.parkingCache = redisrepo.NewParkingRepository(d.Cache())
 	}
 
 	return d.parkingCache
@@ -194,7 +208,7 @@ func (d *diContainer) ParkingCache() *redisrepo.ParkingRepository {
 
 func (d *diContainer) ParkingPhotoCache() *redisrepo.ParkingPhotoRepository {
 	if d.parkingPhotoCache == nil {
-		d.parkingPhotoCache = redisrepo.NewParkingPhotoRepository(d.Cache(), d.cfg.CacheTTL.ParkingPhoto)
+		d.parkingPhotoCache = redisrepo.NewParkingPhotoRepository(d.Cache())
 	}
 
 	return d.parkingPhotoCache
@@ -202,7 +216,7 @@ func (d *diContainer) ParkingPhotoCache() *redisrepo.ParkingPhotoRepository {
 
 func (d *diContainer) ReviewCache() *redisrepo.ReviewRepository {
 	if d.reviewCache == nil {
-		d.reviewCache = redisrepo.NewReviewRepository(d.Cache(), d.cfg.CacheTTL.Review)
+		d.reviewCache = redisrepo.NewReviewRepository(d.Cache())
 	}
 
 	return d.reviewCache
@@ -210,7 +224,7 @@ func (d *diContainer) ReviewCache() *redisrepo.ReviewRepository {
 
 func (d *diContainer) BookingCache() *redisrepo.BookingRepository {
 	if d.bookingCache == nil {
-		d.bookingCache = redisrepo.NewBookingRepository(d.Cache(), d.cfg.CacheTTL.Booking)
+		d.bookingCache = redisrepo.NewBookingRepository(d.Cache())
 	}
 
 	return d.bookingCache
@@ -218,7 +232,7 @@ func (d *diContainer) BookingCache() *redisrepo.BookingRepository {
 
 func (d *diContainer) ConversationCache() *redisrepo.ConversationRepository {
 	if d.conversationCache == nil {
-		d.conversationCache = redisrepo.NewConversationRepository(d.Cache(), d.cfg.CacheTTL.Conversation)
+		d.conversationCache = redisrepo.NewConversationRepository(d.Cache())
 	}
 
 	return d.conversationCache
@@ -226,7 +240,7 @@ func (d *diContainer) ConversationCache() *redisrepo.ConversationRepository {
 
 func (d *diContainer) MessageCache() *redisrepo.MessageRepository {
 	if d.messageCache == nil {
-		d.messageCache = redisrepo.NewMessageRepository(d.Cache(), d.cfg.CacheTTL.Message)
+		d.messageCache = redisrepo.NewMessageRepository(d.Cache())
 	}
 
 	return d.messageCache
@@ -334,6 +348,7 @@ func (d *diContainer) ParkingService(ctx context.Context) *application.ParkingSe
 		d.parkingService = application.NewParkingService(
 			d.ParkingRepo(ctx),
 			d.ParkingCache(),
+			d.BookingRepo(ctx),
 		)
 	}
 
@@ -508,16 +523,11 @@ func (d *diContainer) ChatHandler(ctx context.Context) *handler.ChatHandler {
 
 func (d *diContainer) FileHandler() *handler.FileHandler {
 	if d.fileHandler == nil {
-		var err error
-		d.fileHandler, err = handler.NewFileHandler(
-			d.cfg.LocalStorage.Dir,
-			d.cfg.LocalStorage.MaxFileSizeMB,
+		d.fileHandler = handler.NewFileHandler(
+			d.LocalStorage(),
 			d.Logger(),
+			d.cfg.LocalStorage.MaxFileSizeMB,
 		)
-		if err != nil {
-			d.l.Error("failed to initialize file handler", zap.Error(err))
-			os.Exit(1)
-		}
 	}
 
 	return d.fileHandler
@@ -531,19 +541,13 @@ func (d *diContainer) WSServer() *ws.Server {
 	return d.wsServer
 }
 
-func (d *diContainer) HealthHandler(ctx context.Context) *handler.HealthHandler {
-	return handler.NewHealthHandler(d.l, map[string]handler.Pinger{
-		"postgres": d.DB(ctx),
-		"redis":    redisPingerAdapter{d.Cache()},
-	})
-}
-
-// redisPingerAdapter adapts *redis.RedisClient (which exposes HealthCheck) to
-// the handler.Pinger interface (which expects Ping).
-type redisPingerAdapter struct{ c *redis.RedisClient }
-
-func (a redisPingerAdapter) Ping(ctx context.Context) error {
-	return a.c.HealthCheck(ctx)
+func (d *diContainer) HealthHandler(_ context.Context) *handler.HealthHandler {
+	healthHandler, err := handler.NewHealthHandler(d.l, d.cfg, d.S3(), d.Stripe())
+	if err != nil {
+		d.l.Error("failed to initialize health handler", zap.Error(err))
+		os.Exit(1)
+	}
+	return healthHandler
 }
 
 func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
@@ -567,7 +571,7 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.l,
 			d.cfg.HTTP.CORS,
 		)
-		d.httpServer = http_server.NewServer(d.cfg.HTTP, router, d.l)
+		d.httpServer = http_server.NewServer(&d.cfg.HTTP, router, d.l, &d.cfg.TLSManager)
 	}
 
 	return d.httpServer

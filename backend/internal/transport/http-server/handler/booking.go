@@ -100,10 +100,14 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingByID")
 
-	bookingID, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.GetBooking
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid booking id")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	bookingID, _ := uuid.Parse(req.ID)
 
 	booking, err := h.service.GetBookingByID(c.Request().Context(), bookingID)
 	if err != nil {
@@ -131,22 +135,21 @@ func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingsByUserID")
 
-	userID, err := parseUUIDParam(c, "user_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user id")
+	var req request.GetBookingsByUser
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request")
 	}
-
-	var q request.GetBookingsByUser
-	if err = c.Bind(&q); err != nil {
-		return badRequest(c, logging, err, "invalid bookings query")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	userID, _ := uuid.Parse(req.UserID)
 
-	bookings, err := h.service.GetBookingsByUserID(c.Request().Context(), userID, q.Limit, q.Offset)
+	bookings, err := h.service.GetBookingsByUserID(c.Request().Context(), userID, req.Limit, req.Offset)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("user bookings fetched", zap.String("user_id", userID.String()), zap.Int("count", len(bookings)))
+	logging.Info("user bookings fetched", zap.String("user_id", req.UserID), zap.Int("count", len(bookings)))
 	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
 }
 
@@ -167,22 +170,21 @@ func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 func (h *BookingHandler) GetBookingsByParkingID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingsByParkingID")
 
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking id")
+	var req request.GetBookingsByParking
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid request")
 	}
-
-	var q request.GetBookingsByParking
-	if err = c.Bind(&q); err != nil {
-		return badRequest(c, logging, err, "invalid query params")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
 
-	bookings, err := h.service.GetBookingsByParkingID(c.Request().Context(), parkingID, q.Limit, q.Offset)
+	bookings, err := h.service.GetBookingsByParkingID(c.Request().Context(), parkingID, req.Limit, req.Offset)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("parking bookings fetched", zap.String("parking_id", parkingID.String()), zap.Int("count", len(bookings)))
+	logging.Info("parking bookings fetched", zap.String("parking_id", req.ParkingID), zap.Int("count", len(bookings)))
 	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromEntities(bookings)))
 }
 
@@ -205,7 +207,10 @@ func (h *BookingHandler) GetAllBookings(c echo.Context) error {
 
 	var q request.GetAllBookings
 	if err := c.Bind(&q); err != nil {
-		return badRequest(c, logging, err, "invalid bookings query")
+		return badRequest(c, logging, err, "invalid query params")
+	}
+	if err := c.Validate(&q); err != nil {
+		return validationError(c, logging, err)
 	}
 
 	bookings, err := h.service.GetAllBookings(c.Request().Context(), nil, q.Limit, q.Offset)
@@ -233,12 +238,16 @@ func (h *BookingHandler) GetAllBookings(c echo.Context) error {
 func (h *BookingHandler) DeleteBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteBooking")
 
-	bookingID, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.DeleteBooking
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid booking id")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	bookingID, _ := uuid.Parse(req.ID)
 
-	if err = h.service.DeleteBooking(c.Request().Context(), bookingID); err != nil {
+	if err := h.service.DeleteBooking(c.Request().Context(), bookingID); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -262,12 +271,16 @@ func (h *BookingHandler) DeleteBooking(c echo.Context) error {
 func (h *BookingHandler) CancelBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CancelBooking")
 
-	bookingID, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.CancelBooking
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid booking id")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	bookingID, _ := uuid.Parse(req.ID)
 
-	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, string(entity.BookingStatusCancelled)); err != nil {
+	if err := h.service.ChangeBookingStatus(c.Request().Context(), bookingID, string(entity.BookingStatusCancelled)); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -293,23 +306,19 @@ func (h *BookingHandler) CancelBooking(c echo.Context) error {
 func (h *BookingHandler) ChangeBookingStatus(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ChangeBookingStatus")
 
-	bookingID, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid booking id")
-	}
-
 	var req request.ChangeBookingStatus
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid booking status request")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	bookingID, _ := uuid.Parse(req.ID)
 
-	if err = h.service.ChangeBookingStatus(c.Request().Context(), bookingID, req.Status); err != nil {
+	if err := h.service.ChangeBookingStatus(c.Request().Context(), bookingID, req.Status); err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("booking status changed", zap.String("booking_id", bookingID.String()), zap.String("status", req.Status))
+	logging.Info("booking status changed", zap.String("booking_id", req.ID), zap.String("status", req.Status))
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking status changed", nil))
 }

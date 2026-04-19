@@ -3,44 +3,37 @@ package handler
 import (
 	"errors"
 	"fmt"
+	"github.com/PureTeamLead/parkly/pkg/storage/object"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
 
-var allowedImageMIME = map[string]string{
-	"image/jpeg": "jpg",
-	"image/png":  "png",
-	"image/gif":  "gif",
-	"image/webp": "webp",
-}
-
 type FileHandler struct {
-	dir     string
-	maxSize int64 // bytes
+	client  *local.StorageClient
 	l       *zap.Logger
+	maxSize int64
 }
 
-func NewFileHandler(dir string, maxSizeMB int64, l *zap.Logger) (*FileHandler, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("file handler: create upload dir %q: %w", dir, err)
-	}
+func NewFileHandler(storageClient *local.StorageClient, l *zap.Logger, maxSizeMB int64) *FileHandler {
 	return &FileHandler{
-		dir:     dir,
-		maxSize: maxSizeMB * 1024 * 1024,
+		client:  storageClient,
 		l:       l,
-	}, nil
+		maxSize: maxSizeMB * 1024 * 1024,
+	}
 }
 
 func (h *FileHandler) Upload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "FileUpload")
-
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, h.maxSize)
 
 	file, err := c.FormFile("file")
@@ -56,14 +49,6 @@ func (h *FileHandler) Upload(c echo.Context) error {
 	}
 
 	contentType := file.Header.Get("Content-Type")
-	ext, ok := allowedImageMIME[contentType]
-	if !ok {
-		return badRequest(c, logging,
-			fmt.Errorf("unsupported content type: %s", contentType),
-			"only image/jpeg, image/png, image/gif and image/webp are accepted",
-		)
-	}
-
 	src, err := file.Open()
 	if err != nil {
 		return badRequest(c, logging, err, "failed to open uploaded file")
@@ -71,91 +56,70 @@ func (h *FileHandler) Upload(c echo.Context) error {
 	defer src.Close()
 
 	fileID := uuid.New()
-	dest := filepath.Join(h.dir, fileID.String()+"."+ext)
-
-	// O_EXCL ensures we never overwrite an existing file.
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+	err = h.client.UploadFile(c.Request().Context(), src, contentType, fileID.String())
 	if err != nil {
-		logging.Error("failed to create file on disk", zap.String("path", dest), zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
-			fmt.Errorf("internal server error"), "failed to save file",
-		))
+		return handleFileError(c, err, logging)
 	}
-
-	if _, err = io.Copy(out, src); err != nil {
-		out.Close()
-		_ = os.Remove(dest)
-		logging.Error("failed to write file to disk", zap.String("path", dest), zap.Error(err))
-		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
-			fmt.Errorf("internal server error"), "failed to save file",
-		))
-	}
-	out.Close()
 
 	logging.Info("file uploaded",
 		zap.String("file_id", fileID.String()),
 		zap.String("content_type", contentType),
 		zap.Int64("size_bytes", file.Size),
 	)
-	return c.JSON(http.StatusCreated, response.NewOkResponse("file uploaded", map[string]string{
-		"file_id": fileID.String(),
-	}))
+	return c.JSON(http.StatusCreated, response.NewOkResponse("file uploaded", &response.FileUploadResponse{FileID: fileID.String()}))
 }
 
 func (h *FileHandler) Download(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "FileDownload")
 
-	fileID, err := parseUUIDParam(c, "file_id")
-	if err != nil {
+	var req request.DownloadFile
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid file_id")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	fileKey := strings.TrimSpace(req.FileID)
 
-	path, err := h.findFile(fileID)
+	tempFileKey := filepath.Join(os.TempDir(), "temp_"+fileKey)
+	err := h.client.DownloadFile(c.Request().Context(), fileKey, tempFileKey)
 	if err != nil {
-		logging.Warn("file not found", zap.String("file_id", fileID.String()))
-		return c.JSON(http.StatusNotFound, response.NewErrorResponse(
-			fmt.Errorf("file not found"), "file not found",
-		))
+		return handleFileError(c, err, logging)
 	}
 
-	f, err := os.Open(path)
+	f, err := os.Open(tempFileKey)
 	if err != nil {
-		logging.Error("failed to open file", zap.String("path", path), zap.Error(err))
+		logging.Error("failed to open file", zap.String("file key", tempFileKey), zap.Error(err))
 		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
 			fmt.Errorf("internal server error"), "failed to read file",
 		))
 	}
+
+	defer func() {
+		errRemove := os.Remove(tempFileKey)
+		if errRemove != nil {
+			logging.Warn("failed to remove temp file", zap.String("file key", tempFileKey), zap.Error(errRemove))
+		}
+	}()
 	defer f.Close()
 
 	contentType, err := detectContentType(f)
 	if err != nil {
-		logging.Error("failed to detect content type", zap.String("path", path), zap.Error(err))
+		logging.Error("failed to detect content type", zap.String("file key", tempFileKey), zap.Error(err))
 		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
 			fmt.Errorf("internal server error"), "failed to read file",
 		))
 	}
 
 	logging.Info("file downloaded",
-		zap.String("file_id", fileID.String()),
+		zap.String("file_key", fileKey),
 		zap.String("content_type", contentType),
 	)
 	return c.Stream(http.StatusOK, contentType, f)
 }
 
-// findFile locates the file on disk by UUID, independent of extension.
-func (h *FileHandler) findFile(id uuid.UUID) (string, error) {
-	matches, err := filepath.Glob(filepath.Join(h.dir, id.String()+".*"))
-	if err != nil {
-		return "", fmt.Errorf("glob: %w", err)
-	}
-	if len(matches) == 0 {
-		return "", fmt.Errorf("not found")
-	}
-	return matches[0], nil
-}
-
 // detectContentType reads the first 512 bytes to detect the MIME type,
-// then seeks back to the beginning so the full file can be streamed.
+// then seeks back to the beginning, so the full file can be streamed.
 func detectContentType(f *os.File) (string, error) {
 	buf := make([]byte, 512)
 	n, err := f.Read(buf)
@@ -167,4 +131,43 @@ func detectContentType(f *os.File) (string, error) {
 		return "", err
 	}
 	return ct, nil
+}
+
+func handleFileError(c echo.Context, err error, l *zap.Logger) error {
+	if err == nil {
+		return nil
+	}
+
+	switch {
+	case errors.Is(err, object.ErrIncompatibleContentType):
+		l.Info("unsupported file type", zap.Error(err))
+		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(
+			fmt.Errorf("unsupported file type"), "unsupported file type",
+		))
+	case errors.Is(err, object.ErrFileCreatingFailed), errors.Is(err, object.ErrFileWritingFailed):
+		l.Error("failed to save file", zap.Error(err))
+		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
+			fmt.Errorf("internal server error"), "failed to save file",
+		))
+	case errors.Is(err, object.ErrFileWritingFailed):
+		l.Error("failed to write file to disk", zap.Error(err))
+		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
+			fmt.Errorf("internal server error"), "failed to save file",
+		))
+	case errors.Is(err, object.ErrFileNotFound):
+		l.Info("file not found", zap.Error(err))
+		return c.JSON(http.StatusNotFound, response.NewErrorResponse(
+			fmt.Errorf("file not found"), "the requested file does not exist",
+		))
+	case errors.Is(err, object.ErrNotImplemented):
+		l.Error("operation prohibited", zap.Error(err))
+		return c.JSON(http.StatusBadRequest, response.NewErrorResponse(
+			fmt.Errorf("internal server error"), "the requested operation is not supported",
+		))
+	default:
+		l.Error("unexpected error", zap.Error(err))
+		return c.JSON(http.StatusInternalServerError, response.NewErrorResponse(
+			fmt.Errorf("internal server error"), "an unexpected error occurred",
+		))
+	}
 }

@@ -54,10 +54,15 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 //	@Router			/parkings/{parking_id}/photos [post]
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
+
+	var p request.AddParkingPhoto
+	if err := c.Bind(&p); err != nil {
 		return badRequest(c, logging, err, "invalid parking_id")
 	}
+	if err := c.Validate(&p); err != nil {
+		return validationError(c, logging, err)
+	}
+	parkingID, _ := uuid.Parse(p.ParkingID)
 
 	file, err := c.FormFile("image")
 	if err != nil {
@@ -100,18 +105,15 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 //	@Router			/parkings/{parking_id}/photos/upload-url [post]
 func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingPhotoUploadURL")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.CreateParkingPhotoUploadURL
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
 
 	uploadURL, photoID, err := h.service.UploadPhotoURL(c.Request().Context(), parkingID, req.ContentType)
 	if err != nil {
@@ -139,23 +141,16 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 //	@Router			/parkings/{parking_id}/photos/confirm [post]
 func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmParkingPhotoUpload")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.ConfirmParkingPhotoUpload
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
-
-	photoID, err := uuid.Parse(req.PhotoID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid photo_id")
-	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+	photoID, _ := uuid.Parse(req.PhotoID)
 
 	photo, err := h.service.ConfirmPhotoUpload(c.Request().Context(), parkingID, photoID, req.ContentType)
 	if err != nil {
@@ -180,17 +175,22 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 //	@Router			/parking-photos/{photo_id}/url [get]
 func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoDownloadURL")
-	photoID, err := parseUUIDParam(c, "photo_id")
-	if err != nil {
+
+	var pp request.PhotoParam
+	if err := c.Bind(&pp); err != nil {
 		return badRequest(c, logging, err, "invalid photo_id")
 	}
+	if err := c.Validate(&pp); err != nil {
+		return validationError(c, logging, err)
+	}
+	photoID, _ := uuid.Parse(pp.PhotoID)
 
 	downloadURL, err := h.service.DownloadPhotoURL(c.Request().Context(), photoID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
-	logging.Info("parking photo download url created", zap.String("photo_id", photoID.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: photoID.String(), DownloadURL: downloadURL}))
+	logging.Info("parking photo download url created", zap.String("photo_id", pp.PhotoID))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: pp.PhotoID, DownloadURL: downloadURL}))
 }
 
 // UpdateParkingPhoto godoc
@@ -210,25 +210,18 @@ func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 //	@Router			/parkings/{parking_id}/photos [patch]
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.UpdateParkingPhoto
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+	photoID, _ := uuid.Parse(req.PhotoID)
 
-	photoID, err := uuid.Parse(req.PhotoID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid photo_id")
-	}
-
-	if err = h.service.UpdatePhoto(c.Request().Context(), parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
+	if err := h.service.UpdatePhoto(c.Request().Context(), parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photo updated", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
@@ -252,25 +245,18 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 //	@Router			/parkings/{parking_id}/photos [delete]
 func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteParkingPhoto")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.DeleteParkingPhoto
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+	photoID, _ := uuid.Parse(req.PhotoID)
 
-	photoID, err := uuid.Parse(req.PhotoID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid photo_id")
-	}
-
-	if err = h.service.DeletePhoto(c.Request().Context(), parkingID, photoID); err != nil {
+	if err := h.service.DeletePhoto(c.Request().Context(), parkingID, photoID); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photo deleted", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
@@ -292,10 +278,15 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 //	@Router			/parking-photos/{photo_id}/file [get]
 func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoFile")
-	photoID, err := parseUUIDParam(c, "photo_id")
-	if err != nil {
+
+	var pp request.PhotoParam
+	if err := c.Bind(&pp); err != nil {
 		return badRequest(c, logging, err, "invalid photo_id")
 	}
+	if err := c.Validate(&pp); err != nil {
+		return validationError(c, logging, err)
+	}
+	photoID, _ := uuid.Parse(pp.PhotoID)
 
 	body, contentType, err := h.service.DownloadPhotoFile(c.Request().Context(), photoID)
 	if err != nil {
@@ -303,24 +294,21 @@ func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	}
 	defer body.Close()
 
-	logging.Info("streaming parking photo file", zap.String("photo_id", photoID.String()))
+	logging.Info("streaming parking photo file", zap.String("photo_id", pp.PhotoID))
 	return c.Stream(http.StatusOK, contentType, body)
 }
 
 func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ReorderParkingPhotos")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.ReorderParkingPhotos
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
 
 	photoIDs := make([]uuid.UUID, 0, len(req.PhotoIDs))
 	for _, raw := range req.PhotoIDs {
@@ -331,7 +319,7 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 		photoIDs = append(photoIDs, id)
 	}
 
-	if err = h.service.ReorderPhotos(c.Request().Context(), parkingID, photoIDs); err != nil {
+	if err := h.service.ReorderPhotos(c.Request().Context(), parkingID, photoIDs); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photos reordered", zap.String("parking_id", parkingID.String()), zap.Int("count", len(photoIDs)))

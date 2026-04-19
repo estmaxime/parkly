@@ -67,6 +67,9 @@ func (r *ParkingPhotoRepo) Add(ctx context.Context, photo *aggregate.ParkingPhot
 
 	_, err = tx.Exec(ctx, parkingPhotoQuery, parkingPhotoArgs...)
 	if err != nil {
+		if translated := errs.TranslatePG(err); translated != err {
+			return translated
+		}
 		return fmt.Errorf("%s: insert parking photo metadata: %w", op, err)
 	}
 
