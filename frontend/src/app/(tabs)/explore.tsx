@@ -1,5 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import { useTheme } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
@@ -13,11 +12,17 @@ import { ExploreParkingListCard } from '@/components/explore/explore-parking-lis
 import { ExploreSelectedParkingCard } from '@/components/explore/explore-selected-parking-card';
 import { ExploreTopControls } from '@/components/explore/explore-top-controls';
 import { PriceMarkerBubble } from '@/components/explore/price-marker-bubble';
-import { type ExploreMode, INITIAL_REGION, isHttpParkingMode } from '@/constants/explore';
-import { ParklyTheme } from '@/constants/theme';
+import {
+  type ExploreMode,
+  getExploreRegionDelta,
+  getExploreSearchRadiusMeters,
+  INITIAL_REGION,
+  isHttpParkingMode,
+} from '@/constants/explore';
 import { useDevice } from '@/hooks/use-device';
 import { useExploreMapState } from '@/hooks/use-explore-map-state';
 import { useLocation } from '@/hooks/use-location';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
 import {
@@ -32,10 +37,45 @@ import {
 } from '@/utils/explore';
 
 export default function ExploreScreen() {
-  const { dark } = useTheme();
-  const { screenWidth } = useDevice();
-  const previewCardWidth = Math.min(screenWidth - 72, 290);
+  const { theme } = useParklyTheme();
+  const { isLandscape, isTablet, screenWidth } = useDevice();
   const { location, hasCheckedPermission } = useLocation({ autoRequestPermission: true });
+  const mapRegionDelta = getExploreRegionDelta(isTablet);
+  const searchRadiusMeters = getExploreSearchRadiusMeters(isTablet);
+
+  const layout = useMemo(() => {
+    const horizontalInset = isTablet ? 24 : 16;
+    const availableWidth = screenWidth - horizontalInset * 2;
+    const listContentMaxWidth = isTablet ? Math.min(availableWidth, 1120) : undefined;
+    const resolvedListWidth = listContentMaxWidth ?? availableWidth;
+    const isTwoColumnList = isTablet && resolvedListWidth >= 900;
+    const listGap = isTwoColumnList ? 16 : 0;
+
+    return {
+      horizontalInset,
+      isTwoColumnList,
+      listCardWidth: isTwoColumnList ? Math.floor((resolvedListWidth - listGap) / 2) : undefined,
+      listContentMaxWidth,
+      loadingTopOffset: isTablet ? 144 : 120,
+      mapControlsMaxWidth: isTablet ? Math.min(availableWidth, isLandscape ? 480 : 560) : undefined,
+      previewCardWidth: isTablet
+        ? Math.min(availableWidth, isLandscape ? 420 : 460)
+        : Math.min(screenWidth - 72, 290),
+      titleFontSize: isTablet ? 36 : 30,
+    };
+  }, [isLandscape, isTablet, screenWidth]);
+
+  const initialMapRegion = useMemo(
+    () =>
+      location
+        ? regionFromCoordinate(location, mapRegionDelta)
+        : {
+            ...INITIAL_REGION,
+            latitudeDelta: mapRegionDelta,
+            longitudeDelta: mapRegionDelta,
+          },
+    [location, mapRegionDelta],
+  );
 
   const [mode, setMode] = useState<ExploreMode>('map');
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,8 +100,10 @@ export default function ExploreScreen() {
   } = useExploreMapState(location, {
     autoCenterEnabled: !hasInteractedWithMap,
     hasResolvedInitialLocation: hasCheckedPermission,
+    initialRegion: initialMapRegion,
+    mapRegionDelta,
+    searchRadiusMeters,
   });
-  const initialMapRegion = location ? regionFromCoordinate(location) : INITIAL_REGION;
 
   const listItems = useMemo(
     () =>
@@ -115,7 +157,7 @@ export default function ExploreScreen() {
           return;
         }
 
-        const targetRegion = regionFromCoordinate(targetCoordinate);
+        const targetRegion = regionFromCoordinate(targetCoordinate, mapRegionDelta);
         setSelectedParkingId(null);
         mapRef.current?.animateToRegion(targetRegion, 350);
         handleRegionChangeComplete(targetRegion);
@@ -126,7 +168,7 @@ export default function ExploreScreen() {
         Keyboard.dismiss();
       }
     },
-    [handleRegionChangeComplete, mapRef, searchQuery, setSelectedParkingId],
+    [handleRegionChangeComplete, mapRef, mapRegionDelta, searchQuery, setSelectedParkingId],
   );
 
   const handleSearchInputSubmit = (
@@ -137,7 +179,7 @@ export default function ExploreScreen() {
 
   const handleMarkerPress = (spot: ExploreParkingItem) => {
     setSelectedParkingId(spot.id);
-    mapRef.current?.animateToRegion(regionFromParking(spot), 250);
+    mapRef.current?.animateToRegion(regionFromParking(spot, mapRegionDelta), 250);
   };
 
   const handleMapPress = () => {
@@ -181,16 +223,16 @@ export default function ExploreScreen() {
     <SafeAreaView
       testID="explore-screen"
       className="flex-1"
-      style={{ backgroundColor: ParklyTheme.exploreBackground }}
+      style={{ backgroundColor: theme.exploreBackground }}
       edges={['top']}
     >
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
       {mode === 'map' ? (
         <View
           testID="explore-map-mode"
           className="relative flex-1 overflow-hidden"
-          style={{ backgroundColor: ParklyTheme.exploreMapBackground }}
+          style={{ backgroundColor: theme.exploreMapBackground }}
         >
           {hasCheckedPermission ? (
             <MapView
@@ -202,7 +244,7 @@ export default function ExploreScreen() {
               toolbarEnabled={false}
               rotateEnabled={false}
               pitchEnabled={false}
-              userInterfaceStyle={dark ? 'dark' : 'light'}
+              userInterfaceStyle={theme.mapStyle}
               onMapReady={scheduleProjectedPointsUpdate}
               onRegionChange={scheduleProjectedPointsUpdate}
               onRegionChangeComplete={onRegionChangeComplete}
@@ -244,13 +286,17 @@ export default function ExploreScreen() {
 
             {location && (
               <View
-                className="absolute size-12 items-center justify-center rounded-full bg-[#3B82F6]/95"
+                className="absolute size-12 items-center justify-center rounded-full"
                 style={{
+                  backgroundColor: theme.mapUserDot,
                   left: userPoint?.x ? userPoint.x - 24 : 0,
                   top: userPoint?.y ? userPoint.y - 24 : 0,
                 }}
               >
-                <View className="size-4 rounded-full bg-white/85" />
+                <View
+                  className="size-4 rounded-full"
+                  style={{ backgroundColor: theme.mapUserDotInner }}
+                />
               </View>
             )}
           </View>
@@ -258,186 +304,305 @@ export default function ExploreScreen() {
           {!!selectedParking && (
             <ExploreSelectedParkingCard
               testID="explore-selected-parking-card"
+              containerStyle={{
+                bottom: isTablet ? 108 : undefined,
+                left: '50%',
+                marginLeft: -(layout.previewCardWidth / 2),
+                top: isTablet ? undefined : '42%',
+              }}
+              isTablet={isTablet}
               spot={selectedParking}
-              width={previewCardWidth}
+              width={layout.previewCardWidth}
             />
           )}
-
-          <ExploreTopControls
-            searchQuery={searchQuery}
-            onSearchFocus={handleSearchFocus}
-            onSearchQueryChange={setSearchQuery}
-            onSearchSubmit={handleSearchSubmit}
-            isVehicleTypeMenuOpen={isVehicleTypeMenuOpen}
-            selectedVehicleTypes={selectedVehicleTypes}
-            onToggleVehicleTypeMenu={toggleVehicleTypeMenu}
-            onToggleVehicleType={toggleVehicleType}
-          />
-
-          {!hasCheckedPermission ? (
-            <ExploreLoadingIndicator label="Finding your location..." />
-          ) : isLoadingSpots ? (
-            <ExploreLoadingIndicator />
-          ) : null}
-
-          <ExploreActionButtons onListPress={switchToListMode} onRecenterPress={recenterMap} />
-        </View>
-      ) : (
-        <View testID="explore-list-mode" className="flex-1 px-4 pb-2 pt-2">
-          <View className="flex-row items-center justify-between">
-            <Text
-              testID="explore-title"
-              className="text-[30px] font-semibold text-parkly-text-primary"
-            >
-              Explore
-            </Text>
-
-            <Pressable
-              testID="explore-map-mode-button"
-              className="h-10 flex-row items-center rounded-full px-4"
-              style={{ backgroundColor: ParklyTheme.accent }}
-              onPress={switchToMapMode}
-            >
-              <Feather name="map" size={16} color={ParklyTheme.accentText} />
-              <Text
-                className="ml-2 text-[14px] font-semibold"
-                style={{ color: ParklyTheme.accentText }}
-              >
-                Map
-              </Text>
-            </Pressable>
-          </View>
 
           <View
-            className="mt-4 flex-row items-center rounded-full border px-4"
+            className="absolute left-0 right-0"
+            pointerEvents="box-none"
             style={{
-              backgroundColor: ParklyTheme.inputBackground,
-              borderColor: ParklyTheme.inputBorder,
-              minHeight: 50,
+              paddingHorizontal: layout.horizontalInset,
+              paddingTop: isTablet ? 18 : 12,
+              top: 0,
             }}
           >
-            <Feather name="search" size={20} color={ParklyTheme.textSecondary} />
-            <TextInput
-              testID="explore-search-input"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFocus={handleSearchFocus}
-              onSubmitEditing={handleSearchInputSubmit}
-              className="ml-3 flex-1 py-3 text-[15px]"
-              style={{ color: ParklyTheme.textPrimary }}
-              placeholder="Search by name, address, or city"
-              placeholderTextColor={ParklyTheme.textSecondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-            />
-            <View className="ml-2">
-              <Feather name="sliders" size={18} color={ParklyTheme.textSecondary} />
-            </View>
-          </View>
-
-          <View className="mt-3 flex-row">
-            {!isHttpParkingMode && (
-              <Pressable
-                testID="explore-vehicle-type-button"
-                className="h-9 flex-row items-center rounded-full px-4"
-                style={{ backgroundColor: ParklyTheme.floatingSurfaceStrong }}
-                onPress={toggleVehicleTypeMenu}
-              >
-                <Text className="text-[14px] font-medium text-parkly-text-primary">
-                  {vehicleTypeLabel}
-                </Text>
-                <Feather
-                  name={isVehicleTypeMenuOpen ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={ParklyTheme.textPrimary}
-                  style={{ marginLeft: 6 }}
-                />
-              </Pressable>
-            )}
-
-            <Pressable
-              testID="explore-price-filter-button"
-              className="ml-2 h-9 flex-row items-center rounded-full px-4"
-              style={{ backgroundColor: ParklyTheme.floatingSurfaceStrong }}
-              onPress={handlePriceSortPress}
-            >
-              <Text
-                testID="explore-price-sort-label"
-                className="text-[14px] font-medium text-parkly-text-primary"
-              >
-                {priceButtonLabel}
-              </Text>
-              <Feather
-                name={priceSortIconName}
-                size={14}
-                color={ParklyTheme.textPrimary}
-                style={{ marginLeft: 6 }}
-              />
-            </Pressable>
-          </View>
-
-          {!isHttpParkingMode && isVehicleTypeMenuOpen && (
             <View
-              testID="explore-vehicle-type-menu"
-              className="mt-2 w-[170px] overflow-hidden rounded-xl border"
               style={{
-                borderColor: ParklyTheme.floatingSurfaceBorder,
-                backgroundColor: `${ParklyTheme.floatingSurfaceStrong}F2`,
+                alignSelf: 'center',
+                maxWidth: layout.mapControlsMaxWidth,
+                width: '100%',
               }}
             >
-              {VEHICLE_TYPES.map((vehicleType, index) => (
-                <Pressable
-                  key={vehicleType}
-                  testID={`explore-vehicle-type-option-${vehicleType.toLowerCase()}`}
-                  className="h-12 justify-center px-4"
-                  onPress={() => toggleVehicleType(vehicleType)}
+              <ExploreTopControls
+                isTablet={isTablet}
+                searchQuery={searchQuery}
+                onSearchFocus={handleSearchFocus}
+                onSearchQueryChange={setSearchQuery}
+                onSearchSubmit={handleSearchSubmit}
+                isVehicleTypeMenuOpen={isVehicleTypeMenuOpen}
+                selectedVehicleTypes={selectedVehicleTypes}
+                onToggleVehicleTypeMenu={toggleVehicleTypeMenu}
+                onToggleVehicleType={toggleVehicleType}
+              />
+            </View>
+          </View>
+
+          {!hasCheckedPermission ? (
+            <ExploreLoadingIndicator
+              label="Finding your location..."
+              topOffset={layout.loadingTopOffset}
+            />
+          ) : isLoadingSpots ? (
+            <ExploreLoadingIndicator topOffset={layout.loadingTopOffset} />
+          ) : null}
+
+          <ExploreActionButtons
+            isTablet={isTablet}
+            onListPress={switchToListMode}
+            onRecenterPress={recenterMap}
+          />
+        </View>
+      ) : (
+        <View
+          testID="explore-list-mode"
+          className="flex-1"
+          style={{
+            paddingBottom: isTablet ? 12 : 8,
+            paddingHorizontal: layout.horizontalInset,
+            paddingTop: isTablet ? 20 : 8,
+          }}
+        >
+          <View
+            style={{
+              alignSelf: 'center',
+              maxWidth: layout.listContentMaxWidth,
+              width: '100%',
+            }}
+          >
+            <View className="flex-row items-center justify-between">
+              <Text
+                testID="explore-title"
+                className="font-semibold"
+                style={{ color: theme.textPrimary, fontSize: layout.titleFontSize }}
+              >
+                Explore
+              </Text>
+
+              <Pressable
+                testID="explore-map-mode-button"
+                className="flex-row items-center rounded-full"
+                style={{
+                  backgroundColor: theme.accent,
+                  minHeight: isTablet ? 44 : 40,
+                  paddingHorizontal: isTablet ? 18 : 16,
+                }}
+                onPress={switchToMapMode}
+              >
+                <Feather name="map" size={isTablet ? 17 : 16} color={theme.accentText} />
+                <Text
+                  className="ml-2 font-semibold"
                   style={{
-                    borderBottomWidth: index === VEHICLE_TYPES.length - 1 ? 0 : 1,
-                    borderBottomColor: ParklyTheme.floatingSurfaceBorder,
-                    backgroundColor: selectedVehicleTypes.includes(vehicleType)
-                      ? '#082614'
-                      : 'transparent',
+                    color: theme.accentText,
+                    fontSize: isTablet ? 15 : 14,
                   }}
                 >
-                  <Text className="text-[18px] text-parkly-text-primary">{vehicleType}</Text>
-                </Pressable>
-              ))}
+                  Map
+                </Text>
+              </Pressable>
             </View>
-          )}
 
-          <ScrollView
-            testID="explore-list-scroll"
-            className="mt-4 flex-1"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 28 }}
-          >
-            {listItems.map((item) => (
-              <ExploreParkingListCard
-                key={item.spot.id}
-                testID={`explore-list-card-${item.spot.id}`}
-                distanceMiles={item.distanceMiles}
-                spot={item.spot}
-              />
-            ))}
-
-            {!isLoadingSpots && listItems.length === 0 && (
+            <View style={{ marginTop: isTablet ? 20 : 16 }}>
               <View
-                testID="explore-empty-state"
-                className="rounded-2xl border px-5 py-7"
                 style={{
-                  borderColor: ParklyTheme.inputBorder,
-                  backgroundColor: ParklyTheme.inputBackground,
+                  alignItems: layout.isTwoColumnList ? 'center' : undefined,
+                  flexDirection: layout.isTwoColumnList ? 'row' : 'column',
                 }}
               >
-                <Text className="text-center text-[15px] text-parkly-text-secondary">
-                  No parking spots match the current filters.
-                </Text>
-              </View>
-            )}
-          </ScrollView>
+                <View
+                  className="flex-row items-center rounded-full border px-4"
+                  style={{
+                    backgroundColor: theme.inputBackground,
+                    borderColor: theme.inputBorder,
+                    flex: layout.isTwoColumnList ? 1 : undefined,
+                    minHeight: isTablet ? 56 : 50,
+                  }}
+                >
+                  <Feather name="search" size={20} color={theme.textSecondary} />
+                  <TextInput
+                    testID="explore-search-input"
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    onFocus={handleSearchFocus}
+                    onSubmitEditing={handleSearchInputSubmit}
+                    className="ml-3 flex-1 py-3"
+                    style={{
+                      color: theme.textPrimary,
+                      fontSize: isTablet ? 16 : 15,
+                      lineHeight: isTablet ? 22 : 20,
+                    }}
+                    placeholder="Search by name, address, or city"
+                    placeholderTextColor={theme.textSecondary}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="search"
+                  />
+                  <View className="ml-2">
+                    <Feather name="sliders" size={18} color={theme.textSecondary} />
+                  </View>
+                </View>
 
-          {isLoadingSpots && <ExploreLoadingIndicator />}
+                <View
+                  className="flex-row"
+                  style={{
+                    marginLeft: layout.isTwoColumnList ? 12 : 0,
+                    marginTop: layout.isTwoColumnList ? 0 : 12,
+                  }}
+                >
+                  {!isHttpParkingMode && (
+                    <Pressable
+                      testID="explore-vehicle-type-button"
+                      className="flex-row items-center rounded-full px-4"
+                      style={{
+                        backgroundColor: theme.floatingSurfaceStrong,
+                        minHeight: isTablet ? 42 : 36,
+                      }}
+                      onPress={toggleVehicleTypeMenu}
+                    >
+                      <Text
+                        className="font-medium"
+                        style={{
+                          color: theme.textPrimary,
+                          fontSize: isTablet ? 15 : 14,
+                        }}
+                      >
+                        {vehicleTypeLabel}
+                      </Text>
+                      <Feather
+                        name={isVehicleTypeMenuOpen ? 'chevron-up' : 'chevron-down'}
+                        size={14}
+                        color={theme.textPrimary}
+                        style={{ marginLeft: 6 }}
+                      />
+                    </Pressable>
+                  )}
+
+                  <Pressable
+                    testID="explore-price-filter-button"
+                    className="flex-row items-center rounded-full px-4"
+                    style={{
+                      backgroundColor: theme.floatingSurfaceStrong,
+                      marginLeft: !isHttpParkingMode ? 8 : 0,
+                      minHeight: isTablet ? 42 : 36,
+                    }}
+                    onPress={handlePriceSortPress}
+                  >
+                    <Text
+                      testID="explore-price-sort-label"
+                      className="font-medium"
+                      style={{
+                        color: theme.textPrimary,
+                        fontSize: isTablet ? 15 : 14,
+                      }}
+                    >
+                      {priceButtonLabel}
+                    </Text>
+                    <Feather
+                      name={priceSortIconName}
+                      size={14}
+                      color={theme.textPrimary}
+                      style={{ marginLeft: 6 }}
+                    />
+                  </Pressable>
+                </View>
+              </View>
+
+              {!isHttpParkingMode && isVehicleTypeMenuOpen && (
+                <View
+                  testID="explore-vehicle-type-menu"
+                  className="mt-3 overflow-hidden rounded-xl border"
+                  style={{
+                    backgroundColor: theme.floatingSurfaceStrong,
+                    borderColor: theme.floatingSurfaceBorder,
+                    width: isTablet ? 188 : 170,
+                  }}
+                >
+                  {VEHICLE_TYPES.map((vehicleType, index) => (
+                    <Pressable
+                      key={vehicleType}
+                      testID={`explore-vehicle-type-option-${vehicleType.toLowerCase()}`}
+                      className="justify-center px-4"
+                      onPress={() => toggleVehicleType(vehicleType)}
+                      style={{
+                        backgroundColor: selectedVehicleTypes.includes(vehicleType)
+                          ? theme.menuSelectedBackground
+                          : 'transparent',
+                        borderBottomColor: theme.floatingSurfaceBorder,
+                        borderBottomWidth: index === VEHICLE_TYPES.length - 1 ? 0 : 1,
+                        minHeight: isTablet ? 48 : 44,
+                      }}
+                    >
+                      <Text
+                        className="font-medium"
+                        style={{
+                          color: theme.textPrimary,
+                          fontSize: isTablet ? 17 : 16,
+                        }}
+                      >
+                        {vehicleType}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            <ScrollView
+              testID="explore-list-scroll"
+              className="mt-4 flex-1"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: isTablet ? 36 : 28 }}
+            >
+              <View
+                testID="explore-list-results"
+                style={
+                  layout.isTwoColumnList
+                    ? {
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                      }
+                    : undefined
+                }
+              >
+                {listItems.map((item) => (
+                  <ExploreParkingListCard
+                    key={item.spot.id}
+                    testID={`explore-list-card-${item.spot.id}`}
+                    distanceMiles={item.distanceMiles}
+                    isTablet={isTablet}
+                    spot={item.spot}
+                    width={layout.listCardWidth}
+                  />
+                ))}
+              </View>
+
+              {!isLoadingSpots && listItems.length === 0 && (
+                <View
+                  testID="explore-empty-state"
+                  className="rounded-2xl border px-5 py-7"
+                  style={{
+                    backgroundColor: theme.inputBackground,
+                    borderColor: theme.inputBorder,
+                  }}
+                >
+                  <Text className="text-center text-[15px]" style={{ color: theme.textSecondary }}>
+                    No parking spots match the current filters.
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+
+          {isLoadingSpots && <ExploreLoadingIndicator topOffset={layout.loadingTopOffset} />}
         </View>
       )}
     </SafeAreaView>

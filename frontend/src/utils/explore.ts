@@ -1,6 +1,6 @@
 import type { Region } from 'react-native-maps';
 
-import { INITIAL_COORDINATE } from '@/constants/explore';
+import { DEFAULT_EXPLORE_REGION_DELTA, INITIAL_COORDINATE } from '@/constants/explore';
 import type { ExploreParkingItem } from '@/services/parking';
 import type { Coordinate } from '@/utils/geo';
 import { distanceMeters } from '@/utils/geo';
@@ -13,21 +13,27 @@ export function toCoordinate(item: { latitude: number; longitude: number }): Coo
   return { latitude: item.latitude, longitude: item.longitude };
 }
 
-export function regionFromParking(item: ExploreParkingItem): Region {
+export function regionFromParking(
+  item: ExploreParkingItem,
+  regionDelta = DEFAULT_EXPLORE_REGION_DELTA,
+): Region {
   return {
     latitude: item.latitude,
     longitude: item.longitude,
-    latitudeDelta: 0.012,
-    longitudeDelta: 0.012,
+    latitudeDelta: regionDelta,
+    longitudeDelta: regionDelta,
   };
 }
 
-export function regionFromCoordinate(coordinate: Coordinate): Region {
+export function regionFromCoordinate(
+  coordinate: Coordinate,
+  regionDelta = DEFAULT_EXPLORE_REGION_DELTA,
+): Region {
   return {
     latitude: coordinate.latitude,
     longitude: coordinate.longitude,
-    latitudeDelta: 0.012,
-    longitudeDelta: 0.012,
+    latitudeDelta: regionDelta,
+    longitudeDelta: regionDelta,
   };
 }
 
