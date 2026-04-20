@@ -1,0 +1,3 @@
+-- PostgreSQL does not support removing enum values directly.
+-- To roll back, recreate the type without 'electric_vehicle' and migrate existing rows.
+-- Manual steps required if any rows use spot_type = 'electric_vehicle'.
