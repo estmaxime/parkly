@@ -62,17 +62,20 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	if err != nil {
 		return badRequest(c, logging, err, "invalid parking_id")
 	}
-	userID, err := uuid.Parse(req.UserID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user_id")
-	}
+
 	startTime, err := time.Parse(time.DateTime, req.StartTime)
 	if err != nil {
 		return badRequest(c, logging, err, "invalid start_time, expected in format '2006-01-02 15:04:05'")
 	}
+
 	endTime, err := time.Parse(time.DateTime, req.EndTime)
 	if err != nil {
 		return badRequest(c, logging, err, "invalid end_time, expected in format '2006-01-02 15:04:05")
+	}
+
+	userID, err := uuid.Parse(req.UserID)
+	if err != nil {
+		return badRequest(c, logging, err, "invalid user_id")
 	}
 
 	booking, err := h.service.CreateBooking(c.Request().Context(), parkingID, userID, startTime, endTime, req.TotalPrice)

@@ -298,6 +298,73 @@ func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	return c.Stream(http.StatusOK, contentType, body)
 }
 
+// BulkUploadParkingPhotos godoc
+//
+//	@Summary		Bulk upload parking photos
+//	@Description	Uploads multiple photos at once for a parking listing. Files are provided as multipart/form-data under the "images" field.
+//	@Tags			Parking Photos
+//	@Accept			multipart/form-data
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
+//	@Param			images		formData	file					true	"Image files (jpg, jpeg, png, webp) — repeat field for multiple files"
+//	@Success		201			{object}	response.Response		"Photos uploaded"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
+//	@Failure		422			{object}	response.APIErrorResponse	"Photo limit exceeded"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parkings/{parking_id}/photos/bulk [post]
+func (h *ParkingPhotoHandler) BulkUploadParkingPhotos(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "BulkUploadParkingPhotos")
+
+	var req request.BulkAddParkingPhotos
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid parking_id")
+	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+
+	if err := c.Request().ParseMultipartForm(32 << 20); err != nil {
+		return badRequest(c, logging, err, "failed to parse multipart form")
+	}
+
+	fileHeaders := c.Request().MultipartForm.File["images"]
+	if len(fileHeaders) == 0 {
+		return badRequest(c, logging, fmt.Errorf("no images provided"), "at least one image is required")
+	}
+
+	inputs := make([]appdto.PhotoUploadInput, 0, len(fileHeaders))
+	closers := make([]io.Closer, 0, len(fileHeaders))
+	defer func() {
+		for _, cl := range closers {
+			_ = cl.Close()
+		}
+	}()
+
+	for _, fh := range fileHeaders {
+		src, err := fh.Open()
+		if err != nil {
+			return badRequest(c, logging, err, "failed to open uploaded file")
+		}
+		closers = append(closers, src)
+
+		ct := fh.Header.Get("Content-Type")
+		if ct == "" {
+			return badRequest(c, logging, fmt.Errorf("missing content-type for %s", fh.Filename), "each file must include a Content-Type header")
+		}
+		inputs = append(inputs, appdto.PhotoUploadInput{ContentType: ct, Body: src})
+	}
+
+	photos, err := h.service.BulkUploadPhotos(c.Request().Context(), parkingID, inputs)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+	logging.Info("parking photos bulk uploaded", zap.String("parking_id", parkingID.String()), zap.Int("count", len(photos)))
+	return c.JSON(http.StatusCreated, response.NewOkResponse("parking photos uploaded", response.ParkingPhotosFromEntities(photos)))
+}
+
 func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ReorderParkingPhotos")
 

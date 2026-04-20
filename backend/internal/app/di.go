@@ -408,6 +408,7 @@ func (d *diContainer) ConversationService(ctx context.Context) *application.Conv
 		d.convService = application.NewConversationService(
 			d.ConversationRepo(ctx),
 			d.ConversationCache(),
+			d.UserRepo(ctx),
 		)
 	}
 

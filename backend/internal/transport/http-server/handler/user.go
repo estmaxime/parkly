@@ -19,8 +19,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// TODO: limit the max size of photo
-
 type UserService interface {
 	Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*appdto.AuthResult, error)
 	Login(ctx context.Context, email, password, deviceID string) (*appdto.AuthResult, error)
