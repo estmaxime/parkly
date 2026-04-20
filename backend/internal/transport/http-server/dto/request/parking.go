@@ -53,6 +53,7 @@ type ExploreParkings struct {
 	PriceMin    *float64 `query:"price_min"    validate:"omitempty,gt=0"`
 	PriceMax    *float64 `query:"price_max"    validate:"omitempty,gt=0"`
 	SortBy      *string  `query:"sort_by"      validate:"omitempty,oneof=price rating distance created_at"`
+	Desc        *bool    `query:"desc"         validate:"omitempty"`
 	Limit       *uint64  `query:"limit"        validate:"omitempty,gte=1"`
 	Offset      *uint64  `query:"offset"       validate:"omitempty,gte=0"`
 
@@ -129,6 +130,10 @@ func (ep ExploreParkings) ToApplicationFilter() (*dto.ExploreParkingFilter, uint
 
 	if ep.SortBy != nil {
 		filter.SortBy = *ep.SortBy
+	}
+
+	if ep.Desc != nil {
+		filter.Desc = *ep.Desc
 	}
 
 	if ep.StartTime != nil && ep.EndTime != nil {
