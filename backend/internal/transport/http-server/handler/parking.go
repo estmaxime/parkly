@@ -40,20 +40,23 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 // ListExploreParking godoc
 //
 //	@Summary		Explore parkings
-//	@Description	Returns public parking listings filtered by location, vehicle type, spot type, price range and sort order.
+//	@Description	Returns public parking listings filtered by location, vehicle type, spot type, price range and sort order. Optionally filters by availability during a specified time window.
 //	@Tags			Parkings
 //	@Produce		json
-//	@Param			lat				query		number	true	"Latitude (-90 to 90)"
-//	@Param			lng				query		number	true	"Longitude (-180 to 180)"
+//	@Param			latitude		query		number	true	"Latitude (-90 to 90)"
+//	@Param			longitude		query		number	true	"Longitude (-180 to 180)"
 //	@Param			radius_m		query		number	false	"Search radius in metres (> 0)"
 //	@Param			query			query		string	false	"Free-text search query (max 255)"
 //	@Param			vehicle_type	query		string	false	"Max vehicle size (compact | suv | van)"
 //	@Param			spot_type		query		string	false	"Spot type (driveway | garage | street)"
-//	@Param			price_min		query		number	false	"Minimum price (> 0)"
-//	@Param			price_max		query		number	false	"Maximum price (> 0)"
+//	@Param			price_min		query		number	false	"Minimum hourly price (> 0)"
+//	@Param			price_max		query		number	false	"Maximum hourly price (> 0)"
 //	@Param			sort_by			query		string	false	"Sort field (price | rating | distance | created_at)"
-//	@Param			limit			query		integer	false	"Page size (>= 1, default 20)"
-//	@Param			offset			query		integer	false	"Page offset (>= 0)"
+//	@Param			desc			query		boolean	false	"Sort in descending order (default ascending)"
+//	@Param			start_time		query		string	false	"Booking window start (RFC3339). Both start_time and end_time required for availability filtering."
+//	@Param			end_time		query		string	false	"Booking window end (RFC3339). Both start_time and end_time required for availability filtering."
+//	@Param			limit			query		integer	false	"Page size (>= 1, default 50)"
+//	@Param			offset			query		integer	false	"Page offset (>= 0, default 0)"
 //	@Success		200				{object}	response.Response		"Explore parkings list"
 //	@Failure		400				{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		500				{object}	response.APIErrorResponse	"Internal server error"
