@@ -15,9 +15,10 @@ const (
 type SpotType string
 
 const (
-	SpotTypeDriveway SpotType = "driveway"
-	SpotTypeGarage   SpotType = "garage"
-	SpotTypeStreet   SpotType = "street"
+	SpotTypeDriveway        SpotType = "driveway"
+	SpotTypeGarage          SpotType = "garage"
+	SpotTypeStreet          SpotType = "street"
+	SpotTypeElectricVehicle SpotType = "electric_vehicle"
 )
 
 type VehicleSize string
@@ -89,6 +90,8 @@ func NewSpotTypeFromString(s string) (SpotType, error) {
 		return SpotTypeGarage, nil
 	case string(SpotTypeStreet):
 		return SpotTypeStreet, nil
+	case string(SpotTypeElectricVehicle):
+		return SpotTypeElectricVehicle, nil
 	default:
 		return "", errs.ErrInvalidParkingSpotType
 	}

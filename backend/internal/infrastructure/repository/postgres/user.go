@@ -50,7 +50,7 @@ func (u *UserRepository) Create(ctx context.Context, user *entity.User) (uuid.UU
 		if postgres.UniqueConstraintViolation(err) {
 			return uuid.Nil, errs.ErrEmailAlreadyExists
 		}
-		if translated := errs.TranslatePG(err); translated != err {
+		if translated := errs.TranslatePG(err); errors.Is(err, translated) {
 			return uuid.Nil, translated
 		}
 		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
@@ -256,6 +256,36 @@ func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 		}
 	}()
 
+	lastAvatarQuery, lastAvatarArgs, err := u.db.Builder.
+		Select("p.id").
+		From(userTable).
+		InnerJoin(photoTable + " p ON users.photo_id = p.id").
+		Where(sq.Eq{"users.id": userID.UUID()}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build last avatar query: %w", op, err)
+	}
+
+	var lastAvatarID string
+	err = tx.QueryRow(ctx, lastAvatarQuery, lastAvatarArgs...).Scan(&lastAvatarID)
+	if err == nil && lastAvatarID != "" {
+		deleteQuery, deleteArgs, err := u.db.Builder.
+			Update(photoTable).
+			Set(deletedAtColumn, time.Now()).
+			Where(sq.Eq{"id": lastAvatarID}).
+			ToSql()
+		if err != nil {
+			return fmt.Errorf("%s: build delete old avatar query: %w", op, err)
+		}
+
+		_, err = tx.Exec(ctx, deleteQuery, deleteArgs...)
+		if err != nil {
+			return fmt.Errorf("%s: execute delete old avatar query: %w", op, err)
+		}
+	} else if err != nil && !postgres.NoRowsFound(err) {
+		return fmt.Errorf("%s: query last avatar: %w", op, err)
+	}
+
 	photoQuery, photoArgs, err := u.db.Builder.
 		Insert(photoTable).
 		Columns(idColumn, storageKeyColumn, contentTypeColumn, createdAtColumn).
@@ -267,13 +297,13 @@ func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 
 	_, err = tx.Exec(ctx, photoQuery, photoArgs...)
 	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
+		return fmt.Errorf("%s: execute photo creation query: %w", op, err)
 	}
 
 	userQuery, userArgs, err := u.db.Builder.
 		Update(userTable).
 		Set(photoIDColumn, photo.ID).
-		Set(updatedAtColumn, time.Now()).
+		Set(updatedAtColumn, time.Now().UTC()).
 		Where(sq.Eq{"id": userID.UUID()}).
 		ToSql()
 	if err != nil {
@@ -282,7 +312,7 @@ func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID,
 
 	tag, err := tx.Exec(ctx, userQuery, userArgs...)
 	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
+		return fmt.Errorf("%s: execute user photo update query: %w", op, err)
 	}
 
 	if tag.RowsAffected() == 0 {

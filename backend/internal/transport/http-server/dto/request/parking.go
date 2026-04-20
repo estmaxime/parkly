@@ -15,7 +15,7 @@ type CreateParking struct {
 	Latitude    float64 `json:"latitude"    validate:"required,gte=-90,lte=90"`
 	Longitude   float64 `json:"longitude"   validate:"required,gte=-180,lte=180"`
 
-	SpotType       string `json:"spot_type"        validate:"required,oneof=driveway garage street"`
+	SpotType       string `json:"spot_type"        validate:"required,oneof=driveway garage street electric_vehicle"`
 	MaxVehicleSize string `json:"max_vehicle_size" validate:"required,oneof=compact suv van"`
 
 	HourlyRate                  *float64 `json:"hourly_rate"                    validate:"required_without=DailyRate,omitempty,gt=0"`
@@ -49,7 +49,7 @@ type ExploreParkings struct {
 	Query       *string  `query:"query"        validate:"omitempty,max=255"`
 	RadiusM     *float64 `query:"radius_m"     validate:"omitempty,gt=0"`
 	VehicleType *string  `query:"vehicle_type" validate:"omitempty,oneof=compact suv van"`
-	SpotType    *string  `query:"spot_type"    validate:"omitempty,oneof=driveway garage street"`
+	SpotType    *string  `query:"spot_type"    validate:"omitempty,oneof=driveway garage street electric_vehicle"`
 	PriceMin    *float64 `query:"price_min"    validate:"omitempty,gt=0"`
 	PriceMax    *float64 `query:"price_max"    validate:"omitempty,gt=0"`
 	SortBy      *string  `query:"sort_by"      validate:"omitempty,oneof=price rating distance created_at"`
@@ -73,7 +73,7 @@ type UpdateParkingDetails struct {
 	ParkingID      string  `param:"parking_id"      validate:"required,uuid"`
 	Title          *string `json:"title"            validate:"omitempty,min=1,max=120"`
 	Description    *string `json:"description"      validate:"omitempty,max=2000"`
-	SpotType       *string `json:"spot_type"        validate:"omitempty,oneof=driveway garage street"`
+	SpotType       *string `json:"spot_type"        validate:"omitempty,oneof=driveway garage street electric_vehicle"`
 	MaxVehicleSize *string `json:"max_vehicle_size" validate:"omitempty,oneof=compact suv van"`
 }
 

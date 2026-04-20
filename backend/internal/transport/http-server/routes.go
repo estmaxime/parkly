@@ -51,6 +51,7 @@ type ParkingHandler interface {
 
 type ParkingPhotoHandler interface {
 	AddParkingPhoto(c echo.Context) error
+	BulkUploadParkingPhotos(c echo.Context) error
 	CreateParkingPhotoUploadURL(c echo.Context) error
 	ConfirmParkingPhotoUpload(c echo.Context) error
 	GetParkingPhotoDownloadURL(c echo.Context) error
@@ -285,6 +286,7 @@ func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	g := api.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
 
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
+	g.POST("/bulk", r.parkingPhotoHandler.BulkUploadParkingPhotos)
 	g.POST("/upload-url", r.parkingPhotoHandler.CreateParkingPhotoUploadURL)
 	g.POST("/confirm", r.parkingPhotoHandler.ConfirmParkingPhotoUpload)
 	g.PATCH("", r.parkingPhotoHandler.UpdateParkingPhoto)

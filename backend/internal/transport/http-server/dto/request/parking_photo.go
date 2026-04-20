@@ -35,3 +35,7 @@ type ReorderParkingPhotos struct {
 	ParkingID string   `param:"parking_id" validate:"required,uuid"`
 	PhotoIDs  []string `json:"photo_ids"   validate:"required,min=1,max=10,dive,uuid"`
 }
+
+type BulkAddParkingPhotos struct {
+	ParkingID string `param:"parking_id" validate:"required,uuid"`
+}
