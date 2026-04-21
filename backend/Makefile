@@ -137,10 +137,6 @@ swagger-docx: ## build endpoint-only Word docs from downloaded OpenAPI spec into
 	pandoc $(DOCS_MARKDOWN_FILE) -o $(DOCS_WORD_FILE) --toc --toc-depth=2
 	@echo "Saved Word documentation to $(DOCS_WORD_FILE)"
 
-# [Optional] mock generation via go generate
-generate_mocks:
-	go generate -x `go list ./... | grep - v wire`
-
 all-web: ## runs setup, quality checks and builds for web server application
 	make check-quality
 	make test

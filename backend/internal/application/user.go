@@ -460,7 +460,7 @@ func (s *UserService) DownloadAvatarFile(ctx context.Context, id uuid.UUID) (io.
 		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: open downloaded file", op), err)
 	}
 
-	return &tempFileCloser{File: f, path: tmp.Name()}, photo.ContentType, nil
+	return f, photo.ContentType, nil
 }
 
 // DownloadAvatarURL returns a short-lived presigned URL for the user's avatar.
@@ -481,17 +481,6 @@ func (s *UserService) DownloadAvatarURL(ctx context.Context, id uuid.UUID) (stri
 	}
 
 	return url, nil
-}
-
-// tempFileCloser wraps *os.File and deletes the underlying file on Close.
-type tempFileCloser struct {
-	*os.File
-	path string
-}
-
-func (t *tempFileCloser) Close() error {
-	defer os.Remove(t.path)
-	return t.File.Close()
 }
 
 func (s *UserService) issueAuthResult(ctx context.Context, userID uuid.UUID, role entity.UserRole, deviceID string) (*dto.AuthResult, error) {
