@@ -1,5 +1,10 @@
-import { MOCK_DELAY_MS, MOCK_EXPLORE_ITEMS } from './constants';
-import type { ExploreParkingItem, ParkingRepository, SearchParkingSpotsParams } from './types';
+import { MOCK_DELAY_MS, MOCK_EXPLORE_ITEMS, MOCK_PARKING_DETAILS } from './constants';
+import type {
+  ExploreParkingItem,
+  ParkingRepository,
+  ParkingSpotDetail,
+  SearchParkingSpotsParams,
+} from './types';
 import { filterParkingSpotsByDistance } from './utils';
 
 function delay(ms: number): Promise<void> {
@@ -32,5 +37,16 @@ export class MockParkingRepository implements ParkingRepository {
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     await delay(MOCK_DELAY_MS);
     return filterIfCenterProvided(MOCK_EXPLORE_ITEMS, params);
+  }
+
+  async getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
+    await delay(MOCK_DELAY_MS);
+
+    const detail = MOCK_PARKING_DETAILS.find((item) => item.id === parkingId);
+    if (!detail) {
+      throw new Error('Parking spot not found');
+    }
+
+    return detail;
   }
 }
