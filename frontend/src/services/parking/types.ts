@@ -13,6 +13,49 @@ export interface ExploreParkingItem {
   coverPhotoId: string | null;
 }
 
+export type ParkingFeatureKind =
+  | 'camera'
+  | 'sun'
+  | 'shield'
+  | 'car'
+  | 'key'
+  | 'phone'
+  | 'moon'
+  | 'home';
+
+export interface ParkingFeature {
+  id: string;
+  label: string;
+  kind: ParkingFeatureKind;
+}
+
+export interface ParkingSpotOwner {
+  id: string | null;
+  name: string;
+  avatarUrl: string | null;
+  isOnline: boolean;
+  statusLabel: string;
+}
+
+export interface ParkingSpotDetail {
+  id: string;
+  title: string;
+  addressShort: string;
+  addressFull: string;
+  description: string;
+  latitude: number;
+  longitude: number;
+  priceFrom: number;
+  pricingMode: string;
+  ratingAvg: number;
+  ratingCount: number;
+  distanceMeters: number;
+  photoUrls: string[];
+  owner: ParkingSpotOwner;
+  features: ParkingFeature[];
+  availabilityLabel: string;
+}
+
 export interface SearchParkingSpotsParams {
   latitude?: number;
   longitude?: number;
@@ -23,4 +66,5 @@ export type GetParkingSpotsParams = SearchParkingSpotsParams;
 
 export interface ParkingRepository {
   searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]>;
+  getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail>;
 }

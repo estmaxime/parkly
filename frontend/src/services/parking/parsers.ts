@@ -1,4 +1,10 @@
-import type { ExploreParkingItem } from './types';
+import type {
+  ExploreParkingItem,
+  ParkingFeature,
+  ParkingFeatureKind,
+  ParkingSpotDetail,
+  ParkingSpotOwner,
+} from './types';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
@@ -28,6 +34,58 @@ function readNumber(record: Record<string, unknown>, keys: string[]): number | n
       if (Number.isFinite(parsed)) {
         return parsed;
       }
+    }
+  }
+
+  return null;
+}
+
+function readBoolean(record: Record<string, unknown>, keys: string[]): boolean | null {
+  for (const key of keys) {
+    const value = record[key];
+
+    if (typeof value === 'boolean') {
+      return value;
+    }
+
+    if (typeof value === 'number') {
+      if (value === 1) return true;
+      if (value === 0) return false;
+    }
+
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (['true', '1', 'yes', 'online'].includes(normalized)) {
+        return true;
+      }
+      if (['false', '0', 'no', 'offline'].includes(normalized)) {
+        return false;
+      }
+    }
+  }
+
+  return null;
+}
+
+function readArray(record: Record<string, unknown>, keys: string[]): unknown[] {
+  for (const key of keys) {
+    const value = record[key];
+    if (Array.isArray(value)) {
+      return value;
+    }
+  }
+
+  return [];
+}
+
+function readNestedRecord(
+  record: Record<string, unknown>,
+  keys: string[],
+): Record<string, unknown> | null {
+  for (const key of keys) {
+    const value = asRecord(record[key]);
+    if (value) {
+      return value;
     }
   }
 
@@ -96,7 +154,8 @@ function readCoordinates(record: Record<string, unknown>): {
   longitude: number | null;
 } {
   const location =
-    asRecord(record.location) ?? asRecord(record.coordinates) ?? asRecord(record.position);
+    readNestedRecord(record, ['location', 'coordinates', 'position']) ??
+    readNestedRecord(record, ['attached']);
 
   return {
     latitude:
@@ -106,6 +165,302 @@ function readCoordinates(record: Record<string, unknown>): {
       readNumber(record, ['longitude', 'lng', 'lon']) ??
       (location ? readNumber(location, ['longitude', 'lng', 'lon']) : null),
   };
+}
+
+function resolveParkingDetailRecord(payload: unknown): Record<string, unknown> | null {
+  const root = asRecord(payload);
+  if (!root) {
+    return null;
+  }
+
+  const candidates = [root.attached, root.data, root.item, root.parking, root.result, root.details];
+
+  for (const candidate of candidates) {
+    const record = asRecord(candidate);
+    if (record) {
+      return record;
+    }
+  }
+
+  return root;
+}
+
+function readAddress(record: Record<string, unknown>, short = false): string | null {
+  const addressRecord = readNestedRecord(record, ['address', 'location']);
+  const direct =
+    readString(
+      record,
+      short
+        ? ['address_short', 'addressShort', 'address_line_1', 'address', 'location']
+        : ['address_full', 'addressFull', 'address', 'location'],
+    ) ??
+    (addressRecord
+      ? readString(
+          addressRecord,
+          short
+            ? ['short', 'address_short', 'addressShort', 'line1', 'address']
+            : ['full', 'address_full', 'addressFull', 'formatted', 'address'],
+        )
+      : null);
+
+  if (direct) {
+    return direct;
+  }
+
+  if (!addressRecord) {
+    return null;
+  }
+
+  const parts = collectStrings(addressRecord, [
+    'line1',
+    'line_1',
+    'street',
+    'city',
+    'district',
+    'state',
+    'province',
+    'country',
+  ]);
+
+  if (!parts.length) {
+    return null;
+  }
+
+  return short ? parts.slice(0, 2).join(', ') : parts.join(', ');
+}
+
+function readPhotoUrls(record: Record<string, unknown>): string[] {
+  const urls = new Set<string>();
+  const direct = collectStrings(record, [
+    'cover_photo_url',
+    'coverPhotoUrl',
+    'photo_url',
+    'photoUrl',
+    'image_url',
+    'imageUrl',
+  ]);
+
+  for (const url of direct) {
+    urls.add(url);
+  }
+
+  const collections = [
+    ...readArray(record, ['photos', 'images', 'media', 'gallery']),
+    ...readArray(readNestedRecord(record, ['attached']) ?? {}, ['photos', 'images']),
+  ];
+
+  for (const item of collections) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      urls.add(item.trim());
+      continue;
+    }
+
+    const photoRecord = asRecord(item);
+    if (!photoRecord) {
+      continue;
+    }
+
+    const url = readString(photoRecord, [
+      'url',
+      'src',
+      'photo_url',
+      'photoUrl',
+      'image_url',
+      'imageUrl',
+      'download_url',
+      'downloadUrl',
+    ]);
+
+    if (url) {
+      urls.add(url);
+    }
+  }
+
+  return [...urls];
+}
+
+function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
+  const ownerRecord = readNestedRecord(record, ['owner', 'host', 'user', 'owner_user']) ?? record;
+
+  const firstname = readString(ownerRecord, ['firstname', 'first_name']);
+  const lastname = readString(ownerRecord, ['lastname', 'last_name']);
+  const name =
+    readString(ownerRecord, ['name', 'full_name', 'display_name']) ??
+    [firstname, lastname].filter(Boolean).join(' ').trim() ??
+    'Parking host';
+  const isOnline =
+    readBoolean(ownerRecord, ['is_online', 'isOnline', 'online_now', 'online']) ?? false;
+  const statusLabel =
+    readString(ownerRecord, ['status_label', 'statusLabel', 'status']) ??
+    (isOnline ? 'Online now' : 'Parking host');
+
+  return {
+    id: readString(ownerRecord, ['id', 'owner_id', 'user_id']),
+    name: name || 'Parking host',
+    avatarUrl:
+      readString(ownerRecord, ['avatar_url', 'avatarUrl', 'photo_url', 'photoUrl', 'image_url']) ??
+      null,
+    isOnline,
+    statusLabel,
+  };
+}
+
+function inferFeatureKind(input: string): ParkingFeatureKind {
+  const normalized = input.toLowerCase();
+
+  if (normalized.includes('camera') || normalized.includes('cctv')) return 'camera';
+  if (normalized.includes('light') || normalized.includes('lit')) return 'sun';
+  if (normalized.includes('gate') || normalized.includes('secure')) return 'shield';
+  if (normalized.includes('code') || normalized.includes('key')) return 'key';
+  if (normalized.includes('call') || normalized.includes('phone')) return 'phone';
+  if (normalized.includes('overnight') || normalized.includes('night')) return 'moon';
+  if (
+    normalized.includes('garage') ||
+    normalized.includes('driveway') ||
+    normalized.includes('street')
+  )
+    return 'home';
+  return 'car';
+}
+
+function normalizeFeatureLabel(input: string): string {
+  const normalized = input.trim().toLowerCase();
+
+  switch (normalized) {
+    case 'cctv':
+    case 'cctv 24/7':
+    case 'camera security':
+      return 'CCTV 24/7';
+    case 'well lit':
+    case 'well_lit':
+    case 'well-lit':
+      return 'Well Lit';
+    case 'fits suv':
+    case 'fits suvs':
+    case 'suv':
+      return 'Fits SUVs';
+    case 'van':
+      return 'Fits Vans';
+    case 'compact':
+      return 'Compact Cars';
+    case 'requires entry code':
+      return 'Entry Code';
+    case 'requires call before arrival':
+      return 'Call Ahead';
+    case 'no overnight parking':
+      return 'No Overnight';
+    default:
+      return input.trim();
+  }
+}
+
+function createFeature(label: string, kind?: ParkingFeatureKind): ParkingFeature {
+  const normalizedLabel = normalizeFeatureLabel(label);
+  return {
+    id: normalizedLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    label: normalizedLabel,
+    kind: kind ?? inferFeatureKind(normalizedLabel),
+  };
+}
+
+function collectFeatureLabelsFromBooleans(record: Record<string, unknown>): ParkingFeature[] {
+  const rules = readNestedRecord(record, ['rules']);
+  const features: ParkingFeature[] = [];
+
+  const booleanMappings: {
+    keys: string[];
+    label: string;
+    kind: ParkingFeatureKind;
+    source?: Record<string, unknown> | null;
+  }[] = [
+    { keys: ['cctv', 'has_cctv', 'cctv_24_7'], label: 'CCTV 24/7', kind: 'camera' },
+    { keys: ['well_lit', 'wellLit', 'has_lighting'], label: 'Well Lit', kind: 'sun' },
+    { keys: ['gated', 'has_gate', 'is_gated'], label: 'Gated', kind: 'shield' },
+    { keys: ['paved', 'is_paved'], label: 'Paved', kind: 'car' },
+    {
+      keys: ['requires_entry_code', 'requiresEntryCode'],
+      label: 'Entry Code',
+      kind: 'key',
+      source: rules,
+    },
+    {
+      keys: ['requires_call_before_arrival', 'requiresCallBeforeArrival'],
+      label: 'Call Ahead',
+      kind: 'phone',
+      source: rules,
+    },
+    {
+      keys: ['no_overnight_parking', 'noOvernightParking'],
+      label: 'No Overnight',
+      kind: 'moon',
+      source: rules,
+    },
+  ];
+
+  for (const mapping of booleanMappings) {
+    const source = mapping.source ?? record;
+    if (source && readBoolean(source, mapping.keys)) {
+      features.push(createFeature(mapping.label, mapping.kind));
+    }
+  }
+
+  return features;
+}
+
+function collectFeatureLabels(record: Record<string, unknown>): ParkingFeature[] {
+  const deduped = new Map<string, ParkingFeature>();
+  const amenities = [
+    ...readArray(record, ['amenities', 'features', 'highlights']),
+    ...readArray(readNestedRecord(record, ['attached']) ?? {}, ['amenities', 'features']),
+  ];
+
+  for (const item of amenities) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      const feature = createFeature(item);
+      deduped.set(feature.id, feature);
+      continue;
+    }
+
+    const amenityRecord = asRecord(item);
+    if (!amenityRecord) {
+      continue;
+    }
+
+    const label = readString(amenityRecord, ['label', 'title', 'name', 'slug', 'type']);
+    if (!label) {
+      continue;
+    }
+
+    const feature = createFeature(label);
+    deduped.set(feature.id, feature);
+  }
+
+  for (const feature of collectFeatureLabelsFromBooleans(record)) {
+    deduped.set(feature.id, feature);
+  }
+
+  const spotType = readString(record, ['spot_type', 'spotType']);
+  if (spotType) {
+    const label = spotType.charAt(0).toUpperCase() + spotType.slice(1);
+    const feature = createFeature(label, 'home');
+    deduped.set(feature.id, feature);
+  }
+
+  const maxVehicleSize = readString(record, ['max_vehicle_size', 'maxVehicleSize']);
+  if (maxVehicleSize) {
+    const vehicleLabel =
+      maxVehicleSize === 'compact'
+        ? 'Compact Cars'
+        : maxVehicleSize === 'suv'
+          ? 'Fits SUVs'
+          : maxVehicleSize === 'van'
+            ? 'Fits Vans'
+            : maxVehicleSize;
+    const feature = createFeature(vehicleLabel, 'car');
+    deduped.set(feature.id, feature);
+  }
+
+  return [...deduped.values()].slice(0, 4);
 }
 
 export function parseParkingRecord(value: unknown, fallbackId?: string): ExploreParkingItem | null {
@@ -120,6 +475,7 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
     (numericId != null ? String(numericId) : (fallbackId ?? null));
   const title = readString(record, ['title', 'name']) ?? 'Parking spot';
   const addressShort =
+    readAddress(record, true) ??
     readString(record, ['address_short', 'addressShort', 'address', 'location']) ??
     'Address unavailable';
   const { latitude, longitude } = readCoordinates(record);
@@ -130,7 +486,9 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
   const ratingCount =
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
   const distanceMeters = readNumber(record, ['distance_meters', 'distance']) ?? 0;
-  const coverPhotoId = readString(record, ['cover_photo_id', 'coverPhotoId']) ?? null;
+  const coverPhotoId =
+    readString(record, ['cover_photo_id', 'coverPhotoId', 'cover_photo_url', 'coverPhotoUrl']) ??
+    null;
   const searchText = buildSearchText(record, title, addressShort);
 
   if (!id || latitude == null || longitude == null) {
@@ -175,4 +533,56 @@ export function parseParkingItems(payload: unknown): ExploreParkingItem[] {
   return items
     .map((item) => parseParkingRecord(item))
     .filter((item): item is ExploreParkingItem => item != null);
+}
+
+export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | null {
+  const record = resolveParkingDetailRecord(payload);
+  if (!record) {
+    return null;
+  }
+
+  const numericId = readNumber(record, ['id', 'ID']);
+  const id = readString(record, ['id', 'ID']) ?? (numericId != null ? String(numericId) : null);
+  const title = readString(record, ['title', 'name']) ?? 'Parking spot';
+  const addressShort = readAddress(record, true) ?? 'Address unavailable';
+  const addressFull = readAddress(record) ?? addressShort;
+  const description =
+    readString(record, ['description', 'details', 'summary']) ??
+    'Host will share access details after booking.';
+  const { latitude, longitude } = readCoordinates(record);
+  const priceFrom =
+    readNumber(record, ['price_from', 'hourly_rate', 'price_per_hour', 'price']) ?? 0;
+  const pricingMode = readString(record, ['pricing_mode', 'pricingMode']) ?? 'per_hour';
+  const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
+  const ratingCount =
+    readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
+  const distanceMeters = readNumber(record, ['distance_meters', 'distance']) ?? 0;
+  const photoUrls = readPhotoUrls(record);
+  const features = collectFeatureLabels(record);
+  const owner = buildOwner(record);
+  const availabilityLabel =
+    readString(record, ['availability_label', 'availabilityLabel', 'status']) ?? 'Available Now';
+
+  if (!id || latitude == null || longitude == null) {
+    return null;
+  }
+
+  return {
+    id,
+    title,
+    addressShort,
+    addressFull,
+    description,
+    latitude,
+    longitude,
+    priceFrom,
+    pricingMode,
+    ratingAvg,
+    ratingCount,
+    distanceMeters,
+    photoUrls,
+    owner,
+    features,
+    availabilityLabel,
+  };
 }
