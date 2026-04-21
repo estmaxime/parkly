@@ -214,7 +214,7 @@ func (s *ParkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uui
 		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: open downloaded file", op), err)
 	}
 
-	return &tempFileCloser{File: f, path: tmpName}, pp.Photo.ContentType, nil
+	return f, pp.Photo.ContentType, nil
 }
 
 // DownloadPhotoURL returns a short-lived presigned GET URL for a parking photo.
@@ -504,7 +504,7 @@ func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 					SortOrder:   pp.SortOrder,
 					IsCover:     pp.IsCover,
 					ContentType: pp.Photo.ContentType,
-					Body:        &tempFileCloser{File: f, path: tmpName},
+					Body:        f,
 				},
 			}
 		}(i, pp)

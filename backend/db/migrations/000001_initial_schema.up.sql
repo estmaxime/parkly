@@ -7,7 +7,7 @@ create extension if not exists "btree_gist";
 -- enums
 create type user_role as enum ('admin', 'parking_owner', 'normal_user');
 create type message_status as enum ('sent', 'delivered', 'read');
-create type spot_type as enum ('driveway', 'garage', 'street');
+create type spot_type as enum ('driveway', 'garage', 'street', 'electric_vehicle');
 create type vehicle_size as enum ('compact', 'suv', 'van');
 create type booking_status as enum ('pending', 'active', 'completed', 'cancelled');
 
