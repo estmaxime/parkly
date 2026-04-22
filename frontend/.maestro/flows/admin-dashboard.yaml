@@ -1,0 +1,87 @@
+# Flow: Admin Dashboard
+# Covers: admin login, admin-only tab visibility, dashboard metrics, profile navigation
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_ADMIN_EMAIL: ${MOCK_ADMIN_EMAIL || "admin@parkly.app"}
+  MOCK_ADMIN_PASSWORD: ${MOCK_ADMIN_PASSWORD || "admin12345"}
+tags:
+  - smoke
+  - admin
+
+---
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_ADMIN_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_ADMIN_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'admin-screen'
+    timeout: 30000
+
+- assertVisible:
+    id: 'admin-screen'
+- assertVisible:
+    id: 'tab-admin'
+- assertVisible:
+    id: 'tab-profile'
+- assertNotVisible:
+    id: 'tab-explore'
+- assertNotVisible:
+    id: 'tab-bookings'
+- assertNotVisible:
+    id: 'tab-inbox'
+- assertVisible: 'Admin Dashboard'
+
+- extendedWaitUntil:
+    visible: '1,240'
+    timeout: 15000
+- assertVisible: '1,240'
+- assertVisible: '3,510'
+- assertVisible:
+    id: 'admin-stat-users'
+- assertVisible:
+    id: 'admin-stat-spots'
+- assertVisible:
+    id: 'admin-manage-parkings'
+- assertVisible:
+    id: 'admin-manage-users'
+
+- tapOn:
+    id: 'tab-profile'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'profile-screen'
+- assertVisible:
+    id: 'profile-placeholder'
+
+- tapOn:
+    id: 'tab-admin'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'admin-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'admin-screen'
