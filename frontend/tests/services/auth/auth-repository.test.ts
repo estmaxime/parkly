@@ -1,4 +1,5 @@
 import { _resetAuthRepository, getAuthRepository } from '@/services/auth';
+import { MOCK_ADMIN_PASSWORD } from '@/services/auth/constants';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
 
 const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
@@ -132,6 +133,15 @@ describe('MockAuthRepository', () => {
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('test@parkly.app');
+  });
+
+  it('resolves for the mock admin with admin credentials', async () => {
+    const promise = repo.signIn({ email: 'admin@parkly.app', password: MOCK_ADMIN_PASSWORD });
+    await jest.runAllTimersAsync();
+    const session = await promise;
+    expect(session.accessToken).toBe('mock-admin-access-token');
+    expect(session.user.email).toBe('admin@parkly.app');
+    expect(session.user.role).toBe('admin');
   });
 
   it('registers a new user when signUp input is valid', async () => {

@@ -5,7 +5,7 @@ env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
   EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
   MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
-  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
 tags:
   - smoke
   - navigation
@@ -84,22 +84,43 @@ tags:
 - assertVisible:
     id: 'bookings-placeholder'
 
+# Navigate to Inbox tab
+- tapOn:
+    id: 'tab-inbox'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'inbox-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'inbox-screen'
+- assertVisible:
+    id: 'inbox-placeholder'
+
+# Navigate to Profile tab
+- tapOn:
+    id: 'tab-profile'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'profile-screen'
+- assertVisible:
+    id: 'profile-placeholder'
+
 # Navigate back to Explore tab
 - tapOn:
     id: 'tab-explore'
 - waitForAnimationToEnd
 
 # Verify Explore screen is back
-- assertVisible:
-    id: 'explore-screen'
-
-# Navigate to Bookings again to confirm stability
-- tapOn:
-    id: 'tab-bookings'
-- waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'bookings-screen'
+      id: 'explore-screen'
     timeout: 10000
 - assertVisible:
-    id: 'bookings-screen'
+    id: 'explore-screen'

@@ -5,11 +5,14 @@ import { Platform } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { ParklyTheme } from '@/constants/theme';
+import { useAppSelector } from '@/store/hooks';
 
 export default function TabLayout() {
+  const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
+
   return (
     <Tabs
-      initialRouteName="explore"
+      initialRouteName={isAdmin ? 'admin' : 'explore'}
       screenOptions={{
         tabBarActiveTintColor: ParklyTheme.accent,
         tabBarInactiveTintColor: ParklyTheme.tabBarInactive,
@@ -31,8 +34,20 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
+        name="admin"
+        options={{
+          href: isAdmin ? undefined : null,
+          title: 'Admin',
+          tabBarButtonTestID: 'tab-admin',
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="view-dashboard-outline" size={24} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="explore"
         options={{
+          href: isAdmin ? null : undefined,
           title: 'Explore',
           tabBarButtonTestID: 'tab-explore',
           tabBarIcon: ({ color }) => (
@@ -43,6 +58,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="bookings"
         options={{
+          href: isAdmin ? null : undefined,
           title: 'Bookings',
           tabBarButtonTestID: 'tab-bookings',
           tabBarIcon: ({ color }) => (
@@ -53,6 +69,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="inbox"
         options={{
+          href: isAdmin ? null : undefined,
           title: 'Inbox',
           tabBarButtonTestID: 'tab-inbox',
           tabBarIcon: ({ color }) => (
