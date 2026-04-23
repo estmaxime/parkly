@@ -16,6 +16,9 @@ jest.mock('expo-router', () => {
 
   return {
     Redirect: ({ href }: { href: string }) => <Text testID="admin-redirect">{href}</Text>,
+    useRouter: () => ({
+      push: jest.fn(),
+    }),
   };
 });
 

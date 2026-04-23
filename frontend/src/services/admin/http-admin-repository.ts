@@ -4,7 +4,9 @@ import type { AppDispatch } from '@/store/store';
 import type {
   AdminCount,
   AdminDashboardSummary,
+  AdminParkingListing,
   AdminRepository,
+  DeleteAdminParkingListingOptions,
   GetAdminUsersSummaryParams,
 } from './types';
 
@@ -19,15 +21,19 @@ function extractMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function extractData(
-  result: { data?: AdminCount; error?: never } | { data?: AdminCount; error: unknown },
-  fallback: string,
-): AdminCount {
+function assertSuccess(result: { error?: never } | { error: unknown }, fallback: string): void {
   if ('error' in result) {
     throw new Error(extractMessage(result.error, fallback));
   }
+}
 
-  if (!result.data) {
+function extractData<T>(
+  result: { data?: T; error?: never } | { data?: T; error: unknown },
+  fallback: string,
+): T {
+  assertSuccess(result, fallback);
+
+  if (result.data == null) {
     throw new Error(fallback);
   }
 
@@ -36,6 +42,23 @@ function extractData(
 
 export class HttpAdminRepository implements AdminRepository {
   constructor(private readonly dispatch: AppDispatch) {}
+
+  async getParkingListings(): Promise<AdminParkingListing[]> {
+    const result = await this.dispatch(
+      adminApi.endpoints.getAdminParkingListings.initiate(undefined, { subscribe: false }),
+    );
+
+    return extractData(result, 'Admin parking listings fetch failed');
+  }
+
+  async deleteParkingListing(
+    id: string,
+    _options?: DeleteAdminParkingListingOptions,
+  ): Promise<void> {
+    const result = await this.dispatch(adminApi.endpoints.deleteAdminParkingListing.initiate(id));
+
+    assertSuccess(result, 'Admin parking delete failed');
+  }
 
   async getUsersCount(params?: GetAdminUsersSummaryParams): Promise<AdminCount> {
     const result = await this.dispatch(
