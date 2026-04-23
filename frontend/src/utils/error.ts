@@ -26,3 +26,7 @@ export function normalizeError(error: unknown): NormalizedError {
 
   return { message: 'An unexpected error occurred' };
 }
+
+export function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.trim().length > 0 ? error.message : fallback;
+}

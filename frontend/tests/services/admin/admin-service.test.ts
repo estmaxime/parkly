@@ -1,6 +1,8 @@
 import {
   _resetAdminRepository,
+  deleteAdminParkingListing,
   getAdminDashboardSummary,
+  getAdminParkingListings,
   getAdminParkingSummary,
   getAdminRepository,
   getAdminUsersSummary,
@@ -9,6 +11,7 @@ import { MOCK_ADMIN_PARKING_COUNT, MOCK_ADMIN_USERS_COUNT } from '@/services/adm
 import { HttpAdminRepository } from '@/services/admin/http-admin-repository';
 import { MockAdminRepository } from '@/services/admin/mock-admin-repository';
 import type { AdminCount } from '@/services/admin/types';
+import { MOCK_EXPLORE_ITEMS } from '@/services/parking/constants';
 
 const mockStoreDispatch = jest.fn();
 
@@ -97,6 +100,26 @@ describe('HttpAdminRepository — contract', () => {
     await expect(repository.getUsersCount({ role: 'admin' })).resolves.toEqual(payload);
   });
 
+  it('returns parking listings payload data', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({ data: MOCK_EXPLORE_ITEMS });
+
+    await expect(repository.getParkingListings()).resolves.toEqual(MOCK_EXPLORE_ITEMS);
+  });
+
+  it('deletes a parking listing through the admin endpoint', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({ data: undefined });
+
+    await expect(repository.deleteParkingListing('parking-1')).resolves.toBeUndefined();
+  });
+
+  it('throws with backend message when parking deletion fails', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({
+      error: { status: 404, data: { message: 'Parking not found' } },
+    });
+
+    await expect(repository.deleteParkingListing('parking-1')).rejects.toThrow('Parking not found');
+  });
+
   it('returns dashboard summary from users and parking requests', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ data: MOCK_ADMIN_USERS_COUNT });
     mockStoreDispatch.mockResolvedValueOnce({ data: MOCK_ADMIN_PARKING_COUNT });
@@ -143,6 +166,24 @@ describe('MockAdminRepository', () => {
       parkings: MOCK_ADMIN_PARKING_COUNT,
     });
   });
+
+  it('loads and deletes parking listings from mock data', async () => {
+    const listingsPromise = repository.getParkingListings();
+    await jest.runAllTimersAsync();
+    const listings = await listingsPromise;
+
+    expect(listings).toEqual(MOCK_EXPLORE_ITEMS);
+
+    const deletePromise = repository.deleteParkingListing(MOCK_EXPLORE_ITEMS[0].id);
+    await jest.runAllTimersAsync();
+    await expect(deletePromise).resolves.toBeUndefined();
+
+    const nextListingsPromise = repository.getParkingListings();
+    await jest.runAllTimersAsync();
+    const nextListings = await nextListingsPromise;
+
+    expect(nextListings.map((listing) => listing.id)).not.toContain(MOCK_EXPLORE_ITEMS[0].id);
+  });
 });
 
 describe('admin service helpers', () => {
@@ -154,12 +195,13 @@ describe('admin service helpers', () => {
     envConfig.EXPO_PUBLIC_AUTH_MODE = 'mock';
   });
 
-  it('loads user, parking, and dashboard summaries through the service facade', async () => {
+  it('loads user, parking, dashboard, and listing data through the service facade', async () => {
     jest.useFakeTimers();
 
     const usersPromise = getAdminUsersSummary();
     const parkingPromise = getAdminParkingSummary();
     const dashboardPromise = getAdminDashboardSummary();
+    const listingsPromise = getAdminParkingListings();
 
     await jest.runAllTimersAsync();
 
@@ -169,6 +211,13 @@ describe('admin service helpers', () => {
       users: MOCK_ADMIN_USERS_COUNT,
       parkings: MOCK_ADMIN_PARKING_COUNT,
     });
+    await expect(listingsPromise).resolves.toEqual(MOCK_EXPLORE_ITEMS);
+
+    const deletePromise = deleteAdminParkingListing(MOCK_EXPLORE_ITEMS[0].id, {
+      removeRelatedReservations: true,
+    });
+    await jest.runAllTimersAsync();
+    await expect(deletePromise).resolves.toBeUndefined();
 
     jest.useRealTimers();
   });

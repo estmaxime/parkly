@@ -88,11 +88,14 @@
     "prettier": "^3.8.1",
     "prettier-plugin-tailwindcss": "^0.7.2",
     "typescript": "~5.9.2",
-    "typescript-eslint": "^8.57.1"
+    "typescript-eslint": "^8.57.1",
+    "uuid": "file:vendor/uuid-cjs-compat"
   },
   "overrides": {
+    "@xmldom/xmldom": "0.8.13",
     "@tootallnate/once": "^3.0.1",
-    "undici": "6.24.1"
+    "undici": "6.24.1",
+    "uuid": "$uuid"
   },
   "jest": {
     "preset": "jest-expo",
