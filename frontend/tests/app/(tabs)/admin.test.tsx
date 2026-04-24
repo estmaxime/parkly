@@ -1,11 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Provider } from 'react-redux';
 
 import AdminScreen from '@/app/(tabs)/admin';
 import { getAdminDashboardSummary } from '@/services/admin';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
+
+const mockPush = jest.fn();
 
 jest.mock('@/services/admin', () => ({
   getAdminDashboardSummary: jest.fn(),
@@ -16,6 +18,7 @@ jest.mock('expo-router', () => {
 
   return {
     Redirect: ({ href }: { href: string }) => <Text testID="admin-redirect">{href}</Text>,
+    useRouter: () => ({ push: mockPush }),
   };
 });
 
@@ -52,6 +55,7 @@ function renderAdmin(role: 'admin' | 'normal_user' = 'admin') {
 describe('AdminScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPush.mockReset();
     (getAdminDashboardSummary as jest.Mock).mockResolvedValue({
       users: 1240,
       parkings: 3510,
@@ -73,6 +77,18 @@ describe('AdminScreen', () => {
     expect(screen.getByTestId('admin-stat-spots')).toBeTruthy();
     expect(screen.getByTestId('admin-manage-parkings')).toBeTruthy();
     expect(screen.getByTestId('admin-manage-users')).toBeTruthy();
+  });
+
+  it('opens the manage users route from the management action', async () => {
+    renderAdmin('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('1,240')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-manage-users'));
+
+    expect(mockPush).toHaveBeenCalledWith('/admin/manage-users');
   });
 
   it('redirects non-admin users away from the dashboard', () => {

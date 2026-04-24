@@ -1,0 +1,187 @@
+import { configureStore } from '@reduxjs/toolkit';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { Provider } from 'react-redux';
+
+import AdminManageUsersScreen from '@/app/admin/manage-users';
+import { type AdminUser, deleteAdminUser, getAdminUsers } from '@/services/admin';
+import { authReducer, type AuthState } from '@/store/slices/auth-slice';
+
+const mockBack = jest.fn();
+
+jest.mock('@/services/admin', () => ({
+  deleteAdminUser: jest.fn(),
+  getAdminUsers: jest.fn(),
+}));
+
+jest.mock('expo-router', () => {
+  const { Text } = jest.requireActual('react-native') as typeof import('react-native');
+
+  return {
+    Redirect: ({ href }: { href: string }) => <Text testID="admin-users-redirect">{href}</Text>,
+    useRouter: () => ({ back: mockBack }),
+  };
+});
+
+const mockUsers: AdminUser[] = [
+  {
+    avatarUrl: null,
+    email: 'alice@example.com',
+    firstname: 'Alice',
+    id: 'user-alice',
+    lastname: 'Johnson',
+    role: 'normal_user',
+  },
+  {
+    avatarUrl: null,
+    email: 'bob.parking@test.co',
+    firstname: 'Bob',
+    id: 'user-bob',
+    lastname: 'Smith',
+    role: 'parking_owner',
+  },
+];
+
+function renderManageUsers(role: 'admin' | 'normal_user' = 'admin') {
+  const preloadedState: { auth: AuthState } = {
+    auth: {
+      status: 'authenticated',
+      user: {
+        id: 'user-1',
+        email: 'user@parkly.app',
+        firstname: 'Test',
+        lastname: 'User',
+        role,
+      },
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      error: null,
+      isHydrated: true,
+    },
+  };
+
+  const store = configureStore({
+    reducer: { auth: authReducer },
+    preloadedState,
+  });
+
+  return render(
+    <Provider store={store}>
+      <AdminManageUsersScreen />
+    </Provider>,
+  );
+}
+
+describe('AdminManageUsersScreen', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBack.mockReset();
+    (getAdminUsers as jest.Mock).mockResolvedValue(mockUsers);
+    (deleteAdminUser as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('renders users from the admin users endpoint', async () => {
+    renderManageUsers('admin');
+
+    expect(screen.getByTestId('admin-manage-users-screen')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search users...')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+      expect(screen.getByText('bob.parking@test.co')).toBeTruthy();
+    });
+
+    expect(getAdminUsers).toHaveBeenCalledWith({ limit: 50, offset: 0 });
+  });
+
+  it('requests filtered users when a role filter is selected', async () => {
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(getAdminUsers).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.press(screen.getByTestId('admin-users-filter-owners'));
+
+    await waitFor(() => {
+      expect(getAdminUsers).toHaveBeenLastCalledWith({
+        limit: 50,
+        offset: 0,
+        role: 'parking_owner',
+      });
+    });
+  });
+
+  it('requests searched users when the search text changes', async () => {
+    renderManageUsers('admin');
+
+    fireEvent.changeText(screen.getByTestId('admin-users-search'), 'alice');
+
+    await waitFor(() => {
+      expect(getAdminUsers).toHaveBeenLastCalledWith({
+        limit: 50,
+        offset: 0,
+        search: 'alice',
+      });
+    });
+  });
+
+  it('renders the Figma empty state when no users are returned', async () => {
+    (getAdminUsers as jest.Mock).mockResolvedValueOnce([]);
+
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-users-empty')).toBeTruthy();
+      expect(screen.getByText('No users found')).toBeTruthy();
+      expect(screen.getByText('When users register, they will appear here.')).toBeTruthy();
+    });
+  });
+
+  it('shows the delete modal and removes the user after confirmation', async () => {
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-delete-user-user-alice'));
+
+    expect(screen.getByTestId('admin-delete-user-modal')).toBeTruthy();
+    expect(screen.getByText('Delete user?')).toBeTruthy();
+    expect(screen.getByText('Delete user only')).toBeTruthy();
+    expect(screen.getByText('Delete user + listings')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('admin-delete-user-listings-option'));
+
+    expect(
+      screen.getByTestId('admin-delete-user-listings-option').props.accessibilityState.checked,
+    ).toBe(true);
+
+    fireEvent.press(screen.getByTestId('admin-delete-confirm'));
+
+    await waitFor(() => {
+      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
+      expect(screen.queryByText('Alice Johnson')).toBeNull();
+    });
+  });
+
+  it('navigates back from the header button', async () => {
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-manage-users-back'));
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('redirects non-admin users away from the manage users screen', () => {
+    renderManageUsers('normal_user');
+
+    expect(screen.getByTestId('admin-users-redirect').props.children).toBe('/profile');
+    expect(getAdminUsers).not.toHaveBeenCalled();
+  });
+});
