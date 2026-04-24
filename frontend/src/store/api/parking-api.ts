@@ -1,7 +1,16 @@
-import { DEFAULT_SEARCH_RADIUS_METERS, PARKINGS_PATH } from '@/services/parking/constants';
-import { parseParkingItems, parseParkingSpotDetail } from '@/services/parking/parsers';
+import {
+  DEFAULT_SEARCH_RADIUS_METERS,
+  PARKINGS_PATH,
+  REVIEWS_PATH,
+} from '@/services/parking/constants';
+import {
+  parseParkingItems,
+  parseParkingReviews,
+  parseParkingSpotDetail,
+} from '@/services/parking/parsers';
 import type {
   ExploreParkingItem,
+  ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
 } from '@/services/parking/types';
@@ -49,6 +58,14 @@ export const parkingApi = baseApi.injectEndpoints({
         }
         return parsed;
       },
+    }),
+    getParkingReviews: build.mutation<ParkingReview[], string>({
+      query: (parkingId) => ({
+        url: `${REVIEWS_PATH}/parking/${parkingId}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown, _meta, parkingId) =>
+        parseParkingReviews(payload, parkingId),
     }),
   }),
 });

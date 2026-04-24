@@ -4,6 +4,7 @@ import type { AppDispatch } from '@/store/store';
 import type {
   ExploreParkingItem,
   ParkingRepository,
+  ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
 } from './types';
@@ -61,6 +62,16 @@ export class HttpParkingRepository implements ParkingRepository {
 
     if ('error' in result) {
       throw new Error(extractMessage(result.error, 'Parking detail fetch failed'));
+    }
+
+    return result.data;
+  }
+
+  async getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
+    const result = await this.dispatch(parkingApi.endpoints.getParkingReviews.initiate(parkingId));
+
+    if ('error' in result) {
+      throw new Error(extractMessage(result.error, 'Parking reviews fetch failed'));
     }
 
     return result.data;
