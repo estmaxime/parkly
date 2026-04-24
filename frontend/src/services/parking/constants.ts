@@ -1,6 +1,7 @@
-import type { ExploreParkingItem, ParkingSpotDetail } from './types';
+import type { ExploreParkingItem, ParkingReview, ParkingSpotDetail } from './types';
 
 export const PARKINGS_PATH = '/parkings';
+export const REVIEWS_PATH = '/reviews';
 export const DEFAULT_SEARCH_RADIUS_METERS = 1200;
 export const DISTANCE_FALLBACK_LIMIT = 8;
 export const MOCK_DELAY_MS = 800;
@@ -142,3 +143,163 @@ export const MOCK_EXPLORE_ITEMS: ExploreParkingItem[] = MOCK_PARKING_DETAILS.map
   distanceMeters: detail.distanceMeters,
   coverPhotoId: null,
 }));
+
+export const MOCK_PARKING_REVIEWS: ParkingReview[] = [
+  {
+    id: 'review-1',
+    parkingId: '1',
+    rating: 5,
+    comment:
+      'Super easy to access. The code worked perfectly and the spot was wide enough for my SUV. The lighting is great, felt very safe parking here late at night.',
+    createdAt: '2026-04-22T10:00:00.000Z',
+    relativeTimeLabel: '2 days ago',
+    author: {
+      id: 'user-alex',
+      name: 'Alex D.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: ['Easy to find', 'Well lit'],
+  },
+  {
+    id: 'review-2',
+    parkingId: '1',
+    rating: 4,
+    comment:
+      'Great location but a bit tight to get into if you have a larger truck. The app instructions were clear though.',
+    createdAt: '2026-04-17T12:00:00.000Z',
+    relativeTimeLabel: '1 week ago',
+    author: {
+      id: 'user-sarah',
+      name: 'Sarah M.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: ['Clean'],
+  },
+  {
+    id: 'review-3',
+    parkingId: '1',
+    rating: 5,
+    comment:
+      'Perfect for game day parking. Will definitely book again! Much cheaper than the stadium lots.',
+    createdAt: '2026-04-10T08:00:00.000Z',
+    relativeTimeLabel: '2 weeks ago',
+    author: {
+      id: 'user-mike',
+      name: 'Mike R.',
+      avatarUrl: null,
+    },
+    isVerified: false,
+    tags: ['Cheap', 'Convenient'],
+  },
+  {
+    id: 'review-4',
+    parkingId: '1',
+    rating: 3,
+    comment:
+      'It was okay, but the lighting was a bit dim at night. Felt a bit spooky walking to the elevator.',
+    createdAt: '2026-03-24T14:00:00.000Z',
+    relativeTimeLabel: '1 month ago',
+    author: {
+      id: 'user-jessica',
+      name: 'Jessica T.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: [],
+  },
+  {
+    id: 'review-5',
+    parkingId: '1',
+    rating: 5,
+    comment:
+      'Wide entrance, clear signage, and the host responded quickly when I had a question before arriving.',
+    createdAt: '2026-03-18T09:30:00.000Z',
+    relativeTimeLabel: '1 month ago',
+    author: {
+      id: 'user-nina',
+      name: 'Nina K.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: ['Responsive host', 'Wide spot'],
+  },
+  {
+    id: 'review-6',
+    parkingId: '1',
+    rating: 4,
+    comment:
+      'Solid option downtown. The ramp is narrow, but the price and distance to the venue made it worth it.',
+    createdAt: '2026-03-02T15:30:00.000Z',
+    relativeTimeLabel: '2 months ago',
+    author: {
+      id: 'user-omar',
+      name: 'Omar P.',
+      avatarUrl: null,
+    },
+    isVerified: false,
+    tags: ['Good value'],
+  },
+  {
+    id: 'review-7',
+    parkingId: '1',
+    rating: 5,
+    comment: 'Clean garage and easy exit after the event. I would use this spot again.',
+    createdAt: '2026-02-21T18:15:00.000Z',
+    relativeTimeLabel: '2 months ago',
+    author: {
+      id: 'user-emma',
+      name: 'Emma L.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: ['Clean', 'Easy exit'],
+  },
+  {
+    id: 'review-8',
+    parkingId: '1',
+    rating: 5,
+    comment:
+      'The listing was accurate and the entry code worked on the first try. Very convenient.',
+    createdAt: '2026-02-08T11:20:00.000Z',
+    relativeTimeLabel: '3 months ago',
+    author: {
+      id: 'user-dan',
+      name: 'Dan W.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: ['Accurate listing', 'Convenient'],
+  },
+  {
+    id: 'review-9',
+    parkingId: '2',
+    rating: 5,
+    comment: 'Quick walk to the office and simple instructions.',
+    createdAt: '2026-04-15T09:00:00.000Z',
+    relativeTimeLabel: '1 week ago',
+    author: {
+      id: 'user-lena',
+      name: 'Lena S.',
+      avatarUrl: null,
+    },
+    isVerified: true,
+    tags: ['Easy to find'],
+  },
+  {
+    id: 'review-10',
+    parkingId: '2',
+    rating: 4,
+    comment: 'Compact but clean. Best for smaller cars.',
+    createdAt: '2026-03-29T09:00:00.000Z',
+    relativeTimeLabel: '4 weeks ago',
+    author: {
+      id: 'user-chris',
+      name: 'Chris B.',
+      avatarUrl: null,
+    },
+    isVerified: false,
+    tags: ['Clean'],
+  },
+];

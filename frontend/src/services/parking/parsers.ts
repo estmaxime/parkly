@@ -2,6 +2,8 @@ import type {
   ExploreParkingItem,
   ParkingFeature,
   ParkingFeatureKind,
+  ParkingReview,
+  ParkingReviewAuthor,
   ParkingSpotDetail,
   ParkingSpotOwner,
 } from './types';
@@ -305,6 +307,169 @@ function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
   };
 }
 
+function readTagLabels(record: Record<string, unknown>): string[] {
+  const tags = new Set<string>();
+
+  for (const item of readArray(record, ['tags', 'labels', 'highlights'])) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      tags.add(item.trim());
+      continue;
+    }
+
+    const tagRecord = asRecord(item);
+    if (!tagRecord) {
+      continue;
+    }
+
+    const label = readString(tagRecord, ['label', 'name', 'title', 'value']);
+    if (label) {
+      tags.add(label);
+    }
+  }
+
+  return [...tags].slice(0, 4);
+}
+
+function buildReviewAuthor(record: Record<string, unknown>): ParkingReviewAuthor {
+  const authorRecord = readNestedRecord(record, ['author', 'reviewer', 'user', 'guest']) ?? record;
+  const firstname = readString(authorRecord, ['firstname', 'first_name']);
+  const lastname = readString(authorRecord, ['lastname', 'last_name']);
+  const fallbackName = [firstname, lastname].filter(Boolean).join(' ').trim();
+  const name =
+    readString(authorRecord, ['name', 'full_name', 'display_name', 'username']) ??
+    fallbackName ??
+    'Parkly user';
+
+  return {
+    id: readString(authorRecord, ['id', 'user_id', 'author_id', 'reviewer_id']),
+    name: name || 'Parkly user',
+    avatarUrl:
+      readString(authorRecord, ['avatar_url', 'avatarUrl', 'photo_url', 'photoUrl', 'image_url']) ??
+      null,
+  };
+}
+
+function clampRating(rating: number): number {
+  return Math.max(1, Math.min(5, Math.round(rating)));
+}
+
+function formatReviewRelativeTime(createdAt: string | null): string {
+  if (!createdAt) {
+    return 'Recently';
+  }
+
+  const timestamp = Date.parse(createdAt);
+  if (!Number.isFinite(timestamp)) {
+    return 'Recently';
+  }
+
+  const elapsedMs = Math.max(0, Date.now() - timestamp);
+  const elapsedDays = Math.floor(elapsedMs / 86_400_000);
+
+  if (elapsedDays <= 0) {
+    return 'Today';
+  }
+
+  if (elapsedDays === 1) {
+    return '1 day ago';
+  }
+
+  if (elapsedDays < 7) {
+    return `${elapsedDays} days ago`;
+  }
+
+  const elapsedWeeks = Math.floor(elapsedDays / 7);
+  if (elapsedWeeks === 1) {
+    return '1 week ago';
+  }
+
+  if (elapsedWeeks < 5) {
+    return `${elapsedWeeks} weeks ago`;
+  }
+
+  const elapsedMonths = Math.floor(elapsedDays / 30);
+  if (elapsedMonths <= 1) {
+    return '1 month ago';
+  }
+
+  return `${elapsedMonths} months ago`;
+}
+
+function resolveReviewItems(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+
+  const root = asRecord(payload);
+  if (!root) {
+    return [];
+  }
+
+  const directCandidates = [root.attached, root.data, root.items, root.reviews, root.results];
+  for (const candidate of directCandidates) {
+    if (Array.isArray(candidate)) {
+      return candidate;
+    }
+
+    const record = asRecord(candidate);
+    if (record) {
+      const nested = [
+        record.attached,
+        record.data,
+        record.items,
+        record.reviews,
+        record.results,
+      ].find(Array.isArray);
+      if (nested) {
+        return nested;
+      }
+    }
+  }
+
+  return [];
+}
+
+function parseReviewRecord(
+  value: unknown,
+  parkingId: string,
+  fallbackId: string,
+): ParkingReview | null {
+  const record = asRecord(value);
+  if (!record) {
+    return null;
+  }
+
+  const numericId = readNumber(record, ['id', 'ID']);
+  const id =
+    readString(record, ['id', 'ID', 'review_id', 'reviewId']) ??
+    (numericId != null ? String(numericId) : fallbackId);
+  const rating = readNumber(record, ['rating', 'stars', 'score', 'rating_value']);
+  const createdAt = readString(record, ['created_at', 'createdAt', 'date', 'timestamp']);
+  const relativeTimeLabel =
+    readString(record, ['relative_time', 'relativeTime', 'time_ago', 'timeAgo']) ??
+    formatReviewRelativeTime(createdAt);
+  const parkingIdFromRecord = readString(record, ['parking_id', 'parkingId']) ?? parkingId;
+
+  if (!id || rating == null) {
+    return null;
+  }
+
+  return {
+    id,
+    parkingId: parkingIdFromRecord,
+    rating: clampRating(rating),
+    comment:
+      readString(record, ['comment', 'body', 'text', 'content', 'message']) ??
+      'No written feedback was provided.',
+    createdAt,
+    relativeTimeLabel,
+    author: buildReviewAuthor(record),
+    isVerified:
+      readBoolean(record, ['is_verified', 'isVerified', 'verified', 'booking_verified']) ?? false,
+    tags: readTagLabels(record),
+  };
+}
+
 function inferFeatureKind(input: string): ParkingFeatureKind {
   const normalized = input.toLowerCase();
 
@@ -585,4 +750,10 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     features,
     availabilityLabel,
   };
+}
+
+export function parseParkingReviews(payload: unknown, parkingId: string): ParkingReview[] {
+  return resolveReviewItems(payload)
+    .map((item, index) => parseReviewRecord(item, parkingId, `${parkingId}-review-${index}`))
+    .filter((item): item is ParkingReview => item != null);
 }
