@@ -5,6 +5,8 @@ import type {
   AdminCount,
   AdminDashboardSummary,
   AdminRepository,
+  AdminUser,
+  GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
 
@@ -19,19 +21,28 @@ function extractMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function extractData(
-  result: { data?: AdminCount; error?: never } | { data?: AdminCount; error: unknown },
+function extractData<T>(
+  result: { data?: T; error?: never } | { data?: T; error: unknown },
   fallback: string,
-): AdminCount {
+): T {
   if ('error' in result) {
     throw new Error(extractMessage(result.error, fallback));
   }
 
-  if (!result.data) {
+  if (result.data == null) {
     throw new Error(fallback);
   }
 
   return result.data;
+}
+
+function extractVoid(
+  result: { data?: void; error?: never } | { data?: void; error: unknown },
+  fallback: string,
+): void {
+  if ('error' in result) {
+    throw new Error(extractMessage(result.error, fallback));
+  }
 }
 
 export class HttpAdminRepository implements AdminRepository {
@@ -43,6 +54,20 @@ export class HttpAdminRepository implements AdminRepository {
     );
 
     return extractData(result, 'Admin users count fetch failed');
+  }
+
+  async getUsers(params?: GetAdminUsersParams): Promise<AdminUser[]> {
+    const result = await this.dispatch(
+      adminApi.endpoints.getAdminUsers.initiate(params, { subscribe: false }),
+    );
+
+    return extractData(result, 'Admin users fetch failed');
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    const result = await this.dispatch(adminApi.endpoints.deleteAdminUser.initiate(userId));
+
+    extractVoid(result, 'Admin user delete failed');
   }
 
   async getParkingCount(): Promise<AdminCount> {
