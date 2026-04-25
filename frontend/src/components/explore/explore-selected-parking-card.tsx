@@ -1,24 +1,28 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import type { ExploreParkingItem } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 
 type ExploreSelectedParkingCardProps = {
+  onPress?: () => void;
   spot: ExploreParkingItem;
   width: number;
   testID?: string;
 };
 
 export function ExploreSelectedParkingCard({
+  onPress,
   spot,
   width,
   testID,
 }: ExploreSelectedParkingCardProps) {
   return (
-    <View
+    <Pressable
       testID={testID}
+      disabled={!onPress}
+      onPress={onPress}
       className="absolute left-1/2 flex-row rounded-[14px] border border-white/10 bg-[#20362B]/95 p-[13px]"
       style={{
         top: '42%',
@@ -51,6 +55,6 @@ export function ExploreSelectedParkingCard({
           <Text className="text-[11px] font-normal text-parkly-text-secondary">/hr</Text>
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
