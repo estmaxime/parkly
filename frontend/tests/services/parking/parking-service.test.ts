@@ -289,9 +289,9 @@ describe('getParkingSpotDetail service helper', () => {
 
   it('uses the active repository mode for parking details', async () => {
     const envConfig = jest.requireMock('@/config/env').config as {
-      EXPO_PUBLIC_PARKING_MODE: 'mock' | 'http';
+      EXPO_PUBLIC_API_MODE: 'mock' | 'http';
     };
-    envConfig.EXPO_PUBLIC_PARKING_MODE = 'mock';
+    envConfig.EXPO_PUBLIC_API_MODE = 'mock';
 
     jest.useFakeTimers();
     const promise = getParkingSpotDetail('1');
@@ -309,9 +309,9 @@ describe('getParkingReviews service helper', () => {
 
   it('uses the active repository mode for parking reviews', async () => {
     const envConfig = jest.requireMock('@/config/env').config as {
-      EXPO_PUBLIC_PARKING_MODE: 'mock' | 'http';
+      EXPO_PUBLIC_API_MODE: 'mock' | 'http';
     };
-    envConfig.EXPO_PUBLIC_PARKING_MODE = 'mock';
+    envConfig.EXPO_PUBLIC_API_MODE = 'mock';
 
     jest.useFakeTimers();
     const promise = getParkingReviews('1');

@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 
 import ProfileScreen from '@/app/(tabs)/profile';
 import { useDevice } from '@/hooks/use-device';
+import type { AuthUserRole } from '@/services/auth/types';
 import { authReducer } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
 
@@ -46,7 +47,10 @@ jest.mock('@/hooks/use-device', () => ({
 
 const mockUseDevice = useDevice as jest.MockedFunction<typeof useDevice>;
 
-function makeStore(profileModePreferences: Record<string, 'driver' | 'owner'> = {}) {
+function makeStore(
+  profileModePreferences: Record<string, 'driver' | 'owner'> = {},
+  role: AuthUserRole = 'parking_owner',
+) {
   return configureStore({
     reducer: { auth: authReducer, theme: themeReducer },
     preloadedState: {
@@ -57,6 +61,7 @@ function makeStore(profileModePreferences: Record<string, 'driver' | 'owner'> = 
           email: 'test@parkly.app',
           firstname: 'Test',
           lastname: 'User',
+          role,
         },
         accessToken: 'mock-access-token',
         refreshToken: 'mock-refresh-token',
@@ -71,8 +76,11 @@ function makeStore(profileModePreferences: Record<string, 'driver' | 'owner'> = 
   });
 }
 
-function renderProfileScreen(profileModePreferences?: Record<string, 'driver' | 'owner'>) {
-  const store = makeStore(profileModePreferences);
+function renderProfileScreen(
+  profileModePreferences?: Record<string, 'driver' | 'owner'>,
+  role?: AuthUserRole,
+) {
+  const store = makeStore(profileModePreferences, role);
   const utils = render(
     <Provider store={store}>
       <ProfileScreen />
@@ -217,6 +225,23 @@ describe('ProfileScreen', () => {
     await waitFor(() => {
       expect(screen.getByTestId('profile-owner-mode-switch').props.value).toBe(true);
     });
+  });
+
+  it('renders the Figma admin profile layout for admin users', async () => {
+    renderProfileScreen(undefined, 'admin');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-name').props.children).toBe('Alex Rivera');
+    });
+
+    expect(screen.getByTestId('profile-admin-hero')).toBeTruthy();
+    expect(screen.getByText('Admin')).toBeTruthy();
+    expect(screen.getByText('Member since 2023')).toBeTruthy();
+    expect(screen.queryByTestId('profile-owner-mode-switch')).toBeNull();
+    expect(screen.getByTestId('profile-personal-info-button')).toBeTruthy();
+    expect(screen.getByTestId('profile-notifications-button')).toBeTruthy();
+    expect(screen.getByTestId('profile-appearance-button')).toBeTruthy();
+    expect(screen.getByTestId('profile-logout-button')).toBeTruthy();
   });
 
   it('uses a two-column content layout on wider tablets', async () => {

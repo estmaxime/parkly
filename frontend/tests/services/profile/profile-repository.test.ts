@@ -64,6 +64,50 @@ describe('HttpProfileRepository', () => {
       }),
     ).rejects.toThrow('Invalid profile update');
   });
+
+  it('throws with the backend message when avatar update fails', async () => {
+    const mockDispatch = jest.fn().mockResolvedValue({
+      error: { status: 400, data: { message: 'Unsupported image format' } },
+    });
+
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(
+      repository.updateAvatar('mock-user-1', {
+        uri: 'file:///local/avatar.gif',
+        name: 'avatar.gif',
+        type: 'image/gif',
+      }),
+    ).rejects.toThrow('Unsupported image format');
+  });
+
+  it('updates the avatar and returns the refreshed profile', async () => {
+    const refreshedProfile = {
+      id: 'mock-user-1',
+      email: 'test@parkly.app',
+      firstname: 'Alex',
+      lastname: 'Rivera',
+      role: 'parking_owner' as const,
+      avatarUrl: 'https://cdn.parkly.test/avatar.png',
+      createdAt: '2023-04-21T08:30:00Z',
+    };
+    const mockDispatch = jest
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ data: refreshedProfile });
+
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(
+      repository.updateAvatar('mock-user-1', {
+        uri: 'file:///local/avatar.png',
+        name: 'avatar.png',
+        type: 'image/png',
+      }),
+    ).resolves.toEqual(refreshedProfile);
+
+    expect(mockDispatch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('MockProfileRepository', () => {
@@ -121,6 +165,37 @@ describe('MockProfileRepository', () => {
     const expectation = expect(updatePromise).rejects.toThrow(
       'First name must be at least 2 characters',
     );
+
+    await jest.runAllTimersAsync();
+    await expectation;
+  });
+
+  it('persists updated avatar images', async () => {
+    const updatePromise = repository.updateAvatar('mock-user-1', {
+      uri: 'file:///local/avatar.png',
+      name: 'avatar.png',
+      type: 'image/png',
+    });
+
+    await jest.runAllTimersAsync();
+    await expect(updatePromise).resolves.toMatchObject({
+      avatarUrl: 'file:///local/avatar.png',
+    });
+
+    const profilePromise = repository.getProfile('mock-user-1');
+    await jest.runAllTimersAsync();
+
+    await expect(profilePromise).resolves.toMatchObject({
+      avatarUrl: 'file:///local/avatar.png',
+    });
+  });
+
+  it('rejects missing avatar images', async () => {
+    const updatePromise = repository.updateAvatar('mock-user-1', {
+      uri: '   ',
+    });
+
+    const expectation = expect(updatePromise).rejects.toThrow('Avatar image is required');
 
     await jest.runAllTimersAsync();
     await expectation;

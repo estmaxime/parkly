@@ -28,6 +28,7 @@ export interface AuthUser {
   firstname: string;
   lastname: string;
   role: AuthUserRole;
+  avatarUrl?: string | null;
 }
 
 export interface AuthSession {

@@ -1,4 +1,6 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -16,9 +18,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { buildFallbackProfile } from '@/constants/profile';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
-import { getUserProfile, type ProfileUser, updateUserProfileName } from '@/services/profile';
+import {
+  getUserProfile,
+  type ProfileUser,
+  updateUserProfileAvatar,
+  updateUserProfileName,
+} from '@/services/profile';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { updateCurrentUser } from '@/store/slices/auth-slice';
+import { buildPendingAvatar, type PendingAvatar } from '@/utils/avatar-image';
 import { normalizeError } from '@/utils/error';
 
 export default function PersonalInformationScreen() {
@@ -30,11 +38,14 @@ export default function PersonalInformationScreen() {
   const [profile, setProfile] = useState<ProfileUser | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isPickingAvatar, setIsPickingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState({ firstname: '', lastname: '' });
+  const [pendingAvatar, setPendingAvatar] = useState<PendingAvatar | null>(null);
 
   const fallbackProfile = authUser ? buildFallbackProfile(authUser) : null;
   const resolvedProfile = profile ?? fallbackProfile;
+  const avatarPreviewUri = pendingAvatar?.uri ?? resolvedProfile?.avatarUrl;
 
   useEffect(() => {
     let cancelled = false;
@@ -104,16 +115,22 @@ export default function PersonalInformationScreen() {
     setError(null);
 
     try {
-      const updatedProfile = await updateUserProfileName(resolvedProfile.id, {
+      let updatedProfile = await updateUserProfileName(resolvedProfile.id, {
         firstname,
         lastname,
       });
 
+      if (pendingAvatar) {
+        updatedProfile = await updateUserProfileAvatar(resolvedProfile.id, pendingAvatar);
+      }
+
       setProfile(updatedProfile);
+      setPendingAvatar(null);
       dispatch(
         updateCurrentUser({
           firstname: updatedProfile.firstname,
           lastname: updatedProfile.lastname,
+          avatarUrl: updatedProfile.avatarUrl,
         }),
       );
       router.back();
@@ -124,8 +141,44 @@ export default function PersonalInformationScreen() {
     }
   };
 
-  const handleChangePhoto = () => {
-    setError('Photo uploads are not available yet.');
+  const handleChangePhoto = async (): Promise<void> => {
+    if (!resolvedProfile || isPickingAvatar) {
+      return;
+    }
+
+    setError(null);
+    setIsPickingAvatar(true);
+
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError('Photo library access is required to change your profile image.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        mediaTypes: ['images'],
+        quality: 0.86,
+      });
+
+      if (result.canceled) {
+        return;
+      }
+
+      const selectedAsset = result.assets[0];
+      if (!selectedAsset?.uri) {
+        setError('Selected photo could not be read.');
+        return;
+      }
+
+      setPendingAvatar(buildPendingAvatar(selectedAsset));
+    } catch (nextError) {
+      setError(normalizeError(nextError).message);
+    } finally {
+      setIsPickingAvatar(false);
+    }
   };
 
   if (!resolvedProfile && !isLoadingProfile) {
@@ -185,10 +238,10 @@ export default function PersonalInformationScreen() {
           <Pressable
             testID="personal-information-save-button"
             accessibilityRole="button"
-            disabled={isSaving || isLoadingProfile || !resolvedProfile}
+            disabled={isSaving || isPickingAvatar || isLoadingProfile || !resolvedProfile}
             onPress={() => void handleSave()}
             className="min-w-[48px] items-end"
-            style={{ opacity: isSaving || isLoadingProfile ? 0.6 : 1 }}
+            style={{ opacity: isSaving || isPickingAvatar || isLoadingProfile ? 0.6 : 1 }}
           >
             {isSaving ? (
               <ActivityIndicator size="small" color={theme.accent} />
@@ -224,29 +277,60 @@ export default function PersonalInformationScreen() {
                     backgroundColor: theme.floatingSurface,
                   }}
                 >
-                  <Text
-                    className="text-[42px] font-extrabold"
-                    style={{ color: theme.textPrimary, letterSpacing: -1 }}
-                  >
-                    {initials}
-                  </Text>
+                  {avatarPreviewUri ? (
+                    <Image
+                      testID="personal-information-avatar-image"
+                      source={{ uri: avatarPreviewUri }}
+                      contentFit="cover"
+                      style={{
+                        width: 112,
+                        height: 112,
+                        borderRadius: 56,
+                      }}
+                    />
+                  ) : (
+                    <Text
+                      testID="personal-information-avatar-initials"
+                      className="text-[42px] font-extrabold"
+                      style={{ color: theme.textPrimary, letterSpacing: 0 }}
+                    >
+                      {initials}
+                    </Text>
+                  )}
                 </View>
               </View>
 
               <Pressable
                 testID="personal-information-change-photo-button"
                 accessibilityRole="button"
-                onPress={handleChangePhoto}
+                disabled={isPickingAvatar || isLoadingProfile || !resolvedProfile}
+                onPress={() => void handleChangePhoto()}
                 className="absolute bottom-0 right-1 size-9 items-center justify-center rounded-full"
-                style={{ backgroundColor: theme.accent }}
+                style={{
+                  backgroundColor: theme.accent,
+                  opacity: isPickingAvatar || isLoadingProfile ? 0.65 : 1,
+                }}
               >
-                <MaterialCommunityIcons name="camera-outline" size={18} color={theme.accentText} />
+                {isPickingAvatar ? (
+                  <ActivityIndicator size="small" color={theme.accentText} />
+                ) : (
+                  <MaterialCommunityIcons
+                    name="camera-outline"
+                    size={18}
+                    color={theme.accentText}
+                  />
+                )}
               </Pressable>
             </View>
 
-            <Pressable accessibilityRole="button" onPress={handleChangePhoto} className="mt-5">
+            <Pressable
+              accessibilityRole="button"
+              disabled={isPickingAvatar || isLoadingProfile || !resolvedProfile}
+              onPress={() => void handleChangePhoto()}
+              className="mt-5"
+            >
               <Text className="text-[14px] font-bold" style={{ color: theme.accent }}>
-                Change photo
+                {isPickingAvatar ? 'Choosing...' : 'Change photo'}
               </Text>
             </Pressable>
           </View>

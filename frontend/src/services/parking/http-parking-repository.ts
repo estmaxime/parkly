@@ -1,3 +1,4 @@
+import { unwrapApiData } from '@/services/utils';
 import { parkingApi } from '@/store/api/parking-api';
 import type { AppDispatch } from '@/store/store';
 
@@ -9,16 +10,6 @@ import type {
   SearchParkingSpotsParams,
 } from './types';
 import { filterParkingSpotsByDistance } from './utils';
-
-function extractMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === 'object' && 'data' in error) {
-    const data = (error as { data: unknown }).data;
-    if (data && typeof data === 'object' && 'message' in data) {
-      return String((data as { message: unknown }).message) || fallback;
-    }
-  }
-  return fallback;
-}
 
 function hasSearchCenter(
   params: SearchParkingSpotsParams | undefined,
@@ -47,12 +38,7 @@ export class HttpParkingRepository implements ParkingRepository {
 
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     const result = await this.dispatch(parkingApi.endpoints.searchParkingSpots.initiate(params));
-
-    if ('error' in result) {
-      throw new Error(extractMessage(result.error, 'Parking fetch failed'));
-    }
-
-    return filterIfCenterProvided(result.data, params);
+    return filterIfCenterProvided(unwrapApiData(result, 'Parking fetch failed'), params);
   }
 
   async getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
@@ -60,20 +46,11 @@ export class HttpParkingRepository implements ParkingRepository {
       parkingApi.endpoints.getParkingSpotDetail.initiate(parkingId),
     );
 
-    if ('error' in result) {
-      throw new Error(extractMessage(result.error, 'Parking detail fetch failed'));
-    }
-
-    return result.data;
+    return unwrapApiData(result, 'Parking detail fetch failed');
   }
 
   async getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
     const result = await this.dispatch(parkingApi.endpoints.getParkingReviews.initiate(parkingId));
-
-    if ('error' in result) {
-      throw new Error(extractMessage(result.error, 'Parking reviews fetch failed'));
-    }
-
-    return result.data;
+    return unwrapApiData(result, 'Parking reviews fetch failed');
   }
 }
