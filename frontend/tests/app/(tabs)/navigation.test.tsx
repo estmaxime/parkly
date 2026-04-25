@@ -1,12 +1,16 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { View } from 'react-native';
+import { Provider } from 'react-redux';
 
 import TabLayout from '@/app/(tabs)/_layout';
 import BookingsScreen from '@/app/(tabs)/bookings';
 import InboxScreen from '@/app/(tabs)/inbox';
 import TabsIndexRedirect from '@/app/(tabs)/index';
 import ProfileScreen from '@/app/(tabs)/profile';
+import type { AuthUserRole } from '@/services/auth/types';
+import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react') as typeof import('react');
@@ -22,13 +26,19 @@ jest.mock('expo-router', () => {
   }: {
     name: string;
     options?: { href?: string | null; tabBarButtonTestID?: string; title?: string };
-  }) => (
-    <View testID={`tabs-screen-${name}`}>
-      {options?.title ? <Text>{options.title}</Text> : null}
-      {options?.tabBarButtonTestID ? <Text testID={options.tabBarButtonTestID} /> : null}
-      {options?.href === null ? <Text testID={`tabs-hidden-${name}`} /> : null}
-    </View>
-  );
+  }) => {
+    const isHidden = options?.href === null;
+
+    return (
+      <View testID={`tabs-screen-${name}`}>
+        {!isHidden && options?.title ? <Text>{options.title}</Text> : null}
+        {!isHidden && options?.tabBarButtonTestID ? (
+          <Text testID={options.tabBarButtonTestID} />
+        ) : null}
+        {isHidden ? <Text testID={`tabs-hidden-${name}`} /> : null}
+      </View>
+    );
+  };
 
   Tabs.Screen = TabScreen;
 
@@ -38,26 +48,75 @@ jest.mock('expo-router', () => {
   };
 });
 
+function renderWithRole(ui: React.ReactElement, role: AuthUserRole | null = 'normal_user') {
+  const preloadedState: { auth: AuthState } = {
+    auth: {
+      status: role ? 'authenticated' : 'idle',
+      user: role
+        ? {
+            id: 'user-1',
+            email: 'user@parkly.app',
+            firstname: 'Test',
+            lastname: 'User',
+            role,
+          }
+        : null,
+      accessToken: role ? 'access-token' : null,
+      refreshToken: role ? 'refresh-token' : null,
+      error: null,
+      isHydrated: true,
+    },
+  };
+
+  const store = configureStore({
+    reducer: { auth: authReducer },
+    preloadedState,
+  });
+
+  return render(<Provider store={store}>{ui}</Provider>);
+}
+
 describe('Tabs navigation shell', () => {
-  it('contains Explore, Bookings, Inbox, and Profile tabs', () => {
-    render(<TabLayout />);
+  it('contains Explore, Bookings, Inbox, and Profile tabs for non-admin users', () => {
+    renderWithRole(<TabLayout />, 'normal_user');
 
     expect(screen.getByTestId('tabs-screen-explore')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-bookings')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-inbox')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-profile')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-admin')).toBeTruthy();
 
     expect(screen.getByTestId('tab-explore')).toBeTruthy();
     expect(screen.getByTestId('tab-bookings')).toBeTruthy();
     expect(screen.getByTestId('tab-inbox')).toBeTruthy();
     expect(screen.getByTestId('tab-profile')).toBeTruthy();
     expect(screen.getByTestId('tabs-hidden-index')).toBeTruthy();
+    expect(screen.queryByTestId('tab-admin')).toBeNull();
   });
 
-  it('redirects the tab index route to Explore', () => {
-    render(<TabsIndexRedirect />);
+  it('shows only Admin and Profile tabs for admin users', () => {
+    renderWithRole(<TabLayout />, 'admin');
+
+    expect(screen.getByTestId('tab-admin')).toBeTruthy();
+    expect(screen.getByTestId('tab-profile')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-explore')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-bookings')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-inbox')).toBeTruthy();
+    expect(screen.queryByTestId('tab-explore')).toBeNull();
+    expect(screen.queryByTestId('tab-bookings')).toBeNull();
+    expect(screen.queryByTestId('tab-inbox')).toBeNull();
+  });
+
+  it('redirects the tab index route to Explore for non-admin users', () => {
+    renderWithRole(<TabsIndexRedirect />, 'normal_user');
 
     expect(screen.getByTestId('tabs-index-redirect').props.children).toBe('/explore');
+  });
+
+  it('redirects the tab index route to Admin for admin users', () => {
+    renderWithRole(<TabsIndexRedirect />, 'admin');
+
+    expect(screen.getByTestId('tabs-index-redirect').props.children).toBe('/admin');
   });
 });
 

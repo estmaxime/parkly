@@ -83,7 +83,13 @@ describe('LoginScreen — form validation', () => {
 
   it('dispatches signIn with valid credentials', async () => {
     mockSignIn.mockResolvedValueOnce({
-      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
+      user: {
+        id: '1',
+        email: 'user@test.com',
+        firstname: 'Test',
+        lastname: 'User',
+        role: 'normal_user',
+      },
       accessToken: 'token',
       refreshToken: 'refresh',
     });
@@ -110,7 +116,13 @@ describe('LoginScreen — form validation', () => {
 
   it('dispatches signInWithGoogle from Google button', async () => {
     mockSignInWithGoogle.mockResolvedValueOnce({
-      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
+      user: {
+        id: '1',
+        email: 'user@test.com',
+        firstname: 'Test',
+        lastname: 'User',
+        role: 'normal_user',
+      },
       accessToken: 'token',
       refreshToken: 'refresh',
     });
