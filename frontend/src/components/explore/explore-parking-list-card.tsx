@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { ParklyTheme } from '@/constants/theme';
 import type { ExploreParkingItem } from '@/services/parking';
@@ -9,6 +9,7 @@ import { formatPrice } from '@/utils/explore';
 type ExploreParkingListCardProps = {
   distanceMiles: number;
   isTablet?: boolean;
+  onPress?: () => void;
   spot: ExploreParkingItem;
   testID?: string;
   width?: number;
@@ -21,14 +22,17 @@ function formatDistanceMiles(distanceMiles: number): string {
 export function ExploreParkingListCard({
   distanceMiles,
   isTablet = false,
+  onPress,
   spot,
   testID,
   width,
 }: ExploreParkingListCardProps) {
   return (
-    <View
+    <Pressable
       testID={testID}
       className="mb-4 flex-row rounded-2xl border"
+      disabled={!onPress}
+      onPress={onPress}
       style={{
         backgroundColor: ParklyTheme.surface,
         borderColor: ParklyTheme.surfaceBorder,
@@ -125,6 +129,6 @@ export function ExploreParkingListCard({
           </View>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }

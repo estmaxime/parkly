@@ -14,11 +14,20 @@ export interface RefreshInput {
   refreshToken: string;
 }
 
+export const AUTH_USER_ROLES = ['normal_user', 'parking_owner', 'admin'] as const;
+
+export type AuthUserRole = (typeof AUTH_USER_ROLES)[number];
+
+export function isAuthUserRole(value: unknown): value is AuthUserRole {
+  return typeof value === 'string' && (AUTH_USER_ROLES as readonly string[]).includes(value);
+}
+
 export interface AuthUser {
   id: string;
   email: string;
   firstname: string;
   lastname: string;
+  role: AuthUserRole;
 }
 
 export interface AuthSession {

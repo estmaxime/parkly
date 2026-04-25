@@ -22,5 +22,6 @@ jobs:
       flow_path:
         - .maestro/flows/app-launch.yaml
         - .maestro/flows/explore-screen.yaml
+        - .maestro/flows/detail-screen.yaml
         - .maestro/flows/navigation.yaml
         - .maestro/flows/profile-screen.yaml

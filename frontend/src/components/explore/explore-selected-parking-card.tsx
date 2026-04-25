@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { ParklyTheme } from '@/constants/theme';
 import type { ExploreParkingItem } from '@/services/parking';
@@ -10,6 +10,7 @@ import { formatPrice } from '@/utils/explore';
 type ExploreSelectedParkingCardProps = {
   containerStyle?: StyleProp<ViewStyle>;
   isTablet?: boolean;
+  onPress?: () => void;
   spot: ExploreParkingItem;
   width: number;
   testID?: string;
@@ -18,13 +19,16 @@ type ExploreSelectedParkingCardProps = {
 export function ExploreSelectedParkingCard({
   containerStyle,
   isTablet = false,
+  onPress,
   spot,
   width,
   testID,
 }: ExploreSelectedParkingCardProps) {
   return (
-    <View
+    <Pressable
       testID={testID}
+      disabled={!onPress}
+      onPress={onPress}
       className="absolute flex-row rounded-[14px] border"
       style={[
         {
@@ -112,6 +116,6 @@ export function ExploreSelectedParkingCard({
           </Text>
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }

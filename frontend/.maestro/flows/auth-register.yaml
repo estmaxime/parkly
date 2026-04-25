@@ -65,7 +65,7 @@ tags:
 - tapOn:
     id: 'auth-register-password-input'
 - eraseText
-- inputText: 'secret123'
+- inputText: 'password123'
 
 - tapOn:
     id: 'auth-register-confirm-password-input'

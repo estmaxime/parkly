@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
@@ -37,6 +38,7 @@ import {
 } from '@/utils/explore';
 
 export default function ExploreScreen() {
+  const router = useRouter();
   const { theme } = useParklyTheme();
   const { isLandscape, isTablet, screenWidth } = useDevice();
   const { location, hasCheckedPermission } = useLocation({ autoRequestPermission: true });
@@ -219,6 +221,26 @@ export default function ExploreScreen() {
     });
   };
 
+  const openParkingDetails = useCallback(
+    (spot: ExploreParkingItem) => {
+      router.push({
+        pathname: '/parking/[id]',
+        params: {
+          id: spot.id,
+          title: spot.title,
+          addressShort: spot.addressShort,
+          latitude: String(spot.latitude),
+          longitude: String(spot.longitude),
+          priceFrom: String(spot.priceFrom),
+          ratingAvg: String(spot.ratingAvg),
+          ratingCount: String(spot.ratingCount),
+          distanceMeters: String(spot.distanceMeters),
+        },
+      });
+    },
+    [router],
+  );
+
   return (
     <SafeAreaView
       testID="explore-screen"
@@ -303,6 +325,7 @@ export default function ExploreScreen() {
 
           {!!selectedParking && (
             <ExploreSelectedParkingCard
+              onPress={() => openParkingDetails(selectedParking)}
               testID="explore-selected-parking-card"
               containerStyle={{
                 bottom: isTablet ? 108 : undefined,
@@ -576,6 +599,7 @@ export default function ExploreScreen() {
                 {listItems.map((item) => (
                   <ExploreParkingListCard
                     key={item.spot.id}
+                    onPress={() => openParkingDetails(item.spot)}
                     testID={`explore-list-card-${item.spot.id}`}
                     distanceMiles={item.distanceMiles}
                     isTablet={isTablet}

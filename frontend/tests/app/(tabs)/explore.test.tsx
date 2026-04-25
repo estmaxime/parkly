@@ -12,6 +12,8 @@ import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
 import { themeReducer } from '@/store/slices/theme-slice';
 
+const mockPush = jest.fn();
+
 jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
   return {
@@ -19,6 +21,12 @@ jest.mock('@react-navigation/native', () => {
     useTheme: () => ({ dark: true }),
   };
 });
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
 
 jest.mock('react-native-maps', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -286,6 +294,28 @@ describe('ExploreScreenRoute', () => {
     expect(StyleSheet.flatten(screen.getByTestId('explore-list-card-1').props.style)?.width).toBe(
       480,
     );
+  });
+
+  it('navigates to the detail screen when a list card is pressed', () => {
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+    fireEvent.press(screen.getByTestId('explore-list-card-1'));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/parking/[id]',
+      params: {
+        id: '1',
+        title: 'Central Plaza Garage',
+        addressShort: '123 Main St, Downtown',
+        latitude: '37.7761',
+        longitude: '-122.4189',
+        priceFrom: '4.5',
+        ratingAvg: '4.8',
+        ratingCount: '20',
+        distanceMeters: '278',
+      },
+    });
   });
 
   it('filters list cards by search query (title and addressShort)', () => {
