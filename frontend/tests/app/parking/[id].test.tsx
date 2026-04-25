@@ -1,0 +1,203 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+
+import ParkingDetailScreen from '@/app/parking/[id]';
+
+const mockBack = jest.fn();
+const mockPush = jest.fn();
+const mockCanOpenURL = jest.fn();
+const mockOpenURL = jest.fn();
+const mockGetParkingSpotDetail = jest.fn();
+
+jest.mock('expo-router', () => ({
+  Stack: {
+    Screen: () => null,
+  },
+  useLocalSearchParams: () => ({
+    id: '1',
+    title: 'Secure Driveway near Stadium',
+    addressShort: '123 Main St, Downtown',
+    latitude: '37.7761',
+    longitude: '-122.4189',
+    priceFrom: '5',
+    ratingAvg: '4.8',
+    ratingCount: '124',
+    distanceMeters: '278',
+  }),
+  useRouter: () => ({
+    back: mockBack,
+    push: mockPush,
+  }),
+}));
+
+jest.mock('expo-linking', () => ({
+  canOpenURL: (...args: unknown[]) => mockCanOpenURL(...args),
+  openURL: (...args: unknown[]) => mockOpenURL(...args),
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  }),
+}));
+
+jest.mock('react-native-maps', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require('react-native');
+
+  const MockMapView = (props: Record<string, unknown>) => (
+    <View {...props} testID="detail-map-view" />
+  );
+  const Marker = ({ children }: { children?: React.ReactNode }) => <View>{children}</View>;
+
+  return {
+    __esModule: true,
+    default: MockMapView,
+    Marker,
+  };
+});
+
+jest.mock('@/services/parking', () => ({
+  getParkingSpotDetail: (...args: unknown[]) => mockGetParkingSpotDetail(...args),
+}));
+
+describe('ParkingDetailScreen', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCanOpenURL.mockResolvedValue(true);
+    mockGetParkingSpotDetail.mockResolvedValue({
+      id: '1',
+      title: 'Secure Driveway near Stadium',
+      addressShort: '123 Main St, Downtown',
+      addressFull: '123 Main St, Downtown, San Francisco, CA',
+      description:
+        'Spacious spot available for weekends and game days. Fits large SUVs and trucks easily. Just a 5 minute walk to the stadium entrance. The area is quiet and safe.',
+      latitude: 37.7761,
+      longitude: -122.4189,
+      priceFrom: 5,
+      pricingMode: 'per_hour',
+      ratingAvg: 4.8,
+      ratingCount: 124,
+      distanceMeters: 278,
+      photoUrls: [],
+      owner: {
+        id: 'owner-1',
+        name: 'Sarah M.',
+        avatarUrl: null,
+        isOnline: true,
+        statusLabel: 'Online now',
+      },
+      features: [
+        { id: 'cctv-24-7', label: 'CCTV 24/7', kind: 'camera' },
+        { id: 'well-lit', label: 'Well Lit', kind: 'sun' },
+      ],
+      availabilityLabel: 'Available Now',
+    });
+  });
+
+  it('renders fetched parking details', async () => {
+    render(<ParkingDetailScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Secure Driveway near Stadium')).toBeTruthy();
+    });
+
+    expect(mockGetParkingSpotDetail).toHaveBeenCalledWith('1');
+    expect(screen.getByText('About this spot')).toBeTruthy();
+    expect(screen.getByText('Location')).toBeTruthy();
+    expect(screen.getByTestId('parking-detail-book-button')).toBeTruthy();
+    expect(screen.getByTestId('parking-detail-open-maps-button')).toBeTruthy();
+  });
+
+  it('routes message and booking actions to existing placeholder tabs', async () => {
+    render(<ParkingDetailScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sarah M.')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('parking-detail-message-button'));
+    fireEvent.press(screen.getByTestId('parking-detail-book-button'));
+
+    expect(mockPush).toHaveBeenNthCalledWith(1, '/(tabs)/inbox');
+    expect(mockPush).toHaveBeenNthCalledWith(2, '/(tabs)/bookings');
+  });
+
+  it('navigates to the parking reviews placeholder when Read more is pressed', async () => {
+    render(<ParkingDetailScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('parking-detail-read-more-button')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('parking-detail-read-more-button'));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/parking/reviews/[id]',
+      params: {
+        id: '1',
+        title: 'Secure Driveway near Stadium',
+      },
+    });
+  });
+
+  it('shows only online/offline presence instead of backend response-time text', async () => {
+    mockGetParkingSpotDetail.mockResolvedValueOnce({
+      id: '2',
+      title: 'Mission Garage',
+      addressShort: '450 Mission St',
+      addressFull: '450 Mission St, San Francisco, CA',
+      description: 'Private garage close to downtown.',
+      latitude: 37.7732,
+      longitude: -122.4177,
+      priceFrom: 8,
+      pricingMode: 'per_hour',
+      ratingAvg: 4.6,
+      ratingCount: 17,
+      distanceMeters: 112,
+      photoUrls: [],
+      owner: {
+        id: 'owner-4',
+        name: 'Jordan K.',
+        avatarUrl: null,
+        isOnline: false,
+        statusLabel: 'Usually responds within 30 min',
+      },
+      features: [],
+      availabilityLabel: 'Available Today',
+    });
+
+    render(<ParkingDetailScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('parking-detail-owner-presence')).toBeTruthy();
+    });
+
+    expect(screen.getByTestId('parking-detail-owner-presence').props.children).toBe('Offline');
+    expect(screen.queryByText('Usually responds within 30 min')).toBeNull();
+  });
+
+  it('opens the map app when requested', async () => {
+    render(<ParkingDetailScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('parking-detail-open-maps-button')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('parking-detail-open-maps-button'));
+
+    await waitFor(() => {
+      expect(mockCanOpenURL).toHaveBeenCalledWith(
+        'https://www.google.com/maps/search/?api=1&query=37.7761,-122.4189',
+      );
+      expect(mockOpenURL).toHaveBeenCalledWith(
+        'https://www.google.com/maps/search/?api=1&query=37.7761,-122.4189',
+      );
+    });
+  });
+});

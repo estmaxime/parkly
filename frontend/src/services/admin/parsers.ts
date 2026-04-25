@@ -1,4 +1,6 @@
-import type { AdminCount } from './types';
+import { isAuthUserRole } from '@/services/auth/types';
+
+import type { AdminCount, AdminUser } from './types';
 
 function readCountValue(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -24,6 +26,22 @@ function readNumber(record: Record<string, unknown>, keys: string[]): number | n
     const value = readCountValue(record[key]);
     if (value != null) {
       return value;
+    }
+  }
+
+  return null;
+}
+
+function readString(record: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return value.trim();
+    }
+
+    const numericValue = readCountValue(value);
+    if (numericValue != null) {
+      return String(numericValue);
     }
   }
 
@@ -91,6 +109,93 @@ function extractItems(payload: unknown, collectionKeys: string[]): unknown[] {
   return [];
 }
 
+function readUserString(
+  record: Record<string, unknown>,
+  nested: Record<string, unknown> | null,
+  keys: string[],
+): string | null {
+  return (nested ? readString(nested, keys) : null) ?? readString(record, keys);
+}
+
+function splitFullName(name: string | null): { firstname: string | null; lastname: string | null } {
+  if (!name) {
+    return { firstname: null, lastname: null };
+  }
+
+  const [firstname, ...rest] = name.split(/\s+/);
+  return {
+    firstname: firstname || null,
+    lastname: rest.join(' ') || null,
+  };
+}
+
+function parseAdminUserRecord(value: unknown): AdminUser | null {
+  const record = asRecord(value);
+  if (!record) {
+    return null;
+  }
+
+  const nestedUser = asRecord(record.user);
+  const id = readUserString(record, nestedUser, ['id', 'ID', 'uuid', 'user_id', 'userId']);
+  const email = readUserString(record, nestedUser, ['email', 'Email']);
+  const fullName = readUserString(record, nestedUser, [
+    'name',
+    'full_name',
+    'fullName',
+    'display_name',
+    'displayName',
+  ]);
+  const splitName = splitFullName(fullName);
+  const firstname =
+    readUserString(record, nestedUser, [
+      'firstname',
+      'first_name',
+      'firstName',
+      'Firstname',
+      'given_name',
+      'givenName',
+    ]) ??
+    splitName.firstname ??
+    (email ? email.split('@')[0] : null);
+  const lastname =
+    readUserString(record, nestedUser, [
+      'lastname',
+      'last_name',
+      'lastName',
+      'Lastname',
+      'family_name',
+      'familyName',
+    ]) ??
+    splitName.lastname ??
+    '';
+  const rawRole = nestedUser?.role ?? record.role;
+  const role = isAuthUserRole(rawRole) ? rawRole : 'normal_user';
+  const avatarUrl = readUserString(record, nestedUser, [
+    'avatar_url',
+    'avatarUrl',
+    'avatar',
+    'photo_url',
+    'photoUrl',
+    'image_url',
+    'imageUrl',
+    'profile_picture',
+    'profilePicture',
+  ]);
+
+  if (!id || !email || !firstname) {
+    return null;
+  }
+
+  return {
+    avatarUrl,
+    email,
+    firstname,
+    id,
+    lastname,
+    role,
+  };
+}
+
 function extractTotal(payload: unknown, totalKeys: string[]): number | null {
   const records = collectRecords(payload, ['attached', 'meta', 'pagination']);
   const orderedKeys = [
@@ -130,4 +235,10 @@ export function parseAdminCount(
   const exactTotal = extractTotal(payload, options.totalKeys ?? []);
 
   return exactTotal ?? inferredTotal;
+}
+
+export function parseAdminUsers(payload: unknown): AdminUser[] {
+  return extractItems(payload, ['users'])
+    .map((item) => parseAdminUserRecord(item))
+    .filter((item): item is AdminUser => item != null);
 }
