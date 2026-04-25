@@ -1,6 +1,10 @@
 import { DEFAULT_SEARCH_RADIUS_METERS, PARKINGS_PATH } from '@/services/parking/constants';
-import { parseParkingItems } from '@/services/parking/parsers';
-import type { ExploreParkingItem, SearchParkingSpotsParams } from '@/services/parking/types';
+import { parseParkingItems, parseParkingSpotDetail } from '@/services/parking/parsers';
+import type {
+  ExploreParkingItem,
+  ParkingSpotDetail,
+  SearchParkingSpotsParams,
+} from '@/services/parking/types';
 
 import { baseApi } from './base-api';
 
@@ -29,6 +33,19 @@ export const parkingApi = baseApi.injectEndpoints({
         const parsed = parseParkingItems(payload);
         if (!parsed.length) {
           throw new Error('Parking endpoint returned no valid records');
+        }
+        return parsed;
+      },
+    }),
+    getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
+      query: (parkingId) => ({
+        url: `${PARKINGS_PATH}/${parkingId}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => {
+        const parsed = parseParkingSpotDetail(payload);
+        if (!parsed) {
+          throw new Error('Parking detail endpoint returned an invalid record');
         }
         return parsed;
       },

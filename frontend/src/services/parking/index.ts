@@ -4,12 +4,21 @@ import { trackParkingSearch, trackParkingSearchFailed } from '@/services/parking
 
 import { HttpParkingRepository } from './http-parking-repository';
 import { MockParkingRepository } from './mock-parking-repository';
-import type { ExploreParkingItem, ParkingRepository, SearchParkingSpotsParams } from './types';
+import type {
+  ExploreParkingItem,
+  ParkingRepository,
+  ParkingSpotDetail,
+  SearchParkingSpotsParams,
+} from './types';
 
 export type {
   ExploreParkingItem,
   GetParkingSpotsParams,
+  ParkingFeature,
+  ParkingFeatureKind,
   ParkingRepository,
+  ParkingSpotDetail,
+  ParkingSpotOwner,
   SearchParkingSpotsParams,
 } from './types';
 
@@ -48,6 +57,15 @@ export async function searchParkingSpots(
 }
 
 export const getParkingSpots = searchParkingSpots;
+
+export async function getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
+  try {
+    return await getParkingRepository().getParkingSpotDetail(parkingId);
+  } catch (error) {
+    reportError(error, 'parking/getParkingSpotDetail');
+    throw error;
+  }
+}
 
 /** For testing — allows injecting a fresh repository instance. */
 export function _resetParkingRepository(): void {

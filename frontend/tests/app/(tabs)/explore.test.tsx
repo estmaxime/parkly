@@ -7,6 +7,8 @@ import { useLocation } from '@/hooks/use-location';
 import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
 
+const mockPush = jest.fn();
+
 jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
   return {
@@ -14,6 +16,12 @@ jest.mock('@react-navigation/native', () => {
     useTheme: () => ({ dark: true }),
   };
 });
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
 
 jest.mock('react-native-maps', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -201,6 +209,28 @@ describe('ExploreScreenRoute', () => {
     expect(screen.getByTestId('explore-list-card-1')).toBeTruthy();
     expect(screen.getByTestId('explore-list-card-2')).toBeTruthy();
     expect(screen.getByTestId('explore-list-card-3')).toBeTruthy();
+  });
+
+  it('navigates to the detail screen when a list card is pressed', () => {
+    render(<ExploreScreenRoute />);
+
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+    fireEvent.press(screen.getByTestId('explore-list-card-1'));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/parking/[id]',
+      params: {
+        id: '1',
+        title: 'Central Plaza Garage',
+        addressShort: '123 Main St, Downtown',
+        latitude: '37.7761',
+        longitude: '-122.4189',
+        priceFrom: '4.5',
+        ratingAvg: '4.8',
+        ratingCount: '20',
+        distanceMeters: '278',
+      },
+    });
   });
 
   it('filters list cards by search query (title and addressShort)', () => {
