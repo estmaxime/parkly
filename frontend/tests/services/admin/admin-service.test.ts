@@ -1,16 +1,23 @@
 import {
   _resetAdminRepository,
   deleteAdminParkingListing,
+  deleteAdminUser,
   getAdminDashboardSummary,
   getAdminParkingListings,
   getAdminParkingSummary,
   getAdminRepository,
+  getAdminUsers,
   getAdminUsersSummary,
 } from '@/services/admin';
-import { MOCK_ADMIN_PARKING_COUNT, MOCK_ADMIN_USERS_COUNT } from '@/services/admin/constants';
+import {
+  MOCK_ADMIN_PARKING_COUNT,
+  MOCK_ADMIN_USERS,
+  MOCK_ADMIN_USERS_COUNT,
+} from '@/services/admin/constants';
 import { HttpAdminRepository } from '@/services/admin/http-admin-repository';
 import { MockAdminRepository } from '@/services/admin/mock-admin-repository';
-import type { AdminCount } from '@/services/admin/types';
+import { parseAdminUsers } from '@/services/admin/parsers';
+import type { AdminCount, AdminUser } from '@/services/admin/types';
 import { MOCK_EXPLORE_ITEMS } from '@/services/parking/constants';
 
 const mockStoreDispatch = jest.fn();
@@ -120,6 +127,28 @@ describe('HttpAdminRepository — contract', () => {
     await expect(repository.deleteParkingListing('parking-1')).rejects.toThrow('Parking not found');
   });
 
+  it('returns zero as a valid users summary', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({ data: 0 });
+
+    await expect(repository.getUsersCount()).resolves.toBe(0);
+  });
+
+  it('returns payload data for users list', async () => {
+    const payload: AdminUser[] = [MOCK_ADMIN_USERS[0]];
+
+    mockStoreDispatch.mockResolvedValueOnce({ data: payload });
+
+    await expect(repository.getUsers({ role: 'normal_user', search: 'alice' })).resolves.toEqual(
+      payload,
+    );
+  });
+
+  it('deletes a user account through the admin API', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({ data: undefined });
+
+    await expect(repository.deleteUser('user-alice')).resolves.toBeUndefined();
+  });
+
   it('returns dashboard summary from users and parking requests', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ data: MOCK_ADMIN_USERS_COUNT });
     mockStoreDispatch.mockResolvedValueOnce({ data: MOCK_ADMIN_PARKING_COUNT });
@@ -157,6 +186,23 @@ describe('MockAdminRepository', () => {
     await expect(promise).resolves.toEqual(MOCK_ADMIN_USERS_COUNT);
   });
 
+  it('returns mock users with role and search filters', async () => {
+    const promise = repository.getUsers({ role: 'parking_owner', search: 'bob' });
+    await jest.runAllTimersAsync();
+
+    await expect(promise).resolves.toEqual([MOCK_ADMIN_USERS[1]]);
+  });
+
+  it('deletes mock users from subsequent list reads', async () => {
+    const deletePromise = repository.deleteUser('user-alice');
+    await jest.runAllTimersAsync();
+    await expect(deletePromise).resolves.toBeUndefined();
+
+    const usersPromise = repository.getUsers({ search: 'alice' });
+    await jest.runAllTimersAsync();
+    await expect(usersPromise).resolves.toEqual([]);
+  });
+
   it('returns dashboard summary from mock data', async () => {
     const promise = repository.getDashboardSummary();
     await jest.runAllTimersAsync();
@@ -186,6 +232,36 @@ describe('MockAdminRepository', () => {
   });
 });
 
+describe('admin parsers', () => {
+  it('parses users from the backend response wrapper', () => {
+    expect(
+      parseAdminUsers({
+        attached: {
+          users: [
+            {
+              avatar_url: 'https://cdn.parkly.test/avatar.png',
+              email: 'sarah@example.com',
+              first_name: 'Sarah',
+              id: 'user-sarah',
+              last_name: 'Jenkins',
+              role: 'parking_owner',
+            },
+          ],
+        },
+      }),
+    ).toEqual([
+      {
+        avatarUrl: 'https://cdn.parkly.test/avatar.png',
+        email: 'sarah@example.com',
+        firstname: 'Sarah',
+        id: 'user-sarah',
+        lastname: 'Jenkins',
+        role: 'parking_owner',
+      },
+    ]);
+  });
+});
+
 describe('admin service helpers', () => {
   beforeEach(() => {
     _resetAdminRepository();
@@ -202,6 +278,7 @@ describe('admin service helpers', () => {
     const parkingPromise = getAdminParkingSummary();
     const dashboardPromise = getAdminDashboardSummary();
     const listingsPromise = getAdminParkingListings();
+    const usersListPromise = getAdminUsers({ search: 'alice' });
 
     await jest.runAllTimersAsync();
 
@@ -212,11 +289,23 @@ describe('admin service helpers', () => {
       parkings: MOCK_ADMIN_PARKING_COUNT,
     });
     await expect(listingsPromise).resolves.toEqual(MOCK_EXPLORE_ITEMS);
+    await expect(usersListPromise).resolves.toEqual([MOCK_ADMIN_USERS[0]]);
 
     const deletePromise = deleteAdminParkingListing(MOCK_EXPLORE_ITEMS[0].id, {
       removeRelatedReservations: true,
     });
     await jest.runAllTimersAsync();
+    await expect(deletePromise).resolves.toBeUndefined();
+
+    jest.useRealTimers();
+  });
+
+  it('deletes users through the service facade', async () => {
+    jest.useFakeTimers();
+
+    const deletePromise = deleteAdminUser('user-alice');
+    await jest.runAllTimersAsync();
+
     await expect(deletePromise).resolves.toBeUndefined();
 
     jest.useRealTimers();
