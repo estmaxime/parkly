@@ -86,7 +86,13 @@ describe('RegisterScreen — form validation', () => {
 
   it('dispatches signUp when form is valid', async () => {
     mockSignUp.mockResolvedValueOnce({
-      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
+      user: {
+        id: '1',
+        email: 'user@test.com',
+        firstname: 'Test',
+        lastname: 'User',
+        role: 'normal_user',
+      },
       accessToken: 'token',
       refreshToken: 'refresh',
     });
@@ -134,7 +140,13 @@ describe('RegisterScreen — form validation', () => {
 
   it('dispatches signInWithGoogle from Google button', async () => {
     mockSignInWithGoogle.mockResolvedValueOnce({
-      user: { id: '1', email: 'user@test.com', firstname: 'Test', lastname: 'User' },
+      user: {
+        id: '1',
+        email: 'user@test.com',
+        firstname: 'Test',
+        lastname: 'User',
+        role: 'normal_user',
+      },
       accessToken: 'token',
       refreshToken: 'refresh',
     });

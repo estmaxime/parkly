@@ -1,0 +1,71 @@
+# Flow: Registration Happy Path
+# Covers: valid registration with mock auth and normal-user tab shell after sign-up
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  REGISTER_EMAIL: ${REGISTER_EMAIL || "maestro.user@parkly.app"}
+  REGISTER_PASSWORD: ${REGISTER_PASSWORD || "password123"}
+tags:
+  - smoke
+  - auth
+  - register
+
+---
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-sign-up'
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-register-screen'
+    timeout: 10000
+
+- tapOn:
+    id: 'auth-register-full-name-input'
+- inputText: 'Maestro User'
+- tapOn:
+    id: 'auth-register-email-input'
+- inputText: ${REGISTER_EMAIL}
+- tapOn:
+    id: 'auth-register-password-input'
+- inputText: ${REGISTER_PASSWORD}
+- tapOn:
+    id: 'auth-register-confirm-password-input'
+- inputText: ${REGISTER_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'auth-register-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'tab-explore'
+- assertVisible:
+    id: 'tab-bookings'
+- assertVisible:
+    id: 'tab-inbox'
+- assertVisible:
+    id: 'tab-profile'
+- assertNotVisible:
+    id: 'tab-admin'

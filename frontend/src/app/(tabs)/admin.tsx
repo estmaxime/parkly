@@ -1,0 +1,139 @@
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Redirect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { AdminManagementRow } from '@/components/admin/admin-management-row';
+import { AdminStatCard } from '@/components/admin/admin-stat-card';
+import { type AdminDashboardSummary, getAdminDashboardSummary } from '@/services/admin';
+import { useAppSelector } from '@/store/hooks';
+
+function formatMetricValue(value: number | undefined, isLoading: boolean): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value.toLocaleString('en-US');
+  }
+
+  return isLoading ? '...' : '--';
+}
+
+export default function AdminScreen() {
+  const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
+  const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasMetricError, setHasMetricError] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    setIsLoading(true);
+    setHasMetricError(false);
+
+    void getAdminDashboardSummary()
+      .then((nextSummary) => {
+        if (!isCancelled) {
+          setSummary(nextSummary);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setHasMetricError(true);
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isAdmin]);
+
+  if (!isAdmin) {
+    return <Redirect href="/profile" />;
+  }
+
+  const usersValue = formatMetricValue(summary?.users, isLoading);
+  const parkingValue = formatMetricValue(summary?.parkings, isLoading);
+
+  return (
+    <SafeAreaView
+      testID="admin-screen"
+      className="flex-1"
+      style={{ backgroundColor: '#06280D' }}
+      edges={['top']}
+    >
+      <StatusBar style="light" />
+
+      <View className="border-b border-white/5 px-6 pb-5 pt-3">
+        <Text className="text-center text-[30px] font-semibold text-parkly-text-primary">
+          Admin Dashboard
+        </Text>
+      </View>
+
+      <ScrollView
+        testID="admin-scroll-view"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 24,
+          paddingTop: 24,
+          paddingBottom: 144,
+        }}
+      >
+        <View className="flex-row gap-4">
+          <AdminStatCard
+            testID="admin-stat-users"
+            label="Total Users"
+            value={usersValue}
+            icon={<Feather name="users" size={18} color="#38FF14" />}
+          />
+          <AdminStatCard
+            testID="admin-stat-spots"
+            label="Total Spots"
+            value={parkingValue}
+            icon={<Text className="text-[28px] font-extrabold text-parkly-accent">P</Text>}
+          />
+        </View>
+
+        <View className="mt-10">
+          <Text
+            className="mb-5 text-[13px] font-bold uppercase text-parkly-text-secondary"
+            style={{ letterSpacing: 1.4 }}
+          >
+            Management
+          </Text>
+
+          <View className="gap-4">
+            <AdminManagementRow
+              testID="admin-manage-parkings"
+              title="Manage Parkings"
+              subtitle="View and delete listings"
+              icon={<MaterialCommunityIcons name="map-outline" size={20} color="#38FF14" />}
+            />
+            <AdminManagementRow
+              testID="admin-manage-users"
+              title="Manage Users"
+              subtitle="View and delete accounts"
+              icon={
+                <MaterialCommunityIcons name="account-search-outline" size={20} color="#38FF14" />
+              }
+            />
+          </View>
+
+          {hasMetricError ? (
+            <Text testID="admin-metrics-error" className="mt-5 text-[13px] text-parkly-text-muted">
+              Metrics could not be refreshed from the admin endpoints.
+            </Text>
+          ) : null}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
