@@ -1,3 +1,5 @@
+import { MOCK_EXPLORE_ITEMS } from '@/services/parking/constants';
+
 import {
   MOCK_ADMIN_PARKING_COUNT,
   MOCK_ADMIN_USERS,
@@ -7,8 +9,10 @@ import {
 import type {
   AdminCount,
   AdminDashboardSummary,
+  AdminParkingListing,
   AdminRepository,
   AdminUser,
+  DeleteAdminParkingListingOptions,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -18,7 +22,22 @@ function delay(ms: number): Promise<void> {
 }
 
 export class MockAdminRepository implements AdminRepository {
+  private parkingListings: AdminParkingListing[] = [...MOCK_EXPLORE_ITEMS];
+
   private users = [...MOCK_ADMIN_USERS];
+
+  async getParkingListings(): Promise<AdminParkingListing[]> {
+    await delay(MOCK_DELAY_MS);
+    return this.parkingListings;
+  }
+
+  async deleteParkingListing(
+    id: string,
+    _options?: DeleteAdminParkingListingOptions,
+  ): Promise<void> {
+    await delay(MOCK_DELAY_MS);
+    this.parkingListings = this.parkingListings.filter((listing) => listing.id !== id);
+  }
 
   async getUsersCount(_params?: GetAdminUsersSummaryParams): Promise<AdminCount> {
     await delay(MOCK_DELAY_MS);

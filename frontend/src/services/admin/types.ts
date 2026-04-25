@@ -1,6 +1,8 @@
 import type { AuthUserRole } from '@/services/auth/types';
+import type { ExploreParkingItem } from '@/services/parking/types';
 
 export type AdminCount = number;
+export type AdminParkingListing = ExploreParkingItem;
 
 export interface AdminUser {
   avatarUrl: string | null;
@@ -16,6 +18,10 @@ export interface GetAdminUsersSummaryParams {
   search?: string;
 }
 
+export interface DeleteAdminParkingListingOptions {
+  removeRelatedReservations?: boolean;
+}
+
 export interface GetAdminUsersParams extends GetAdminUsersSummaryParams {
   limit?: number;
   offset?: number;
@@ -27,9 +33,11 @@ export interface AdminDashboardSummary {
 }
 
 export interface AdminRepository {
+  deleteParkingListing(id: string, options?: DeleteAdminParkingListingOptions): Promise<void>;
   deleteUser(userId: string): Promise<void>;
   getDashboardSummary(params?: GetAdminUsersSummaryParams): Promise<AdminDashboardSummary>;
   getParkingCount(): Promise<AdminCount>;
+  getParkingListings(): Promise<AdminParkingListing[]>;
   getUsers(params?: GetAdminUsersParams): Promise<AdminUser[]>;
   getUsersCount(params?: GetAdminUsersSummaryParams): Promise<AdminCount>;
 }
