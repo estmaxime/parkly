@@ -15,7 +15,14 @@ export interface UpdateProfileNameInput {
   lastname: string;
 }
 
+export interface UpdateProfileAvatarInput {
+  name?: string | null;
+  type?: string | null;
+  uri: string;
+}
+
 export interface ProfileRepository {
   getProfile(userId: string): Promise<ProfileUser>;
   updateName(userId: string, input: UpdateProfileNameInput): Promise<ProfileUser>;
+  updateAvatar(userId: string, input: UpdateProfileAvatarInput): Promise<ProfileUser>;
 }

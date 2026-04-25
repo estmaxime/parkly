@@ -1,54 +1,56 @@
-import { config } from '@/config/env';
-import { reportError } from '@/services/firebase/utils';
+import { createRepositoryAccessor, withReportedServiceError } from '@/services/utils';
 
 import { HttpProfileRepository } from './http-profile-repository';
 import { MockProfileRepository } from './mock-profile-repository';
-import type { ProfileRepository, ProfileUser, UpdateProfileNameInput } from './types';
+import type {
+  ProfileRepository,
+  ProfileUser,
+  UpdateProfileAvatarInput,
+  UpdateProfileNameInput,
+} from './types';
 
-export type { ProfileRepository, ProfileRole, ProfileUser, UpdateProfileNameInput } from './types';
+export type {
+  ProfileRepository,
+  ProfileRole,
+  ProfileUser,
+  UpdateProfileAvatarInput,
+  UpdateProfileNameInput,
+} from './types';
 
-let _repository: ProfileRepository | null = null;
+const repositoryAccessor = createRepositoryAccessor<ProfileRepository>({
+  createHttp: (dispatch) => new HttpProfileRepository(dispatch),
+  createMock: () => new MockProfileRepository(),
+});
 
 export function getProfileRepository(): ProfileRepository {
-  if (_repository) {
-    return _repository;
-  }
-
-  if (config.EXPO_PUBLIC_API_MODE === 'http') {
-    // Lazy require breaks the store -> services -> store circular module reference.
-    // By the time any feature calls getProfileRepository(), the store is already initialised.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { store } = require('@/store/store') as typeof import('@/store/store');
-    _repository = new HttpProfileRepository(store.dispatch);
-    return _repository;
-  }
-
-  _repository = new MockProfileRepository();
-  return _repository;
+  return repositoryAccessor.get();
 }
 
 export async function getUserProfile(userId: string): Promise<ProfileUser> {
-  try {
-    return await getProfileRepository().getProfile(userId);
-  } catch (error) {
-    reportError(error, 'profile/getUserProfile');
-    throw error;
-  }
+  return withReportedServiceError('profile/getUserProfile', () =>
+    getProfileRepository().getProfile(userId),
+  );
 }
 
 export async function updateUserProfileName(
   userId: string,
   input: UpdateProfileNameInput,
 ): Promise<ProfileUser> {
-  try {
-    return await getProfileRepository().updateName(userId, input);
-  } catch (error) {
-    reportError(error, 'profile/updateUserProfileName');
-    throw error;
-  }
+  return withReportedServiceError('profile/updateUserProfileName', () =>
+    getProfileRepository().updateName(userId, input),
+  );
+}
+
+export async function updateUserProfileAvatar(
+  userId: string,
+  input: UpdateProfileAvatarInput,
+): Promise<ProfileUser> {
+  return withReportedServiceError('profile/updateUserProfileAvatar', () =>
+    getProfileRepository().updateAvatar(userId, input),
+  );
 }
 
 /** For testing — allows injecting a fresh repository instance. */
 export function _resetProfileRepository(): void {
-  _repository = null;
+  repositoryAccessor.reset();
 }

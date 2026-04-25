@@ -10,7 +10,19 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Create a local environment file
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   The frontend uses one API mode for all endpoint families:
+   - `EXPO_PUBLIC_API_MODE=mock` uses local mock repositories for auth, parking, admin, and profile data.
+   - `EXPO_PUBLIC_API_MODE=http` sends API requests to `EXPO_PUBLIC_API_URL`.
+
+   `EXPO_PUBLIC_API_URL` is required in `http` mode. Local development can use `http://localhost:8080`; staging and production builds must use a remote HTTPS URL.
+
+3. Start the app
 
    ```bash
    npx expo start
@@ -37,16 +49,6 @@ npm run security:semgrep
 npm run security:osv
 npm run security:scan
 ```
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
 
 ## Learn more
 

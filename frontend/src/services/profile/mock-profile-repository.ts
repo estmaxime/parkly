@@ -1,5 +1,10 @@
 import { MOCK_DELAY_MS, MOCK_PROFILE } from './constants';
-import type { ProfileRepository, ProfileUser, UpdateProfileNameInput } from './types';
+import type {
+  ProfileRepository,
+  ProfileUser,
+  UpdateProfileAvatarInput,
+  UpdateProfileNameInput,
+} from './types';
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -45,6 +50,22 @@ export class MockProfileRepository implements ProfileRepository {
       id: userId,
       firstname: normalizeNameField(input.firstname, 'First name'),
       lastname: normalizeNameField(input.lastname, 'Last name'),
+    };
+
+    return cloneProfile(this.profile);
+  }
+
+  async updateAvatar(userId: string, input: UpdateProfileAvatarInput): Promise<ProfileUser> {
+    await delay(MOCK_DELAY_MS);
+
+    if (!input.uri.trim()) {
+      throw new Error('Avatar image is required');
+    }
+
+    this.profile = {
+      ...this.profile,
+      id: userId,
+      avatarUrl: input.uri,
     };
 
     return cloneProfile(this.profile);

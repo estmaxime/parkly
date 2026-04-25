@@ -1,6 +1,5 @@
-import { config } from '@/config/env';
-import { reportError } from '@/services/firebase/utils';
 import { trackParkingSearch, trackParkingSearchFailed } from '@/services/parking/analytics';
+import { createRepositoryAccessor, withReportedServiceError } from '@/services/utils';
 
 import { HttpParkingRepository } from './http-parking-repository';
 import { MockParkingRepository } from './mock-parking-repository';
@@ -25,61 +24,44 @@ export type {
   SearchParkingSpotsParams,
 } from './types';
 
-let _repository: ParkingRepository | null = null;
+const repositoryAccessor = createRepositoryAccessor<ParkingRepository>({
+  createHttp: (dispatch) => new HttpParkingRepository(dispatch),
+  createMock: () => new MockParkingRepository(),
+});
 
 export function getParkingRepository(): ParkingRepository {
-  if (_repository) {
-    return _repository;
-  }
-
-  if (config.EXPO_PUBLIC_API_MODE === 'http') {
-    // Lazy require breaks the store → services → store circular module reference.
-    // By the time any feature calls getParkingRepository(), the store is already initialised.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { store } = require('@/store/store') as typeof import('@/store/store');
-    _repository = new HttpParkingRepository(store.dispatch);
-    return _repository;
-  }
-
-  _repository = new MockParkingRepository();
-  return _repository;
+  return repositoryAccessor.get();
 }
 
 export async function searchParkingSpots(
   params?: SearchParkingSpotsParams,
 ): Promise<ExploreParkingItem[]> {
-  try {
-    const spots = await getParkingRepository().searchParkingSpots(params);
-    trackParkingSearch(params, spots.length);
-    return spots;
-  } catch (error) {
-    trackParkingSearchFailed(params);
-    reportError(error, 'parking/searchParkingSpots');
-    throw error;
-  }
+  return withReportedServiceError(
+    'parking/searchParkingSpots',
+    async () => {
+      const spots = await getParkingRepository().searchParkingSpots(params);
+      trackParkingSearch(params, spots.length);
+      return spots;
+    },
+    () => trackParkingSearchFailed(params),
+  );
 }
 
 export const getParkingSpots = searchParkingSpots;
 
 export async function getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
-  try {
-    return await getParkingRepository().getParkingSpotDetail(parkingId);
-  } catch (error) {
-    reportError(error, 'parking/getParkingSpotDetail');
-    throw error;
-  }
+  return withReportedServiceError('parking/getParkingSpotDetail', () =>
+    getParkingRepository().getParkingSpotDetail(parkingId),
+  );
 }
 
 export async function getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
-  try {
-    return await getParkingRepository().getParkingReviews(parkingId);
-  } catch (error) {
-    reportError(error, 'parking/getParkingReviews');
-    throw error;
-  }
+  return withReportedServiceError('parking/getParkingReviews', () =>
+    getParkingRepository().getParkingReviews(parkingId),
+  );
 }
 
 /** For testing — allows injecting a fresh repository instance. */
 export function _resetParkingRepository(): void {
-  _repository = null;
+  repositoryAccessor.reset();
 }

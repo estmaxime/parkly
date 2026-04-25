@@ -1,10 +1,11 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ProfileAdminHero } from '@/components/profile/profile-admin-hero';
 import { ProfileAppearanceModal } from '@/components/profile/profile-appearance-modal';
 import { ProfileErrorBanner } from '@/components/profile/profile-error-banner';
 import { ProfileHero } from '@/components/profile/profile-hero';
@@ -46,17 +47,18 @@ export default function ProfileScreen() {
 
   const fallbackProfile = authUser ? buildFallbackProfile(authUser) : null;
   const resolvedProfile = profile ?? fallbackProfile;
-  const canUseOwnerMode =
-    resolvedProfile?.role === 'parking_owner' || resolvedProfile?.role === 'admin';
+  const isAdminProfile = authUser?.role === 'admin';
+  const canUseOwnerMode = !isAdminProfile && resolvedProfile?.role === 'parking_owner';
   const isOwnerModeEnabled = canUseOwnerMode && profileModePreference === 'owner';
   const memberSinceLabel = resolvedProfile
     ? getProfileMemberSinceLabel(resolvedProfile.createdAt)
     : null;
   const displayName = resolvedProfile ? getProfileDisplayName(resolvedProfile) : '';
-  const roleChipLabel = getProfileRoleChipLabel(isOwnerModeEnabled);
+  const roleChipLabel = isAdminProfile ? 'Admin' : getProfileRoleChipLabel(isOwnerModeEnabled);
   const isSigningOut = authStatus === 'loading';
   const usesTwoColumnLayout = isTablet && screenWidth >= 960;
   const contentMaxWidth = isTablet ? Math.min(screenWidth - 48, 1100) : undefined;
+  const adminContentMaxWidth = isTablet ? Math.min(screenWidth - 48, 480) : undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -109,18 +111,20 @@ export default function ProfileScreen() {
 
       if (
         currentProfile.firstname === authUser.firstname &&
-        currentProfile.lastname === authUser.lastname
+        currentProfile.lastname === authUser.lastname &&
+        currentProfile.avatarUrl === (authUser.avatarUrl ?? currentProfile.avatarUrl)
       ) {
         return currentProfile;
       }
 
       return {
         ...currentProfile,
+        avatarUrl: authUser.avatarUrl ?? currentProfile.avatarUrl,
         firstname: authUser.firstname,
         lastname: authUser.lastname,
       };
     });
-  }, [authUser?.firstname, authUser?.id, authUser?.lastname]);
+  }, [authUser?.avatarUrl, authUser?.firstname, authUser?.id, authUser?.lastname]);
 
   const handleRetryProfileLoad = async (): Promise<void> => {
     if (!authUser?.id) {
@@ -145,7 +149,7 @@ export default function ProfileScreen() {
       return;
     }
 
-    router.push('/personal-information');
+    router.push('/personal-information' as Href);
   };
 
   const openNotificationSettingsScreen = () => {
@@ -153,7 +157,7 @@ export default function ProfileScreen() {
       return;
     }
 
-    router.push('/notification-settings');
+    router.push('/notification-settings' as Href);
   };
 
   const handleSignOut = async (): Promise<void> => {
@@ -283,7 +287,7 @@ export default function ProfileScreen() {
         backgroundColor: theme.dangerBackground,
         borderWidth: 1,
         borderColor: theme.dangerBorder,
-        height: isTablet ? 56 : 52,
+        height: isAdminProfile ? (isTablet ? 60 : 58) : isTablet ? 56 : 52,
         opacity: isSigningOut ? 0.65 : 1,
       }}
     >
@@ -291,7 +295,11 @@ export default function ProfileScreen() {
         <ActivityIndicator size="small" color={theme.dangerText} />
       ) : (
         <>
-          <Feather name="log-out" size={isTablet ? 17 : 16} color={theme.dangerText} />
+          <Feather
+            name="log-out"
+            size={isAdminProfile ? (isTablet ? 14 : 12) : isTablet ? 17 : 16}
+            color={theme.dangerText}
+          />
           <Text
             className="ml-2 font-bold"
             style={{
@@ -341,6 +349,83 @@ export default function ProfileScreen() {
         <Text className="mt-3 text-center text-[14px]" style={{ color: theme.textSecondary }}>
           Sign in again to access your account settings.
         </Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (isAdminProfile) {
+    return (
+      <SafeAreaView
+        testID="profile-screen"
+        className="flex-1"
+        style={{ backgroundColor: theme.background }}
+        edges={['top']}
+      >
+        <StatusBar style={theme.statusBarStyle} />
+
+        <View className="flex-1">
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingBottom: isTablet ? 64 : 96,
+            }}
+          >
+            <View
+              style={{
+                alignSelf: 'center',
+                maxWidth: adminContentMaxWidth,
+                paddingHorizontal: isTablet ? 24 : 16,
+                width: '100%',
+              }}
+            >
+              <View className="items-center" style={{ paddingBottom: 4, paddingTop: 8 }}>
+                <Text
+                  className="font-bold"
+                  style={{
+                    color: theme.textPrimary,
+                    fontSize: isTablet ? 24 : 18,
+                    lineHeight: isTablet ? 30 : 28,
+                  }}
+                >
+                  Profile
+                </Text>
+              </View>
+
+              <ProfileAdminHero
+                profile={resolvedProfile}
+                displayName={displayName}
+                isTablet={isTablet}
+                memberSinceLabel={memberSinceLabel ?? 'Member since recently'}
+              />
+
+              {profileError ? (
+                <ProfileErrorBanner
+                  isTablet={isTablet}
+                  message={profileError}
+                  onRetry={() => void handleRetryProfileLoad()}
+                />
+              ) : null}
+
+              {settingsSections}
+
+              {!!authError ? (
+                <Text className="mb-3 text-center text-[13px]" style={{ color: theme.error }}>
+                  {authError}
+                </Text>
+              ) : null}
+
+              {signOutButton}
+            </View>
+          </ScrollView>
+
+          {isAppearanceModalVisible ? (
+            <ProfileAppearanceModal
+              initialPreference={appearancePreference}
+              onClose={() => setIsAppearanceModalVisible(false)}
+              onApply={handleApplyAppearancePreference}
+            />
+          ) : null}
+        </View>
       </SafeAreaView>
     );
   }
