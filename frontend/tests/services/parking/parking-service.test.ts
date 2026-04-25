@@ -1,14 +1,23 @@
 import {
   _resetParkingRepository,
   getParkingRepository,
+  getParkingReviews,
   getParkingSpotDetail,
   getParkingSpots,
   searchParkingSpots,
 } from '@/services/parking';
-import { MOCK_EXPLORE_ITEMS, MOCK_PARKING_DETAILS } from '@/services/parking/constants';
+import {
+  MOCK_EXPLORE_ITEMS,
+  MOCK_PARKING_DETAILS,
+  MOCK_PARKING_REVIEWS,
+} from '@/services/parking/constants';
 import { HttpParkingRepository } from '@/services/parking/http-parking-repository';
 import { MockParkingRepository } from '@/services/parking/mock-parking-repository';
-import type { ExploreParkingItem, ParkingSpotDetail } from '@/services/parking/types';
+import type {
+  ExploreParkingItem,
+  ParkingReview,
+  ParkingSpotDetail,
+} from '@/services/parking/types';
 
 const mockStoreDispatch = jest.fn();
 
@@ -144,6 +153,31 @@ describe('HttpParkingRepository — contract', () => {
     expect(detail).toEqual(payload);
   });
 
+  it('returns parking reviews when the reviews dispatch succeeds', async () => {
+    const payload: ParkingReview[] = [
+      {
+        id: 'review-1',
+        parkingId: 'detail-1',
+        rating: 5,
+        comment: 'Easy access.',
+        createdAt: '2026-04-20T10:00:00.000Z',
+        relativeTimeLabel: '4 days ago',
+        author: {
+          id: 'user-1',
+          name: 'Ava R.',
+          avatarUrl: null,
+        },
+        isVerified: true,
+        tags: ['Easy to find'],
+      },
+    ];
+
+    mockStoreDispatch.mockResolvedValueOnce({ data: payload });
+
+    const reviews = await repository.getParkingReviews('detail-1');
+    expect(reviews).toEqual(payload);
+  });
+
   it('applies distance filtering when search params are provided', async () => {
     const payload: ExploreParkingItem[] = [
       {
@@ -239,6 +273,14 @@ describe('MockParkingRepository', () => {
     const detail = await promise;
     expect(detail).toEqual(MOCK_PARKING_DETAILS[0]);
   });
+
+  it('resolves parking reviews from the mock dataset', async () => {
+    const promise = repository.getParkingReviews('1');
+    await jest.runAllTimersAsync();
+
+    const reviews = await promise;
+    expect(reviews).toEqual(MOCK_PARKING_REVIEWS.filter((review) => review.parkingId === '1'));
+  });
 });
 
 describe('getParkingSpotDetail service helper', () => {
@@ -257,6 +299,28 @@ describe('getParkingSpotDetail service helper', () => {
     await jest.runAllTimersAsync();
 
     await expect(promise).resolves.toEqual(MOCK_PARKING_DETAILS[0]);
+    jest.useRealTimers();
+  });
+});
+
+describe('getParkingReviews service helper', () => {
+  beforeEach(() => {
+    _resetParkingRepository();
+  });
+
+  it('uses the active repository mode for parking reviews', async () => {
+    const envConfig = jest.requireMock('@/config/env').config as {
+      EXPO_PUBLIC_PARKING_MODE: 'mock' | 'http';
+    };
+    envConfig.EXPO_PUBLIC_PARKING_MODE = 'mock';
+
+    jest.useFakeTimers();
+    const promise = getParkingReviews('1');
+    await jest.runAllTimersAsync();
+
+    await expect(promise).resolves.toEqual(
+      MOCK_PARKING_REVIEWS.filter((review) => review.parkingId === '1'),
+    );
     jest.useRealTimers();
   });
 });

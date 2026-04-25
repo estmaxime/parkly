@@ -7,6 +7,7 @@ import { MockParkingRepository } from './mock-parking-repository';
 import type {
   ExploreParkingItem,
   ParkingRepository,
+  ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
 } from './types';
@@ -17,6 +18,8 @@ export type {
   ParkingFeature,
   ParkingFeatureKind,
   ParkingRepository,
+  ParkingReview,
+  ParkingReviewAuthor,
   ParkingSpotDetail,
   ParkingSpotOwner,
   SearchParkingSpotsParams,
@@ -63,6 +66,15 @@ export async function getParkingSpotDetail(parkingId: string): Promise<ParkingSp
     return await getParkingRepository().getParkingSpotDetail(parkingId);
   } catch (error) {
     reportError(error, 'parking/getParkingSpotDetail');
+    throw error;
+  }
+}
+
+export async function getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
+  try {
+    return await getParkingRepository().getParkingReviews(parkingId);
+  } catch (error) {
+    reportError(error, 'parking/getParkingReviews');
     throw error;
   }
 }

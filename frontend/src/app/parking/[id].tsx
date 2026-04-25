@@ -23,8 +23,7 @@ import {
 } from '@/constants/parking-detail';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
-import { getParkingSpotDetail, type ParkingSpotDetail } from '@/services/parking';
-import { normalizeError } from '@/utils/error';
+import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { formatPrice } from '@/utils/explore';
 import {
   buildFallbackDetailFromParams,
@@ -42,14 +41,11 @@ export default function ParkingDetailRoute() {
   const router = useRouter();
   const { screenWidth } = useDevice();
   const params = useLocalSearchParams<DetailRouteParams>();
-  const [detail, setDetail] = useState<ParkingSpotDetail | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [requestKey, setRequestKey] = useState(0);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   const routeFallback = buildFallbackDetailFromParams(params);
   const parkingId = readDetailRouteStringParam(params.id);
+  const { detail, isLoading, errorMessage, retry: retryDetail } = useParkingSpotDetail(parkingId);
   const resolvedDetail = mergeWithFallback(detail, routeFallback);
   const photoSources = resolvedDetail?.photoUrls.length
     ? resolvedDetail.photoUrls
@@ -57,44 +53,6 @@ export default function ParkingDetailRoute() {
   const description = resolvedDetail?.description ?? '';
   const shouldShowDescriptionToggle = description.length > 120;
   const bookButtonWidth = Math.min(237, Math.max(164, screenWidth - 156));
-
-  useEffect(() => {
-    if (!parkingId) {
-      setDetail(null);
-      setErrorMessage('Parking ID is missing.');
-      setIsLoading(false);
-      return;
-    }
-
-    let isActive = true;
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    void getParkingSpotDetail(parkingId)
-      .then((nextDetail) => {
-        if (!isActive) {
-          return;
-        }
-
-        setDetail(nextDetail);
-      })
-      .catch((error: unknown) => {
-        if (!isActive) {
-          return;
-        }
-
-        setErrorMessage(normalizeError(error).message);
-      })
-      .finally(() => {
-        if (isActive) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, [parkingId, requestKey]);
 
   useEffect(() => {
     if (activePhotoIndex !== 0) {
@@ -105,10 +63,6 @@ export default function ParkingDetailRoute() {
   const handleHeroScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(event.nativeEvent.contentOffset.x / screenWidth);
     setActivePhotoIndex(nextIndex);
-  };
-
-  const handleRetry = () => {
-    setRequestKey((current) => current + 1);
   };
 
   const handleOpenMaps = async () => {
@@ -141,7 +95,7 @@ export default function ParkingDetailRoute() {
     return (
       <ParkingDetailErrorState
         message={errorMessage ?? 'Parking details are unavailable.'}
-        onRetry={handleRetry}
+        onRetry={retryDetail}
       />
     );
   }
