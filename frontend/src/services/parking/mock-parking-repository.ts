@@ -1,7 +1,13 @@
-import { MOCK_DELAY_MS, MOCK_EXPLORE_ITEMS, MOCK_PARKING_DETAILS } from './constants';
+import {
+  MOCK_DELAY_MS,
+  MOCK_EXPLORE_ITEMS,
+  MOCK_PARKING_DETAILS,
+  MOCK_PARKING_REVIEWS,
+} from './constants';
 import type {
   ExploreParkingItem,
   ParkingRepository,
+  ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
 } from './types';
@@ -48,5 +54,11 @@ export class MockParkingRepository implements ParkingRepository {
     }
 
     return detail;
+  }
+
+  async getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
+    await delay(MOCK_DELAY_MS);
+
+    return MOCK_PARKING_REVIEWS.filter((review) => review.parkingId === parkingId);
   }
 }
