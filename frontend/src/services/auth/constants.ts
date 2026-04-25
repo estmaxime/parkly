@@ -1,23 +1,25 @@
+import { config } from '@/config/env';
+
 import type { AuthSession, AuthUser } from './types';
 
 export const MOCK_USER = {
-  id: 'mock-user-1',
-  email: 'test@parkly.app',
-  firstname: 'Test',
-  lastname: 'User',
-  role: 'normal_user' as const,
+  id: config.EXPO_PUBLIC_MOCK_USER_ID,
+  email: config.EXPO_PUBLIC_MOCK_USER_EMAIL,
+  firstname: config.EXPO_PUBLIC_MOCK_USER_FIRSTNAME,
+  lastname: config.EXPO_PUBLIC_MOCK_USER_LASTNAME,
+  role: config.EXPO_PUBLIC_MOCK_USER_ROLE,
 };
 
 export const MOCK_ADMIN_USER = {
-  id: 'mock-admin-1',
-  email: 'admin@parkly.app',
-  firstname: 'Admin',
-  lastname: 'User',
-  role: 'admin' as const,
+  id: config.EXPO_PUBLIC_MOCK_ADMIN_ID,
+  email: config.EXPO_PUBLIC_MOCK_ADMIN_EMAIL,
+  firstname: config.EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME,
+  lastname: config.EXPO_PUBLIC_MOCK_ADMIN_LASTNAME,
+  role: config.EXPO_PUBLIC_MOCK_ADMIN_ROLE,
 };
 
-export const MOCK_USER_PASSWORD = 'password123';
-export const MOCK_ADMIN_PASSWORD = 'admin12345';
+export const MOCK_USER_PASSWORD = config.EXPO_PUBLIC_MOCK_USER_PASSWORD;
+export const MOCK_ADMIN_PASSWORD = config.EXPO_PUBLIC_MOCK_ADMIN_PASSWORD;
 
 export const MOCK_DELAY_MS = 800;
 
