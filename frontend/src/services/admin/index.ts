@@ -7,6 +7,8 @@ import type {
   AdminCount,
   AdminDashboardSummary,
   AdminRepository,
+  AdminUser,
+  GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
 
@@ -14,6 +16,8 @@ export type {
   AdminCount,
   AdminDashboardSummary,
   AdminRepository,
+  AdminUser,
+  GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
 
@@ -64,6 +68,24 @@ export async function getAdminDashboardSummary(
     return await getAdminRepository().getDashboardSummary(params);
   } catch (error) {
     reportError(error, 'admin/getAdminDashboardSummary');
+    throw error;
+  }
+}
+
+export async function getAdminUsers(params?: GetAdminUsersParams): Promise<AdminUser[]> {
+  try {
+    return await getAdminRepository().getUsers(params);
+  } catch (error) {
+    reportError(error, 'admin/getAdminUsers');
+    throw error;
+  }
+}
+
+export async function deleteAdminUser(userId: string): Promise<void> {
+  try {
+    await getAdminRepository().deleteUser(userId);
+  } catch (error) {
+    reportError(error, 'admin/deleteAdminUser');
     throw error;
   }
 }

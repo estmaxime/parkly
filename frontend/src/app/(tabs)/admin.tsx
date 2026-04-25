@@ -1,5 +1,5 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Redirect } from 'expo-router';
+import { type Href, Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -10,6 +10,8 @@ import { AdminStatCard } from '@/components/admin/admin-stat-card';
 import { type AdminDashboardSummary, getAdminDashboardSummary } from '@/services/admin';
 import { useAppSelector } from '@/store/hooks';
 
+const MANAGE_USERS_ROUTE = '/admin/manage-users' as Href;
+
 function formatMetricValue(value: number | undefined, isLoading: boolean): string {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value.toLocaleString('en-US');
@@ -19,6 +21,7 @@ function formatMetricValue(value: number | undefined, isLoading: boolean): strin
 }
 
 export default function AdminScreen() {
+  const router = useRouter();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -124,6 +127,7 @@ export default function AdminScreen() {
               icon={
                 <MaterialCommunityIcons name="account-search-outline" size={20} color="#38FF14" />
               }
+              onPress={() => router.push(MANAGE_USERS_ROUTE)}
             />
           </View>
 
