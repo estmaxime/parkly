@@ -11,6 +11,7 @@ import { type AdminDashboardSummary, getAdminDashboardSummary } from '@/services
 import { useAppSelector } from '@/store/hooks';
 
 const MANAGE_USERS_ROUTE = '/admin/manage-users' as Href;
+const MANAGE_PARKINGS_ROUTE = '/admin/manage-parkings' as Href;
 
 function formatMetricValue(value: number | undefined, isLoading: boolean): string {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -119,6 +120,7 @@ export default function AdminScreen() {
               title="Manage Parkings"
               subtitle="View and delete listings"
               icon={<MaterialCommunityIcons name="map-outline" size={20} color="#38FF14" />}
+              onPress={() => router.push(MANAGE_PARKINGS_ROUTE)}
             />
             <AdminManagementRow
               testID="admin-manage-users"

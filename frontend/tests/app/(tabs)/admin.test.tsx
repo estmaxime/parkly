@@ -79,6 +79,18 @@ describe('AdminScreen', () => {
     expect(screen.getByTestId('admin-manage-users')).toBeTruthy();
   });
 
+  it('opens the manage parkings route from the management action', async () => {
+    renderAdmin('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('1,240')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-manage-parkings'));
+
+    expect(mockPush).toHaveBeenCalledWith('/admin/manage-parkings');
+  });
+
   it('opens the manage users route from the management action', async () => {
     renderAdmin('admin');
 

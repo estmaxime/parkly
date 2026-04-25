@@ -4,8 +4,10 @@ import type { AppDispatch } from '@/store/store';
 import type {
   AdminCount,
   AdminDashboardSummary,
+  AdminParkingListing,
   AdminRepository,
   AdminUser,
+  DeleteAdminParkingListingOptions,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -47,6 +49,23 @@ function extractVoid(
 
 export class HttpAdminRepository implements AdminRepository {
   constructor(private readonly dispatch: AppDispatch) {}
+
+  async getParkingListings(): Promise<AdminParkingListing[]> {
+    const result = await this.dispatch(
+      adminApi.endpoints.getAdminParkingListings.initiate(undefined, { subscribe: false }),
+    );
+
+    return extractData(result, 'Admin parking listings fetch failed');
+  }
+
+  async deleteParkingListing(
+    id: string,
+    _options?: DeleteAdminParkingListingOptions,
+  ): Promise<void> {
+    const result = await this.dispatch(adminApi.endpoints.deleteAdminParkingListing.initiate(id));
+
+    extractVoid(result, 'Admin parking delete failed');
+  }
 
   async getUsersCount(params?: GetAdminUsersSummaryParams): Promise<AdminCount> {
     const result = await this.dispatch(

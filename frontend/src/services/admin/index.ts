@@ -6,8 +6,10 @@ import { MockAdminRepository } from './mock-admin-repository';
 import type {
   AdminCount,
   AdminDashboardSummary,
+  AdminParkingListing,
   AdminRepository,
   AdminUser,
+  DeleteAdminParkingListingOptions,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -15,8 +17,10 @@ import type {
 export type {
   AdminCount,
   AdminDashboardSummary,
+  AdminParkingListing,
   AdminRepository,
   AdminUser,
+  DeleteAdminParkingListingOptions,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -57,6 +61,27 @@ export async function getAdminParkingSummary(): Promise<AdminCount> {
     return await getAdminRepository().getParkingCount();
   } catch (error) {
     reportError(error, 'admin/getAdminParkingSummary');
+    throw error;
+  }
+}
+
+export async function getAdminParkingListings(): Promise<AdminParkingListing[]> {
+  try {
+    return await getAdminRepository().getParkingListings();
+  } catch (error) {
+    reportError(error, 'admin/getAdminParkingListings');
+    throw error;
+  }
+}
+
+export async function deleteAdminParkingListing(
+  id: string,
+  options?: DeleteAdminParkingListingOptions,
+): Promise<void> {
+  try {
+    await getAdminRepository().deleteParkingListing(id, options);
+  } catch (error) {
+    reportError(error, 'admin/deleteAdminParkingListing');
     throw error;
   }
 }
