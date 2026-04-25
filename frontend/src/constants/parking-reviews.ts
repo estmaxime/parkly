@@ -1,0 +1,9 @@
+export const REVIEWS_BACKGROUND = '#071f0d';
+export const REVIEWS_BORDER = 'rgba(143, 168, 144, 0.24)';
+export const REVIEWS_SURFACE = '#142b1e';
+export const REVIEWS_INPUT = '#172d22';
+export const REVIEWS_TRACK = '#aeb7bf';
+export const REVIEWS_BATCH_SIZE = 4;
+export const STAR_FILTERS = [5, 4, 3] as const;
+export const DISTRIBUTION_STARS = [5, 4, 3, 2, 1] as const;
+export const AVATAR_COLORS = ['#f2c5a5', '#f0a7a0', '#d8c2ff', '#b5d8ff', '#bfe6c8', '#f6d98f'];
