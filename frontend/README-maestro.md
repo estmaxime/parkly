@@ -107,7 +107,7 @@ Both EAS workflows run on `push` to `main` and execute:
 
 Current limitation:
 
-- The checked-in EAS workflows run `app-launch`, `explore-screen`, `navigation`, and `profile-screen`.
+- The checked-in EAS workflows run `app-launch`, `explore-screen`, `detail-screen`, `navigation`, and `profile-screen`.
 - They do not currently include `auth-google.yaml`.
 
 ## Plan Note
@@ -124,6 +124,7 @@ Current limitation:
 │   ├── auth-google.yaml
 │   ├── auth.yaml
 │   ├── app-launch.yaml
+│   ├── detail-screen.yaml
 │   ├── explore-screen.yaml
 │   ├── navigation.yaml
 │   └── profile-screen.yaml

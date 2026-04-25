@@ -35,7 +35,13 @@ function makeStore() {
 }
 
 const MOCK_SESSION = {
-  user: { id: '1', email: 'test@parkly.app', firstname: 'Test', lastname: 'User' },
+  user: {
+    id: '1',
+    email: 'test@parkly.app',
+    firstname: 'Test',
+    lastname: 'User',
+    role: 'normal_user' as const,
+  },
   accessToken: 'access-token',
   refreshToken: 'refresh-token',
 };

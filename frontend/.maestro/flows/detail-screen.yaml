@@ -1,0 +1,125 @@
+# Flow: Parking Detail Screen — navigation and CTA smoke test
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
+tags:
+  - smoke
+  - detail
+
+---
+# ── 1. Launch and log in ────────────────────────────────────────────────────
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'tab-explore'
+    timeout: 15000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+# ── 2. Open a known parking detail entry from Explore list mode ─────────────
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+- tapOn:
+    id: 'tab-explore'
+- waitForAnimationToEnd
+
+- tapOn:
+    id: 'explore-list-mode-button'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-card-1'
+    timeout: 10000
+
+- tapOn:
+    id: 'explore-list-card-1'
+
+- extendedWaitUntil:
+    visible:
+      id: 'parking-detail-screen'
+    timeout: 10000
+
+# ── 3. Verify basic detail content and back navigation ──────────────────────
+- assertVisible:
+    id: 'parking-detail-title'
+    text: 'Secure Driveway near Stadium'
+- assertVisible:
+    id: 'parking-detail-owner-name'
+    text: 'Sarah M.'
+- assertVisible:
+    id: 'parking-detail-message-button'
+- assertVisible:
+    id: 'parking-detail-book-button'
+- assertVisible:
+    id: 'parking-detail-price'
+    text: '$5.00'
+
+- tapOn:
+    id: 'parking-detail-back-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-mode'
+    timeout: 10000
+
+- tapOn:
+    id: 'explore-list-card-1'
+
+- extendedWaitUntil:
+    visible:
+      id: 'parking-detail-screen'
+    timeout: 10000
+
+# ── 4. Verify sections further down the page ────────────────────────────────
+- assertVisible:
+    id: 'parking-detail-feature-cctv-24-7'
+
+- scrollUntilVisible:
+    element:
+      id: 'parking-detail-location-section'
+    direction: DOWN
+    timeout: 10000
+
+- assertVisible:
+    id: 'parking-detail-location-title'
+    text: 'Location'
+- assertVisible:
+    id: 'parking-detail-open-maps-button'
+- assertVisible:
+    id: 'parking-detail-bottom-bar'
+
+# ── 5. Verify booking CTA routes to Bookings ────────────────────────────────
+- tapOn:
+    id: 'parking-detail-book-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-screen'
+    timeout: 10000
+
+- assertVisible:
+    id: 'bookings-screen'
+- assertVisible:
+    id: 'bookings-placeholder'

@@ -1,4 +1,10 @@
 import { _resetAuthRepository, getAuthRepository } from '@/services/auth';
+import {
+  MOCK_ADMIN_PASSWORD,
+  MOCK_ADMIN_USER,
+  MOCK_USER,
+  MOCK_USER_PASSWORD,
+} from '@/services/auth/constants';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
 
 const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
@@ -8,6 +14,18 @@ jest.mock('@/config/env', () => ({
     EXPO_PUBLIC_API_MODE: 'mock',
     EXPO_PUBLIC_API_URL: undefined,
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
+    EXPO_PUBLIC_MOCK_USER_ID: 'mock-user-1',
+    EXPO_PUBLIC_MOCK_USER_EMAIL: 'test@parkly.app',
+    EXPO_PUBLIC_MOCK_USER_FIRSTNAME: 'Test',
+    EXPO_PUBLIC_MOCK_USER_LASTNAME: 'User',
+    EXPO_PUBLIC_MOCK_USER_ROLE: 'normal_user',
+    EXPO_PUBLIC_MOCK_USER_PASSWORD: 'password123',
+    EXPO_PUBLIC_MOCK_ADMIN_ID: 'mock-admin-1',
+    EXPO_PUBLIC_MOCK_ADMIN_EMAIL: 'admin@parkly.app',
+    EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME: 'Admin',
+    EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: 'User',
+    EXPO_PUBLIC_MOCK_ADMIN_ROLE: 'admin',
+    EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: 'admin12345',
   },
 }));
 
@@ -127,11 +145,20 @@ describe('MockAuthRepository', () => {
   });
 
   it('resolves for the mock user with a valid password', async () => {
-    const promise = repo.signIn({ email: 'test@parkly.app', password: 'password123' });
+    const promise = repo.signIn({ email: MOCK_USER.email, password: MOCK_USER_PASSWORD });
     await jest.runAllTimersAsync();
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
-    expect(session.user.email).toBe('test@parkly.app');
+    expect(session.user.email).toBe(MOCK_USER.email);
+  });
+
+  it('resolves for the mock admin with admin credentials', async () => {
+    const promise = repo.signIn({ email: MOCK_ADMIN_USER.email, password: MOCK_ADMIN_PASSWORD });
+    await jest.runAllTimersAsync();
+    const session = await promise;
+    expect(session.accessToken).toBe('mock-admin-access-token');
+    expect(session.user.email).toBe(MOCK_ADMIN_USER.email);
+    expect(session.user.role).toBe('admin');
   });
 
   it('registers a new user when signUp input is valid', async () => {
@@ -154,7 +181,7 @@ describe('MockAuthRepository', () => {
     await jest.runAllTimersAsync();
     const session = await promise;
     expect(session.accessToken).toBe('mock-access-token');
-    expect(session.user.email).toBe('test@parkly.app');
+    expect(session.user.email).toBe(MOCK_USER.email);
   });
 
   it('rejects signUp when password is shorter than 8 characters', async () => {
@@ -170,7 +197,7 @@ describe('MockAuthRepository', () => {
   });
 
   it('rejects when password is shorter than 8 characters', async () => {
-    const promise = repo.signIn({ email: 'test@parkly.app', password: '12345' });
+    const promise = repo.signIn({ email: MOCK_USER.email, password: '12345' });
     const expectation = expect(promise).rejects.toThrow('Invalid credentials');
     await jest.runAllTimersAsync();
     await expectation;

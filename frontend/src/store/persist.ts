@@ -2,6 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 import type { Storage } from 'redux-persist';
 import { createTransform } from 'redux-persist';
 
+import { isAuthUserRole } from '@/services/auth/types';
+
 import type { AuthState } from './slices/auth-slice';
 
 // SecureStore v15+ only allows alphanumeric, ".", "-", "_" in keys.
@@ -38,12 +40,22 @@ export const authTransform = createTransform<AuthState, StoredAuthState>(
     refreshToken: inbound.refreshToken,
     profileModePreferences: inbound.profileModePreferences,
   }),
-  (outbound) => ({
-    ...outbound,
-    status: outbound.accessToken ? 'authenticated' : 'idle',
-    error: null,
-    isHydrated: false,
-    profileModePreferences: outbound.profileModePreferences ?? {},
-  }),
+  (outbound) => {
+    const normalizedUser = outbound.user
+      ? {
+          ...outbound.user,
+          role: isAuthUserRole(outbound.user.role) ? outbound.user.role : 'normal_user',
+        }
+      : null;
+
+    return {
+      ...outbound,
+      user: normalizedUser,
+      status: outbound.accessToken ? 'authenticated' : 'idle',
+      error: null,
+      isHydrated: false,
+      profileModePreferences: outbound.profileModePreferences ?? {},
+    };
+  },
   { whitelist: ['auth'] },
 );

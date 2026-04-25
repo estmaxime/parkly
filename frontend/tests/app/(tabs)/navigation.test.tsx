@@ -8,6 +8,9 @@ import TabLayout from '@/app/(tabs)/_layout';
 import BookingsScreen from '@/app/(tabs)/bookings';
 import InboxScreen from '@/app/(tabs)/inbox';
 import TabsIndexRedirect from '@/app/(tabs)/index';
+import { DEFAULT_APPEARANCE_PREFERENCE } from '@/constants/theme';
+import type { AuthUserRole } from '@/services/auth/types';
+import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
 
 jest.mock('expo-router', () => {
@@ -24,13 +27,19 @@ jest.mock('expo-router', () => {
   }: {
     name: string;
     options?: { href?: string | null; tabBarButtonTestID?: string; title?: string };
-  }) => (
-    <View testID={`tabs-screen-${name}`}>
-      {options?.title ? <Text>{options.title}</Text> : null}
-      {options?.tabBarButtonTestID ? <Text testID={options.tabBarButtonTestID} /> : null}
-      {options?.href === null ? <Text testID={`tabs-hidden-${name}`} /> : null}
-    </View>
-  );
+  }) => {
+    const isHidden = options?.href === null;
+
+    return (
+      <View testID={`tabs-screen-${name}`}>
+        {!isHidden && options?.title ? <Text>{options.title}</Text> : null}
+        {!isHidden && options?.tabBarButtonTestID ? (
+          <Text testID={options.tabBarButtonTestID} />
+        ) : null}
+        {isHidden ? <Text testID={`tabs-hidden-${name}`} /> : null}
+      </View>
+    );
+  };
 
   Tabs.Screen = TabScreen;
 
@@ -40,10 +49,37 @@ jest.mock('expo-router', () => {
   };
 });
 
-function renderWithTheme(children: React.ReactNode) {
+function makeAuthState(role: AuthUserRole | null): AuthState {
+  return {
+    status: role ? 'authenticated' : 'idle',
+    user: role
+      ? {
+          id: 'user-1',
+          email: 'user@parkly.app',
+          firstname: 'Test',
+          lastname: 'User',
+          role,
+        }
+      : null,
+    accessToken: role ? 'access-token' : null,
+    refreshToken: role ? 'refresh-token' : null,
+    profileModePreferences: {},
+    error: null,
+    isHydrated: true,
+  };
+}
+
+function renderWithRole(children: React.ReactNode, role: AuthUserRole | null = 'normal_user') {
   const store = configureStore({
     reducer: {
+      auth: authReducer,
       theme: themeReducer,
+    },
+    preloadedState: {
+      auth: makeAuthState(role),
+      theme: {
+        appearancePreference: DEFAULT_APPEARANCE_PREFERENCE,
+      },
     },
   });
 
@@ -51,31 +87,52 @@ function renderWithTheme(children: React.ReactNode) {
 }
 
 describe('Tabs navigation shell', () => {
-  it('contains Explore, Bookings, Inbox, and Profile tabs', () => {
-    renderWithTheme(<TabLayout />);
+  it('contains Explore, Bookings, Inbox, and Profile tabs for non-admin users', () => {
+    renderWithRole(<TabLayout />, 'normal_user');
 
     expect(screen.getByTestId('tabs-screen-explore')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-bookings')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-inbox')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-profile')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-admin')).toBeTruthy();
 
     expect(screen.getByTestId('tab-explore')).toBeTruthy();
     expect(screen.getByTestId('tab-bookings')).toBeTruthy();
     expect(screen.getByTestId('tab-inbox')).toBeTruthy();
     expect(screen.getByTestId('tab-profile')).toBeTruthy();
     expect(screen.getByTestId('tabs-hidden-index')).toBeTruthy();
+    expect(screen.queryByTestId('tab-admin')).toBeNull();
   });
 
-  it('redirects the tab index route to Explore', () => {
-    render(<TabsIndexRedirect />);
+  it('shows only Admin and Profile tabs for admin users', () => {
+    renderWithRole(<TabLayout />, 'admin');
+
+    expect(screen.getByTestId('tab-admin')).toBeTruthy();
+    expect(screen.getByTestId('tab-profile')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-explore')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-bookings')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-inbox')).toBeTruthy();
+    expect(screen.queryByTestId('tab-explore')).toBeNull();
+    expect(screen.queryByTestId('tab-bookings')).toBeNull();
+    expect(screen.queryByTestId('tab-inbox')).toBeNull();
+  });
+
+  it('redirects the tab index route to Explore for non-admin users', () => {
+    renderWithRole(<TabsIndexRedirect />, 'normal_user');
 
     expect(screen.getByTestId('tabs-index-redirect').props.children).toBe('/explore');
+  });
+
+  it('redirects the tab index route to Admin for admin users', () => {
+    renderWithRole(<TabsIndexRedirect />, 'admin');
+
+    expect(screen.getByTestId('tabs-index-redirect').props.children).toBe('/admin');
   });
 });
 
 describe('Placeholder tab screens', () => {
   it('renders Bookings and Inbox placeholders', () => {
-    renderWithTheme(
+    renderWithRole(
       <View>
         <BookingsScreen />
         <InboxScreen />
