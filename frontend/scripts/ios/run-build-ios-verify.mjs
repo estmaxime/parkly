@@ -45,6 +45,8 @@ function verifyNativeIosBuild() {
     'generic/platform=iOS Simulator',
     '-derivedDataPath',
     path.join('ios', 'build'),
+    'CODE_SIGNING_ALLOWED=NO',
+    'CODE_SIGNING_REQUIRED=NO',
     'build',
   ];
 
