@@ -1,12 +1,12 @@
 #!/bin/sh
 # Run frontend quality checks only when frontend files are staged.
 
-# staged=$(git diff --cached --name-only)
+staged=$(git diff --cached --name-only)
 
-# if ! echo "$staged" | grep -q '^frontend/'; then
-#   exit 0
-# fi
+if ! echo "$staged" | grep -q '^frontend/'; then
+  exit 0
+fi
 
-# echo "Frontend files staged — running pre-commit checks..."
-# cd frontend || exit 1
-# npm run precommit:verify
+echo "Frontend files staged — running pre-commit checks..."
+cd frontend || exit 1
+npm run precommit:verify
