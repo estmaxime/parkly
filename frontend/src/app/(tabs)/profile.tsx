@@ -1,7 +1,7 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -44,6 +44,7 @@ export default function ProfileScreen() {
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isOwnerModeModalVisible, setIsOwnerModeModalVisible] = useState(false);
   const [isAppearanceModalVisible, setIsAppearanceModalVisible] = useState(false);
+  const retryCounterRef = useRef(0);
 
   const fallbackProfile = authUser ? buildFallbackProfile(authUser) : null;
   const resolvedProfile = profile ?? fallbackProfile;
@@ -131,16 +132,26 @@ export default function ProfileScreen() {
       return;
     }
 
+    const requestId = ++retryCounterRef.current;
+
     setIsLoadingProfile(true);
     setProfileError(null);
 
     try {
       const nextProfile = await getUserProfile(authUser.id);
+      if (requestId !== retryCounterRef.current) {
+        return;
+      }
       setProfile(nextProfile);
     } catch (error) {
+      if (requestId !== retryCounterRef.current) {
+        return;
+      }
       setProfileError(normalizeError(error).message);
     } finally {
-      setIsLoadingProfile(false);
+      if (requestId === retryCounterRef.current) {
+        setIsLoadingProfile(false);
+      }
     }
   };
 

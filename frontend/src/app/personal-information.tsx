@@ -115,10 +115,11 @@ export default function PersonalInformationScreen() {
     setError(null);
 
     try {
-      let updatedProfile = await updateUserProfileName(resolvedProfile.id, {
-        firstname,
-        lastname,
-      });
+      let updatedProfile = await updateUserProfileName(
+        resolvedProfile.id,
+        { firstname, lastname },
+        resolvedProfile,
+      );
 
       if (pendingAvatar) {
         updatedProfile = await updateUserProfileAvatar(resolvedProfile.id, pendingAvatar);

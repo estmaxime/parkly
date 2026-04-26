@@ -39,6 +39,16 @@ describe('getProfileRepository — mode selection', () => {
   });
 });
 
+const MOCK_CURRENT_PROFILE = {
+  id: 'mock-user-1',
+  email: 'test@parkly.app',
+  firstname: 'Alex',
+  lastname: 'Rivera',
+  role: 'parking_owner' as const,
+  avatarUrl: null,
+  createdAt: '2023-04-21T08:30:00Z',
+};
+
 describe('HttpProfileRepository', () => {
   it('throws with the backend message when profile fetch fails', async () => {
     const mockDispatch = jest.fn().mockResolvedValue({
@@ -58,10 +68,7 @@ describe('HttpProfileRepository', () => {
     const repository = new HttpProfileRepository(mockDispatch as never);
 
     await expect(
-      repository.updateName('mock-user-1', {
-        firstname: 'A',
-        lastname: 'B',
-      }),
+      repository.updateName('mock-user-1', { firstname: 'A', lastname: 'B' }, MOCK_CURRENT_PROFILE),
     ).rejects.toThrow('Invalid profile update');
   });
 
@@ -136,10 +143,11 @@ describe('MockProfileRepository', () => {
   });
 
   it('persists updated names', async () => {
-    const updatePromise = repository.updateName('mock-user-1', {
-      firstname: 'Jordan',
-      lastname: 'Miles',
-    });
+    const updatePromise = repository.updateName(
+      'mock-user-1',
+      { firstname: 'Jordan', lastname: 'Miles' },
+      MOCK_CURRENT_PROFILE,
+    );
 
     await jest.runAllTimersAsync();
     await expect(updatePromise).resolves.toMatchObject({
@@ -157,10 +165,11 @@ describe('MockProfileRepository', () => {
   });
 
   it('rejects invalid names', async () => {
-    const updatePromise = repository.updateName('mock-user-1', {
-      firstname: 'J',
-      lastname: 'Miles',
-    });
+    const updatePromise = repository.updateName(
+      'mock-user-1',
+      { firstname: 'J', lastname: 'Miles' },
+      MOCK_CURRENT_PROFILE,
+    );
 
     const expectation = expect(updatePromise).rejects.toThrow(
       'First name must be at least 2 characters',
