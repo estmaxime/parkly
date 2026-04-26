@@ -12,12 +12,13 @@ export function PriceMarkerBubble({ price, active = false }: PriceMarkerBubblePr
   return (
     <View className={`items-center ${active ? '' : 'opacity-90'}`}>
       <View
-        className={`rounded-lg ${
-          active
-            ? 'border-2 border-white bg-parkly-accent px-[14px] py-[8px]'
-            : 'border border-white/5 bg-[#2B4234] px-[11px] py-[5px]'
-        }`}
+        className="rounded-lg px-[11px] py-[5px]"
         style={{
+          backgroundColor: active ? ParklyTheme.accent : ParklyTheme.markerInactiveBackground,
+          borderColor: active ? ParklyTheme.markerActiveBorder : ParklyTheme.markerInactiveBorder,
+          borderWidth: active ? 2 : 1,
+          paddingHorizontal: active ? 14 : 11,
+          paddingVertical: active ? 8 : 5,
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: active ? 14 : 8 },
           shadowOpacity: active ? 0.28 : 0.2,
@@ -26,12 +27,11 @@ export function PriceMarkerBubble({ price, active = false }: PriceMarkerBubblePr
         }}
       >
         <Text
-          className={
-            active
-              ? 'font-bold text-[14px] text-parkly-accent-text'
-              : 'font-bold text-[12px] text-white'
-          }
-          style={{ lineHeight: active ? 20 : 16 }}
+          className={active ? 'font-bold text-[14px]' : 'font-bold text-[12px]'}
+          style={{
+            color: active ? ParklyTheme.accentText : ParklyTheme.markerInactiveText,
+            lineHeight: active ? 20 : 16,
+          }}
         >
           {formatPrice(price)}
         </Text>
@@ -45,7 +45,7 @@ export function PriceMarkerBubble({ price, active = false }: PriceMarkerBubblePr
           borderTopWidth: active ? 7 : 5,
           borderLeftColor: 'transparent',
           borderRightColor: 'transparent',
-          borderTopColor: active ? ParklyTheme.accent : '#2B4234',
+          borderTopColor: active ? ParklyTheme.accent : ParklyTheme.markerInactiveBackground,
           marginTop: active ? 6 : 5,
         }}
       />

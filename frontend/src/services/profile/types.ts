@@ -1,0 +1,32 @@
+export type ProfileRole = 'normal_user' | 'parking_owner' | 'admin';
+
+export interface ProfileUser {
+  id: string;
+  email: string;
+  firstname: string;
+  lastname: string;
+  role: ProfileRole;
+  avatarUrl: string | null;
+  createdAt: string | null;
+}
+
+export interface UpdateProfileNameInput {
+  firstname: string;
+  lastname: string;
+}
+
+export interface UpdateProfileAvatarInput {
+  name?: string | null;
+  type?: string | null;
+  uri: string;
+}
+
+export interface ProfileRepository {
+  getProfile(userId: string): Promise<ProfileUser>;
+  updateName(
+    userId: string,
+    input: UpdateProfileNameInput,
+    currentProfile: ProfileUser,
+  ): Promise<ProfileUser>;
+  updateAvatar(userId: string, input: UpdateProfileAvatarInput): Promise<ProfileUser>;
+}

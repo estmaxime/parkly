@@ -31,8 +31,7 @@ jest.mock('@/store/store', () => ({
 jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
-    EXPO_PUBLIC_AUTH_MODE: 'mock',
-    EXPO_PUBLIC_PARKING_MODE: 'mock',
+    EXPO_PUBLIC_API_MODE: 'mock',
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
   },
 }));
@@ -43,21 +42,21 @@ jest.mock('@/services/firebase/utils', () => ({
 
 describe('getAdminRepository — mode selection', () => {
   const envConfig = jest.requireMock('@/config/env').config as {
-    EXPO_PUBLIC_AUTH_MODE: 'mock' | 'http';
+    EXPO_PUBLIC_API_MODE: 'mock' | 'http';
   };
 
   beforeEach(() => {
     _resetAdminRepository();
-    envConfig.EXPO_PUBLIC_AUTH_MODE = 'mock';
+    envConfig.EXPO_PUBLIC_API_MODE = 'mock';
   });
 
-  it('returns MockAdminRepository when auth mode is "mock"', () => {
+  it('returns MockAdminRepository when API mode is "mock"', () => {
     const repository = getAdminRepository();
     expect(repository).toBeInstanceOf(MockAdminRepository);
   });
 
-  it('returns HttpAdminRepository when auth mode is "http"', () => {
-    envConfig.EXPO_PUBLIC_AUTH_MODE = 'http';
+  it('returns HttpAdminRepository when API mode is "http"', () => {
+    envConfig.EXPO_PUBLIC_API_MODE = 'http';
 
     const repository = getAdminRepository();
     expect(repository).toBeInstanceOf(HttpAdminRepository);
@@ -266,9 +265,9 @@ describe('admin service helpers', () => {
   beforeEach(() => {
     _resetAdminRepository();
     const envConfig = jest.requireMock('@/config/env').config as {
-      EXPO_PUBLIC_AUTH_MODE: 'mock' | 'http';
+      EXPO_PUBLIC_API_MODE: 'mock' | 'http';
     };
-    envConfig.EXPO_PUBLIC_AUTH_MODE = 'mock';
+    envConfig.EXPO_PUBLIC_API_MODE = 'mock';
   });
 
   it('loads user, parking, dashboard, and listing data through the service facade', async () => {

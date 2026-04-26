@@ -24,3 +24,4 @@ jobs:
         - .maestro/flows/explore-screen.yaml
         - .maestro/flows/detail-screen.yaml
         - .maestro/flows/navigation.yaml
+        - .maestro/flows/profile-screen.yaml

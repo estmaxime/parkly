@@ -11,7 +11,7 @@ const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
 
 jest.mock('@/config/env', () => ({
   config: {
-    EXPO_PUBLIC_AUTH_MODE: 'mock',
+    EXPO_PUBLIC_API_MODE: 'mock',
     EXPO_PUBLIC_API_URL: undefined,
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
     EXPO_PUBLIC_MOCK_USER_ID: 'mock-user-1',

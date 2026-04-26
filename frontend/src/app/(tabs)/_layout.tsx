@@ -4,24 +4,25 @@ import React from 'react';
 import { Platform } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { useAppSelector } from '@/store/hooks';
 
 export default function TabLayout() {
+  const { theme } = useParklyTheme();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
 
   return (
     <Tabs
       initialRouteName={isAdmin ? 'admin' : 'explore'}
       screenOptions={{
-        tabBarActiveTintColor: ParklyTheme.accent,
-        tabBarInactiveTintColor: ParklyTheme.tabBarInactive,
+        tabBarActiveTintColor: theme.accent,
+        tabBarInactiveTintColor: theme.tabBarInactive,
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarStyle: {
-          backgroundColor: ParklyTheme.tabBarBackground,
+          backgroundColor: theme.tabBarBackground,
           borderTopWidth: 1,
-          borderTopColor: ParklyTheme.tabBarBorder,
+          borderTopColor: theme.tabBarBorder,
           height: Platform.OS === 'ios' ? 88 : 78,
           paddingTop: 8,
           paddingBottom: Platform.OS === 'ios' ? 10 : 8,

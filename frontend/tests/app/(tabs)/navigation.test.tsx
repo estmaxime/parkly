@@ -8,9 +8,10 @@ import TabLayout from '@/app/(tabs)/_layout';
 import BookingsScreen from '@/app/(tabs)/bookings';
 import InboxScreen from '@/app/(tabs)/inbox';
 import TabsIndexRedirect from '@/app/(tabs)/index';
-import ProfileScreen from '@/app/(tabs)/profile';
+import { DEFAULT_APPEARANCE_PREFERENCE } from '@/constants/theme';
 import type { AuthUserRole } from '@/services/auth/types';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
+import { themeReducer } from '@/store/slices/theme-slice';
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react') as typeof import('react');
@@ -48,32 +49,41 @@ jest.mock('expo-router', () => {
   };
 });
 
-function renderWithRole(ui: React.ReactElement, role: AuthUserRole | null = 'normal_user') {
-  const preloadedState: { auth: AuthState } = {
-    auth: {
-      status: role ? 'authenticated' : 'idle',
-      user: role
-        ? {
-            id: 'user-1',
-            email: 'user@parkly.app',
-            firstname: 'Test',
-            lastname: 'User',
-            role,
-          }
-        : null,
-      accessToken: role ? 'access-token' : null,
-      refreshToken: role ? 'refresh-token' : null,
-      error: null,
-      isHydrated: true,
-    },
+function makeAuthState(role: AuthUserRole | null): AuthState {
+  return {
+    status: role ? 'authenticated' : 'idle',
+    user: role
+      ? {
+          id: 'user-1',
+          email: 'user@parkly.app',
+          firstname: 'Test',
+          lastname: 'User',
+          role,
+        }
+      : null,
+    accessToken: role ? 'access-token' : null,
+    refreshToken: role ? 'refresh-token' : null,
+    profileModePreferences: {},
+    error: null,
+    isHydrated: true,
   };
+}
 
+function renderWithRole(children: React.ReactNode, role: AuthUserRole | null = 'normal_user') {
   const store = configureStore({
-    reducer: { auth: authReducer },
-    preloadedState,
+    reducer: {
+      auth: authReducer,
+      theme: themeReducer,
+    },
+    preloadedState: {
+      auth: makeAuthState(role),
+      theme: {
+        appearancePreference: DEFAULT_APPEARANCE_PREFERENCE,
+      },
+    },
   });
 
-  return render(<Provider store={store}>{ui}</Provider>);
+  return render(<Provider store={store}>{children}</Provider>);
 }
 
 describe('Tabs navigation shell', () => {
@@ -121,12 +131,11 @@ describe('Tabs navigation shell', () => {
 });
 
 describe('Placeholder tab screens', () => {
-  it('renders Bookings, Inbox, and Profile placeholders', () => {
-    render(
+  it('renders Bookings and Inbox placeholders', () => {
+    renderWithRole(
       <View>
         <BookingsScreen />
         <InboxScreen />
-        <ProfileScreen />
       </View>,
     );
 
@@ -134,7 +143,5 @@ describe('Placeholder tab screens', () => {
     expect(screen.getByTestId('bookings-placeholder')).toBeTruthy();
     expect(screen.getByTestId('inbox-screen')).toBeTruthy();
     expect(screen.getByTestId('inbox-placeholder')).toBeTruthy();
-    expect(screen.getByTestId('profile-screen')).toBeTruthy();
-    expect(screen.getByTestId('profile-placeholder')).toBeTruthy();
   });
 });

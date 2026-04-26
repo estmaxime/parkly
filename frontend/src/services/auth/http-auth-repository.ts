@@ -1,19 +1,10 @@
 import { config } from '@/config/env';
+import { assertApiSuccess, unwrapApiData } from '@/services/utils';
 import { authApi } from '@/store/api/auth-api';
 import type { AppDispatch } from '@/store/store';
 
 import { extractMessageFromResponse, parseAuthSession } from './parsers';
 import type { AuthRepository, AuthSession, LoginInput, RefreshInput, RegisterInput } from './types';
-
-function extractMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === 'object' && 'data' in error) {
-    const data = (error as { data: unknown }).data;
-    if (data && typeof data === 'object' && 'message' in data) {
-      return String((data as { message: unknown }).message) || fallback;
-    }
-  }
-  return fallback;
-}
 
 function buildGoogleExchangeUrl(): string {
   if (!config.EXPO_PUBLIC_API_URL || !config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH) {
@@ -48,14 +39,12 @@ export class HttpAuthRepository implements AuthRepository {
 
   async signUp(input: RegisterInput): Promise<AuthSession> {
     const result = await this.dispatch(authApi.endpoints.signUp.initiate(input));
-    if ('error' in result) throw new Error(extractMessage(result.error, 'Sign up failed'));
-    return result.data;
+    return unwrapApiData(result, 'Sign up failed');
   }
 
   async signIn(input: LoginInput): Promise<AuthSession> {
     const result = await this.dispatch(authApi.endpoints.signIn.initiate(input));
-    if ('error' in result) throw new Error(extractMessage(result.error, 'Sign in failed'));
-    return result.data;
+    return unwrapApiData(result, 'Sign in failed');
   }
 
   async signInWithGoogle(): Promise<AuthSession> {
@@ -96,11 +85,11 @@ export class HttpAuthRepository implements AuthRepository {
 
   async refresh(input: RefreshInput): Promise<AuthSession> {
     const result = await this.dispatch(authApi.endpoints.refresh.initiate(input));
-    if ('error' in result) throw new Error(extractMessage(result.error, 'Token refresh failed'));
-    return result.data;
+    return unwrapApiData(result, 'Token refresh failed');
   }
 
   async signOut(): Promise<void> {
-    await this.dispatch(authApi.endpoints.signOut.initiate());
+    const result = await this.dispatch(authApi.endpoints.signOut.initiate());
+    assertApiSuccess(result, 'Sign out failed');
   }
 }

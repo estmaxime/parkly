@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { Redirect, useRouter } from 'expo-router';
+import { type Href, Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -100,7 +100,7 @@ export default function AdminManageParkingsScreen() {
       return;
     }
 
-    router.replace('/admin');
+    router.replace('/admin' as Href);
   };
 
   const handleDeletePress = (parking: AdminParkingListing) => {
