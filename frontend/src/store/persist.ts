@@ -24,7 +24,10 @@ export const secureStorage: Storage = {
   removeItem: (key: string) => SecureStore.deleteItemAsync(sanitizeKey(key), secureStoreOptions),
 };
 
-type StoredAuthState = Pick<AuthState, 'user' | 'accessToken' | 'refreshToken'>;
+type StoredAuthState = Pick<
+  AuthState,
+  'user' | 'accessToken' | 'refreshToken' | 'profileModePreferences'
+>;
 
 /**
  * On rehydration: derive `status` from token presence so we never
@@ -35,6 +38,7 @@ export const authTransform = createTransform<AuthState, StoredAuthState>(
     user: inbound.user,
     accessToken: inbound.accessToken,
     refreshToken: inbound.refreshToken,
+    profileModePreferences: inbound.profileModePreferences,
   }),
   (outbound) => {
     const normalizedUser = outbound.user
@@ -50,6 +54,7 @@ export const authTransform = createTransform<AuthState, StoredAuthState>(
       status: outbound.accessToken ? 'authenticated' : 'idle',
       error: null,
       isHydrated: false,
+      profileModePreferences: outbound.profileModePreferences ?? {},
     };
   },
   { whitelist: ['auth'] },

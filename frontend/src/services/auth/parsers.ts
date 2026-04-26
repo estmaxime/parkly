@@ -48,11 +48,20 @@ export function parseAuthSession(payload: unknown): AuthSession | null {
   const firstname = extractStringField(user, ['firstname', 'first_name', 'Firstname']);
   const lastname = extractStringField(user, ['lastname', 'last_name', 'Lastname']);
   const role = parseRole(user.role ?? candidate.role);
+  const avatarUrl = extractStringField(user, [
+    'avatar_url',
+    'avatarUrl',
+    'avatar',
+    'photo_url',
+    'photoUrl',
+    'image_url',
+    'imageUrl',
+  ]);
 
   if (!id || !email || !firstname || !lastname) return null;
 
   return {
-    user: { id, email, firstname, lastname, role },
+    user: { id, email, firstname, lastname, role, avatarUrl },
     accessToken,
     refreshToken,
   };

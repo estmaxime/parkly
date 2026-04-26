@@ -55,6 +55,7 @@ function renderManageUsers(role: 'admin' | 'normal_user' = 'admin') {
       },
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
+      profileModePreferences: {},
       error: null,
       isHydrated: true,
     },

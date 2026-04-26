@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MapView, { type Region } from 'react-native-maps';
 
-import { INITIAL_REGION, REFETCH_DISTANCE_METERS, SEARCH_RADIUS_METERS } from '@/constants/explore';
+import {
+  DEFAULT_EXPLORE_REGION_DELTA,
+  DEFAULT_SEARCH_RADIUS_METERS,
+  INITIAL_REGION,
+  REFETCH_DISTANCE_METERS,
+} from '@/constants/explore';
 import type { ExploreParkingItem } from '@/services/parking';
 import { searchParkingSpots } from '@/services/parking';
 import { regionFromCoordinate, toCoordinate } from '@/utils/explore';
@@ -16,11 +21,20 @@ type ScreenPoint = {
 interface UseExploreMapStateOptions {
   autoCenterEnabled?: boolean;
   hasResolvedInitialLocation?: boolean;
+  initialRegion?: Region;
+  mapRegionDelta?: number;
+  searchRadiusMeters?: number;
 }
 
 export function useExploreMapState(
   userCoordinate: Coordinate | null = null,
-  { autoCenterEnabled = true, hasResolvedInitialLocation = true }: UseExploreMapStateOptions = {},
+  {
+    autoCenterEnabled = true,
+    hasResolvedInitialLocation = true,
+    initialRegion = INITIAL_REGION,
+    mapRegionDelta = DEFAULT_EXPLORE_REGION_DELTA,
+    searchRadiusMeters = DEFAULT_SEARCH_RADIUS_METERS,
+  }: UseExploreMapStateOptions = {},
 ) {
   const mapRef = useRef<MapView | null>(null);
   const [parkingSpots, setParkingSpots] = useState<ExploreParkingItem[]>([]);
@@ -82,47 +96,50 @@ export function useExploreMapState(
     });
   }, [updateProjectedPoints]);
 
-  const loadParkingSpots = useCallback(async (region: Region, silent = false) => {
-    const requestId = ++activeRequestRef.current;
+  const loadParkingSpots = useCallback(
+    async (region: Region, silent = false) => {
+      const requestId = ++activeRequestRef.current;
 
-    lastFetchCenterRef.current = {
-      latitude: region.latitude,
-      longitude: region.longitude,
-    };
-
-    if (!silent) {
-      setIsLoadingSpots(true);
-    }
-
-    try {
-      const spots = await searchParkingSpots({
-        latitude: region.latitude,
-        longitude: region.longitude,
-        radiusMeters: SEARCH_RADIUS_METERS,
-      });
-
-      if (requestId !== activeRequestRef.current) {
-        return;
-      }
-
-      lastSuccessfulFetchCenterRef.current = {
+      lastFetchCenterRef.current = {
         latitude: region.latitude,
         longitude: region.longitude,
       };
-      setParkingSpots(spots);
-      setSelectedParkingId((prev) =>
-        prev && spots.some((spot) => spot.id === prev) ? prev : null,
-      );
-    } catch {
-      if (requestId === activeRequestRef.current) {
-        lastFetchCenterRef.current = lastSuccessfulFetchCenterRef.current;
+
+      if (!silent) {
+        setIsLoadingSpots(true);
       }
-    } finally {
-      if (requestId === activeRequestRef.current) {
-        setIsLoadingSpots(false);
+
+      try {
+        const spots = await searchParkingSpots({
+          latitude: region.latitude,
+          longitude: region.longitude,
+          radiusMeters: searchRadiusMeters,
+        });
+
+        if (requestId !== activeRequestRef.current) {
+          return;
+        }
+
+        lastSuccessfulFetchCenterRef.current = {
+          latitude: region.latitude,
+          longitude: region.longitude,
+        };
+        setParkingSpots(spots);
+        setSelectedParkingId((prev) =>
+          prev && spots.some((spot) => spot.id === prev) ? prev : null,
+        );
+      } catch {
+        if (requestId === activeRequestRef.current) {
+          lastFetchCenterRef.current = lastSuccessfulFetchCenterRef.current;
+        }
+      } finally {
+        if (requestId === activeRequestRef.current) {
+          setIsLoadingSpots(false);
+        }
       }
-    }
-  }, []);
+    },
+    [searchRadiusMeters],
+  );
 
   useEffect(() => {
     if (!hasResolvedInitialLocation || userCoordinate || hasLoadedInitialSpotsRef.current) {
@@ -130,8 +147,8 @@ export function useExploreMapState(
     }
 
     hasLoadedInitialSpotsRef.current = true;
-    void loadParkingSpots(INITIAL_REGION);
-  }, [hasResolvedInitialLocation, loadParkingSpots, userCoordinate]);
+    void loadParkingSpots(initialRegion);
+  }, [hasResolvedInitialLocation, initialRegion, loadParkingSpots, userCoordinate]);
 
   useEffect(
     () => () => {
@@ -162,13 +179,19 @@ export function useExploreMapState(
       return;
     }
 
-    const targetRegion = regionFromCoordinate(userCoordinate);
+    const targetRegion = regionFromCoordinate(userCoordinate, mapRegionDelta);
 
     hasAutoCenteredRef.current = true;
     setSelectedParkingId(null);
     mapRef.current?.animateToRegion(targetRegion, 350);
     void loadParkingSpots(targetRegion);
-  }, [autoCenterEnabled, loadParkingSpots, scheduleProjectedPointsUpdate, userCoordinate]);
+  }, [
+    autoCenterEnabled,
+    loadParkingSpots,
+    mapRegionDelta,
+    scheduleProjectedPointsUpdate,
+    userCoordinate,
+  ]);
 
   const handleRegionChangeComplete = useCallback(
     (region: Region) => {
@@ -197,13 +220,13 @@ export function useExploreMapState(
       return;
     }
 
-    const targetRegion = regionFromCoordinate(userCoordinate);
+    const targetRegion = regionFromCoordinate(userCoordinate, mapRegionDelta);
 
     setSelectedParkingId(null);
     mapRef.current?.animateToRegion(targetRegion, 350);
     void loadParkingSpots(targetRegion, true);
     setTimeout(scheduleProjectedPointsUpdate, 380);
-  }, [loadParkingSpots, scheduleProjectedPointsUpdate, userCoordinate]);
+  }, [loadParkingSpots, mapRegionDelta, scheduleProjectedPointsUpdate, userCoordinate]);
 
   return {
     mapRef,

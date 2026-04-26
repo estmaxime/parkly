@@ -8,9 +8,11 @@ import { formatPrice } from '@/utils/explore';
 
 type ExploreParkingListCardProps = {
   distanceMiles: number;
+  isTablet?: boolean;
   onPress?: () => void;
   spot: ExploreParkingItem;
   testID?: string;
+  width?: number;
 };
 
 function formatDistanceMiles(distanceMiles: number): string {
@@ -19,32 +21,58 @@ function formatDistanceMiles(distanceMiles: number): string {
 
 export function ExploreParkingListCard({
   distanceMiles,
+  isTablet = false,
   onPress,
   spot,
   testID,
+  width,
 }: ExploreParkingListCardProps) {
   return (
     <Pressable
       testID={testID}
+      className="mb-4 flex-row rounded-2xl border"
       disabled={!onPress}
       onPress={onPress}
-      className="mb-3 flex-row rounded-2xl border p-3"
       style={{
         backgroundColor: ParklyTheme.surface,
         borderColor: ParklyTheme.surfaceBorder,
+        padding: isTablet ? 16 : 12,
+        width,
       }}
     >
       <Image
         source={require('@/assets/images/explore-preview-card.png')}
         contentFit="cover"
-        style={{ width: 94, height: 94, borderRadius: 12 }}
+        style={{
+          width: isTablet ? 104 : 94,
+          height: isTablet ? 104 : 94,
+          borderRadius: 12,
+        }}
       />
 
       <View className="ml-3 flex-1">
         <View className="flex-row items-start justify-between">
           <View className="mr-2 flex-1">
-            <Text className="text-[16px] font-semibold text-parkly-text-primary">{spot.title}</Text>
-            <Text className="mt-1 text-[12px] text-parkly-text-secondary">{spot.addressShort}</Text>
+            <Text
+              className="font-semibold"
+              style={{
+                color: ParklyTheme.textPrimary,
+                fontSize: isTablet ? 17 : 16,
+                lineHeight: isTablet ? 23 : 21,
+              }}
+            >
+              {spot.title}
+            </Text>
+            <Text
+              className="mt-1"
+              style={{
+                color: ParklyTheme.textSecondary,
+                fontSize: isTablet ? 13 : 12,
+                lineHeight: isTablet ? 18 : 16,
+              }}
+            >
+              {spot.addressShort}
+            </Text>
           </View>
 
           <View
@@ -52,23 +80,50 @@ export function ExploreParkingListCard({
             style={{ backgroundColor: `${ParklyTheme.floatingSurface}CC` }}
           >
             <Feather name="star" size={12} color="#FDBA06" />
-            <Text className="ml-1 text-[12px] font-semibold text-parkly-text-primary">
+            <Text
+              className="ml-1 font-semibold"
+              style={{
+                color: ParklyTheme.textPrimary,
+                fontSize: isTablet ? 13 : 12,
+              }}
+            >
               {spot.ratingAvg.toFixed(1)}
             </Text>
           </View>
         </View>
 
         <View className="mt-2 flex-row items-center justify-between">
-          <Text className="text-[18px] font-bold text-parkly-text-primary">
+          <Text
+            className="font-bold"
+            style={{
+              color: ParklyTheme.textPrimary,
+              fontSize: isTablet ? 20 : 18,
+              lineHeight: isTablet ? 24 : 22,
+            }}
+          >
             {formatPrice(spot.priceFrom)}
-            <Text className="text-[13px] font-medium text-parkly-text-secondary">/hr</Text>
+            <Text
+              className="font-medium"
+              style={{
+                color: ParklyTheme.textSecondary,
+                fontSize: isTablet ? 14 : 13,
+              }}
+            >
+              /hr
+            </Text>
           </Text>
 
           <View
             className="rounded-full px-3 py-1.5"
             style={{ backgroundColor: `${ParklyTheme.accent}33` }}
           >
-            <Text className="text-[12px] font-semibold" style={{ color: ParklyTheme.accent }}>
+            <Text
+              className="font-semibold"
+              style={{
+                color: ParklyTheme.accent,
+                fontSize: isTablet ? 13 : 12,
+              }}
+            >
               {formatDistanceMiles(distanceMiles)}
             </Text>
           </View>

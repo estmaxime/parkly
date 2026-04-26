@@ -1,0 +1,162 @@
+# Flow: Profile Screen — account settings smoke test
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
+tags:
+  - smoke
+  - profile
+
+---
+# ── 1. Launch and log in ────────────────────────────────────────────────────
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+# ── 2. Open Profile tab ─────────────────────────────────────────────────────
+- extendedWaitUntil:
+    visible:
+      id: 'tab-profile'
+    timeout: 10000
+
+- tapOn:
+    id: 'tab-profile'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+
+- assertVisible:
+    id: 'profile-name'
+- assertVisible:
+    id: 'profile-personal-info-button'
+- assertVisible:
+    id: 'profile-notifications-button'
+- assertVisible:
+    id: 'profile-appearance-button'
+
+# ── 3. Owner mode confirmation modal ────────────────────────────────────────
+- tapOn:
+    id: 'profile-owner-mode-switch'
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-owner-mode-modal'
+    timeout: 10000
+
+- tapOn:
+    id: 'profile-owner-mode-modal-dismiss-button'
+
+- assertNotVisible:
+    id: 'profile-owner-mode-modal'
+
+# ── 4. Personal Information route ───────────────────────────────────────────
+- tapOn:
+    id: 'profile-personal-info-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'personal-information-screen'
+    timeout: 10000
+
+- assertVisible:
+    id: 'personal-information-firstname-input'
+- assertVisible:
+    id: 'personal-information-lastname-input'
+- assertVisible: 'test@parkly.app'
+
+- tapOn:
+    id: 'personal-information-back-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+
+# ── 5. Notification Settings route ──────────────────────────────────────────
+- tapOn:
+    id: 'profile-notifications-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'notification-settings-screen'
+    timeout: 10000
+
+- assertVisible:
+    id: 'notification-settings-warning-card'
+- assertVisible: 'System Notifications Disabled'
+- assertVisible: 'Open Settings'
+
+- tapOn:
+    id: 'notification-settings-back-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+
+# ── 6. Appearance modal ─────────────────────────────────────────────────────
+- tapOn:
+    id: 'profile-appearance-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-appearance-modal'
+    timeout: 10000
+
+- assertVisible:
+    id: 'profile-appearance-option-light'
+
+- tapOn:
+    id: 'profile-appearance-option-light'
+- tapOn:
+    id: 'profile-appearance-apply-button'
+
+- assertNotVisible:
+    id: 'profile-appearance-modal'
+- assertVisible:
+    id: 'profile-screen'

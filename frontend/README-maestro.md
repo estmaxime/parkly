@@ -66,7 +66,7 @@ npm run maestro:studio
 About `auth-google.yaml`:
 
 - It is a smoke test for the Google sign-in buttons on login/register.
-- It only behaves like a successful sign-in when the app is running with `EXPO_PUBLIC_AUTH_MODE=mock`.
+- It only behaves like a successful sign-in when the app is running with `EXPO_PUBLIC_API_MODE=mock`.
 - It does not complete a real Google browser login. In `http` mode, the app opens `expo-web-browser` and also requires the mobile OAuth backend exchange endpoint to exist.
 
 Run against Expo Go (iOS example):
@@ -107,7 +107,7 @@ Both EAS workflows run on `push` to `main` and execute:
 
 Current limitation:
 
-- The checked-in EAS workflows run `app-launch`, `explore-screen`, `detail-screen`, and `navigation`.
+- The checked-in EAS workflows run `app-launch`, `explore-screen`, `detail-screen`, `navigation`, and `profile-screen`.
 - They do not currently include `auth-google.yaml`.
 
 ## Plan Note
@@ -126,7 +126,8 @@ Current limitation:
 │   ├── app-launch.yaml
 │   ├── detail-screen.yaml
 │   ├── explore-screen.yaml
-│   └── navigation.yaml
+│   ├── navigation.yaml
+│   └── profile-screen.yaml
 └── helpers/
     ├── launch-app.yaml
     └── navigate-to-tab.yaml

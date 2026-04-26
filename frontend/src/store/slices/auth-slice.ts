@@ -1,15 +1,18 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import { getAuthRepository } from '@/services/auth';
 import type { AuthUser, LoginInput, RegisterInput } from '@/services/auth/types';
 import { reportError } from '@/services/firebase/utils';
 import { normalizeError } from '@/utils/error';
 
+export type ProfileModePreference = 'driver' | 'owner';
+
 export interface AuthState {
   status: 'idle' | 'loading' | 'authenticated' | 'error';
   user: AuthUser | null;
   accessToken: string | null;
   refreshToken: string | null;
+  profileModePreferences: Record<string, ProfileModePreference>;
   error: string | null;
   isHydrated: boolean;
 }
@@ -19,6 +22,7 @@ const initialState: AuthState = {
   user: null,
   accessToken: null,
   refreshToken: null,
+  profileModePreferences: {},
   error: null,
   isHydrated: false,
 };
@@ -59,8 +63,13 @@ export const signUp = createAsyncThunk(
   },
 );
 
-export const signOut = createAsyncThunk('auth/signOut', async () => {
-  await getAuthRepository().signOut();
+export const signOut = createAsyncThunk('auth/signOut', async (_, { rejectWithValue }) => {
+  try {
+    await getAuthRepository().signOut();
+  } catch (error) {
+    reportError(error, 'signOut');
+    return rejectWithValue(normalizeError(error).message);
+  }
 });
 
 const authSlice = createSlice({
@@ -72,6 +81,22 @@ const authSlice = createSlice({
     },
     clearError(state) {
       state.error = null;
+    },
+    updateCurrentUser(state, action: PayloadAction<Partial<AuthUser>>) {
+      if (!state.user) {
+        return;
+      }
+
+      state.user = {
+        ...state.user,
+        ...action.payload,
+      };
+    },
+    setProfileModePreference(
+      state,
+      action: PayloadAction<{ mode: ProfileModePreference; userId: string }>,
+    ) {
+      state.profileModePreferences[action.payload.userId] = action.payload.mode;
     },
   },
   extraReducers: (builder) => {
@@ -124,12 +149,18 @@ const authSlice = createSlice({
       .addCase(signOut.pending, (state) => {
         state.status = 'loading';
       })
-      .addCase(signOut.fulfilled, () => ({
+      .addCase(signOut.fulfilled, (state) => ({
         ...initialState,
+        profileModePreferences: state.profileModePreferences,
         isHydrated: true,
-      }));
+      }))
+      .addCase(signOut.rejected, (state, action) => {
+        state.status = state.accessToken ? 'authenticated' : 'error';
+        state.error = (action.payload as string) ?? 'Sign out failed';
+      });
   },
 });
 
-export const { setHydrated, clearError } = authSlice.actions;
+export const { setHydrated, clearError, updateCurrentUser, setProfileModePreference } =
+  authSlice.actions;
 export const authReducer = authSlice.reducer;

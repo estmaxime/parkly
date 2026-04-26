@@ -1,0 +1,48 @@
+import { PROFILE_PATH } from '@/services/profile/constants';
+import { parseProfileUserPayload } from '@/services/profile/parsers';
+import type {
+  ProfileUser,
+  UpdateProfileAvatarInput,
+  UpdateProfileNameInput,
+} from '@/services/profile/types';
+import { inferImageName, inferImageType } from '@/utils/avatar-image';
+
+import { baseApi } from './base-api';
+
+function buildAvatarFormData(input: UpdateProfileAvatarInput): FormData {
+  const body = new FormData();
+  body.append('image', {
+    uri: input.uri,
+    name: inferImageName(input),
+    type: inferImageType(input),
+  } as unknown as Blob);
+  return body;
+}
+
+export const profileApi = baseApi.injectEndpoints({
+  endpoints: (build) => ({
+    getProfile: build.query<ProfileUser, string>({
+      query: (userId) => ({
+        url: `${PROFILE_PATH}/${userId}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => parseProfileUserPayload(payload),
+    }),
+    updateName: build.mutation<void, { userId: string } & UpdateProfileNameInput>({
+      query: ({ userId, ...body }) => ({
+        url: `${PROFILE_PATH}/${userId}/name`,
+        method: 'PATCH',
+        body,
+      }),
+      transformResponse: () => undefined,
+    }),
+    updateAvatar: build.mutation<void, { userId: string } & UpdateProfileAvatarInput>({
+      query: ({ userId, ...image }) => ({
+        url: `${PROFILE_PATH}/${userId}/avatar`,
+        method: 'PATCH',
+        body: buildAvatarFormData(image),
+      }),
+      transformResponse: () => undefined,
+    }),
+  }),
+});
