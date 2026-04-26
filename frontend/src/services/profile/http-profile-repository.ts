@@ -18,7 +18,11 @@ export class HttpProfileRepository implements ProfileRepository {
     return unwrapApiData(result, 'Profile fetch failed');
   }
 
-  async updateName(userId: string, input: UpdateProfileNameInput): Promise<ProfileUser> {
+  async updateName(
+    userId: string,
+    input: UpdateProfileNameInput,
+    currentProfile: ProfileUser,
+  ): Promise<ProfileUser> {
     const result = await this.dispatch(
       profileApi.endpoints.updateName.initiate({
         userId,
@@ -28,7 +32,7 @@ export class HttpProfileRepository implements ProfileRepository {
 
     assertApiSuccess(result, 'Profile update failed');
 
-    return this.getProfile(userId);
+    return { ...currentProfile, firstname: input.firstname, lastname: input.lastname };
   }
 
   async updateAvatar(userId: string, input: UpdateProfileAvatarInput): Promise<ProfileUser> {

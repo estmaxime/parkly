@@ -140,10 +140,19 @@ describe('PersonalInformationScreen', () => {
     fireEvent.press(screen.getByTestId('personal-information-save-button'));
 
     await waitFor(() => {
-      expect(mockUpdateUserProfileName).toHaveBeenCalledWith('mock-user-1', {
-        firstname: 'Jordan',
-        lastname: 'Miles',
-      });
+      expect(mockUpdateUserProfileName).toHaveBeenCalledWith(
+        'mock-user-1',
+        { firstname: 'Jordan', lastname: 'Miles' },
+        {
+          id: 'mock-user-1',
+          email: 'test@parkly.app',
+          firstname: 'Alex',
+          lastname: 'Rivera',
+          role: 'parking_owner',
+          avatarUrl: null,
+          createdAt: '2023-04-21T08:30:00Z',
+        },
+      );
     });
 
     expect(store.getState().auth.user).toMatchObject({

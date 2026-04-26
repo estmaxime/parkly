@@ -35,9 +35,10 @@ export async function getUserProfile(userId: string): Promise<ProfileUser> {
 export async function updateUserProfileName(
   userId: string,
   input: UpdateProfileNameInput,
+  currentProfile: ProfileUser,
 ): Promise<ProfileUser> {
   return withReportedServiceError('profile/updateUserProfileName', () =>
-    getProfileRepository().updateName(userId, input),
+    getProfileRepository().updateName(userId, input, currentProfile),
   );
 }
 

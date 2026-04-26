@@ -42,7 +42,11 @@ export class MockProfileRepository implements ProfileRepository {
     return cloneProfile(this.profile);
   }
 
-  async updateName(userId: string, input: UpdateProfileNameInput): Promise<ProfileUser> {
+  async updateName(
+    userId: string,
+    input: UpdateProfileNameInput,
+    _currentProfile: ProfileUser,
+  ): Promise<ProfileUser> {
     await delay(MOCK_DELAY_MS);
 
     this.profile = {

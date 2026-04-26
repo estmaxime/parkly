@@ -21,7 +21,7 @@ function buildAvatarFormData(input: UpdateProfileAvatarInput): FormData {
 
 export const profileApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getProfile: build.mutation<ProfileUser, string>({
+    getProfile: build.query<ProfileUser, string>({
       query: (userId) => ({
         url: `${PROFILE_PATH}/${userId}`,
         method: 'GET',
