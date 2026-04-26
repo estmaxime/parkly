@@ -1,6 +1,14 @@
-import { DEFAULT_SEARCH_RADIUS_METERS, PARKINGS_PATH } from '@/services/parking/constants';
+import {
+  DEFAULT_SEARCH_RADIUS_METERS,
+  OWNER_PARKINGS_PATH,
+  PARKINGS_PATH,
+} from '@/services/parking/constants';
 import { parseParkingItems } from '@/services/parking/parsers';
-import type { ExploreParkingItem, SearchParkingSpotsParams } from '@/services/parking/types';
+import type {
+  ExploreParkingItem,
+  OwnerParkingSpot,
+  SearchParkingSpotsParams,
+} from '@/services/parking/types';
 
 import { baseApi } from './base-api';
 
@@ -32,6 +40,16 @@ export const parkingApi = baseApi.injectEndpoints({
         }
         return parsed;
       },
+    }),
+    listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], string>({
+      query: (ownerId) => ({
+        url: OWNER_PARKINGS_PATH,
+        method: 'GET',
+        params: {
+          owner_id: ownerId,
+        },
+      }),
+      transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
   }),
 });

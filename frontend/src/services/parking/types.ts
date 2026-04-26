@@ -13,6 +13,10 @@ export interface ExploreParkingItem {
   coverPhotoId: string | null;
 }
 
+export interface OwnerParkingSpot extends ExploreParkingItem {
+  localImage?: number;
+}
+
 export interface SearchParkingSpotsParams {
   latitude?: number;
   longitude?: number;
@@ -23,4 +27,5 @@ export type GetParkingSpotsParams = SearchParkingSpotsParams;
 
 export interface ParkingRepository {
   searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]>;
+  listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]>;
 }
