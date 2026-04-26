@@ -18,10 +18,10 @@ type UserRepository struct {
 	ttl time.Duration
 }
 
-func NewUserRepository(rds *redis.RedisClient, ttl time.Duration) *UserRepository {
+func NewUserRepository(rds *redis.RedisClient) *UserRepository {
 	return &UserRepository{
 		rds: rds,
-		ttl: ttl,
+		ttl: userTTL,
 	}
 }
 

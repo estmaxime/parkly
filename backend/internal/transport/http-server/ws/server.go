@@ -6,17 +6,19 @@ import (
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"net/http"
-	"strings"
-	"time"
-
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 	"golang.org/x/net/websocket"
+	"net/http"
+	"strings"
 )
+
+// TODO: remake to use the HTTP middleware.
+// TODO: Add redis pub/sub
+// TODO: gorilla/websocket + make it handler in HTTP router
 
 const defaultInboxLimit = 50
 
@@ -159,156 +161,17 @@ func (s *Server) handleWS(c echo.Context) error {
 func (s *Server) handleWSEvent(ctx context.Context, userID uuid.UUID, event ClientEvent, logging *zap.Logger) error {
 	switch strings.ToLower(strings.TrimSpace(event.Type)) {
 	case EventPing:
-		s.hub.sendToUser(userID.String(), &serverEvent{
-			Type: "pong",
-			Data: map[string]string{"at": time.Now().UTC().Format(time.RFC3339Nano)},
-		})
-		return nil
-
+		return s.handlePing(userID)
 	case EventSendMessage:
-		convID, err := parseWSUUID(event.ConvID, "conversation_id")
-		if err != nil {
-			return err
-		}
-
-		content := strings.TrimSpace(event.Content)
-		if content == "" {
-			return fmt.Errorf("content is required")
-		}
-
-		msg, err := s.msgSvc.SendMessage(ctx, convID, userID, content)
-		if err != nil {
-			return err
-		}
-
-		conv, err := s.convSvc.GetConversation(ctx, convID, userID)
-		if err != nil {
-			return err
-		}
-
-		otherUserID := conv.OtherParticipant(entity.UserID(userID)).UUID()
-		s.hub.sendToUser(otherUserID.String(), NewSentMessageEvent(msg.ID.UUID(), content))
-
-		logging.Info("ws message sent",
-			zap.String("user_id", userID.String()),
-			zap.String("conversation_id", convID.String()),
-			zap.String("message_id", msg.ID.String()),
-		)
-		return nil
-
+		return s.handleSendMessage(ctx, userID, logging, &event)
 	case EventEditMessage:
-		msgID, err := parseWSUUID(event.MessageID, "message_id")
-		if err != nil {
-			return err
-		}
-
-		msg, err := s.msgSvc.GetMessage(ctx, msgID)
-		if err != nil {
-			return err
-		}
-
-		conv, err := s.convSvc.GetConversation(ctx, msg.ConversationID.UUID(), userID)
-		if err != nil {
-			return err
-		}
-
-		if msg.SenderID.UUID() != userID {
-			return fmt.Errorf("only the sender can edit a message")
-		}
-
-		newContent := strings.TrimSpace(event.Content)
-		if newContent == "" {
-			return fmt.Errorf("content is required")
-		}
-
-		if err = s.msgSvc.EditMessage(ctx, msgID, userID, newContent); err != nil {
-			return err
-		}
-
-		s.hub.sendToUser(conv.OtherParticipant(entity.UserID(userID)).String(), NewEditedMessageEvent(msgID, newContent))
-		logging.Info("ws message edited",
-			zap.String("user_id", userID.String()),
-			zap.String("message_id", msgID.String()),
-		)
-		return nil
-
+		return s.handleEditMessage(ctx, userID, logging, &event)
 	case EventMarkRead:
-		msgID, err := parseWSUUID(event.MessageID, "message_id")
-		if err != nil {
-			return err
-		}
-
-		conv, err := s.convSvc.GetConversation(ctx, msgID, userID)
-		if err != nil {
-			return err
-		}
-
-		if err = s.msgSvc.MarkRead(ctx, msgID, userID); err != nil {
-			return err
-		}
-
-		s.hub.sendToUser(conv.OtherParticipant(entity.UserID(userID)).String(), NewMarkedReadEvent(msgID.String()))
-		return nil
-
+		return s.handleMarkRead(ctx, userID, &event)
 	case EventMarkDelivered:
-		msgID, err := parseWSUUID(event.MessageID, "message_id")
-		if err != nil {
-			return err
-		}
-
-		msg, err := s.msgSvc.GetMessage(ctx, msgID)
-		if err != nil {
-			return err
-		}
-
-		if msg.SenderID.UUID() != userID {
-			return fmt.Errorf("only the sender can mark a message as delivered")
-		}
-
-		if err = s.msgSvc.MarkDelivered(ctx, msgID); err != nil {
-			return err
-		}
-
-		s.hub.sendToUser(userID.String(), NewMarkedDeliveredEvent(msgID.String()))
-
-		logging.Info("ws message marked delivered",
-			zap.String("user_id", userID.String()),
-			zap.String("message_id", msgID.String()),
-		)
-		return nil
-
+		return s.handleMarkDelivered(ctx, userID, logging, &event)
 	case EventDeleteMessage:
-		msgID, err := parseWSUUID(event.MessageID, "message_id")
-		if err != nil {
-			return err
-		}
-
-		msg, err := s.msgSvc.GetMessage(ctx, msgID)
-		if err != nil {
-			return err
-		}
-
-		conv, err := s.convSvc.GetConversation(ctx, msg.ConversationID.UUID(), userID)
-		if err != nil {
-			return err
-		}
-
-		if msg.SenderID.UUID() != userID {
-			return fmt.Errorf("only the sender can delete a message")
-		}
-
-		if err = s.msgSvc.DeleteMessage(ctx, msgID, userID); err != nil {
-			return err
-		}
-
-		s.hub.sendToUser(conv.OtherParticipant(entity.UserID(userID)).String(), NewDeletedMessageEvent(msgID.String()))
-
-		logging.Info("ws message deleted",
-			zap.String("user_id", userID.String()),
-			zap.String("message_id", msgID.String()),
-		)
-		return nil
-
+		return s.handleDeleteMessage(ctx, userID, logging, &event)
 	default:
 		logging.Warn("ws unsupported event type",
 			zap.String("type", event.Type),

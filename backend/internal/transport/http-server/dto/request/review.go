@@ -10,3 +10,15 @@ type CreateReview struct {
 	GreatHost       bool    `json:"great_host"`
 	Clean           bool    `json:"clean"`
 }
+
+type GetReviewByID struct {
+	ID string `param:"id" validate:"required,uuid"`
+}
+
+type GetReviewsByParking struct {
+	ParkingID string `param:"parking_id" validate:"required,uuid"`
+}
+
+type DeleteReview struct {
+	ID string `param:"id" validate:"required,uuid"`
+}
