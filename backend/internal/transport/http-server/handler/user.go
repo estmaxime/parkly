@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
@@ -17,8 +18,6 @@ import (
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
-
-// TODO: limit the max size of photo
 
 type UserService interface {
 	Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*appdto.AuthResult, error)
@@ -227,17 +226,24 @@ func (h *UserHandler) Logout(c echo.Context) error {
 func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteAccount")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
 
 	userID, exists := utils.GetUserID(c.Request().Context())
-	if !exists || userID != id {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(fmt.Errorf("failed to delete user"), "authenticated user does not match user id"))
+	if !exists {
+		return unauthorized(c, logging)
+	}
+	if userID != id {
+		return forbiddenNotOwner(c, logging, "authenticated user does not match user id")
 	}
 
-	if err = h.service.DeleteUser(c.Request().Context(), id); err != nil {
+	if err := h.service.DeleteUser(c.Request().Context(), id); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -250,10 +256,12 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 //	@Summary		List users (admin)
 //	@Description	Returns paginated users list with optional filters.
 //	@Tags			Users
-//	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			request	body		request.GetAllUsers	true	"Users list filter payload"
+//	@Param			limit	query		integer			false	"Page size (gte=1)"
+//	@Param			offset	query		integer			false	"Page offset"
+//	@Param			search	query		string			false	"Search by name or email (max 255)"
+//	@Param			role	query		string			false	"Filter by role (normal_user, parking_owner, admin)"
 //	@Success		200		{object}	response.Response		"Users fetched"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
@@ -301,10 +309,14 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 func (h *UserHandler) GetUserByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetUserByID")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
 
 	user, err := h.service.GetUserByID(c.Request().Context(), id)
 	if err != nil {
@@ -333,20 +345,16 @@ func (h *UserHandler) GetUserByID(c echo.Context) error {
 func (h *UserHandler) UpdateName(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateName")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-
 	var r request.UpdateName
-	if err = c.Bind(&r); err != nil {
+	if err := c.Bind(&r); err != nil {
 		return badRequest(c, logging, err, "error on binding update name request")
 	}
-	if err = c.Validate(&r); err != nil {
+	if err := c.Validate(&r); err != nil {
 		return validationError(c, logging, err)
 	}
+	id, _ := uuid.Parse(r.ID)
 
-	if err = h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
+	if err := h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -372,12 +380,16 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateAvatar")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var ureq request.UpdateAvatar
+	if err := c.Bind(&ureq); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&ureq); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(ureq.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	imageHeader, err := c.FormFile("image")
@@ -431,20 +443,16 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateAvatarUploadURL")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
-	}
-
 	var req request.CreateAvatarUploadURL
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	uploadURL, err := h.service.UploadURL(c.Request().Context(), id, req.ContentType)
@@ -474,23 +482,19 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmAvatarUpload")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
-	}
-
 	var req request.ConfirmAvatarUpload
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
+	}
 
-	if err = h.service.ConfirmAvatarUpload(c.Request().Context(), id, req.ContentType); err != nil {
+	if err := h.service.ConfirmAvatarUpload(c.Request().Context(), id, req.ContentType); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -514,12 +518,16 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarDownloadURL")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	downloadURL, err := h.service.DownloadAvatarURL(c.Request().Context(), id)
@@ -549,20 +557,16 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateUserRole")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-
 	var req request.UpdateUserRole
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
+	if err := c.Validate(&req); err != nil {
 		return validationError(c, logging, err)
 	}
+	id, _ := uuid.Parse(req.ID)
 
-	if err = h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {
+	if err := h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -586,12 +590,16 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarFile")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	body, contentType, err := h.service.DownloadAvatarFile(c.Request().Context(), id)
@@ -607,10 +615,10 @@ func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 func requireJWTUser(c echo.Context, userID uuid.UUID) error {
 	jwtUserID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return fmt.Errorf("missing authentication")
+		return errs.ErrUnauthenticated("missing authentication")
 	}
 	if jwtUserID != userID {
-		return fmt.Errorf("authenticated user does not match user id")
+		return errs.ErrNotOwner("authenticated user does not match user id")
 	}
 	return nil
 }

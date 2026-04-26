@@ -11,8 +11,9 @@ import (
 )
 
 // Key layout:
-//   conv:{id}          → JSON Conversation      TTL = convTTL
-//   conv:inbox:{uid}   → JSON []*Conversation   TTL = convTTL
+//
+//	conv:{id}          → JSON Conversation      TTL = convTTL
+//	conv:inbox:{uid}   → JSON []*Conversation   TTL = convTTL
 const (
 	convKeyPrefix   = "conv:"
 	convInboxPrefix = "conv:inbox:"
@@ -23,8 +24,8 @@ type ConversationRepository struct {
 	ttl time.Duration
 }
 
-func NewConversationRepository(rds *pkgredis.RedisClient, ttl time.Duration) *ConversationRepository {
-	return &ConversationRepository{rds: rds, ttl: ttl}
+func NewConversationRepository(rds *pkgredis.RedisClient) *ConversationRepository {
+	return &ConversationRepository{rds: rds, ttl: conversationTTL}
 }
 
 // SetConversation stores a conversation JSON blob.
@@ -83,5 +84,5 @@ func (r *ConversationRepository) InvalidateInbox(ctx context.Context, userID uui
 	return nil
 }
 
-func convKey(id uuid.UUID) string   { return convKeyPrefix + id.String() }
-func inboxKey(id uuid.UUID) string  { return convInboxPrefix + id.String() }
+func convKey(id uuid.UUID) string  { return convKeyPrefix + id.String() }
+func inboxKey(id uuid.UUID) string { return convInboxPrefix + id.String() }

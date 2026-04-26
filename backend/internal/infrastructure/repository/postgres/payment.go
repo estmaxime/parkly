@@ -40,6 +40,9 @@ func (r *PaymentRepository) CreatePayment(ctx context.Context, payment *appdto.P
 	}
 
 	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		if translated := errs.TranslatePG(err); translated != err {
+			return translated
+		}
 		return fmt.Errorf("%s: execute: %w", op, err)
 	}
 	return nil

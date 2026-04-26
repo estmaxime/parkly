@@ -53,7 +53,7 @@ func (c *closer) closeAll(ctx context.Context) error {
 		slog.Info("начинаем плавное завершение", "count", len(funcs))
 
 		var errs []error
-		
+
 		for i := len(funcs) - 1; i >= 0; i-- {
 			f := funcs[i]
 

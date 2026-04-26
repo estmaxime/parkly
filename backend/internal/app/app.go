@@ -75,7 +75,9 @@ func (a *App) Run() {
 	)
 
 	go func() {
-		a.httpServer.Run()
+		if err := a.httpServer.Run(); err != nil {
+			a.l.Error("http server error", zap.Error(err))
+		}
 	}()
 
 	a.l.Info("ws server ready")

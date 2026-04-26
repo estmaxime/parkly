@@ -34,8 +34,7 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 
 	userID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		logging.Warn("missing authentication")
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(c, logging)
 	}
 
 	var req request.CreatePayment
@@ -73,10 +72,14 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 func (h *PaymentHandler) GetPayment(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetPayment")
 
-	paymentID, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.GetPayment
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid payment id")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	paymentID, _ := uuid.Parse(req.ID)
 
 	payment, err := h.service.GetPayment(c.Request().Context(), paymentID)
 	if err != nil {
@@ -89,6 +92,7 @@ func (h *PaymentHandler) GetPayment(c echo.Context) error {
 
 func (h *PaymentHandler) HandleWebhook(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "HandleWebhook")
+	logging.Debug("handling webhook event from Stripe")
 
 	payload, err := io.ReadAll(c.Request().Body)
 	if err != nil {

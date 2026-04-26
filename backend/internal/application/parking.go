@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -41,22 +42,49 @@ type ParkingCache interface {
 	DeleteExploreList(ctx context.Context) error
 }
 
+// ParkingAvailabilityRepository is the narrow booking-repo slice that
+// ParkingService needs to compute availability. Implemented by BookingRepository.
+type ParkingAvailabilityRepository interface {
+	GetBookedParkingIDsInRange(ctx context.Context, start, end time.Time) ([]uuid.UUID, error)
+}
+
 type ParkingService struct {
-	repo  ParkingRepository
-	cache ParkingCache
+	repo        ParkingRepository
+	cache       ParkingCache
+	bookingRepo ParkingAvailabilityRepository
 }
 
 func NewParkingService(
 	repo ParkingRepository,
 	cache ParkingCache,
+	bookingRepo ParkingAvailabilityRepository,
 ) *ParkingService {
 	return &ParkingService{
-		repo:  repo,
-		cache: cache}
+		repo:        repo,
+		cache:       cache,
+		bookingRepo: bookingRepo,
+	}
 }
 
 func (s *ParkingService) ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error) {
 	const op = "application.ParkingService.ExploreList"
+
+	if f == nil {
+		f = &dto.ExploreParkingFilter{}
+	}
+
+	start := time.Now()
+	end := time.Now()
+	if f.AvailableFrom != nil && f.AvailableTo != nil {
+		start = *f.AvailableFrom
+		end = *f.AvailableTo
+	}
+
+	bookedIDs, err := s.bookingRepo.GetBookedParkingIDsInRange(ctx, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("%s: get booked parking ids: %w", op, errs.MapRepoError(err))
+	}
+	f.ExcludedParkingIDs = bookedIDs
 
 	parkings, err := s.repo.ListExploreParking(ctx, f, limit, offset)
 	if err != nil {
