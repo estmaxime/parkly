@@ -289,7 +289,7 @@ export function OwnerParkingSpotsScreen() {
                 lineHeight: isTablet ? 32 : 28,
               }}
             >
-              No parking spots yet
+              No parking requests
             </Text>
             <Text
               className="mt-4 text-center"
