@@ -1,6 +1,7 @@
-import type { ExploreParkingItem } from './types';
+import type { ExploreParkingItem, OwnerParkingSpot } from './types';
 
 export const PARKINGS_PATH = '/parkings';
+export const OWNER_PARKINGS_PATH = `${PARKINGS_PATH}/owner`;
 export const DEFAULT_SEARCH_RADIUS_METERS = 1200;
 export const DISTANCE_FALLBACK_LIMIT = 8;
 export const MOCK_DELAY_MS = 800;
@@ -61,5 +62,53 @@ export const MOCK_EXPLORE_ITEMS: ExploreParkingItem[] = [
     ratingCount: 17,
     distanceMeters: 112,
     coverPhotoId: null,
+  },
+];
+
+export const MOCK_OWNER_PARKING_ITEMS: OwnerParkingSpot[] = [
+  {
+    id: 'owner-1',
+    title: 'Downtown Private Garage',
+    addressShort: '123 Main St, Seattle WA',
+    searchText: 'Downtown Private Garage 123 Main St Seattle WA',
+    latitude: 47.6062,
+    longitude: -122.3321,
+    priceFrom: 5,
+    pricingMode: 'per_hour',
+    ratingAvg: 4.8,
+    ratingCount: 12,
+    distanceMeters: 0,
+    coverPhotoId: null,
+    localImage: require('@/assets/images/garage-spot.png'),
+  },
+  {
+    id: 'owner-2',
+    title: 'Secure Basement Spot',
+    addressShort: '789 Oak Ln, Bellevue WA',
+    searchText: 'Secure Basement Spot 789 Oak Ln Bellevue WA',
+    latitude: 47.6101,
+    longitude: -122.2015,
+    priceFrom: 8,
+    pricingMode: 'per_hour',
+    ratingAvg: 5,
+    ratingCount: 3,
+    distanceMeters: 0,
+    coverPhotoId: null,
+    localImage: require('@/assets/images/parking-spot.png'),
+  },
+  {
+    id: 'owner-3',
+    title: 'Commercial Lot #42',
+    addressShort: '100 Market St, Seattle WA',
+    searchText: 'Commercial Lot 42 100 Market St Seattle WA',
+    latitude: 47.6097,
+    longitude: -122.3425,
+    priceFrom: 12,
+    pricingMode: 'per_hour',
+    ratingAvg: 4.2,
+    ratingCount: 28,
+    distanceMeters: 0,
+    coverPhotoId: null,
+    localImage: require('@/assets/images/driveway.png'),
   },
 ];

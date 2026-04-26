@@ -1,7 +1,12 @@
 import { parkingApi } from '@/store/api/parking-api';
 import type { AppDispatch } from '@/store/store';
 
-import type { ExploreParkingItem, ParkingRepository, SearchParkingSpotsParams } from './types';
+import type {
+  ExploreParkingItem,
+  OwnerParkingSpot,
+  ParkingRepository,
+  SearchParkingSpotsParams,
+} from './types';
 import { filterParkingSpotsByDistance } from './utils';
 
 function extractMessage(error: unknown, fallback: string): string {
@@ -47,5 +52,17 @@ export class HttpParkingRepository implements ParkingRepository {
     }
 
     return filterIfCenterProvided(result.data, params);
+  }
+
+  async listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.listOwnerParkingSpots.initiate(ownerId),
+    );
+
+    if ('error' in result) {
+      throw new Error(extractMessage(result.error, 'Owner parking fetch failed'));
+    }
+
+    return result.data;
   }
 }

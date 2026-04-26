@@ -1,17 +1,35 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
-import React from 'react';
+import { Tabs, useRouter } from 'expo-router';
+import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import { useAppSelector } from '@/store/hooks';
 
 export default function TabLayout() {
   const { theme } = useParklyTheme();
+  const router = useRouter();
+  const user = useAppSelector((state) => state.auth?.user ?? null);
+  const profileModePreferences = useAppSelector(
+    (state) => state.auth?.profileModePreferences ?? {},
+  );
+  const isOwnerMode = user ? profileModePreferences[user.id] === 'owner' : false;
+  const prevIsOwnerMode = useRef(isOwnerMode);
+
+  useEffect(() => {
+    if (prevIsOwnerMode.current === isOwnerMode) return;
+    prevIsOwnerMode.current = isOwnerMode;
+    if (isOwnerMode) {
+      router.replace('/owner-parking-spots');
+    } else {
+      router.replace('/explore');
+    }
+  }, [isOwnerMode, router]);
 
   return (
     <Tabs
-      initialRouteName="explore"
+      initialRouteName={isOwnerMode ? 'owner-parking-spots' : 'explore'}
       screenOptions={{
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.tabBarInactive,
@@ -36,9 +54,21 @@ export default function TabLayout() {
         name="explore"
         options={{
           title: 'Explore',
+          href: isOwnerMode ? null : undefined,
           tabBarButtonTestID: 'tab-explore',
           tabBarIcon: ({ color }) => (
             <MaterialCommunityIcons name="map-marker-radius-outline" size={24} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="owner-parking-spots"
+        options={{
+          title: 'Parkings',
+          href: isOwnerMode ? undefined : null,
+          tabBarButtonTestID: 'tab-owner-parking-spots',
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="parking" size={24} color={color} />
           ),
         }}
       />
