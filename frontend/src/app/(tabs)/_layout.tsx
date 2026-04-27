@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { type Href, Tabs, useRouter } from 'expo-router';
-import React, { useEffect, useRef } from 'react';
+import { Tabs } from 'expo-router';
+import React from 'react';
 import { Platform } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
@@ -9,24 +9,12 @@ import { useAppSelector } from '@/store/hooks';
 
 export default function TabLayout() {
   const { theme } = useParklyTheme();
-  const router = useRouter();
   const user = useAppSelector((state) => state.auth?.user ?? null);
   const isAdmin = user?.role === 'admin';
   const profileModePreferences = useAppSelector(
     (state) => state.auth?.profileModePreferences ?? {},
   );
   const isOwnerMode = user ? !isAdmin && profileModePreferences[user.id] === 'owner' : false;
-  const prevIsOwnerMode = useRef(isOwnerMode);
-
-  useEffect(() => {
-    if (prevIsOwnerMode.current === isOwnerMode) return;
-    prevIsOwnerMode.current = isOwnerMode;
-    if (isOwnerMode) {
-      router.replace('/owner-parking-spots' as Href);
-    } else {
-      router.replace('/explore');
-    }
-  }, [isOwnerMode, router]);
 
   return (
     <Tabs
