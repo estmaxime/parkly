@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
-import React from 'react';
+import { type Href, Tabs, useRouter } from 'expo-router';
+import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
@@ -9,11 +9,28 @@ import { useAppSelector } from '@/store/hooks';
 
 export default function TabLayout() {
   const { theme } = useParklyTheme();
-  const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
+  const router = useRouter();
+  const user = useAppSelector((state) => state.auth?.user ?? null);
+  const isAdmin = user?.role === 'admin';
+  const profileModePreferences = useAppSelector(
+    (state) => state.auth?.profileModePreferences ?? {},
+  );
+  const isOwnerMode = user ? !isAdmin && profileModePreferences[user.id] === 'owner' : false;
+  const prevIsOwnerMode = useRef(isOwnerMode);
+
+  useEffect(() => {
+    if (prevIsOwnerMode.current === isOwnerMode) return;
+    prevIsOwnerMode.current = isOwnerMode;
+    if (isOwnerMode) {
+      router.replace('/owner-parking-spots' as Href);
+    } else {
+      router.replace('/explore');
+    }
+  }, [isOwnerMode, router]);
 
   return (
     <Tabs
-      initialRouteName={isAdmin ? 'admin' : 'explore'}
+      initialRouteName={isAdmin ? 'admin' : isOwnerMode ? 'owner-parking-spots' : 'explore'}
       screenOptions={{
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.tabBarInactive,
@@ -48,11 +65,22 @@ export default function TabLayout() {
       <Tabs.Screen
         name="explore"
         options={{
-          href: isAdmin ? null : undefined,
           title: 'Explore',
+          href: isAdmin || isOwnerMode ? null : undefined,
           tabBarButtonTestID: 'tab-explore',
           tabBarIcon: ({ color }) => (
             <MaterialCommunityIcons name="map-marker-radius-outline" size={24} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="owner-parking-spots"
+        options={{
+          title: 'Parkings',
+          href: isOwnerMode ? undefined : null,
+          tabBarButtonTestID: 'tab-owner-parking-spots',
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="parking" size={24} color={color} />
           ),
         }}
       />

@@ -1,5 +1,6 @@
 import {
   DEFAULT_SEARCH_RADIUS_METERS,
+  OWNER_PARKINGS_PATH,
   PARKINGS_PATH,
   REVIEWS_PATH,
 } from '@/services/parking/constants';
@@ -10,6 +11,7 @@ import {
 } from '@/services/parking/parsers';
 import type {
   ExploreParkingItem,
+  OwnerParkingSpot,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
@@ -66,6 +68,16 @@ export const parkingApi = baseApi.injectEndpoints({
       }),
       transformResponse: (payload: unknown, _meta, parkingId) =>
         parseParkingReviews(payload, parkingId),
+    }),
+    listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], string>({
+      query: (ownerId) => ({
+        url: OWNER_PARKINGS_PATH,
+        method: 'GET',
+        params: {
+          owner_id: ownerId,
+        },
+      }),
+      transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
   }),
 });
