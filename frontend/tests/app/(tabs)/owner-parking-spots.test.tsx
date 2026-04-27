@@ -4,7 +4,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Provider } from 'react-redux';
 
-import { OwnerParkingSpotsScreen } from '@/components/parking/owner-parking-spots-screen';
+import { OwnerParkingSpotsScreen } from '@/app/(tabs)/owner-parking-spots-screen';
 import { useDevice } from '@/hooks/use-device';
 import type { OwnerParkingSpot } from '@/services/parking';
 import { authReducer } from '@/store/slices/auth-slice';

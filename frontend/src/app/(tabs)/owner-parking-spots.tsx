@@ -1,5 +1,366 @@
-import { OwnerParkingSpotsScreen } from '@/components/parking/owner-parking-spots-screen';
+import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { OwnerParkingSpotCard } from '@/components/parking/owner-parking-spot-card';
+import { useDevice } from '@/hooks/use-device';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import { listOwnerParkingSpots, type OwnerParkingSpot } from '@/services/parking';
+import { getUserProfile } from '@/services/profile';
+import { useAppSelector } from '@/store/hooks';
+import { normalizeError } from '@/utils/error';
+
+type OwnerAccessStatus = 'checking' | 'allowed' | 'denied';
+
+function matchesSearchQuery(spot: OwnerParkingSpot, query: string): boolean {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return true;
+  return [spot.title, spot.addressShort, spot.searchText]
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .some((v) => v.toLowerCase().includes(normalizedQuery));
+}
 
 export default function OwnerParkingSpotsTab() {
-  return <OwnerParkingSpotsScreen />;
+  const router = useRouter();
+  const { theme } = useParklyTheme();
+  const { isTablet, screenWidth } = useDevice();
+  const authUser = useAppSelector((state) => state.auth?.user ?? null);
+
+  const [accessStatus, setAccessStatus] = useState<OwnerAccessStatus>('checking');
+  const [spots, setSpots] = useState<OwnerParkingSpot[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const layout = useMemo(() => {
+    const horizontalInset = isTablet ? 24 : 20;
+    const availableWidth = Math.max(screenWidth - horizontalInset * 2, 0);
+    const contentMaxWidth = isTablet ? Math.min(availableWidth, 1120) : undefined;
+    const resolvedWidth = contentMaxWidth ?? availableWidth;
+    const isGrid = isTablet && resolvedWidth >= 720;
+    const cardGap = 16;
+    return {
+      cardWidth: isGrid ? Math.floor((resolvedWidth - cardGap) / 2) : undefined,
+      contentMaxWidth,
+      horizontalInset,
+      isGrid,
+      titleFontSize: isTablet ? 30 : 24,
+    };
+  }, [isTablet, screenWidth]);
+
+  const filteredSpots = useMemo(
+    () => spots.filter((spot) => matchesSearchQuery(spot, searchQuery)),
+    [searchQuery, spots],
+  );
+  const hasOwnerSpots = spots.length > 0;
+
+  const loadOwnerParkingSpots = useCallback(async () => {
+    if (!authUser?.id) {
+      setAccessStatus('denied');
+      setSpots([]);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const profile = await getUserProfile(authUser.id);
+      if (profile.role !== 'parking_owner') {
+        setAccessStatus('denied');
+        setSpots([]);
+        return;
+      }
+      setAccessStatus('allowed');
+      const nextSpots = await listOwnerParkingSpots(authUser.id);
+      setSpots(nextSpots);
+    } catch (loadError) {
+      setError(normalizeError(loadError).message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    void loadOwnerParkingSpots();
+  }, [loadOwnerParkingSpots]);
+
+  useEffect(() => {
+    if (accessStatus === 'denied') {
+      router.replace('/profile');
+    }
+  }, [accessStatus, router]);
+
+  const handleAddParkingPress = () => undefined;
+  const handleManageSpotPress = (_spot: OwnerParkingSpot) => undefined;
+
+  if (accessStatus === 'denied') {
+    return (
+      <SafeAreaView
+        testID="owner-parking-spots-screen"
+        className="flex-1 items-center justify-center px-6"
+        style={{ backgroundColor: theme.background }}
+        edges={['top']}
+      >
+        <StatusBar style={theme.statusBarStyle} />
+        <Text
+          testID="owner-parking-access-denied"
+          className="text-center font-bold"
+          style={{ color: theme.textPrimary, fontSize: isTablet ? 22 : 18 }}
+        >
+          Parking owner access only
+        </Text>
+        <Text
+          className="mt-3 text-center"
+          style={{ color: theme.textSecondary, fontSize: isTablet ? 15 : 14 }}
+        >
+          This area is available only to users with the parking_owner role.
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView
+      testID="owner-parking-spots-screen"
+      className="flex-1"
+      style={{ backgroundColor: theme.background }}
+      edges={['top']}
+    >
+      <StatusBar style={theme.statusBarStyle} />
+
+      {/* Fixed header — title + add button + search */}
+      <View
+        style={{
+          borderBottomColor: theme.surfaceBorder,
+          borderBottomWidth: hasOwnerSpots ? 1 : 0,
+          paddingHorizontal: layout.horizontalInset,
+          paddingTop: isTablet ? 20 : 16,
+          paddingBottom: hasOwnerSpots ? 16 : 0,
+        }}
+      >
+        <View className="flex-row items-center justify-between">
+          <Text
+            className="font-bold"
+            style={{
+              color: theme.textPrimary,
+              fontSize: layout.titleFontSize,
+              lineHeight: isTablet ? 38 : 32,
+            }}
+          >
+            My Parking Spots
+          </Text>
+
+          <Pressable
+            testID="owner-parking-add-button"
+            accessibilityRole="button"
+            accessibilityLabel="Add parking spot"
+            className="items-center justify-center rounded-full"
+            style={({ pressed }) => ({
+              backgroundColor: theme.surface,
+              borderColor: theme.surfaceBorder,
+              borderWidth: 1,
+              height: isTablet ? 44 : 40,
+              opacity: pressed ? 0.72 : 1,
+              width: isTablet ? 44 : 40,
+            })}
+            onPress={handleAddParkingPress}
+          >
+            <Feather name="plus" size={isTablet ? 25 : 22} color={theme.accent} />
+          </Pressable>
+        </View>
+
+        {hasOwnerSpots && (
+          <View
+            className="mt-4 flex-row items-center rounded-[8px]"
+            style={{
+              backgroundColor: theme.inputBackground,
+              height: isTablet ? 52 : 44,
+              paddingHorizontal: isTablet ? 16 : 12,
+            }}
+          >
+            <Feather name="search" size={isTablet ? 20 : 18} color={theme.textSecondary} />
+            <TextInput
+              testID="owner-parking-search-input"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={() => Keyboard.dismiss()}
+              className="ml-3 flex-1 py-2"
+              style={{
+                color: theme.textPrimary,
+                fontSize: isTablet ? 15 : 14,
+                lineHeight: isTablet ? 22 : 20,
+              }}
+              placeholder="Search by name or address"
+              placeholderTextColor={theme.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+            />
+          </View>
+        )}
+      </View>
+
+      {/* Scrollable content */}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: isTablet ? 48 : 36,
+          paddingHorizontal: layout.horizontalInset,
+          paddingTop: isTablet ? 20 : 16,
+        }}
+      >
+        {isLoading ? (
+          <View testID="owner-parking-loading" className="flex-1 items-center justify-center">
+            <ActivityIndicator size="large" color={theme.accent} />
+            <Text className="mt-4 text-center" style={{ color: theme.textSecondary }}>
+              Loading your parking spots...
+            </Text>
+          </View>
+        ) : error ? (
+          <View
+            testID="owner-parking-error"
+            className="rounded-[12px] border px-5 py-6"
+            style={{ backgroundColor: theme.surface, borderColor: theme.surfaceBorder }}
+          >
+            <Text
+              className="text-center font-bold"
+              style={{ color: theme.textPrimary, fontSize: isTablet ? 17 : 16 }}
+            >
+              Parking spots unavailable
+            </Text>
+            <Text
+              className="mt-2 text-center"
+              style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
+            >
+              {error}
+            </Text>
+            <Pressable
+              testID="owner-parking-retry-button"
+              accessibilityRole="button"
+              className="mt-5 items-center justify-center rounded-[8px] border"
+              style={({ pressed }) => ({
+                alignSelf: 'center',
+                borderColor: theme.accent,
+                minHeight: isTablet ? 38 : 34,
+                opacity: pressed ? 0.72 : 1,
+                paddingHorizontal: isTablet ? 20 : 18,
+              })}
+              onPress={() => void loadOwnerParkingSpots()}
+            >
+              <Text
+                className="font-bold"
+                style={{ color: theme.accent, fontSize: isTablet ? 14 : 13 }}
+              >
+                Try Again
+              </Text>
+            </Pressable>
+          </View>
+        ) : !hasOwnerSpots ? (
+          <View
+            testID="owner-parking-empty-state"
+            className="flex-1 items-center justify-center"
+            style={{
+              alignSelf: 'center',
+              maxWidth: isTablet ? 360 : 320,
+              paddingBottom: isTablet ? 112 : 96,
+              width: '100%',
+            }}
+          >
+            <Text
+              className="text-center font-bold"
+              style={{
+                color: theme.textPrimary,
+                fontSize: isTablet ? 24 : 20,
+                lineHeight: isTablet ? 32 : 28,
+              }}
+            >
+              No parking requests
+            </Text>
+            <Text
+              className="mt-4 text-center"
+              style={{
+                color: theme.textSecondary,
+                fontSize: isTablet ? 15 : 14,
+                lineHeight: isTablet ? 23 : 22,
+              }}
+            >
+              Your parking spots will be here
+            </Text>
+            <Pressable
+              testID="owner-parking-create-button"
+              accessibilityRole="button"
+              accessibilityLabel="Create parking"
+              className="mt-9 items-center justify-center"
+              style={({ pressed }) => ({
+                backgroundColor: theme.surface,
+                borderColor: theme.surfaceBorder,
+                borderRadius: 15,
+                borderWidth: 1,
+                height: isTablet ? 44 : 40,
+                opacity: pressed ? 0.72 : 1,
+                width: isTablet ? 212 : 182,
+              })}
+              onPress={handleAddParkingPress}
+            >
+              <Text
+                className="font-bold"
+                style={{
+                  color: theme.accent,
+                  fontSize: isTablet ? 15 : 14,
+                  lineHeight: isTablet ? 22 : 20,
+                }}
+              >
+                Create Parking
+              </Text>
+            </Pressable>
+          </View>
+        ) : filteredSpots.length > 0 ? (
+          <View
+            testID={layout.isGrid ? 'owner-parking-grid' : 'owner-parking-list'}
+            style={
+              layout.isGrid
+                ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }
+                : undefined
+            }
+          >
+            {filteredSpots.map((spot) => (
+              <OwnerParkingSpotCard
+                key={spot.id}
+                testID={`owner-parking-card-${spot.id}`}
+                isTablet={isTablet}
+                spot={spot}
+                width={layout.cardWidth}
+                onManagePress={handleManageSpotPress}
+              />
+            ))}
+          </View>
+        ) : (
+          <View
+            testID="owner-parking-search-empty-state"
+            className="rounded-[12px] border px-5 py-7"
+            style={{ backgroundColor: theme.surface, borderColor: theme.surfaceBorder }}
+          >
+            <Text className="text-center" style={{ color: theme.textSecondary }}>
+              No parking spots match your search.
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
