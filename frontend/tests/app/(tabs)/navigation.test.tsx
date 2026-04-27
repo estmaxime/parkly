@@ -46,6 +46,7 @@ jest.mock('expo-router', () => {
   return {
     Tabs,
     Redirect: ({ href }: { href: string }) => <Text testID="tabs-index-redirect">{href}</Text>,
+    useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
   };
 });
 
