@@ -4,7 +4,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Provider } from 'react-redux';
 
-import { OwnerParkingSpotsScreen } from '@/app/(tabs)/owner-parking-spots-screen';
+import OwnerParkingTab from '@/app/(tabs)/owner-parking-spots';
 import { useDevice } from '@/hooks/use-device';
 import type { OwnerParkingSpot } from '@/services/parking';
 import { authReducer } from '@/store/slices/auth-slice';
@@ -93,7 +93,7 @@ function makeStore() {
 function renderOwnerScreen() {
   return render(
     <Provider store={makeStore()}>
-      <OwnerParkingSpotsScreen />
+      <OwnerParkingTab />
     </Provider>,
   );
 }
