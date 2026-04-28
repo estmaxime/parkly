@@ -107,6 +107,53 @@ function collectStrings(record: Record<string, unknown>, keys: string[]): string
   return values;
 }
 
+function extractArrayPayload(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+
+  const root = asRecord(payload);
+  if (!root) {
+    return [];
+  }
+
+  const arrayKeys = [
+    'attached',
+    'data',
+    'items',
+    'results',
+    'parkings',
+    'parking_spots',
+    'parkingSpots',
+    'spots',
+    'listings',
+  ];
+
+  for (const key of arrayKeys) {
+    const value = root[key];
+    if (Array.isArray(value)) {
+      return value;
+    }
+  }
+
+  const nestedKeys = ['attached', 'data', 'result'];
+  for (const nestedKey of nestedKeys) {
+    const nested = asRecord(root[nestedKey]);
+    if (!nested) {
+      continue;
+    }
+
+    for (const key of arrayKeys) {
+      const value = nested[key];
+      if (Array.isArray(value)) {
+        return value;
+      }
+    }
+  }
+
+  return [];
+}
+
 function buildSearchText(
   record: Record<string, unknown>,
   title: string,
@@ -677,23 +724,7 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
 }
 
 export function parseParkingItems(payload: unknown): ExploreParkingItem[] {
-  const items = Array.isArray(payload)
-    ? payload
-    : (() => {
-        const root = asRecord(payload);
-        if (!root) {
-          return [];
-        }
-
-        const candidates = [root.data, root.items, root.attached, root.results];
-        for (const candidate of candidates) {
-          if (Array.isArray(candidate)) {
-            return candidate;
-          }
-        }
-
-        return [];
-      })();
+  const items = extractArrayPayload(payload);
 
   return items
     .map((item) => parseParkingRecord(item))

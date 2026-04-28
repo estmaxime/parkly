@@ -9,11 +9,16 @@ import { useAppSelector } from '@/store/hooks';
 
 export default function TabLayout() {
   const { theme } = useParklyTheme();
-  const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
+  const user = useAppSelector((state) => state.auth?.user ?? null);
+  const isAdmin = user?.role === 'admin';
+  const profileModePreferences = useAppSelector(
+    (state) => state.auth?.profileModePreferences ?? {},
+  );
+  const isOwnerMode = user ? !isAdmin && profileModePreferences[user.id] === 'owner' : false;
 
   return (
     <Tabs
-      initialRouteName={isAdmin ? 'admin' : 'explore'}
+      initialRouteName={isAdmin ? 'admin' : isOwnerMode ? 'owner-parking-spots' : 'explore'}
       screenOptions={{
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.tabBarInactive,
@@ -48,11 +53,22 @@ export default function TabLayout() {
       <Tabs.Screen
         name="explore"
         options={{
-          href: isAdmin ? null : undefined,
           title: 'Explore',
+          href: isAdmin || isOwnerMode ? null : undefined,
           tabBarButtonTestID: 'tab-explore',
           tabBarIcon: ({ color }) => (
             <MaterialCommunityIcons name="map-marker-radius-outline" size={24} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="owner-parking-spots"
+        options={{
+          title: 'Parkings',
+          href: isOwnerMode ? undefined : null,
+          tabBarButtonTestID: 'tab-owner-parking-spots',
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="parking" size={24} color={color} />
           ),
         }}
       />

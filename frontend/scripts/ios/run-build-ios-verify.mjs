@@ -1,15 +1,21 @@
-import { mkdtempSync, existsSync, rmSync } from 'node:fs';
+#!/usr/bin/env node
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const PROJECT_ROOT = process.cwd();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const IOS_DIR = path.join(PROJECT_ROOT, 'ios');
 const IOS_WORKSPACE = path.join(IOS_DIR, 'frontend.xcworkspace');
 const IOS_PROJECT = path.join(IOS_DIR, 'frontend.xcodeproj');
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
+    cwd: PROJECT_ROOT,
     stdio: options.stdio ?? 'inherit',
     encoding: 'utf8',
     env: {
@@ -33,7 +39,18 @@ function hasNativeIosProject() {
   return existsSync(IOS_WORKSPACE) || existsSync(IOS_PROJECT);
 }
 
+function verifyTypescript() {
+  console.log('Running TypeScript check...');
+  run('npx', ['tsc', '--noEmit']);
+  console.log('TypeScript check passed.');
+}
+
 function verifyNativeIosBuild() {
+  if (process.platform !== 'darwin') {
+    console.log('Native iOS build verification is only supported on macOS - skipping.');
+    return;
+  }
+
   const commonArgs = [
     '-scheme',
     'frontend',
@@ -70,6 +87,8 @@ function verifyExpoManagedIosBundle() {
     rmSync(tempDir, { force: true, recursive: true });
   }
 }
+
+verifyTypescript();
 
 if (hasNativeIosProject()) {
   verifyNativeIosBuild();
