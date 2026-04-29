@@ -295,7 +295,8 @@ const docTemplate = `{
                         "enum": [
                             "driveway",
                             "garage",
-                            "street"
+                            "street",
+                            "electric_vehicle"
                         ],
                         "type": "string"
                     },
@@ -418,6 +419,25 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "response.CountResponse": {
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "response.CountWrappedResponse": {
+                "properties": {
+                    "attached": {
+                        "$ref": "#/components/schemas/response.CountResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "response.Response": {
                 "properties": {
                     "attached": {},
@@ -519,6 +539,62 @@ const docTemplate = `{
                 "summary": "List all bookings (admin)",
                 "tags": [
                     "Bookings"
+                ]
+            }
+        },
+        "/admin/parkings/count": {
+            "get": {
+                "description": "Returns total parking listings count.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.CountWrappedResponse"
+                                }
+                            }
+                        },
+                        "description": "Parkings count fetched"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Count parkings (admin)",
+                "tags": [
+                    "Parkings"
                 ]
             }
         },
@@ -674,6 +750,62 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "List users (admin)",
+                "tags": [
+                    "Users"
+                ]
+            }
+        },
+        "/admin/users/count": {
+            "get": {
+                "description": "Returns total users count.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.CountWrappedResponse"
+                                }
+                            }
+                        },
+                        "description": "Users count fetched"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Count users (admin)",
                 "tags": [
                     "Users"
                 ]
@@ -3010,6 +3142,100 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "Upload parking photo (multipart)",
+                "tags": [
+                    "Parking Photos"
+                ]
+            }
+        },
+        "/parkings/{parking_id}/photos/bulk": {
+            "post": {
+                "description": "Uploads multiple photos at once for a parking listing. Files are provided as multipart/form-data under the \"images\" field.",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "title": "images",
+                                "type": "file"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Image files (jpg, jpeg, png, webp) — repeat field for multiple files",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Photos uploaded"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Parking not found"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Photo limit exceeded"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Bulk upload parking photos",
                 "tags": [
                     "Parking Photos"
                 ]

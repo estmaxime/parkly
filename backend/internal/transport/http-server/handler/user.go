@@ -28,6 +28,7 @@ type UserService interface {
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetUserByID(ctx context.Context, id uuid.UUID) (*appdto.User, error)
 	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
+	CountUsers(ctx context.Context) (int64, error)
 	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
 	UploadWithFile(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error
 	UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error)
@@ -249,6 +250,30 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 
 	logging.Info("deleted user", zap.String("id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
+}
+
+// CountUsers godoc
+//
+//	@Summary		Count users (admin)
+//	@Description	Returns total users count.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Success		200		{object}	response.CountWrappedResponse	"Users count fetched"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/admin/users/count [get]
+func (h *UserHandler) CountUsers(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CountUsers")
+
+	count, err := h.service.CountUsers(c.Request().Context())
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("counted users", zap.Int64("count", count))
+	return c.JSON(http.StatusOK, response.NewOkResponse("Users count fetched", response.CountResponse{Count: count}))
 }
 
 // GetAllUsers godoc

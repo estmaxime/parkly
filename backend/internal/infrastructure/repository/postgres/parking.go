@@ -116,6 +116,27 @@ func (r *ParkingRepository) ListParking(ctx context.Context, ownerID uuid.UUID, 
 	return out, nil
 }
 
+func (r *ParkingRepository) CountParkings(ctx context.Context) (int64, error) {
+	const op = "postgres.(ParkingRepositorysitory).CountParkings"
+
+	query, args, err := r.db.Builder.
+		Select("COUNT(*)").
+		From(parkingTable).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	var count int64
+	err = r.db.QueryRow(ctx, query, args...).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("%s: execute query: %w", op, err)
+	}
+
+	return count, nil
+}
+
 func (r *ParkingRepository) UpdateParking(ctx context.Context, parking *aggregate.Parking) error {
 	const op = "postgres.(ParkingRepositorysitory).UpdateParking"
 	parkingDTO := dto.ParkingFromEntity(parking)
