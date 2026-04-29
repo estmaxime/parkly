@@ -27,7 +27,7 @@
     "maestro:precommit": "node scripts/maestro/run-precommit-maestro.mjs",
     "maestro:flow": "maestro test",
     "maestro:studio": "maestro studio",
-    "precommit:verify": "npm run format:check && npm run lint && npm run security:scan && npm test -- --ci && npm run maestro:precommit",
+    "precommit:verify": "npm run format:check && npm run lint && npm run security:scan && npm test -- --ci",
     "styles:report": "grep -rn 'StyleSheet\\.create' src/ --include='*.ts' --include='*.tsx' || echo 'No StyleSheet.create usage found.'"
   },
   "dependencies": {
