@@ -2,7 +2,7 @@ import { AntDesign, Feather } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
@@ -17,11 +17,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { trackLogin } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
+import { getFieldErrorMessages } from '@/utils/error';
 
 const ORB_LARGE_RIGHT_OFFSET_RATIO = 0.22;
 const ORB_LARGE_TOP_OFFSET_RATIO = 0.29;
@@ -67,6 +69,10 @@ export default function LoginScreen() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
+
+  useEffect(() => {
+    dispatch(clearError());
+  }, [dispatch]);
 
   const onSubmit = async (values: LoginFormValues): Promise<void> => {
     dispatch(clearError());
@@ -257,12 +263,16 @@ export default function LoginScreen() {
               </View>
 
               {!!authError && (
-                <Text
-                  testID="auth-error-message"
-                  className="mb-4 text-center text-[13px] text-parkly-error"
-                >
-                  {authError}
-                </Text>
+                <View className="mb-4">
+                  <InlineErrorBanner
+                    testID="auth-error-message"
+                    title="Login failed"
+                    message={authError.message}
+                    details={getFieldErrorMessages(authError)}
+                    isTablet={isTablet}
+                    onDismiss={() => dispatch(clearError())}
+                  />
+                </View>
               )}
 
               <TouchableOpacity
@@ -330,7 +340,10 @@ export default function LoginScreen() {
               </Text>
               <TouchableOpacity
                 testID="auth-sign-up"
-                onPress={() => router.push('/(auth)/register')}
+                onPress={() => {
+                  dispatch(clearError());
+                  router.push('/(auth)/register');
+                }}
               >
                 <Text
                   className="font-bold text-parkly-accent"

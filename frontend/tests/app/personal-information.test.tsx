@@ -173,9 +173,8 @@ describe('PersonalInformationScreen', () => {
     fireEvent.press(screen.getByTestId('personal-information-save-button'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('personal-information-error-message').props.children).toBe(
-        'First name must be at least 2 characters',
-      );
+      expect(screen.getByTestId('personal-information-error-message')).toBeTruthy();
+      expect(screen.getByText('First name must be at least 2 characters')).toBeTruthy();
     });
 
     expect(mockUpdateUserProfileName).not.toHaveBeenCalled();
@@ -287,9 +286,10 @@ describe('PersonalInformationScreen', () => {
     fireEvent.press(screen.getByTestId('personal-information-change-photo-button'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('personal-information-error-message').props.children).toBe(
-        'Photo library access is required to change your profile image.',
-      );
+      expect(screen.getByTestId('personal-information-error-message')).toBeTruthy();
+      expect(
+        screen.getByText('Photo library access is required to change your profile image.'),
+      ).toBeTruthy();
     });
 
     expect(mockLaunchImageLibraryAsync).not.toHaveBeenCalled();

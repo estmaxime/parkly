@@ -14,9 +14,13 @@ export const logger = {
     }
   },
   warn(...args: LogArgs): void {
-    console.warn('[WARN]', ...args);
+    if (isDev) {
+      console.warn('[WARN]', ...args);
+    }
   },
   error(...args: LogArgs): void {
-    console.error('[ERROR]', ...args);
+    if (isDev) {
+      console.warn('[ERROR]', ...args);
+    }
   },
 };

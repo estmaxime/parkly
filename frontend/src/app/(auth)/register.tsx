@@ -2,7 +2,7 @@ import { AntDesign, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
@@ -17,11 +17,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { trackSignup } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
+import { getFieldErrorMessages } from '@/utils/error';
 
 const registerSchema = z
   .object({
@@ -86,6 +88,10 @@ export default function RegisterScreen() {
       confirmPassword: '',
     },
   });
+
+  useEffect(() => {
+    dispatch(clearError());
+  }, [dispatch]);
 
   const onSubmit = async (values: RegisterFormValues): Promise<void> => {
     const { firstName, lastName } = splitFullName(values.fullName);
@@ -376,12 +382,16 @@ export default function RegisterScreen() {
               </TouchableOpacity>
 
               {!!authError && (
-                <Text
-                  testID="auth-register-error-message"
-                  className="mt-3 text-center text-[13px] text-parkly-error"
-                >
-                  {authError}
-                </Text>
+                <View className="mt-3">
+                  <InlineErrorBanner
+                    testID="auth-register-error-message"
+                    title="Registration failed"
+                    message={authError.message}
+                    details={getFieldErrorMessages(authError)}
+                    isTablet={isTablet}
+                    onDismiss={() => dispatch(clearError())}
+                  />
+                </View>
               )}
 
               <View className="my-6 flex-row items-center">
@@ -414,7 +424,13 @@ export default function RegisterScreen() {
               <Text className="text-parkly-text-secondary" style={{ fontSize: ts.labelFontSize }}>
                 Already have an account?{' '}
               </Text>
-              <TouchableOpacity testID="auth-go-login" onPress={() => router.push('/(auth)/login')}>
+              <TouchableOpacity
+                testID="auth-go-login"
+                onPress={() => {
+                  dispatch(clearError());
+                  router.push('/(auth)/login');
+                }}
+              >
                 <Text
                   className="font-bold text-parkly-accent"
                   style={{ fontSize: ts.labelFontSize }}

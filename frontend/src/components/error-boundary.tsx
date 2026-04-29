@@ -26,7 +26,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     logger.error('Unhandled render error:', error, info.componentStack);
 
     // Report through the shared error pipeline
-    reportError(error, `ErrorBoundary: ${info.componentStack}`);
+    reportError(`ErrorBoundary: ${info.componentStack}`, error);
 
     // Call the optional onError prop if provided
     if (this.props.onError) {

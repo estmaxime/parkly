@@ -1,6 +1,7 @@
 import { config } from '@/config/env';
 import { reportError } from '@/services/firebase/utils';
 import type { AppDispatch } from '@/store/store';
+import { getErrorMessage, toAppError } from '@/utils/error';
 
 type ApiResult<T> = { data?: T; error?: never } | { data?: T; error: unknown };
 
@@ -43,23 +44,16 @@ export function createRepositoryAccessor<T>(factories: RepositoryFactories<T>) {
 }
 
 export function extractApiErrorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === 'object' && 'data' in error) {
-    const data = (error as { data: unknown }).data;
-    if (data && typeof data === 'object' && 'message' in data) {
-      return String((data as { message: unknown }).message) || fallback;
-    }
-  }
-
-  return fallback;
+  return getErrorMessage(error, fallback);
 }
 
 export function unwrapApiData<T>(result: ApiResult<T>, fallback: string): T {
   if ('error' in result) {
-    throw new Error(extractApiErrorMessage(result.error, fallback));
+    throw toAppError(result.error, fallback);
   }
 
   if (result.data == null) {
-    throw new Error(fallback);
+    throw toAppError(null, fallback);
   }
 
   return result.data;
@@ -67,7 +61,7 @@ export function unwrapApiData<T>(result: ApiResult<T>, fallback: string): T {
 
 export function assertApiSuccess(result: ApiResult<unknown>, fallback: string): void {
   if ('error' in result) {
-    throw new Error(extractApiErrorMessage(result.error, fallback));
+    throw toAppError(result.error, fallback);
   }
 }
 
@@ -80,7 +74,7 @@ export async function withReportedServiceError<T>(
     return await action();
   } catch (error) {
     onError?.(error);
-    reportError(error, context);
+    reportError(context, error);
     throw error;
   }
 }
