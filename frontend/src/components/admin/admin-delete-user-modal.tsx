@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { DANGER_RED, type DeleteMode } from '@/constants/admin-users';
 import { ParklyTheme } from '@/constants/theme';
 import type { AdminUser } from '@/services/admin';
@@ -169,12 +170,11 @@ export function DeleteUserModal({
               </View>
 
               {errorMessage ? (
-                <Text
+                <InlineErrorBanner
                   testID="admin-delete-user-error"
-                  className="text-center text-[12px] font-medium text-parkly-error"
-                >
-                  {errorMessage}
-                </Text>
+                  title="Delete failed"
+                  message={errorMessage}
+                />
               ) : null}
 
               <View className="flex-row gap-3 pt-1">

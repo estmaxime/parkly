@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AdminManagementRow } from '@/components/admin/admin-management-row';
 import { AdminStatCard } from '@/components/admin/admin-stat-card';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { type AdminDashboardSummary, getAdminDashboardSummary } from '@/services/admin';
 import { useAppSelector } from '@/store/hooks';
 
@@ -134,9 +135,13 @@ export default function AdminScreen() {
           </View>
 
           {hasMetricError ? (
-            <Text testID="admin-metrics-error" className="mt-5 text-[13px] text-parkly-text-muted">
-              Metrics could not be refreshed from the admin endpoints.
-            </Text>
+            <View className="mt-5">
+              <InlineErrorBanner
+                testID="admin-metrics-error"
+                title="Metrics unavailable"
+                message="Metrics could not be refreshed from the admin endpoints."
+              />
+            </View>
           ) : null}
         </View>
       </ScrollView>

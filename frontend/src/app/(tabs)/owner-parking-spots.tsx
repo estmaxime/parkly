@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OwnerParkingSpotCard } from '@/components/parking/owner-parking-spot-card';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { listOwnerParkingSpots, type OwnerParkingSpot } from '@/services/parking';
@@ -232,43 +233,16 @@ export default function OwnerParkingSpotsTab() {
             </Text>
           </View>
         ) : error ? (
-          <View
-            testID="owner-parking-error"
-            className="rounded-[12px] border px-5 py-6"
-            style={{ backgroundColor: theme.surface, borderColor: theme.surfaceBorder }}
-          >
-            <Text
-              className="text-center font-bold"
-              style={{ color: theme.textPrimary, fontSize: isTablet ? 17 : 16 }}
-            >
-              Parking spots unavailable
-            </Text>
-            <Text
-              className="mt-2 text-center"
-              style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
-            >
-              {error}
-            </Text>
-            <Pressable
-              testID="owner-parking-retry-button"
-              accessibilityRole="button"
-              className="mt-5 items-center justify-center rounded-[8px] border"
-              style={({ pressed }) => ({
-                alignSelf: 'center',
-                borderColor: theme.accent,
-                minHeight: isTablet ? 38 : 34,
-                opacity: pressed ? 0.72 : 1,
-                paddingHorizontal: isTablet ? 20 : 18,
-              })}
-              onPress={() => void loadOwnerParkingSpots()}
-            >
-              <Text
-                className="font-bold"
-                style={{ color: theme.accent, fontSize: isTablet ? 14 : 13 }}
-              >
-                Try Again
-              </Text>
-            </Pressable>
+          <View>
+            <InlineErrorBanner
+              testID="owner-parking-error"
+              title="Parking spots unavailable"
+              message={error}
+              actionLabel="Try again"
+              actionTestID="owner-parking-retry-button"
+              isTablet={isTablet}
+              onAction={() => void loadOwnerParkingSpots()}
+            />
           </View>
         ) : !hasOwnerSpots ? (
           <View

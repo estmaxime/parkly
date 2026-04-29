@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ParklyTheme } from '@/constants/theme';
 
 export function EmptyUsersState() {
@@ -33,19 +34,15 @@ export function LoadingUsersState() {
 export function ErrorUsersState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <View className="min-h-[420px] items-center justify-center px-8">
-      <Text
-        testID="admin-users-error"
-        className="text-center text-[14px] text-parkly-text-secondary"
-      >
-        {message}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        className="mt-4 rounded-full bg-parkly-accent px-5 py-2"
-        onPress={onRetry}
-      >
-        <Text className="text-[14px] font-bold text-parkly-accent-text">Retry</Text>
-      </Pressable>
+      <View className="w-full max-w-[360px]">
+        <InlineErrorBanner
+          testID="admin-users-error"
+          title="Users unavailable"
+          message={message}
+          actionLabel="Retry"
+          onAction={onRetry}
+        />
+      </View>
     </View>
   );
 }

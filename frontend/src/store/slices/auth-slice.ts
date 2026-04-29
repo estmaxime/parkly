@@ -3,7 +3,7 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import { getAuthRepository } from '@/services/auth';
 import type { AuthUser, LoginInput, RegisterInput } from '@/services/auth/types';
 import { reportError } from '@/services/firebase/utils';
-import { normalizeError } from '@/utils/error';
+import { type NormalizedError, normalizeError } from '@/utils/error';
 
 export type ProfileModePreference = 'driver' | 'owner';
 
@@ -13,7 +13,7 @@ export interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
   profileModePreferences: Record<string, ProfileModePreference>;
-  error: string | null;
+  error: NormalizedError | null;
   isHydrated: boolean;
 }
 
@@ -33,8 +33,8 @@ export const signIn = createAsyncThunk(
     try {
       return await getAuthRepository().signIn(input);
     } catch (error) {
-      reportError(error, 'signIn');
-      return rejectWithValue(normalizeError(error).message);
+      reportError('auth/signIn', error);
+      return rejectWithValue(normalizeError(error, 'Authentication failed'));
     }
   },
 );
@@ -45,8 +45,8 @@ export const signInWithGoogle = createAsyncThunk(
     try {
       return await getAuthRepository().signInWithGoogle();
     } catch (error) {
-      reportError(error, 'signInWithGoogle');
-      return rejectWithValue(normalizeError(error).message);
+      reportError('auth/signInWithGoogle', error);
+      return rejectWithValue(normalizeError(error, 'Google sign in failed'));
     }
   },
 );
@@ -57,8 +57,8 @@ export const signUp = createAsyncThunk(
     try {
       return await getAuthRepository().signUp(input);
     } catch (error) {
-      reportError(error, 'signUp');
-      return rejectWithValue(normalizeError(error).message);
+      reportError('auth/signUp', error);
+      return rejectWithValue(normalizeError(error, 'Registration failed'));
     }
   },
 );
@@ -67,10 +67,14 @@ export const signOut = createAsyncThunk('auth/signOut', async (_, { rejectWithVa
   try {
     await getAuthRepository().signOut();
   } catch (error) {
-    reportError(error, 'signOut');
-    return rejectWithValue(normalizeError(error).message);
+    reportError('auth/signOut', error);
+    return rejectWithValue(normalizeError(error, 'Sign out failed'));
   }
 });
+
+function normalizeRejectedPayload(payload: unknown, fallback: string): NormalizedError {
+  return normalizeError(payload, fallback);
+}
 
 const authSlice = createSlice({
   name: 'auth',
@@ -114,7 +118,7 @@ const authSlice = createSlice({
       })
       .addCase(signIn.rejected, (state, action) => {
         state.status = 'error';
-        state.error = (action.payload as string) ?? 'Authentication failed';
+        state.error = normalizeRejectedPayload(action.payload, 'Authentication failed');
       })
       .addCase(signInWithGoogle.pending, (state) => {
         state.status = 'loading';
@@ -129,7 +133,7 @@ const authSlice = createSlice({
       })
       .addCase(signInWithGoogle.rejected, (state, action) => {
         state.status = 'error';
-        state.error = (action.payload as string) ?? 'Google sign in failed';
+        state.error = normalizeRejectedPayload(action.payload, 'Google sign in failed');
       })
       .addCase(signUp.pending, (state) => {
         state.status = 'loading';
@@ -144,7 +148,7 @@ const authSlice = createSlice({
       })
       .addCase(signUp.rejected, (state, action) => {
         state.status = 'error';
-        state.error = (action.payload as string) ?? 'Registration failed';
+        state.error = normalizeRejectedPayload(action.payload, 'Registration failed');
       })
       .addCase(signOut.pending, (state) => {
         state.status = 'loading';
@@ -156,7 +160,7 @@ const authSlice = createSlice({
       }))
       .addCase(signOut.rejected, (state, action) => {
         state.status = state.accessToken ? 'authenticated' : 'error';
-        state.error = (action.payload as string) ?? 'Sign out failed';
+        state.error = normalizeRejectedPayload(action.payload, 'Sign out failed');
       });
   },
 });

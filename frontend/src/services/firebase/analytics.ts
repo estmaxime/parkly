@@ -1,5 +1,15 @@
 import { getFirebaseAnalytics } from './index';
 
+type AppErrorAnalyticsPayload = {
+  code?: string;
+  message: string;
+  status?: number;
+};
+
+function isDevRuntime(): boolean {
+  return process.env.NODE_ENV === 'development';
+}
+
 function loadAnalyticsSdk(): typeof import('firebase/analytics') | null {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,7 +25,7 @@ function loadAnalyticsSdk(): typeof import('firebase/analytics') | null {
 export function logCustomEvent(eventName: string, eventParams?: Record<string, unknown>) {
   const analytics = getFirebaseAnalytics();
   if (!analytics) {
-    if (process.env.NODE_ENV === 'development') {
+    if (isDevRuntime()) {
       console.warn(`[Analytics] Event: ${eventName}`, eventParams);
     }
     return;
@@ -29,7 +39,9 @@ export function logCustomEvent(eventName: string, eventParams?: Record<string, u
   try {
     sdk.logEvent(analytics, eventName, eventParams);
   } catch (error) {
-    console.warn('Failed to log custom event to Firebase Analytics:', error);
+    if (isDevRuntime()) {
+      console.warn('Failed to log custom event to Firebase Analytics:', error);
+    }
   }
 }
 
@@ -39,7 +51,7 @@ export function logCustomEvent(eventName: string, eventParams?: Record<string, u
 export function setCurrentScreenName(screenName: string) {
   const analytics = getFirebaseAnalytics();
   if (!analytics) {
-    if (process.env.NODE_ENV === 'development') {
+    if (isDevRuntime()) {
       console.warn(`[Analytics] Screen: ${screenName}`);
     }
     return;
@@ -53,7 +65,9 @@ export function setCurrentScreenName(screenName: string) {
   try {
     sdk.setCurrentScreen(analytics, screenName);
   } catch (error) {
-    console.warn('Failed to set current screen in Firebase Analytics:', error);
+    if (isDevRuntime()) {
+      console.warn('Failed to set current screen in Firebase Analytics:', error);
+    }
   }
 }
 
@@ -69,9 +83,11 @@ export function trackLogout() {
   logCustomEvent('user_logout');
 }
 
-export function trackAppError(context: string | undefined, message: string) {
+export function trackAppError(context: string | undefined, error: AppErrorAnalyticsPayload) {
   logCustomEvent('app_error', {
+    code: error.code ?? null,
     context: context ?? null,
-    message,
+    message: error.message,
+    status: error.status ?? null,
   });
 }

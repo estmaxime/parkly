@@ -2,8 +2,9 @@ import { config } from '@/config/env';
 import { assertApiSuccess, unwrapApiData } from '@/services/utils';
 import { authApi } from '@/store/api/auth-api';
 import type { AppDispatch } from '@/store/store';
+import { toAppError } from '@/utils/error';
 
-import { extractMessageFromResponse, parseAuthSession } from './parsers';
+import { parseAuthSession } from './parsers';
 import type { AuthRepository, AuthSession, LoginInput, RefreshInput, RegisterInput } from './types';
 
 function buildGoogleExchangeUrl(): string {
@@ -53,16 +54,27 @@ export class HttpAuthRepository implements AuthRepository {
       await startGoogleOAuthAuthorizationCodeFlow();
     const exchangeUrl = buildGoogleExchangeUrl();
 
-    const response = await fetch(exchangeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        state,
-        code_verifier: codeVerifier,
-        redirect_uri: redirectUri,
-      }),
-    });
+    let response: Response;
+    try {
+      response = await fetch(exchangeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          state,
+          code_verifier: codeVerifier,
+          redirect_uri: redirectUri,
+        }),
+      });
+    } catch (error) {
+      throw toAppError(
+        {
+          error: error instanceof Error ? error.message : String(error),
+          status: 'FETCH_ERROR',
+        },
+        'Google sign in failed',
+      );
+    }
 
     let payload: unknown = null;
     try {
@@ -72,7 +84,7 @@ export class HttpAuthRepository implements AuthRepository {
     }
 
     if (!response.ok) {
-      throw new Error(extractMessageFromResponse(payload, 'Google sign in failed'));
+      throw toAppError({ data: payload, status: response.status }, 'Google sign in failed');
     }
 
     const session = parseAuthSession(payload);
