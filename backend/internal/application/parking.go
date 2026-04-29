@@ -19,6 +19,7 @@ type ParkingRepository interface {
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
 	ListExploreParking(ctx context.Context, filter *dto.ExploreParkingFilter, limit, offset uint64) ([]*dto.ExploreParking, error)
 	ListParking(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.Parking, error)
+	CountParkings(ctx context.Context) (int64, error)
 	UpdateParking(ctx context.Context, parking *aggregate.Parking) error
 	DeleteParkingByOwner(ctx context.Context, ownerID uuid.UUID) error
 	DeleteParking(ctx context.Context, id uuid.UUID) error
@@ -187,6 +188,14 @@ func (s *ParkingService) ListSpotsDetails(ctx context.Context, ownerID uuid.UUID
 		return nil, errs.MapRepoError(err)
 	}
 	return parkings, nil
+}
+
+func (s *ParkingService) CountParkings(ctx context.Context) (int64, error) {
+	count, err := s.repo.CountParkings(ctx)
+	if err != nil {
+		return 0, errs.MapRepoError(err)
+	}
+	return count, nil
 }
 
 func (s *ParkingService) UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdateDetailsInput) error {
