@@ -143,11 +143,40 @@ describe('firebase analytics helpers', () => {
       '@/services/firebase/analytics',
     ) as typeof import('@/services/firebase/analytics');
 
-    trackAppError('signIn', 'Invalid credentials');
+    trackAppError('auth/signIn', {
+      code: 'invalid_credentials',
+      message: 'Invalid credentials',
+      status: 401,
+    });
 
     expect(logEvent).toHaveBeenCalledWith({ app: 'analytics' }, 'app_error', {
-      context: 'signIn',
+      code: 'invalid_credentials',
+      context: 'auth/signIn',
       message: 'Invalid credentials',
+      status: 401,
+    });
+  });
+
+  it('normalizes reported app errors before tracking them', () => {
+    const trackAppError = jest.fn();
+
+    jest.doMock('@/services/firebase/analytics', () => ({
+      trackAppError,
+    }));
+
+    const { reportError } = jest.requireActual(
+      '@/services/firebase/utils',
+    ) as typeof import('@/services/firebase/utils');
+
+    reportError('auth/signIn', {
+      data: { message: 'Invalid credentials' },
+      status: 401,
+    });
+
+    expect(trackAppError).toHaveBeenCalledWith('auth/signIn', {
+      code: undefined,
+      message: 'Invalid credentials',
+      status: 401,
     });
   });
 });

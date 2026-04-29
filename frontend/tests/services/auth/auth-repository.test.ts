@@ -59,8 +59,15 @@ describe('getAuthRepository — mode selection', () => {
 });
 
 describe('HttpAuthRepository — contract', () => {
+  const envConfig = jest.requireMock('@/config/env').config as {
+    EXPO_PUBLIC_API_URL?: string;
+    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH?: string;
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
+    envConfig.EXPO_PUBLIC_API_URL = undefined;
+    envConfig.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH = undefined;
   });
 
   it('signUp throws with server message when RTK returns an HTTP error', async () => {
@@ -109,7 +116,7 @@ describe('HttpAuthRepository — contract', () => {
 
     const repo = new HttpAuthRepository(mockDispatch as never);
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
-      'Sign in failed',
+      'Network request failed. Check your connection and try again.',
     );
   });
 
@@ -129,6 +136,35 @@ describe('HttpAuthRepository — contract', () => {
     await expect(repo.signInWithGoogle()).rejects.toThrow(
       'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
     );
+  });
+
+  it('normalizes fetch failures during Google OAuth exchange', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+    const originalFetch = global.fetch;
+    const globalWithFetch = global as typeof globalThis & {
+      fetch?: typeof fetch | jest.Mock;
+    };
+
+    envConfig.EXPO_PUBLIC_API_URL = 'https://api.parkly.test';
+    envConfig.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH = '/auth/google/mobile/exchange';
+    mockStartGoogleOAuthAuthorizationCodeFlow.mockResolvedValueOnce({
+      code: 'google-auth-code',
+      state: 'state',
+      codeVerifier: 'code-verifier',
+      redirectUri: 'frontend://oauth/google/callback',
+    });
+    globalWithFetch.fetch = jest.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    try {
+      const repo = new HttpAuthRepository(jest.fn() as never);
+      await expect(repo.signInWithGoogle()).rejects.toThrow(
+        'Network request failed. Check your connection and try again.',
+      );
+    } finally {
+      globalWithFetch.fetch = originalFetch;
+    }
   });
 });
 

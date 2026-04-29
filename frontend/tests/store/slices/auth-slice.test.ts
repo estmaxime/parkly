@@ -16,6 +16,7 @@ const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
 const mockSignInWithGoogle = jest.fn();
 const mockSignOut = jest.fn();
+const mockReportError = jest.fn();
 
 jest.mock('@/services/auth', () => ({
   getAuthRepository: () => ({
@@ -27,7 +28,7 @@ jest.mock('@/services/auth', () => ({
 }));
 
 jest.mock('@/services/firebase/utils', () => ({
-  reportError: jest.fn(),
+  reportError: (...args: unknown[]) => mockReportError(...args),
 }));
 
 function makeStore() {
@@ -68,7 +69,7 @@ describe('authSlice — reducer transitions', () => {
       accessToken: null,
       refreshToken: null,
       profileModePreferences: {},
-      error: 'Something failed',
+      error: { message: 'Something failed' },
       isHydrated: true,
     };
     const next = authReducer(stateWithError, clearError());
@@ -84,7 +85,7 @@ describe('authSlice — reducer transitions', () => {
         accessToken: null,
         refreshToken: null,
         profileModePreferences: {},
-        error: 'old',
+        error: { message: 'old' },
         isHydrated: true,
       },
       signIn.pending('', { email: '', password: '' }),
@@ -126,7 +127,7 @@ describe('authSlice — reducer transitions', () => {
       signIn.rejected(null, '', { email: '', password: '' }, 'Invalid credentials'),
     );
     expect(state.status).toBe('error');
-    expect(state.error).toBe('Invalid credentials');
+    expect(state.error?.message).toBe('Invalid credentials');
   });
 
   it('signInWithGoogle.pending → status loading, error cleared', () => {
@@ -137,7 +138,7 @@ describe('authSlice — reducer transitions', () => {
         accessToken: null,
         refreshToken: null,
         profileModePreferences: {},
-        error: 'old',
+        error: { message: 'old' },
         isHydrated: true,
       },
       signInWithGoogle.pending('', undefined),
@@ -179,7 +180,7 @@ describe('authSlice — reducer transitions', () => {
       signInWithGoogle.rejected(null, '', undefined, 'Google OAuth is blocked'),
     );
     expect(state.status).toBe('error');
-    expect(state.error).toBe('Google OAuth is blocked');
+    expect(state.error?.message).toBe('Google OAuth is blocked');
   });
 
   it('signUp.pending → status loading, error cleared', () => {
@@ -190,7 +191,7 @@ describe('authSlice — reducer transitions', () => {
         accessToken: null,
         refreshToken: null,
         profileModePreferences: {},
-        error: 'old',
+        error: { message: 'old' },
         isHydrated: true,
       },
       signUp.pending('', { firstname: 'Test', lastname: 'User', email: '', password: '' }),
@@ -242,7 +243,7 @@ describe('authSlice — reducer transitions', () => {
       ),
     );
     expect(state.status).toBe('error');
-    expect(state.error).toBe('Email already exists');
+    expect(state.error?.message).toBe('Email already exists');
   });
 
   it('signOut.fulfilled → resets to initial state (isHydrated stays true)', () => {
@@ -303,7 +304,8 @@ describe('authSlice — thunk integration', () => {
     await store.dispatch(signIn({ email: 'bad@test.com', password: '123' }));
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
-    expect(auth.error).toBe('Invalid credentials');
+    expect(auth.error?.message).toBe('Invalid credentials');
+    expect(mockReportError).toHaveBeenCalledWith('auth/signIn', expect.any(Error));
   });
 
   it('successful Google sign-in → authenticated state', async () => {
@@ -321,7 +323,8 @@ describe('authSlice — thunk integration', () => {
     await store.dispatch(signInWithGoogle());
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
-    expect(auth.error).toBe('Google OAuth is blocked');
+    expect(auth.error?.message).toBe('Google OAuth is blocked');
+    expect(mockReportError).toHaveBeenCalledWith('auth/signInWithGoogle', expect.any(Error));
   });
 
   it('successful mock registration → authenticated state', async () => {
@@ -353,6 +356,21 @@ describe('authSlice — thunk integration', () => {
     );
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
-    expect(auth.error).toBe('Email already exists');
+    expect(auth.error?.message).toBe('Email already exists');
+    expect(mockReportError).toHaveBeenCalledWith('auth/signUp', expect.any(Error));
+  });
+
+  it('failed sign out → reports app error once', async () => {
+    const error = new Error('Network failure');
+    mockSignOut.mockRejectedValueOnce(error);
+    const store = makeStore();
+
+    await store.dispatch(signOut());
+
+    const { auth } = store.getState();
+    expect(auth.status).toBe('error');
+    expect(auth.error?.message).toBe('Network failure');
+    expect(mockReportError).toHaveBeenCalledTimes(1);
+    expect(mockReportError).toHaveBeenCalledWith('auth/signOut', error);
   });
 });
