@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 
+import { reportError } from '@/services/firebase/utils';
 import type { AuthState } from '@/store/slices/auth-slice';
 import {
   authReducer,
@@ -16,6 +17,7 @@ const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
 const mockSignInWithGoogle = jest.fn();
 const mockSignOut = jest.fn();
+const mockReportError = jest.mocked(reportError);
 
 jest.mock('@/services/auth', () => ({
   getAuthRepository: () => ({
@@ -61,7 +63,7 @@ describe('authSlice — reducer transitions', () => {
     expect(store.getState().auth.isHydrated).toBe(true);
   });
 
-  it('clearError nulls the error field', () => {
+  it('clearError nulls the error field and returns unauthenticated errors to idle', () => {
     const stateWithError: AuthState = {
       status: 'error',
       user: null,
@@ -73,7 +75,22 @@ describe('authSlice — reducer transitions', () => {
     };
     const next = authReducer(stateWithError, clearError());
     expect(next.error).toBeNull();
-    expect(next.status).toBe('error');
+    expect(next.status).toBe('idle');
+  });
+
+  it('clearError keeps authenticated sessions authenticated', () => {
+    const stateWithError: AuthState = {
+      status: 'error',
+      user: MOCK_SESSION.user,
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      profileModePreferences: {},
+      error: 'Sign out failed',
+      isHydrated: true,
+    };
+    const next = authReducer(stateWithError, clearError());
+    expect(next.error).toBeNull();
+    expect(next.status).toBe('authenticated');
   });
 
   it('signIn.pending → status loading, error cleared', () => {
@@ -304,6 +321,7 @@ describe('authSlice — thunk integration', () => {
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
     expect(auth.error).toBe('Invalid credentials');
+    expect(mockReportError).not.toHaveBeenCalled();
   });
 
   it('successful Google sign-in → authenticated state', async () => {
@@ -322,6 +340,7 @@ describe('authSlice — thunk integration', () => {
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
     expect(auth.error).toBe('Google OAuth is blocked');
+    expect(mockReportError).not.toHaveBeenCalled();
   });
 
   it('successful mock registration → authenticated state', async () => {
@@ -354,5 +373,14 @@ describe('authSlice — thunk integration', () => {
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
     expect(auth.error).toBe('Email already exists');
+    expect(mockReportError).not.toHaveBeenCalled();
+  });
+
+  it('failed sign out → reports app error', async () => {
+    const error = new Error('Network failure');
+    mockSignOut.mockRejectedValueOnce(error);
+    const store = makeStore();
+    await store.dispatch(signOut());
+    expect(mockReportError).toHaveBeenCalledWith(error, 'signOut');
   });
 });

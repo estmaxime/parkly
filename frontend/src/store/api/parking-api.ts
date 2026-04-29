@@ -19,34 +19,31 @@ import type {
 
 import { baseApi } from './base-api';
 
+export function buildParkingSearchRequestParams(
+  params?: SearchParkingSpotsParams | void,
+): Record<string, string> | undefined {
+  if (params?.latitude == null || params.longitude == null) {
+    return undefined;
+  }
+
+  return {
+    latitude: String(params.latitude),
+    longitude: String(params.longitude),
+    radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
+  };
+}
+
 export const parkingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
       query: (params) => {
-        if (params?.latitude != null && params.longitude != null) {
-          return {
-            url: PARKINGS_PATH,
-            method: 'GET',
-            params: {
-              lat: String(params.latitude),
-              lng: String(params.longitude),
-              radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
-            },
-          };
-        }
-
         return {
           url: PARKINGS_PATH,
           method: 'GET',
+          params: buildParkingSearchRequestParams(params),
         };
       },
-      transformResponse: (payload: unknown) => {
-        const parsed = parseParkingItems(payload);
-        if (!parsed.length) {
-          throw new Error('Parking endpoint returned no valid records');
-        }
-        return parsed;
-      },
+      transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
     getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
       query: (parkingId) => ({
@@ -70,12 +67,9 @@ export const parkingApi = baseApi.injectEndpoints({
         parseParkingReviews(payload, parkingId),
     }),
     listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], string>({
-      query: (ownerId) => ({
+      query: (_ownerId) => ({
         url: OWNER_PARKINGS_PATH,
         method: 'GET',
-        params: {
-          owner_id: ownerId,
-        },
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),

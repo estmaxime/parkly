@@ -6,8 +6,16 @@ import {
   MOCK_USER_PASSWORD,
 } from '@/services/auth/constants';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
+import { parseAuthSession } from '@/services/auth/parsers';
+import {
+  buildLoginRequestBody,
+  buildLogoutRequestBody,
+  buildRefreshRequestBody,
+  buildRegisterRequestBody,
+} from '@/store/api/auth-api';
 
 const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
+const mockSecureStore = new Map<string, string>();
 
 jest.mock('@/config/env', () => ({
   config: {
@@ -29,10 +37,96 @@ jest.mock('@/config/env', () => ({
   },
 }));
 
+jest.mock('expo-crypto', () => ({
+  randomUUID: jest.fn(() => 'test-device-uuid'),
+}));
+
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockSecureStore.delete(key);
+  }),
+  getItemAsync: jest.fn(async (key: string) => mockSecureStore.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    mockSecureStore.set(key, value);
+  }),
+}));
+
 jest.mock('@/services/auth/google-oauth', () => ({
   startGoogleOAuthAuthorizationCodeFlow: (...args: unknown[]) =>
     mockStartGoogleOAuthAuthorizationCodeFlow(...args),
 }));
+
+describe('auth API request mapping', () => {
+  it('builds a Swagger-shaped login request body', () => {
+    expect(
+      buildLoginRequestBody({ email: 'test@parkly.app', password: 'password123' }, 'device-1'),
+    ).toEqual({
+      device_id: 'device-1',
+      email: 'test@parkly.app',
+      password: 'password123',
+    });
+  });
+
+  it('builds a Swagger-shaped registration request body', () => {
+    expect(
+      buildRegisterRequestBody(
+        {
+          email: 'new@parkly.app',
+          firstname: 'New',
+          lastname: 'User',
+          password: 'password123',
+        },
+        'device-1',
+      ),
+    ).toEqual({
+      device_id: 'device-1',
+      email: 'new@parkly.app',
+      firstname: 'New',
+      lastname: 'User',
+      password: 'password123',
+    });
+  });
+
+  it('uses refresh_token for refresh and logout payloads', () => {
+    expect(buildRefreshRequestBody({ refreshToken: 'refresh-1' }, 'device-1')).toEqual({
+      device_id: 'device-1',
+      refresh_token: 'refresh-1',
+    });
+    expect(buildLogoutRequestBody('refresh-1', 'device-1')).toEqual({
+      device_id: 'device-1',
+      refresh_token: 'refresh-1',
+    });
+  });
+
+  it('parses the current backend login response shape', () => {
+    const session = parseAuthSession(
+      {
+        message: 'logged in successfully',
+        attached: {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          user_id: 'user-1',
+          role: 'normal_user',
+        },
+      },
+      { email: 'test@parkly.app' },
+    );
+
+    expect(session).toEqual({
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      user: {
+        id: 'user-1',
+        email: 'test@parkly.app',
+        firstname: '',
+        lastname: '',
+        role: 'normal_user',
+        avatarUrl: null,
+      },
+    });
+  });
+});
 
 describe('getAuthRepository — mode selection', () => {
   beforeEach(() => {

@@ -2,7 +2,7 @@ import { AntDesign, Feather } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
@@ -22,6 +22,7 @@ import { useDevice } from '@/hooks/use-device';
 import { trackLogin } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
+import { normalizeError } from '@/utils/error';
 
 const ORB_LARGE_RIGHT_OFFSET_RATIO = 0.22;
 const ORB_LARGE_TOP_OFFSET_RATIO = 0.29;
@@ -38,9 +39,10 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export default function LoginScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { status, error: authError } = useAppSelector((s) => s.auth);
+  const { status } = useAppSelector((s) => s.auth);
   const isLoading = status === 'loading';
   const [showPassword, setShowPassword] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const { isTablet, screenWidth } = useDevice();
 
   const orbLargeSize = Math.round(screenWidth * 0.9);
@@ -68,17 +70,35 @@ export default function LoginScreen() {
     defaultValues: { email: '', password: '' },
   });
 
+  useEffect(() => {
+    dispatch(clearError());
+  }, [dispatch]);
+
   const onSubmit = async (values: LoginFormValues): Promise<void> => {
     dispatch(clearError());
-    const result = await dispatch(signIn(values));
-    if (signIn.fulfilled.match(result)) {
+    setSubmitError(null);
+    try {
+      await dispatch(signIn(values)).unwrap();
       trackLogin();
+    } catch (error) {
+      setSubmitError(normalizeError(error).message);
     }
   };
 
   const onGoogleSignIn = async (): Promise<void> => {
     dispatch(clearError());
-    await dispatch(signInWithGoogle());
+    setSubmitError(null);
+    try {
+      await dispatch(signInWithGoogle()).unwrap();
+    } catch (error) {
+      setSubmitError(normalizeError(error).message);
+    }
+  };
+
+  const goToRegister = (): void => {
+    dispatch(clearError());
+    setSubmitError(null);
+    router.push('/(auth)/register');
   };
 
   return (
@@ -256,12 +276,12 @@ export default function LoginScreen() {
                 )}
               </View>
 
-              {!!authError && (
+              {!!submitError && (
                 <Text
                   testID="auth-error-message"
                   className="mb-4 text-center text-[13px] text-parkly-error"
                 >
-                  {authError}
+                  {submitError}
                 </Text>
               )}
 
@@ -328,10 +348,7 @@ export default function LoginScreen() {
               >
                 New to Parkly?{' '}
               </Text>
-              <TouchableOpacity
-                testID="auth-sign-up"
-                onPress={() => router.push('/(auth)/register')}
-              >
+              <TouchableOpacity testID="auth-sign-up" onPress={goToRegister}>
                 <Text
                   className="font-bold text-parkly-accent"
                   style={{ fontSize: ts.subtitleFontSize }}
