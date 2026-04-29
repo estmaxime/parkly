@@ -4,10 +4,11 @@ import React from 'react';
 import { Provider } from 'react-redux';
 
 import LoginScreen from '@/app/(auth)/login';
-import { authReducer } from '@/store/slices/auth-slice';
+import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
+  useRouter: () => ({ replace: jest.fn(), push: mockPush }),
   useSegments: () => ['(auth)'],
 }));
 
@@ -27,12 +28,15 @@ jest.mock('@/services/firebase/utils', () => ({
   reportError: jest.fn(),
 }));
 
-function makeStore() {
-  return configureStore({ reducer: { auth: authReducer } });
+function makeStore(preloadedAuth?: AuthState) {
+  return configureStore({
+    reducer: { auth: authReducer },
+    preloadedState: preloadedAuth ? { auth: preloadedAuth } : undefined,
+  });
 }
 
-function renderLogin() {
-  const store = makeStore();
+function renderLogin(preloadedAuth?: AuthState) {
+  const store = makeStore(preloadedAuth);
   const utils = render(
     <Provider store={store}>
       <LoginScreen />
@@ -41,6 +45,16 @@ function renderLogin() {
   return { ...utils, store };
 }
 
+const AUTH_ERROR_STATE: AuthState = {
+  status: 'error',
+  user: null,
+  accessToken: null,
+  refreshToken: null,
+  profileModePreferences: {},
+  error: 'Email already exists',
+  isHydrated: true,
+};
+
 describe('LoginScreen — form validation', () => {
   beforeEach(() => jest.clearAllMocks());
 
@@ -48,6 +62,11 @@ describe('LoginScreen — form validation', () => {
     renderLogin();
     expect(screen.getByTestId('auth-login-screen')).toBeTruthy();
     expect(screen.getByTestId('auth-submit-button')).toBeTruthy();
+  });
+
+  it('does not render a stale auth error from another auth screen', () => {
+    renderLogin(AUTH_ERROR_STATE);
+    expect(screen.queryByTestId('auth-error-message')).toBeNull();
   });
 
   it('shows email validation error when email is empty', async () => {
@@ -146,5 +165,25 @@ describe('LoginScreen — form validation', () => {
       expect(screen.getByTestId('auth-error-message')).toBeTruthy();
       expect(screen.getByText('Google OAuth is blocked')).toBeTruthy();
     });
+  });
+
+  it('clears the visible auth error before navigating to registration', async () => {
+    mockSignIn.mockRejectedValueOnce(new Error('Invalid credentials'));
+    const { store } = renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), 'wrongpassword');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Invalid credentials')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('auth-sign-up'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('auth-error-message')).toBeNull();
+    });
+    expect(store.getState().auth.error).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/(auth)/register');
   });
 });

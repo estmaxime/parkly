@@ -2,7 +2,7 @@ import { AntDesign, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
@@ -22,6 +22,7 @@ import { useDevice } from '@/hooks/use-device';
 import { trackSignup } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
+import { normalizeError } from '@/utils/error';
 
 const registerSchema = z
   .object({
@@ -54,10 +55,11 @@ function splitFullName(value: string): { firstName: string; lastName: string } {
 export default function RegisterScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { status, error: authError } = useAppSelector((state) => state.auth);
+  const { status } = useAppSelector((state) => state.auth);
   const isLoading = status === 'loading';
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const { isTablet, screenWidth } = useDevice();
 
   const orbTopSize = Math.round(screenWidth * 0.38);
@@ -87,25 +89,43 @@ export default function RegisterScreen() {
     },
   });
 
+  useEffect(() => {
+    dispatch(clearError());
+  }, [dispatch]);
+
   const onSubmit = async (values: RegisterFormValues): Promise<void> => {
     const { firstName, lastName } = splitFullName(values.fullName);
     dispatch(clearError());
-    const result = await dispatch(
-      signUp({
-        firstname: firstName,
-        lastname: lastName,
-        email: values.email,
-        password: values.password,
-      }),
-    );
-    if (signUp.fulfilled.match(result)) {
+    setSubmitError(null);
+    try {
+      await dispatch(
+        signUp({
+          firstname: firstName,
+          lastname: lastName,
+          email: values.email,
+          password: values.password,
+        }),
+      ).unwrap();
       trackSignup();
+    } catch (error) {
+      setSubmitError(normalizeError(error).message);
     }
   };
 
   const onGoogleSignIn = async (): Promise<void> => {
     dispatch(clearError());
-    await dispatch(signInWithGoogle());
+    setSubmitError(null);
+    try {
+      await dispatch(signInWithGoogle()).unwrap();
+    } catch (error) {
+      setSubmitError(normalizeError(error).message);
+    }
+  };
+
+  const goToLogin = (): void => {
+    dispatch(clearError());
+    setSubmitError(null);
+    router.push('/(auth)/login');
   };
 
   return (
@@ -375,12 +395,12 @@ export default function RegisterScreen() {
                 )}
               </TouchableOpacity>
 
-              {!!authError && (
+              {!!submitError && (
                 <Text
                   testID="auth-register-error-message"
                   className="mt-3 text-center text-[13px] text-parkly-error"
                 >
-                  {authError}
+                  {submitError}
                 </Text>
               )}
 
@@ -414,7 +434,7 @@ export default function RegisterScreen() {
               <Text className="text-parkly-text-secondary" style={{ fontSize: ts.labelFontSize }}>
                 Already have an account?{' '}
               </Text>
-              <TouchableOpacity testID="auth-go-login" onPress={() => router.push('/(auth)/login')}>
+              <TouchableOpacity testID="auth-go-login" onPress={goToLogin}>
                 <Text
                   className="font-bold text-parkly-accent"
                   style={{ fontSize: ts.labelFontSize }}
