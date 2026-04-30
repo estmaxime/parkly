@@ -72,6 +72,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - ./db/seeds/seed_world_parkings.sql:/seeds/seed_world_parkings.sql:ro
+    profiles:
+      - seed
     command:
       - sh
       - -c
