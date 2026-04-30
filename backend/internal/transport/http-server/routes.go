@@ -20,6 +20,7 @@ type UserHandler interface {
 	RefreshToken(c echo.Context) error
 	Logout(c echo.Context) error
 	DeleteUserAccount(c echo.Context) error
+	CountUsers(c echo.Context) error
 	GetAllUsers(c echo.Context) error
 	GetUserByID(c echo.Context) error
 	UpdateName(c echo.Context) error
@@ -37,6 +38,7 @@ type OAuthHandler interface {
 
 type ParkingHandler interface {
 	CreateParkingListing(c echo.Context) error
+	CountParkings(c echo.Context) error
 	GetSpot(c echo.Context) error               // public, for any authorized user
 	ListParking(c echo.Context) error           // private, only for owner — minified (explore-style)
 	ListOwnerParkingsFull(c echo.Context) error // private, only for owner — full details + stats
@@ -303,10 +305,12 @@ func (r *Router) initAdminRoutes(api *echo.Group) {
 
 	// users
 	users := admin.Group("/users")
+	users.GET("/count", r.userHandler.CountUsers)
 	users.GET("", r.userHandler.GetAllUsers)
 	users.DELETE("/:id", r.userHandler.DeleteUserAccount)
 
 	parkings := admin.Group("/parkings")
+	parkings.GET("/count", r.parkingHandler.CountParkings)
 	parkings.DELETE("/:id", r.parkingHandler.DeleteParking)
 
 	bookings := admin.Group("/bookings")
