@@ -120,11 +120,13 @@ function makeExploreMapState(overrides?: Partial<ExploreMapState>): ExploreMapSt
     selectedParkingId: null,
     setSelectedParkingId: jest.fn(),
     isLoadingSpots: false,
+    errorMessage: null,
     markerPoints: {},
     userPoint: null,
     scheduleProjectedPointsUpdate: jest.fn(),
     handleRegionChangeComplete: jest.fn(),
     recenterMap: jest.fn(),
+    retryLoadParkingSpots: jest.fn(),
     ...overrides,
   };
 }

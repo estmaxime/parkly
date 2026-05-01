@@ -40,13 +40,7 @@ export const parkingApi = baseApi.injectEndpoints({
           method: 'GET',
         };
       },
-      transformResponse: (payload: unknown) => {
-        const parsed = parseParkingItems(payload);
-        if (!parsed.length) {
-          throw new Error('Parking endpoint returned no valid records');
-        }
-        return parsed;
-      },
+      transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
     getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
       query: (parkingId) => ({
