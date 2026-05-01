@@ -20,6 +20,7 @@ type ParkingService interface {
 	ExploreList(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error)
 	ListSpots(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error)
 	ListSpotsDetails(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.Parking, error)
+	CountParkings(ctx context.Context) (int64, error)
 	GetSpot(ctx context.Context, parkingID uuid.UUID) (*dto.Parking, error)
 	UpdateSpotDetails(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdateDetailsInput) error
 	UpdateLocation(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.LocationInput) error
@@ -35,6 +36,30 @@ type ParkingHandler struct {
 
 func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 	return &ParkingHandler{service, l}
+}
+
+// CountParkings godoc
+//
+//	@Summary		Count parkings (admin)
+//	@Description	Returns total parking listings count.
+//	@Tags			Parkings
+//	@Produce		json
+//	@Security		parkly_access
+//	@Success		200	{object}	response.CountWrappedResponse	"Parkings count fetched"
+//	@Failure		401	{object}	response.APIErrorResponse		"Unauthorized"
+//	@Failure		403	{object}	response.APIErrorResponse		"Forbidden"
+//	@Failure		500	{object}	response.APIErrorResponse		"Internal server error"
+//	@Router			/admin/parkings/count [get]
+func (h *ParkingHandler) CountParkings(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CountParkings")
+
+	count, err := h.svc.CountParkings(c.Request().Context())
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("counted parkings", zap.Int64("count", count))
+	return c.JSON(http.StatusOK, response.NewOkResponse("Parkings count fetched", response.CountResponse{Count: count}))
 }
 
 // ListExploreParking godoc
