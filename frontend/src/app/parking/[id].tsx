@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
@@ -47,11 +47,14 @@ export default function ParkingDetailRoute() {
   const parkingId = readDetailRouteStringParam(params.id);
   const { detail, isLoading, errorMessage, retry: retryDetail } = useParkingSpotDetail(parkingId);
   const resolvedDetail = mergeWithFallback(detail, routeFallback);
+  const previousDetailIdRef = useRef<string | undefined>(undefined);
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const photoSources = resolvedDetail?.photoUrls.length
     ? resolvedDetail.photoUrls
     : [FALLBACK_PARKING_IMAGE];
   const description = resolvedDetail?.description ?? '';
   const shouldShowDescriptionToggle = description.length > 120;
+  const shouldTruncateDescription = shouldShowDescriptionToggle && !isDescriptionExpanded;
   const bookButtonWidth = Math.min(237, Math.max(164, screenWidth - 156));
 
   useEffect(() => {
@@ -59,6 +62,20 @@ export default function ParkingDetailRoute() {
       setActivePhotoIndex(0);
     }
   }, [activePhotoIndex, resolvedDetail?.id]);
+
+  useEffect(() => {
+    const nextDetailId = resolvedDetail?.id;
+
+    if (
+      previousDetailIdRef.current &&
+      previousDetailIdRef.current !== nextDetailId &&
+      isDescriptionExpanded
+    ) {
+      setIsDescriptionExpanded(false);
+    }
+
+    previousDetailIdRef.current = nextDetailId;
+  }, [isDescriptionExpanded, resolvedDetail?.id]);
 
   const handleHeroScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(event.nativeEvent.contentOffset.x / screenWidth);
@@ -85,6 +102,20 @@ export default function ParkingDetailRoute() {
     } catch {
       // External map launch failure should not crash the screen.
     }
+  };
+
+  const handleOpenReviews = () => {
+    if (!resolvedDetail) {
+      return;
+    }
+
+    router.push({
+      pathname: '/parking/reviews/[id]',
+      params: {
+        id: resolvedDetail.id,
+        title: resolvedDetail.title,
+      },
+    });
   };
 
   if (!resolvedDetail && isLoading) {
@@ -190,9 +221,18 @@ export default function ParkingDetailRoute() {
               >
                 {resolvedDetail.ratingAvg.toFixed(1)}
               </Text>
-              <Text className="ml-2 text-[14px] text-parkly-text-secondary">
-                ({resolvedDetail.ratingCount} reviews)
-              </Text>
+              <Pressable
+                testID="parking-detail-reviews-link"
+                accessibilityRole="button"
+                accessibilityLabel={`${resolvedDetail.ratingCount} reviews`}
+                className="ml-2"
+                hitSlop={8}
+                onPress={handleOpenReviews}
+              >
+                <Text className="text-[14px] text-parkly-text-secondary">
+                  ({resolvedDetail.ratingCount} reviews)
+                </Text>
+              </Pressable>
               <View
                 className="mx-3 size-1 rounded-full"
                 style={{ backgroundColor: DETAIL_DIVIDER }}
@@ -287,24 +327,16 @@ export default function ParkingDetailRoute() {
               <Text
                 testID="parking-detail-description"
                 className="text-[14px] leading-[23px] text-parkly-text-secondary"
-                numberOfLines={shouldShowDescriptionToggle ? 3 : undefined}
+                numberOfLines={shouldTruncateDescription ? 3 : undefined}
               >
                 {description}
               </Text>
 
-              {shouldShowDescriptionToggle && (
+              {shouldTruncateDescription && (
                 <Pressable
                   testID="parking-detail-read-more-button"
                   className="mt-2 self-start"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/parking/reviews/[id]',
-                      params: {
-                        id: resolvedDetail.id,
-                        title: resolvedDetail.title,
-                      },
-                    })
-                  }
+                  onPress={() => setIsDescriptionExpanded(true)}
                 >
                   <Text className="text-[14px] font-semibold" style={{ color: ParklyTheme.accent }}>
                     Read more
