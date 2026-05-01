@@ -4,10 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
-	"github.com/PureTeamLead/parkly/pkg/closer"
 	"log"
 	"os"
 	"os/signal"
@@ -15,9 +11,14 @@ import (
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
+	callsws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/calls"
+	chatws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/chat"
+	"github.com/PureTeamLead/parkly/pkg/closer"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"go.uber.org/zap"
 )
@@ -30,10 +31,11 @@ const (
 )
 
 type App struct {
-	di         *diContainer
-	httpServer *httpserver.Server
-	wsServer   *ws.Server
-	l          *zap.Logger
+	di            *diContainer
+	httpServer    *httpserver.Server
+	chatWSServer  *chatws.Server
+	callsWSServer *callsws.Server
+	l             *zap.Logger
 }
 
 func New(configPath string) *App {
@@ -60,7 +62,8 @@ func New(configPath string) *App {
 
 func (a *App) initDeps(ctx context.Context) {
 	a.httpServer = a.di.HTTPServer(ctx)
-	a.wsServer = a.di.WSServer()
+	a.chatWSServer = a.di.ChatWSServer()
+	a.callsWSServer = a.di.CallsWSServer(ctx)
 	a.l = a.di.Logger()
 }
 
@@ -80,7 +83,7 @@ func (a *App) Run() {
 		}
 	}()
 
-	a.l.Info("ws server ready")
+	a.l.Info("chat ws server ready")
 
 	<-ctx.Done()
 	a.l.Info("shutdown signal received, shutting down gracefully...")
@@ -93,8 +96,12 @@ func (a *App) Run() {
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	if a.wsServer != nil {
-		a.wsServer.Stop()
+	if a.chatWSServer != nil {
+		a.chatWSServer.Stop()
+	}
+
+	if a.callsWSServer != nil {
+		a.callsWSServer.Stop()
 	}
 
 	if a.httpServer != nil {

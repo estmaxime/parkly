@@ -1,17 +1,18 @@
-package ws
+package chat
 
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
-	"strings"
-	"time"
 )
 
 func (s *Server) handlePing(userID uuid.UUID) error {
-	s.hub.sendToUser(userID.String(), &serverEvent{
+	s.hub.SendToUser(userID.String(), &serverEvent{
 		Type: "pong",
 		Data: map[string]string{"at": time.Now().UTC().Format(time.RFC3339Nano)},
 	})
@@ -29,9 +30,22 @@ func (s *Server) handleSendMessage(ctx context.Context, userID uuid.UUID, loggin
 		return fmt.Errorf("content is required")
 	}
 
-	msg, err := s.msgSvc.SendMessage(ctx, convID, userID, content)
-	if err != nil {
-		return err
+	clientMessageID := strings.TrimSpace(event.ClientMessageID)
+	if len(clientMessageID) > 128 {
+		return fmt.Errorf("client_message_id is too long")
+	}
+
+	msg, duplicateClientMessage := s.getRecentClientMessage(userID, clientMessageID)
+	if duplicateClientMessage {
+		if msg.ConversationID.UUID() != convID || msg.Content != content {
+			return fmt.Errorf("client_message_id was already used for a different message")
+		}
+	} else {
+		msg, err = s.msgSvc.SendMessage(ctx, convID, userID, content)
+		if err != nil {
+			return err
+		}
+		s.rememberClientMessage(clientMessageID, msg)
 	}
 
 	conv, err := s.convSvc.GetConversation(ctx, convID, userID)
@@ -40,12 +54,13 @@ func (s *Server) handleSendMessage(ctx context.Context, userID uuid.UUID, loggin
 	}
 
 	otherUserID := conv.OtherParticipant(entity.UserID(userID)).UUID()
-	s.hub.sendToUser(otherUserID.String(), NewSentMessageEvent(msg.ID.UUID(), content))
+	s.hub.SendToUser(otherUserID.String(), NewSentMessageEvent(msg))
 
 	logging.Info("ws message sent",
 		zap.String("user_id", userID.String()),
 		zap.String("conversation_id", convID.String()),
 		zap.String("message_id", msg.ID.String()),
+		zap.Bool("duplicate_client_message", duplicateClientMessage),
 	)
 	return nil
 }
@@ -79,7 +94,10 @@ func (s *Server) handleEditMessage(ctx context.Context, userID uuid.UUID, loggin
 		return err
 	}
 
-	s.hub.sendToUser(conv.OtherParticipant(entity.UserID(userID)).String(), NewEditedMessageEvent(msgID, newContent))
+	s.hub.SendToUser(
+		conv.OtherParticipant(entity.UserID(userID)).String(),
+		NewEditedMessageEvent(msgID, msg.ConversationID.UUID(), newContent),
+	)
 	logging.Info("ws message edited",
 		zap.String("user_id", userID.String()),
 		zap.String("message_id", msgID.String()),
@@ -93,7 +111,12 @@ func (s *Server) handleMarkRead(ctx context.Context, userID uuid.UUID, event *Cl
 		return err
 	}
 
-	conv, err := s.convSvc.GetConversation(ctx, msgID, userID)
+	msg, err := s.msgSvc.GetMessage(ctx, msgID)
+	if err != nil {
+		return err
+	}
+
+	conv, err := s.convSvc.GetConversation(ctx, msg.ConversationID.UUID(), userID)
 	if err != nil {
 		return err
 	}
@@ -102,7 +125,10 @@ func (s *Server) handleMarkRead(ctx context.Context, userID uuid.UUID, event *Cl
 		return err
 	}
 
-	s.hub.sendToUser(conv.OtherParticipant(entity.UserID(userID)).String(), NewMarkedReadEvent(msgID.String()))
+	s.hub.SendToUser(
+		conv.OtherParticipant(entity.UserID(userID)).String(),
+		NewMarkedReadEvent(msgID.String(), msg.ConversationID.UUID(), userID),
+	)
 	return nil
 }
 
@@ -125,7 +151,7 @@ func (s *Server) handleMarkDelivered(ctx context.Context, userID uuid.UUID, logg
 		return err
 	}
 
-	s.hub.sendToUser(userID.String(), NewMarkedDeliveredEvent(msgID.String()))
+	s.hub.SendToUser(userID.String(), NewMarkedDeliveredEvent(msgID.String()))
 
 	logging.Info("ws message marked delivered",
 		zap.String("user_id", userID.String()),
@@ -158,7 +184,10 @@ func (s *Server) handleDeleteMessage(ctx context.Context, userID uuid.UUID, logg
 		return err
 	}
 
-	s.hub.sendToUser(conv.OtherParticipant(entity.UserID(userID)).String(), NewDeletedMessageEvent(msgID.String()))
+	s.hub.SendToUser(
+		conv.OtherParticipant(entity.UserID(userID)).String(),
+		NewDeletedMessageEvent(msgID.String(), msg.ConversationID.UUID()),
+	)
 
 	logging.Info("ws message deleted",
 		zap.String("user_id", userID.String()),
