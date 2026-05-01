@@ -7,6 +7,7 @@ import {
 } from './constants';
 import type {
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   ParkingRepository,
   ParkingReview,
@@ -41,10 +42,17 @@ function filterIfCenterProvided(
   );
 }
 
+function applyPagination<T>(items: T[], params?: ListOwnerParkingSpotsParams): T[] {
+  const offset = params?.offset ?? 0;
+  const limit = params?.limit ?? items.length;
+
+  return items.slice(offset, offset + limit);
+}
+
 export class MockParkingRepository implements ParkingRepository {
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     await delay(MOCK_DELAY_MS);
-    return filterIfCenterProvided(MOCK_EXPLORE_ITEMS, params);
+    return applyPagination(filterIfCenterProvided(MOCK_EXPLORE_ITEMS, params), params);
   }
 
   async getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
@@ -64,8 +72,11 @@ export class MockParkingRepository implements ParkingRepository {
     return MOCK_PARKING_REVIEWS.filter((review) => review.parkingId === parkingId);
   }
 
-  async listOwnerParkingSpots(_ownerId: string): Promise<OwnerParkingSpot[]> {
+  async listOwnerParkingSpots(
+    _ownerId: string,
+    params?: ListOwnerParkingSpotsParams,
+  ): Promise<OwnerParkingSpot[]> {
     await delay(MOCK_DELAY_MS);
-    return MOCK_OWNER_PARKING_ITEMS;
+    return applyPagination(MOCK_OWNER_PARKING_ITEMS, params);
   }
 }

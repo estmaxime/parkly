@@ -1,3 +1,5 @@
+import * as SecureStore from 'expo-secure-store';
+
 import { _resetAuthRepository, getAuthRepository } from '@/services/auth';
 import {
   MOCK_ADMIN_PASSWORD,
@@ -6,13 +8,14 @@ import {
   MOCK_USER_PASSWORD,
 } from '@/services/auth/constants';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
+import { authApi } from '@/store/api/auth-api';
 
 const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
 
 jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_MODE: 'mock',
-    EXPO_PUBLIC_API_URL: undefined,
+    EXPO_PUBLIC_API_URL: 'http://localhost:8080/api',
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
     EXPO_PUBLIC_MOCK_USER_ID: 'mock-user-1',
     EXPO_PUBLIC_MOCK_USER_EMAIL: 'test@parkly.app',
@@ -32,6 +35,13 @@ jest.mock('@/config/env', () => ({
 jest.mock('@/services/auth/google-oauth', () => ({
   startGoogleOAuthAuthorizationCodeFlow: (...args: unknown[]) =>
     mockStartGoogleOAuthAuthorizationCodeFlow(...args),
+}));
+
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
 }));
 
 describe('getAuthRepository — mode selection', () => {
@@ -59,8 +69,16 @@ describe('getAuthRepository — mode selection', () => {
 });
 
 describe('HttpAuthRepository — contract', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllMocks();
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue('test-device-id');
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
   it('signUp throws with server message when RTK returns an HTTP error', async () => {
@@ -68,6 +86,7 @@ describe('HttpAuthRepository — contract', () => {
       '@/services/auth/http-auth-repository',
     ) as typeof import('@/services/auth/http-auth-repository');
 
+    const initiateSpy = jest.spyOn(authApi.endpoints.signUp, 'initiate');
     const mockDispatch = jest.fn().mockResolvedValue({
       error: { status: 409, data: { message: 'Email already exists' } },
     });
@@ -81,6 +100,13 @@ describe('HttpAuthRepository — contract', () => {
         password: 'pass123',
       }),
     ).rejects.toThrow('Email already exists');
+    expect(initiateSpy).toHaveBeenCalledWith({
+      firstname: 'Test',
+      lastname: 'User',
+      email: 'a@b.com',
+      password: 'pass123',
+      device_id: 'test-device-id',
+    });
   });
 
   it('throws with server message when RTK returns an HTTP error', async () => {
@@ -88,6 +114,7 @@ describe('HttpAuthRepository — contract', () => {
       '@/services/auth/http-auth-repository',
     ) as typeof import('@/services/auth/http-auth-repository');
 
+    const initiateSpy = jest.spyOn(authApi.endpoints.signIn, 'initiate');
     const mockDispatch = jest.fn().mockResolvedValue({
       error: { status: 401, data: { message: 'Invalid credentials' } },
     });
@@ -96,6 +123,11 @@ describe('HttpAuthRepository — contract', () => {
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Invalid credentials',
     );
+    expect(initiateSpy).toHaveBeenCalledWith({
+      email: 'a@b.com',
+      password: 'pass',
+      device_id: 'test-device-id',
+    });
   });
 
   it('throws a fallback message when RTK error has no body', async () => {
@@ -111,6 +143,54 @@ describe('HttpAuthRepository — contract', () => {
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Sign in failed',
     );
+  });
+
+  it('hydrates signIn session from the token payload and profile endpoint', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const mockDispatch = jest.fn().mockResolvedValue({
+      data: {
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        userId: 'user-1',
+        role: 'parking_owner',
+      },
+    });
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: jest.fn().mockResolvedValue({
+        message: 'user fetched',
+        attached: {
+          id: 'user-1',
+          email: 'a@b.com',
+          firstname: 'Alex',
+          lastname: 'Rivera',
+          role: 'parking_owner',
+        },
+      }),
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).resolves.toEqual({
+      user: {
+        id: 'user-1',
+        email: 'a@b.com',
+        firstname: 'Alex',
+        lastname: 'Rivera',
+        role: 'parking_owner',
+        avatarUrl: null,
+      },
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+    });
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/api/users/user-1', {
+      headers: {
+        authorization: 'Bearer access-token',
+      },
+    });
   });
 
   it('signInWithGoogle fails fast when exchange endpoint is not configured', async () => {
@@ -129,6 +209,54 @@ describe('HttpAuthRepository — contract', () => {
     await expect(repo.signInWithGoogle()).rejects.toThrow(
       'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
     );
+  });
+
+  it('refresh sends the backend token and device fields', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const initiateSpy = jest.spyOn(authApi.endpoints.refresh, 'initiate');
+    const mockDispatch = jest.fn().mockResolvedValue({
+      error: { status: 'FETCH_ERROR', error: 'Network error' },
+    });
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await expect(repo.refresh({ refreshToken: 'refresh-token' })).rejects.toThrow(
+      'Token refresh failed',
+    );
+    expect(initiateSpy).toHaveBeenCalledWith({
+      refresh_token: 'refresh-token',
+      device_id: 'test-device-id',
+    });
+  });
+
+  it('signOut sends the backend token and device fields', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const initiateSpy = jest.spyOn(authApi.endpoints.signOut, 'initiate');
+    const mockDispatch = jest.fn().mockResolvedValue({});
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await repo.signOut({ refreshToken: 'refresh-token' });
+    expect(initiateSpy).toHaveBeenCalledWith({
+      refresh_token: 'refresh-token',
+      device_id: 'test-device-id',
+    });
+  });
+
+  it('signOut skips the backend call when no refresh token is available', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const mockDispatch = jest.fn().mockResolvedValue({});
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await repo.signOut({ refreshToken: null });
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 });
 

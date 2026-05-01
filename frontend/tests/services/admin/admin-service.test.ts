@@ -232,6 +232,34 @@ describe('MockAdminRepository', () => {
 });
 
 describe('admin parsers', () => {
+  it('parses users from the current backend attached array wrapper', () => {
+    expect(
+      parseAdminUsers({
+        attached: [
+          {
+            created_at: '2026-05-01T09:30:00Z',
+            email: 'sarah@example.com',
+            firstname: 'Sarah',
+            id: 'user-sarah',
+            lastname: 'Jenkins',
+            role: 'parking_owner',
+            updated_at: '2026-05-01T09:30:00Z',
+          },
+        ],
+        message: 'all users fetched',
+      }),
+    ).toEqual([
+      {
+        avatarUrl: null,
+        email: 'sarah@example.com',
+        firstname: 'Sarah',
+        id: 'user-sarah',
+        lastname: 'Jenkins',
+        role: 'parking_owner',
+      },
+    ]);
+  });
+
   it('parses users from the backend response wrapper', () => {
     expect(
       parseAdminUsers({

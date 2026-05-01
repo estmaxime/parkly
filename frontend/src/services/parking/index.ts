@@ -5,6 +5,7 @@ import { HttpParkingRepository } from './http-parking-repository';
 import { MockParkingRepository } from './mock-parking-repository';
 import type {
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   ParkingRepository,
   ParkingReview,
@@ -15,7 +16,9 @@ import type {
 export type {
   ExploreParkingItem,
   GetParkingSpotsParams,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
+  PaginationParams,
   ParkingFeature,
   ParkingFeatureKind,
   ParkingRepository,
@@ -63,9 +66,12 @@ export async function getParkingReviews(parkingId: string): Promise<ParkingRevie
   );
 }
 
-export async function listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]> {
+export async function listOwnerParkingSpots(
+  ownerId: string,
+  params?: ListOwnerParkingSpotsParams,
+): Promise<OwnerParkingSpot[]> {
   return withReportedServiceError('parking/listOwnerParkingSpots', () =>
-    getParkingRepository().listOwnerParkingSpots(ownerId),
+    getParkingRepository().listOwnerParkingSpots(ownerId, params),
   );
 }
 
