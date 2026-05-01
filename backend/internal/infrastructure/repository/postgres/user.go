@@ -5,11 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
+
 	sq "github.com/Masterminds/squirrel"
 	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/jackc/pgx/v5"
-	"time"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
@@ -162,6 +163,27 @@ func (u *UserRepository) GetAll(ctx context.Context, filter *application.UserFil
 	}
 
 	return users, nil
+}
+
+func (u *UserRepository) Count(ctx context.Context) (int64, error) {
+	const op = "postgres.(UserRepository).Count"
+
+	query, args, err := u.db.Builder.
+		Select("COUNT(*)").
+		From(userTable).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	var count int64
+	err = u.db.QueryRow(ctx, query, args...).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("%s: execute query: %w", op, err)
+	}
+
+	return count, nil
 }
 
 func (u *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.User, error) {

@@ -28,6 +28,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user *entity.User) (uuid.UUID, error)
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 	GetAll(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error)
+	Count(ctx context.Context) (int64, error)
 	UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error
 	UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error
 	GetAvatarPhoto(ctx context.Context, userID entity.UserID) (*entity.Photo, error)
@@ -292,6 +293,14 @@ func (s *UserService) GetUsers(ctx context.Context, filter *dto.UserFilter, limi
 		result = append(result, dto.UserEntityToDTO(user))
 	}
 	return result, nil
+}
+
+func (s *UserService) CountUsers(ctx context.Context) (int64, error) {
+	count, err := s.repo.Count(ctx)
+	if err != nil {
+		return 0, errs.MapRepoError(err)
+	}
+	return count, nil
 }
 
 func (s *UserService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {
