@@ -40,17 +40,28 @@ type MessageService interface {
 	GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error)
 }
 
-type ChatHandler struct {
-	msgSvc  MessageService
-	convSvc ConversationService
-	l       *zap.Logger
+type ChatPresenceNotifier interface {
+	NotifyConversationPresence(conv *aggregate.Conversation)
 }
 
-func NewChatHandler(convSvc ConversationService, msgSvc MessageService, l *zap.Logger) *ChatHandler {
+type ChatHandler struct {
+	msgSvc           MessageService
+	convSvc          ConversationService
+	presenceNotifier ChatPresenceNotifier
+	l                *zap.Logger
+}
+
+func NewChatHandler(
+	convSvc ConversationService,
+	msgSvc MessageService,
+	presenceNotifier ChatPresenceNotifier,
+	l *zap.Logger,
+) *ChatHandler {
 	return &ChatHandler{
-		msgSvc:  msgSvc,
-		convSvc: convSvc,
-		l:       l,
+		msgSvc:           msgSvc,
+		convSvc:          convSvc,
+		presenceNotifier: presenceNotifier,
+		l:                l,
 	}
 }
 
@@ -178,6 +189,11 @@ func (h *ChatHandler) CreateConversation(e echo.Context) error {
 		zap.String("conversation_id", conv.ID.String()),
 		zap.String("recipient_id", recipientID.String()),
 	)
+
+	if h.presenceNotifier != nil {
+		h.presenceNotifier.NotifyConversationPresence(conv)
+	}
+
 	return e.JSON(http.StatusCreated, response.NewOkResponse("conversation ready", response.ConversationFromEntity(conv)))
 }
 

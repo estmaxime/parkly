@@ -43,13 +43,14 @@ type ConversationAccessor interface {
 }
 
 type MessageService struct {
-	repo  MessageRepository
-	cache MessageCache
-	convs ConversationAccessor
+	repo     MessageRepository
+	cache    MessageCache
+	convs    ConversationAccessor
+	notifier ChatMessageNotifier
 }
 
-func NewMessageService(repo MessageRepository, cache MessageCache, convs ConversationAccessor) *MessageService {
-	return &MessageService{repo: repo, cache: cache, convs: convs}
+func NewMessageService(repo MessageRepository, cache MessageCache, convs ConversationAccessor, notifier ChatMessageNotifier) *MessageService {
+	return &MessageService{repo: repo, cache: cache, convs: convs, notifier: notifier}
 }
 
 // SendMessage validates content, confirms the sender is a conversation participant,
@@ -79,6 +80,10 @@ func (s *MessageService) SendMessage(ctx context.Context, convID, senderID uuid.
 	_ = s.cache.IncrUnread(ctx, convID, recipientID.UUID())
 	// The DB transaction bumped conversation.updated_at, so the cached entry is stale.
 	_ = s.cache.InvalidateConversationMessages(ctx, convID)
+
+	if s.notifier != nil {
+		s.notifier.NotifyChatMessage(ctx, recipientID.UUID(), convID, msg.ID.UUID(), senderID, msg.Content)
+	}
 
 	return msg, nil
 }
