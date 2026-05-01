@@ -1,33 +1,25 @@
-import { parseAuthSession } from '@/services/auth/parsers';
-import type { AuthSession, LoginInput, RefreshInput, RegisterInput } from '@/services/auth/types';
+import type {
+  LoginRequestBody,
+  LogoutRequestBody,
+  RefreshRequestBody,
+  RegisterRequestBody,
+} from '@/services/auth/types';
 
 import { baseApi } from './base-api';
 
-function transformAuthSession(payload: unknown): AuthSession {
-  const session = parseAuthSession(payload);
-  if (!session) {
-    throw new Error('Authentication failed: invalid backend response.');
-  }
-
-  return session;
-}
-
 export const authApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    signUp: build.mutation<AuthSession, RegisterInput>({
+    signUp: build.mutation<unknown, RegisterRequestBody>({
       query: (body) => ({ url: '/auth/register', method: 'POST', body }),
-      transformResponse: transformAuthSession,
     }),
-    signIn: build.mutation<AuthSession, LoginInput>({
+    signIn: build.mutation<unknown, LoginRequestBody>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
-      transformResponse: transformAuthSession,
     }),
-    refresh: build.mutation<AuthSession, RefreshInput>({
+    refresh: build.mutation<unknown, RefreshRequestBody>({
       query: (body) => ({ url: '/auth/refresh', method: 'POST', body }),
-      transformResponse: transformAuthSession,
     }),
-    signOut: build.mutation<void, void>({
-      query: () => ({ url: '/auth/logout', method: 'POST' }),
+    signOut: build.mutation<void, LogoutRequestBody>({
+      query: (body) => ({ url: '/auth/logout', method: 'POST', body }),
     }),
   }),
 });

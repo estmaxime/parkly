@@ -3,6 +3,43 @@ import { z } from 'zod';
 const APP_SCHEME = 'com.dimondev.parkly';
 const LOCAL_IPV4_REGEX =
   /^(127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})$/;
+const MOCK_ENV_DEFAULTS = {
+  EXPO_PUBLIC_MOCK_USER_ID: 'mock-user-1',
+  EXPO_PUBLIC_MOCK_USER_EMAIL: 'test@parkly.app',
+  EXPO_PUBLIC_MOCK_USER_FIRSTNAME: 'Test',
+  EXPO_PUBLIC_MOCK_USER_LASTNAME: 'User',
+  EXPO_PUBLIC_MOCK_USER_ROLE: 'normal_user',
+  EXPO_PUBLIC_MOCK_USER_PASSWORD: 'password123',
+  EXPO_PUBLIC_MOCK_ADMIN_ID: 'mock-admin-1',
+  EXPO_PUBLIC_MOCK_ADMIN_EMAIL: 'admin@parkly.app',
+  EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME: 'Admin',
+  EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: 'User',
+  EXPO_PUBLIC_MOCK_ADMIN_ROLE: 'admin',
+  EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: 'admin12345',
+} as const;
+
+function emptyStringToUndefined(value: unknown) {
+  return value === '' ? undefined : value;
+}
+
+const apiModeSchema = z.preprocess(
+  emptyStringToUndefined,
+  z.enum(['mock', 'http']).default('mock'),
+);
+const envString = (fallback: string) =>
+  z.preprocess(emptyStringToUndefined, z.string().min(1).default(fallback));
+const envEmail = (fallback: string) =>
+  z.preprocess(emptyStringToUndefined, z.string().email().default(fallback));
+const mockUserRoleSchema = z.preprocess(
+  emptyStringToUndefined,
+  z
+    .enum(['normal_user', 'parking_owner', 'admin'])
+    .default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_ROLE),
+);
+const mockAdminRoleSchema = z.preprocess(
+  emptyStringToUndefined,
+  z.literal('admin').default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_ROLE),
+);
 
 function isLocalAddress(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '::1' || LOCAL_IPV4_REGEX.test(hostname);
@@ -19,7 +56,10 @@ function parseUrlOrNull(value: string): URL | null {
 const envSchema = z
   .object({
     EXPO_PUBLIC_API_URL: z.string().url().optional(),
-    EXPO_PUBLIC_API_MODE: z.enum(['mock', 'http']).default('mock'),
+    EXPO_PUBLIC_API_MODE: apiModeSchema,
+    EXPO_PUBLIC_AUTH_MODE: apiModeSchema,
+    EXPO_PUBLIC_CHAT_MODE: apiModeSchema,
+    EXPO_PUBLIC_PARKING_MODE: apiModeSchema,
     EXPO_PUBLIC_APP_ENV: z
       .enum(['development', 'staging', 'production', 'test'])
       .default('development'),
@@ -27,18 +67,24 @@ const envSchema = z
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: z.string().optional(),
-    EXPO_PUBLIC_MOCK_USER_ID: z.string().min(1),
-    EXPO_PUBLIC_MOCK_USER_EMAIL: z.string().email(),
-    EXPO_PUBLIC_MOCK_USER_FIRSTNAME: z.string().min(1),
-    EXPO_PUBLIC_MOCK_USER_LASTNAME: z.string().min(1),
-    EXPO_PUBLIC_MOCK_USER_ROLE: z.enum(['normal_user', 'parking_owner', 'admin']),
-    EXPO_PUBLIC_MOCK_USER_PASSWORD: z.string().min(6),
-    EXPO_PUBLIC_MOCK_ADMIN_ID: z.string().min(1),
-    EXPO_PUBLIC_MOCK_ADMIN_EMAIL: z.string().email(),
-    EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME: z.string().min(1),
-    EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: z.string().min(1),
-    EXPO_PUBLIC_MOCK_ADMIN_ROLE: z.literal('admin'),
-    EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: z.string().min(6),
+    EXPO_PUBLIC_MOCK_USER_ID: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_ID),
+    EXPO_PUBLIC_MOCK_USER_EMAIL: envEmail(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_EMAIL),
+    EXPO_PUBLIC_MOCK_USER_FIRSTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_FIRSTNAME),
+    EXPO_PUBLIC_MOCK_USER_LASTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_LASTNAME),
+    EXPO_PUBLIC_MOCK_USER_ROLE: mockUserRoleSchema,
+    EXPO_PUBLIC_MOCK_USER_PASSWORD: z.preprocess(
+      emptyStringToUndefined,
+      z.string().min(6).default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_PASSWORD),
+    ),
+    EXPO_PUBLIC_MOCK_ADMIN_ID: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_ID),
+    EXPO_PUBLIC_MOCK_ADMIN_EMAIL: envEmail(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_EMAIL),
+    EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME),
+    EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_LASTNAME),
+    EXPO_PUBLIC_MOCK_ADMIN_ROLE: mockAdminRoleSchema,
+    EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: z.preprocess(
+      emptyStringToUndefined,
+      z.string().min(6).default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_PASSWORD),
+    ),
     EXPO_PUBLIC_FIREBASE_API_KEY: z.string().optional(),
     EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: z.string().optional(),
     EXPO_PUBLIC_FIREBASE_PROJECT_ID: z.string().optional(),
@@ -48,10 +94,17 @@ const envSchema = z
     EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID: z.string().optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.EXPO_PUBLIC_API_MODE === 'http' && !data.EXPO_PUBLIC_API_URL) {
+    const requiresApiUrl =
+      data.EXPO_PUBLIC_API_MODE === 'http' ||
+      data.EXPO_PUBLIC_AUTH_MODE === 'http' ||
+      data.EXPO_PUBLIC_CHAT_MODE === 'http' ||
+      data.EXPO_PUBLIC_PARKING_MODE === 'http';
+
+    if (requiresApiUrl && !data.EXPO_PUBLIC_API_URL) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_API_MODE is "http".',
+        message:
+          'EXPO_PUBLIC_API_URL is required when EXPO_PUBLIC_API_MODE or a service-specific mode is "http".',
         path: ['EXPO_PUBLIC_API_URL'],
       });
       return;
@@ -68,12 +121,15 @@ const envSchema = z
       } else {
         const isHttps = parsedUrl.protocol === 'https:';
         const isLocal = isLocalAddress(parsedUrl.hostname);
+        const isDevelopmentLikeEnv =
+          data.EXPO_PUBLIC_APP_ENV === 'development' || data.EXPO_PUBLIC_APP_ENV === 'test';
+        const allowsInsecureHttp = isLocal || isDevelopmentLikeEnv;
 
-        if (!isHttps && !(parsedUrl.protocol === 'http:' && isLocal)) {
+        if (!isHttps && !(parsedUrl.protocol === 'http:' && allowsInsecureHttp)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message:
-              'EXPO_PUBLIC_API_URL must use HTTPS unless the host is localhost/private-network for development.',
+              'EXPO_PUBLIC_API_URL must use HTTPS unless this is a development/test build or the host is local/private-network.',
             path: ['EXPO_PUBLIC_API_URL'],
           });
         }
@@ -126,6 +182,15 @@ const envSchema = z
 const raw = {
   EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
   EXPO_PUBLIC_API_MODE: process.env.EXPO_PUBLIC_API_MODE,
+  EXPO_PUBLIC_AUTH_MODE: process.env.EXPO_PUBLIC_AUTH_MODE || process.env.EXPO_PUBLIC_API_MODE,
+  EXPO_PUBLIC_CHAT_MODE:
+    process.env.EXPO_PUBLIC_CHAT_MODE ||
+    process.env.EXPO_PUBLIC_AUTH_MODE ||
+    process.env.EXPO_PUBLIC_API_MODE,
+  EXPO_PUBLIC_PARKING_MODE:
+    process.env.EXPO_PUBLIC_PARKING_MODE ||
+    process.env.EXPO_PUBLIC_AUTH_MODE ||
+    process.env.EXPO_PUBLIC_API_MODE,
   EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID:

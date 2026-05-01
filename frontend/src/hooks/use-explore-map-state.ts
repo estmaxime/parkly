@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import MapView, { type Region } from 'react-native-maps';
 
+import type { ExploreMapViewHandle } from '@/components/explore/explore-map-view';
 import {
   DEFAULT_EXPLORE_REGION_DELTA,
   DEFAULT_SEARCH_RADIUS_METERS,
@@ -9,6 +9,8 @@ import {
 } from '@/constants/explore';
 import type { ExploreParkingItem } from '@/services/parking';
 import { searchParkingSpots } from '@/services/parking';
+import type { MapRegion } from '@/types/map';
+import { normalizeError } from '@/utils/error';
 import { regionFromCoordinate, toCoordinate } from '@/utils/explore';
 import type { Coordinate } from '@/utils/geo';
 import { distanceMeters } from '@/utils/geo';
@@ -21,7 +23,7 @@ type ScreenPoint = {
 interface UseExploreMapStateOptions {
   autoCenterEnabled?: boolean;
   hasResolvedInitialLocation?: boolean;
-  initialRegion?: Region;
+  initialRegion?: MapRegion;
   mapRegionDelta?: number;
   searchRadiusMeters?: number;
 }
@@ -36,12 +38,14 @@ export function useExploreMapState(
     searchRadiusMeters = DEFAULT_SEARCH_RADIUS_METERS,
   }: UseExploreMapStateOptions = {},
 ) {
-  const mapRef = useRef<MapView | null>(null);
+  const mapRef = useRef<ExploreMapViewHandle | null>(null);
   const [parkingSpots, setParkingSpots] = useState<ExploreParkingItem[]>([]);
   const [selectedParkingId, setSelectedParkingId] = useState<string | null>(null);
   const [isLoadingSpots, setIsLoadingSpots] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [markerPoints, setMarkerPoints] = useState<Record<string, ScreenPoint>>({});
   const [userPoint, setUserPoint] = useState<ScreenPoint | null>(null);
+  const currentRegionRef = useRef<MapRegion>(initialRegion);
   const lastFetchCenterRef = useRef<{ latitude: number; longitude: number } | null>(null);
   const lastSuccessfulFetchCenterRef = useRef<{
     latitude: number;
@@ -97,8 +101,9 @@ export function useExploreMapState(
   }, [updateProjectedPoints]);
 
   const loadParkingSpots = useCallback(
-    async (region: Region, silent = false) => {
+    async (region: MapRegion, silent = false) => {
       const requestId = ++activeRequestRef.current;
+      currentRegionRef.current = region;
 
       lastFetchCenterRef.current = {
         latitude: region.latitude,
@@ -107,6 +112,7 @@ export function useExploreMapState(
 
       if (!silent) {
         setIsLoadingSpots(true);
+        setErrorMessage(null);
       }
 
       try {
@@ -124,13 +130,15 @@ export function useExploreMapState(
           latitude: region.latitude,
           longitude: region.longitude,
         };
+        setErrorMessage(null);
         setParkingSpots(spots);
         setSelectedParkingId((prev) =>
           prev && spots.some((spot) => spot.id === prev) ? prev : null,
         );
-      } catch {
+      } catch (error) {
         if (requestId === activeRequestRef.current) {
           lastFetchCenterRef.current = lastSuccessfulFetchCenterRef.current;
+          setErrorMessage(normalizeError(error).message);
         }
       } finally {
         if (requestId === activeRequestRef.current) {
@@ -140,6 +148,10 @@ export function useExploreMapState(
     },
     [searchRadiusMeters],
   );
+
+  const retryLoadParkingSpots = useCallback(() => {
+    void loadParkingSpots(currentRegionRef.current, false);
+  }, [loadParkingSpots]);
 
   useEffect(() => {
     if (!hasResolvedInitialLocation || userCoordinate || hasLoadedInitialSpotsRef.current) {
@@ -194,7 +206,8 @@ export function useExploreMapState(
   ]);
 
   const handleRegionChangeComplete = useCallback(
-    (region: Region) => {
+    (region: MapRegion) => {
+      currentRegionRef.current = region;
       scheduleProjectedPointsUpdate();
 
       const last = lastFetchCenterRef.current;
@@ -235,10 +248,12 @@ export function useExploreMapState(
     selectedParkingId,
     setSelectedParkingId,
     isLoadingSpots,
+    errorMessage,
     markerPoints,
     userPoint,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
+    retryLoadParkingSpots,
   };
 }

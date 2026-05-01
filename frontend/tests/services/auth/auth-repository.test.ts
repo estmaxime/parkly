@@ -6,8 +6,10 @@ import {
   MOCK_USER_PASSWORD,
 } from '@/services/auth/constants';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
+import type { RootState } from '@/store/store';
 
 const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
+const mockGetAuthDeviceId = jest.fn().mockResolvedValue('test-device-id');
 
 jest.mock('@/config/env', () => ({
   config: {
@@ -33,6 +35,36 @@ jest.mock('@/services/auth/google-oauth', () => ({
   startGoogleOAuthAuthorizationCodeFlow: (...args: unknown[]) =>
     mockStartGoogleOAuthAuthorizationCodeFlow(...args),
 }));
+
+jest.mock('@/services/auth/device-id', () => ({
+  getAuthDeviceId: (...args: unknown[]) => mockGetAuthDeviceId(...args),
+}));
+
+function createMockState(): RootState {
+  return {
+    auth: {
+      _persist: {
+        rehydrated: true,
+        version: -1,
+      },
+      accessToken: null,
+      error: null,
+      isHydrated: true,
+      profileModePreferences: {},
+      refreshToken: 'test-refresh-token',
+      status: 'authenticated',
+      user: null,
+    },
+    api: {} as RootState['api'],
+    theme: {
+      _persist: {
+        rehydrated: true,
+        version: -1,
+      },
+      appearancePreference: 'dark',
+    },
+  };
+}
 
 describe('getAuthRepository — mode selection', () => {
   beforeEach(() => {
@@ -61,6 +93,7 @@ describe('getAuthRepository — mode selection', () => {
 describe('HttpAuthRepository — contract', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetAuthDeviceId.mockResolvedValue('test-device-id');
   });
 
   it('signUp throws with server message when RTK returns an HTTP error', async () => {
@@ -72,7 +105,7 @@ describe('HttpAuthRepository — contract', () => {
       error: { status: 409, data: { message: 'Email already exists' } },
     });
 
-    const repo = new HttpAuthRepository(mockDispatch as never);
+    const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(
       repo.signUp({
         firstname: 'Test',
@@ -92,7 +125,7 @@ describe('HttpAuthRepository — contract', () => {
       error: { status: 401, data: { message: 'Invalid credentials' } },
     });
 
-    const repo = new HttpAuthRepository(mockDispatch as never);
+    const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Invalid credentials',
     );
@@ -107,7 +140,7 @@ describe('HttpAuthRepository — contract', () => {
       error: { status: 'FETCH_ERROR', error: 'Network error' },
     });
 
-    const repo = new HttpAuthRepository(mockDispatch as never);
+    const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Sign in failed',
     );
@@ -125,7 +158,7 @@ describe('HttpAuthRepository — contract', () => {
       redirectUri: 'frontend://oauth/google/callback',
     });
 
-    const repo = new HttpAuthRepository(jest.fn() as never);
+    const repo = new HttpAuthRepository(jest.fn() as never, createMockState);
     await expect(repo.signInWithGoogle()).rejects.toThrow(
       'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
     );
