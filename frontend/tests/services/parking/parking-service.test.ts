@@ -33,7 +33,6 @@ jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
     EXPO_PUBLIC_API_MODE: 'mock',
-    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
   },
 }));
 
