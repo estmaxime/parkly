@@ -355,4 +355,17 @@ describe('authSlice — thunk integration', () => {
     expect(auth.status).toBe('error');
     expect(auth.error).toBe('Email already exists');
   });
+
+  it('successful sign out passes the refresh token and clears auth state', async () => {
+    mockSignIn.mockResolvedValueOnce(MOCK_SESSION);
+    mockSignOut.mockResolvedValueOnce(undefined);
+    const store = makeStore();
+
+    await store.dispatch(signIn({ email: 'test@parkly.app', password: 'secret123' }));
+    await store.dispatch(signOut());
+
+    expect(mockSignOut).toHaveBeenCalledWith({ refreshToken: 'refresh-token' });
+    expect(store.getState().auth.status).toBe('idle');
+    expect(store.getState().auth.refreshToken).toBeNull();
+  });
 });

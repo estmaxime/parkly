@@ -2,8 +2,20 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import type {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  TextInputSubmitEditingEventData,
+} from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import MapView, { type Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -36,6 +48,7 @@ import {
   VEHICLE_TYPES,
   type VehicleType,
 } from '@/utils/explore';
+import { isNearScrollEnd } from '@/utils/scroll';
 
 export default function ExploreScreen() {
   const router = useRouter();
@@ -94,6 +107,9 @@ export default function ExploreScreen() {
     selectedParkingId,
     setSelectedParkingId,
     isLoadingSpots,
+    isLoadingMoreSpots,
+    hasMoreParkingSpots,
+    loadMoreParkingSpots,
     markerPoints,
     userPoint,
     scheduleProjectedPointsUpdate,
@@ -241,6 +257,15 @@ export default function ExploreScreen() {
     [router],
   );
 
+  const handleExploreListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isNearScrollEnd(event.nativeEvent)) {
+        loadMoreParkingSpots();
+      }
+    },
+    [loadMoreParkingSpots],
+  );
+
   return (
     <SafeAreaView
       testID="explore-screen"
@@ -379,8 +404,11 @@ export default function ExploreScreen() {
           ) : null}
 
           <ExploreActionButtons
+            hasMoreSpots={hasMoreParkingSpots}
+            isLoadingMoreSpots={isLoadingMoreSpots}
             isTablet={isTablet}
             onListPress={switchToListMode}
+            onLoadMorePress={loadMoreParkingSpots}
             onRecenterPress={recenterMap}
           />
         </View>
@@ -395,8 +423,10 @@ export default function ExploreScreen() {
           }}
         >
           <View
+            testID="explore-list-content"
             style={{
               alignSelf: 'center',
+              flex: 1,
               maxWidth: layout.listContentMaxWidth,
               width: '100%',
             }}
@@ -583,6 +613,8 @@ export default function ExploreScreen() {
               className="mt-4 flex-1"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: isTablet ? 36 : 28 }}
+              scrollEventThrottle={16}
+              onScroll={handleExploreListScroll}
             >
               <View
                 testID="explore-list-results"
@@ -623,6 +655,21 @@ export default function ExploreScreen() {
                   </Text>
                 </View>
               )}
+
+              {isLoadingMoreSpots ? (
+                <View
+                  testID="explore-list-loading-more"
+                  className="mt-4 flex-row items-center justify-center"
+                >
+                  <ActivityIndicator size="small" color={theme.accent} />
+                  <Text
+                    className="ml-2 font-medium"
+                    style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
+                  >
+                    Loading more spots...
+                  </Text>
+                </View>
+              ) : null}
             </ScrollView>
           </View>
 

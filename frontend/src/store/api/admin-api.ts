@@ -3,6 +3,7 @@ import type {
   AdminCount,
   AdminParkingListing,
   AdminUser,
+  GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from '@/services/admin/types';
@@ -16,6 +17,10 @@ const ADMIN_USERS_COUNT_PATH = '/admin/users/count';
 const ADMIN_PARKINGS_COUNT_PATH = '/admin/parkings/count';
 const ADMIN_PARKING_DELETE_PATH = '/admin/parkings';
 const USERS_PATH = '/users';
+const ADMIN_PARKING_LIST_CENTER = {
+  latitude: '0',
+  longitude: '0',
+} as const;
 
 export const adminApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -25,10 +30,19 @@ export const adminApi = baseApi.injectEndpoints({
         method: 'DELETE',
       }),
     }),
-    getAdminParkingListings: build.query<AdminParkingListing[], void>({
-      query: () => ({
+    getAdminParkingListings: build.query<
+      AdminParkingListing[],
+      GetAdminParkingListingsParams | void
+    >({
+      query: (params) => ({
         url: PARKINGS_PATH,
         method: 'GET',
+        params: {
+          latitude: ADMIN_PARKING_LIST_CENTER.latitude,
+          longitude: ADMIN_PARKING_LIST_CENTER.longitude,
+          ...(params?.limit != null ? { limit: params.limit } : {}),
+          ...(params?.offset != null ? { offset: params.offset } : {}),
+        },
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),

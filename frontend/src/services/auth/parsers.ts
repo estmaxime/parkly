@@ -1,4 +1,4 @@
-import type { AuthSession, AuthUserRole } from './types';
+import type { AuthSession, AuthTokens, AuthUserRole } from './types';
 import { isAuthUserRole } from './types';
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
@@ -64,5 +64,27 @@ export function parseAuthSession(payload: unknown): AuthSession | null {
     user: { id, email, firstname, lastname, role, avatarUrl },
     accessToken,
     refreshToken,
+  };
+}
+
+export function parseAuthTokens(payload: unknown): AuthTokens | null {
+  const root = asRecord(payload);
+  const candidate = asRecord(root?.attached) ?? root;
+  if (!candidate) return null;
+
+  const user = asRecord(candidate.user);
+  const accessToken = extractStringField(candidate, ['accessToken', 'access_token']);
+  const refreshToken = extractStringField(candidate, ['refreshToken', 'refresh_token']);
+  const userId =
+    extractStringField(candidate, ['userId', 'user_id', 'id', 'ID']) ??
+    (user ? extractStringField(user, ['id', 'ID']) : null);
+
+  if (!accessToken || !refreshToken || !userId) return null;
+
+  return {
+    accessToken,
+    refreshToken,
+    userId,
+    role: parseRole(candidate.role ?? user?.role),
   };
 }

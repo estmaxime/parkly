@@ -9,6 +9,7 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -16,9 +17,9 @@ import type {
 export class HttpAdminRepository implements AdminRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
-  async getParkingListings(): Promise<AdminParkingListing[]> {
+  async getParkingListings(params?: GetAdminParkingListingsParams): Promise<AdminParkingListing[]> {
     const result = await this.dispatch(
-      adminApi.endpoints.getAdminParkingListings.initiate(undefined, { subscribe: false }),
+      adminApi.endpoints.getAdminParkingListings.initiate(params, { subscribe: false }),
     );
 
     return unwrapApiData(result, 'Admin parking listings fetch failed');

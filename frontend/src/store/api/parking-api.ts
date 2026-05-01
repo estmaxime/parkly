@@ -11,6 +11,7 @@ import {
 } from '@/services/parking/parsers';
 import type {
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   ParkingReview,
   ParkingSpotDetail,
@@ -19,18 +20,31 @@ import type {
 
 import { baseApi } from './base-api';
 
+type ListOwnerParkingSpotsRequest = {
+  ownerId: string;
+  params?: ListOwnerParkingSpotsParams;
+};
+
 export const parkingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
       query: (params) => {
+        const paginationParams = {
+          ...(params?.limit != null ? { limit: String(params.limit) } : {}),
+          ...(params?.offset != null ? { offset: String(params.offset) } : {}),
+        };
+
         if (params?.latitude != null && params.longitude != null) {
           return {
             url: PARKINGS_PATH,
             method: 'GET',
             params: {
+              latitude: String(params.latitude),
+              longitude: String(params.longitude),
               lat: String(params.latitude),
               lng: String(params.longitude),
               radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
+              ...paginationParams,
             },
           };
         }
@@ -38,15 +52,10 @@ export const parkingApi = baseApi.injectEndpoints({
         return {
           url: PARKINGS_PATH,
           method: 'GET',
+          params: paginationParams,
         };
       },
-      transformResponse: (payload: unknown) => {
-        const parsed = parseParkingItems(payload);
-        if (!parsed.length) {
-          throw new Error('Parking endpoint returned no valid records');
-        }
-        return parsed;
-      },
+      transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
     getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
       query: (parkingId) => ({
@@ -69,12 +78,14 @@ export const parkingApi = baseApi.injectEndpoints({
       transformResponse: (payload: unknown, _meta, parkingId) =>
         parseParkingReviews(payload, parkingId),
     }),
-    listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], string>({
-      query: (ownerId) => ({
+    listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], ListOwnerParkingSpotsRequest>({
+      query: ({ ownerId, params }) => ({
         url: OWNER_PARKINGS_PATH,
         method: 'GET',
         params: {
           owner_id: ownerId,
+          ...(params?.limit != null ? { limit: String(params.limit) } : {}),
+          ...(params?.offset != null ? { offset: String(params.offset) } : {}),
         },
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
