@@ -62,7 +62,7 @@ configs/drive_creds.json
 ./pkg/api/excel_debug.go
 ./pkg/api/upload_main.go
 
-configs/
+configs/config.yaml
 config.json
 
 # AI configs

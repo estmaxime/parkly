@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"io"
 	"os"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	"github.com/google/uuid"
 )
+
+// TODO: add check for the parking ID if exists at all for uploading photo
 
 const (
 	maxPhotosPerParking     = 10
@@ -58,7 +61,7 @@ func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCac
 func (s *ParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
 	const op = "ParkingPhotoService.UploadPhotoWithFile"
 
-	ext, ok := avatarMIMEToExt[contentType]
+	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return nil, errs.NewAppError(
 			fmt.Sprintf("unsupported content type: %s", contentType),
@@ -107,7 +110,7 @@ func (s *ParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID
 func (s *ParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (presignedURL string, photoID uuid.UUID, err error) {
 	const op = "ParkingPhotoService.UploadPhotoURL"
 
-	ext, ok := avatarMIMEToExt[contentType]
+	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return "", uuid.Nil, errs.NewAppError(
 			fmt.Sprintf("unsupported content type: %s", contentType),
@@ -140,7 +143,7 @@ func (s *ParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid
 func (s *ParkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error) {
 	const op = "ParkingPhotoService.ConfirmPhotoUpload"
 
-	ext, ok := avatarMIMEToExt[contentType]
+	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return nil, errs.NewAppError(
 			fmt.Sprintf("unsupported content type: %s", contentType),
@@ -211,7 +214,7 @@ func (s *ParkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uui
 		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: open downloaded file", op), err)
 	}
 
-	return &tempFileCloser{File: f, path: tmpName}, pp.Photo.ContentType, nil
+	return newRemovingTempFile(f, tmpName), pp.Photo.ContentType, nil
 }
 
 // DownloadPhotoURL returns a short-lived presigned GET URL for a parking photo.
@@ -391,7 +394,7 @@ func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uu
 	// Validate all MIME types up front before touching S3.
 	exts := make([]string, len(inputs))
 	for i, in := range inputs {
-		ext, ok := avatarMIMEToExt[in.ContentType]
+		ext, ok := utils.AvatarMIMEToExt(in.ContentType)
 		if !ok {
 			return nil, errs.NewAppError(
 				fmt.Sprintf("input[%d]: unsupported content type: %s", i, in.ContentType),
@@ -501,7 +504,7 @@ func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 					SortOrder:   pp.SortOrder,
 					IsCover:     pp.IsCover,
 					ContentType: pp.Photo.ContentType,
-					Body:        &tempFileCloser{File: f, path: tmpName},
+					Body:        f,
 				},
 			}
 		}(i, pp)

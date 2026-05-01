@@ -10,6 +10,8 @@ import (
 	"go.uber.org/zap"
 )
 
+const genericInternalMessage = "internal server error"
+
 func handleError(c echo.Context, err error, l *zap.Logger) error {
 	l.Debug("Error encountered", zap.Error(err))
 	status, message, svcErr, clientErr := mapError(err)
@@ -17,7 +19,7 @@ func handleError(c echo.Context, err error, l *zap.Logger) error {
 		if status >= http.StatusInternalServerError {
 			l.Error("http handler error", zap.Error(svcErr), zap.Int("status", status), zap.String("message", message))
 		} else {
-			l.Warn("http handler error", zap.Error(svcErr), zap.Int("status", status), zap.String("message", message))
+			l.Warn("request http handler error", zap.Error(svcErr), zap.Int("status", status), zap.String("message", message))
 		}
 	}
 	return c.JSON(status, response.NewErrorResponse(clientErr, message))
@@ -26,11 +28,11 @@ func handleError(c echo.Context, err error, l *zap.Logger) error {
 func mapError(err error) (int, string, error, error) {
 	var appErr *errs.AppError
 	if !errors.As(err, &appErr) {
-		msg := "unknown error occurred"
-		return http.StatusInternalServerError, msg, err, errors.New(msg)
+		return http.StatusInternalServerError,
+			genericInternalMessage,
+			err,
+			errs.ErrorInternal
 	}
-
-	root := appErr.Unwrap()
 
 	// Use the human-readable Message field for the client-visible response body.
 	message := appErr.Message
@@ -38,67 +40,60 @@ func mapError(err error) (int, string, error, error) {
 		message = "request failed"
 	}
 
-	// clientErr surfaces the sentinel error text as the "error" field — acts as a machine-readable error code.
-	clientErr := ensureClientErr(appErr.Err, root, message)
-
 	switch {
-	case errors.Is(root, errs.ErrorWrongPassword):
-		return http.StatusUnauthorized, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorUserNotFound),
-		errors.Is(root, errs.ErrorParkingNotFound),
-		errors.Is(root, errs.ErrorParkingPhotoNotFound),
-		errors.Is(root, errs.ErrorBookingNotFound),
-		errors.Is(root, errs.ErrorReviewNotFound),
-		errors.Is(root, errs.ErrorPhotoNotFound),
-		errors.Is(root, errs.ErrorPaymentNotFound),
-		errors.Is(root, errs.ErrorConversationNotFound),
-		errors.Is(root, errs.ErrorMessageNotFound):
-		return http.StatusNotFound, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorEmailAlreadyExists),
-		errors.Is(root, errs.ErrorReviewAlreadyExists),
-		errors.Is(root, errs.ErrorPhotoAlreadyExists):
-		return http.StatusConflict, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorNotOwner),
-		errors.Is(root, errs.ErrorNotParticipant),
-		errors.Is(root, errs.ErrorNotMessageSender):
-		return http.StatusForbidden, message, appErr.ServiceErr, clientErr
-	case errors.Is(root, errs.ErrorValidationFailed),
-		errors.Is(root, errs.ErrorMaxPhotosReached),
-		errors.Is(root, errs.ErrorPhotoNotBelonging),
-		errors.Is(root, errs.ErrorPriceNotPositive),
-		errors.Is(root, errs.ErrorMissingRequiredFields),
-		errors.Is(root, errs.ErrorEntryCodeRequired),
-		errors.Is(root, errs.ErrorInvalidRefreshToken),
-		errors.Is(root, errs.ErrorInvalidEmail),
-		errors.Is(root, errs.ErrorLowPasswordLength),
-		errors.Is(root, errs.ErrorCommonPassword),
-		errors.Is(root, errs.ErrorInvalidParkingPricing),
-		errors.Is(root, errs.ErrorInvalidParkingOvernightRemovalTime),
-		errors.Is(root, errs.ErrorInvalidLocation),
-		errors.Is(root, errs.ErrorInvalidVehicleSize),
-		errors.Is(root, errs.ErrorInvalidSpotType),
-		errors.Is(root, errs.ErrorSelfConversation),
-		errors.Is(root, errs.ErrorEmptyContent),
-		errors.Is(root, errs.ErrorContentTooLong):
-		return http.StatusBadRequest, message, appErr.ServiceErr, clientErr
+	case errors.Is(err, errs.ErrorUnauthenticated):
+		return http.StatusUnauthorized, message, appErr.ServiceErr, appErr.Err
+	case errors.Is(err, errs.ErrorWrongPassword):
+		return http.StatusUnauthorized, message, appErr.ServiceErr, appErr.Err
+	case errors.Is(err, errs.ErrorUserNotFound),
+		errors.Is(err, errs.ErrorParkingNotFound),
+		errors.Is(err, errs.ErrorParkingPhotoNotFound),
+		errors.Is(err, errs.ErrorBookingNotFound),
+		errors.Is(err, errs.ErrorReviewNotFound),
+		errors.Is(err, errs.ErrorPhotoNotFound),
+		errors.Is(err, errs.ErrorPaymentNotFound),
+		errors.Is(err, errs.ErrorStripeEventNotFound),
+		errors.Is(err, errs.ErrorConversationNotFound),
+		errors.Is(err, errs.ErrorMessageNotFound),
+		errors.Is(err, errs.ErrorAvatarNotFound):
+		return http.StatusNotFound, message, appErr.ServiceErr, appErr.Err
+	case errors.Is(err, errs.ErrorEmailAlreadyExists),
+		errors.Is(err, errs.ErrorReviewAlreadyExists),
+		errors.Is(err, errs.ErrorPhotoAlreadyExists),
+		errors.Is(err, errs.ErrorBookingSlotTaken),
+		errors.Is(err, errs.ErrorConstraintViolation),
+		errors.Is(err, errs.ErrorReferencedRowMissing):
+		return http.StatusConflict, message, appErr.ServiceErr, appErr.Err
+	case errors.Is(err, errs.ErrorNotOwner),
+		errors.Is(err, errs.ErrorNotParticipant),
+		errors.Is(err, errs.ErrorNotMessageSender):
+		return http.StatusForbidden, message, appErr.ServiceErr, appErr.Err
+	case errors.Is(err, errs.ErrorValidationFailed),
+		errors.Is(err, errs.ErrorMaxPhotosReached),
+		errors.Is(err, errs.ErrorPhotoNotBelonging),
+		errors.Is(err, errs.ErrorPriceNotPositive),
+		errors.Is(err, errs.ErrorMissingRequiredFields),
+		errors.Is(err, errs.ErrorEntryCodeRequired),
+		errors.Is(err, errs.ErrorInvalidRefreshToken),
+		errors.Is(err, errs.ErrorInvalidEmail),
+		errors.Is(err, errs.ErrorLowPasswordLength),
+		errors.Is(err, errs.ErrorCommonPassword),
+		errors.Is(err, errs.ErrorInvalidParkingPricing),
+		errors.Is(err, errs.ErrorInvalidParkingOvernightRemovalTime),
+		errors.Is(err, errs.ErrorInvalidLocation),
+		errors.Is(err, errs.ErrorInvalidVehicleSize),
+		errors.Is(err, errs.ErrorInvalidSpotType),
+		errors.Is(err, errs.ErrorInvalidUserRole),
+		errors.Is(err, errs.ErrorEmptyParkingRate),
+		errors.Is(err, errs.ErrorSelfConversation),
+		errors.Is(err, errs.ErrorEmptyContent),
+		errors.Is(err, errs.ErrorContentTooLong),
+		errors.Is(err, errs.ErrorInvalidInput):
+		return http.StatusBadRequest, message, appErr.ServiceErr, appErr.Err
 	default:
-		msg := "internal server error"
-		return http.StatusInternalServerError, msg, appErr.ServiceErr, errors.New(msg)
+		return http.StatusInternalServerError,
+			genericInternalMessage,
+			appErr.ServiceErr,
+			errs.ErrorInternal
 	}
-}
-
-func ensureClientErr(candidates ...any) error {
-	for _, candidate := range candidates {
-		switch v := candidate.(type) {
-		case error:
-			if v != nil {
-				return v
-			}
-		case string:
-			if v != "" {
-				return errors.New(v)
-			}
-		}
-	}
-	return errors.New("internal server error")
 }

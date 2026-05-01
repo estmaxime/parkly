@@ -27,13 +27,12 @@ import (
 // Test helpers
 // ---------------------------------------------------------------------------
 
-type noopValidator struct{}
-
-func (noopValidator) Validate(any) error { return nil }
-
-func newTestEcho(_ *testing.T) *echo.Echo {
+func newTestEcho(t *testing.T) *echo.Echo {
+	t.Helper()
 	e := echo.New()
-	e.Validator = noopValidator{}
+	v, err := validation.NewValidator()
+	require.NoError(t, err)
+	e.Validator = v
 	return e
 }
 
@@ -392,6 +391,7 @@ func TestParkingHandler_UpdateParkingDetails(t *testing.T) {
 		c, rec := jsonCtx(e, http.MethodPatch, "/parkings/owner/bad-id/details", `{}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues("not-a-uuid")
+		withAuth(c, uuid.New(), "normal_user")
 
 		require.NoError(t, h.UpdateParkingDetails(c))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)

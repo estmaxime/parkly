@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
+	"github.com/PureTeamLead/parkly/pkg/oauth"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 	"google.golang.org/api/idtoken"
@@ -26,15 +27,15 @@ func (f googleIDTokenValidatorFunc) Validate(ctx context.Context, idToken string
 type OAuthHandler struct {
 	userService UserService
 	l           *zap.Logger
-	cfg         *config.GoogleOAuthConfig
+	cfg         *oauth.GoogleOAuthConfig
 	validator   GoogleIDTokenValidator
 }
 
-func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *config.GoogleOAuthConfig) *OAuthHandler {
+func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *oauth.GoogleOAuthConfig) *OAuthHandler {
 	return NewOAuthHandlerWithValidator(userService, l, cfg, nil)
 }
 
-func NewOAuthHandlerWithValidator(userService UserService, l *zap.Logger, cfg *config.GoogleOAuthConfig, validator GoogleIDTokenValidator) *OAuthHandler {
+func NewOAuthHandlerWithValidator(userService UserService, l *zap.Logger, cfg *oauth.GoogleOAuthConfig, validator GoogleIDTokenValidator) *OAuthHandler {
 	if validator == nil {
 		validator = googleIDTokenValidatorFunc(idtoken.Validate)
 	}
@@ -68,7 +69,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
 	}
 	if err := c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body for Google OAuth login")
+		return validationError(c, logging, err)
 	}
 
 	if req.IDToken == "" || req.DeviceID == "" {
@@ -78,7 +79,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 	payload, err := h.validator.Validate(c.Request().Context(), req.IDToken, h.cfg.ClientID)
 	if err != nil {
 		logging.Info("invalid Google token", zap.Error(err))
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "invalid Google ID token"))
+		return handleError(c, errs.ErrUnauthenticated("invalid Google ID token"), logging)
 	}
 
 	email, _ := payload.Claims["email"].(string)
@@ -89,7 +90,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 
 	if email == "" || googleID == "" {
 		logging.Warn("google token payload missing required claims")
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "Google token payload is invalid"))
+		return handleError(c, errs.ErrUnauthenticated("Google token payload is invalid"), logging)
 	}
 
 	if !emailVerified {

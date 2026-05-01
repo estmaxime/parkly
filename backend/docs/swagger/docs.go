@@ -90,17 +90,6 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
-            "request.CreateConversation": {
-                "properties": {
-                    "recipient_id": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "recipient_id"
-                ],
-                "type": "object"
-            },
             "request.CreateParkingPhotoUploadURL": {
                 "properties": {
                     "content_type": {
@@ -109,24 +98,6 @@ const docTemplate = `{
                 },
                 "required": [
                     "content_type"
-                ],
-                "type": "object"
-            },
-            "request.CreatePayment": {
-                "properties": {
-                    "amount_cents": {
-                        "type": "integer"
-                    },
-                    "currency": {
-                        "type": "string"
-                    },
-                    "parking_id": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "amount_cents",
-                    "currency"
                 ],
                 "type": "object"
             },
@@ -173,34 +144,6 @@ const docTemplate = `{
                 },
                 "required": [
                     "photo_id"
-                ],
-                "type": "object"
-            },
-            "request.GetAllUsers": {
-                "properties": {
-                    "limit": {
-                        "minimum": 1,
-                        "type": "integer"
-                    },
-                    "offset": {
-                        "minimum": 0,
-                        "type": "integer"
-                    },
-                    "role": {
-                        "enum": [
-                            "normal_user",
-                            "parking_owner",
-                            "admin"
-                        ],
-                        "type": "string"
-                    },
-                    "search": {
-                        "maxLength": 255,
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "limit"
                 ],
                 "type": "object"
             },
@@ -315,35 +258,6 @@ const docTemplate = `{
                 ],
                 "type": "object"
             },
-            "request.ReorderParkingPhotos": {
-                "properties": {
-                    "photo_ids": {
-                        "items": {
-                            "type": "string"
-                        },
-                        "maxItems": 10,
-                        "minItems": 1,
-                        "type": "array",
-                        "uniqueItems": false
-                    }
-                },
-                "required": [
-                    "photo_ids"
-                ],
-                "type": "object"
-            },
-            "request.SendMessage": {
-                "properties": {
-                    "content": {
-                        "maxLength": 4000,
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "content"
-                ],
-                "type": "object"
-            },
             "request.UpdateName": {
                 "properties": {
                     "firstname": {
@@ -381,7 +295,8 @@ const docTemplate = `{
                         "enum": [
                             "driveway",
                             "garage",
-                            "street"
+                            "street",
+                            "electric_vehicle"
                         ],
                         "type": "string"
                     },
@@ -504,11 +419,36 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "response.CountResponse": {
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "response.CountWrappedResponse": {
+                "properties": {
+                    "attached": {
+                        "$ref": "#/components/schemas/response.CountResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "response.Response": {
                 "properties": {
                     "attached": {},
                     "error": {
                         "type": "string"
+                    },
+                    "errors": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
                     },
                     "message": {
                         "type": "string"
@@ -602,6 +542,62 @@ const docTemplate = `{
                 ]
             }
         },
+        "/admin/parkings/count": {
+            "get": {
+                "description": "Returns total parking listings count.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.CountWrappedResponse"
+                                }
+                            }
+                        },
+                        "description": "Parkings count fetched"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Count parkings (admin)",
+                "tags": [
+                    "Parkings"
+                ]
+            }
+        },
         "/admin/parkings/{id}": {
             "delete": {
                 "description": "Deletes any parking listing by ID without ownership check.",
@@ -672,26 +668,40 @@ const docTemplate = `{
         "/admin/users": {
             "get": {
                 "description": "Returns paginated users list with optional filters.",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "oneOf": [
-                                    {
-                                        "type": "object"
-                                    },
-                                    {
-                                        "$ref": "#/components/schemas/request.GetAllUsers",
-                                        "summary": "request",
-                                        "description": "Users list filter payload"
-                                    }
-                                ]
-                            }
+                "parameters": [
+                    {
+                        "description": "Page size (gte=1)",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
                         }
                     },
-                    "description": "Users list filter payload",
-                    "required": true
-                },
+                    {
+                        "description": "Page offset",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Search by name or email (max 255)",
+                        "in": "query",
+                        "name": "search",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by role (normal_user, parking_owner, admin)",
+                        "in": "query",
+                        "name": "role",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -745,32 +755,21 @@ const docTemplate = `{
                 ]
             }
         },
-        "/admin/users/{id}": {
-            "delete": {
-                "description": "Deletes a user account by ID.",
-                "parameters": [
-                    {
-                        "description": "User ID (UUID)",
-                        "in": "path",
-                        "name": "id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
+        "/admin/users/count": {
+            "get": {
+                "description": "Returns total users count.",
                 "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "$ref": "#/components/schemas/response.CountWrappedResponse"
                                 }
                             }
                         },
-                        "description": "User deleted"
+                        "description": "Users count fetched"
                     },
-                    "400": {
+                    "401": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -778,9 +777,9 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Bad request"
+                        "description": "Unauthorized"
                     },
-                    "404": {
+                    "403": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -788,7 +787,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "User not found"
+                        "description": "Forbidden"
                     },
                     "500": {
                         "content": {
@@ -806,7 +805,7 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Delete user account",
+                "summary": "Count users (admin)",
                 "tags": [
                     "Users"
                 ]
@@ -1594,412 +1593,6 @@ const docTemplate = `{
                 ]
             }
         },
-        "/chat/conversations": {
-            "post": {
-                "description": "Creates or fetches a direct conversation between the authenticated user and a recipient.",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "oneOf": [
-                                    {
-                                        "type": "object"
-                                    },
-                                    {
-                                        "$ref": "#/components/schemas/request.CreateConversation",
-                                        "summary": "request",
-                                        "description": "Create conversation payload"
-                                    }
-                                ]
-                            }
-                        }
-                    },
-                    "description": "Create conversation payload",
-                    "required": true
-                },
-                "responses": {
-                    "201": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Conversation ready"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Create conversation",
-                "tags": [
-                    "Chat"
-                ]
-            }
-        },
-        "/chat/conversations/{conversation_id}": {
-            "get": {
-                "description": "Returns conversation details and paginated messages for the authenticated user.",
-                "parameters": [
-                    {
-                        "description": "Conversation ID (UUID)",
-                        "in": "path",
-                        "name": "conversation_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "description": "Page size",
-                        "in": "query",
-                        "name": "limit",
-                        "schema": {
-                            "type": "integer"
-                        }
-                    },
-                    {
-                        "description": "Page offset",
-                        "in": "query",
-                        "name": "offset",
-                        "schema": {
-                            "type": "integer"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Conversation fetched"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "403": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Forbidden"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Conversation not found"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Get conversation",
-                "tags": [
-                    "Chat"
-                ]
-            }
-        },
-        "/chat/conversations/{conversation_id}/messages": {
-            "post": {
-                "description": "Sends a message in an existing conversation.",
-                "parameters": [
-                    {
-                        "description": "Conversation ID (UUID)",
-                        "in": "path",
-                        "name": "conversation_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "oneOf": [
-                                    {
-                                        "type": "object"
-                                    },
-                                    {
-                                        "$ref": "#/components/schemas/request.SendMessage",
-                                        "summary": "request",
-                                        "description": "Send message payload"
-                                    }
-                                ]
-                            }
-                        }
-                    },
-                    "description": "Send message payload",
-                    "required": true
-                },
-                "responses": {
-                    "201": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Message sent"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "403": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Forbidden"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Conversation not found"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Send chat message",
-                "tags": [
-                    "Chat"
-                ]
-            }
-        },
-        "/chat/inbox": {
-            "get": {
-                "description": "Returns the authenticated user's conversation inbox.",
-                "parameters": [
-                    {
-                        "description": "Page size",
-                        "in": "query",
-                        "name": "limit",
-                        "schema": {
-                            "type": "integer"
-                        }
-                    },
-                    {
-                        "description": "Page offset",
-                        "in": "query",
-                        "name": "offset",
-                        "schema": {
-                            "type": "integer"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Inbox fetched"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Get chat inbox",
-                "tags": [
-                    "Chat"
-                ]
-            }
-        },
-        "/chat/ws": {
-            "get": {
-                "description": "Upgrades the connection to a websocket for real-time chat events.",
-                "responses": {
-                    "101": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        },
-                        "description": "Switching Protocols"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Open chat websocket",
-                "tags": [
-                    "Chat"
-                ]
-            }
-        },
         "/oauth/google": {
             "post": {
                 "description": "Validates Google ID token and logs in (or creates) a user.",
@@ -2073,7 +1666,7 @@ const docTemplate = `{
         },
         "/parking-photos/{photo_id}/file": {
             "get": {
-                "description": "Streams the stored parking photo file.",
+                "description": "Streams the parking photo binary directly.",
                 "parameters": [
                     {
                         "description": "Photo ID (UUID)",
@@ -2094,7 +1687,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo file stream"
+                        "description": "Image binary"
                     },
                     "400": {
                         "content": {
@@ -2132,15 +1725,15 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Download parking photo file",
+                "summary": "Stream parking photo file",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             }
         },
         "/parking-photos/{photo_id}/url": {
             "get": {
-                "description": "Returns a signed download URL for the specified parking photo.",
+                "description": "Returns a presigned S3 GET URL for the specified parking photo.",
                 "parameters": [
                     {
                         "description": "Photo ID (UUID)",
@@ -2161,7 +1754,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo download URL created"
+                        "description": "Download URL returned"
                     },
                     "400": {
                         "content": {
@@ -2199,62 +1792,131 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Get parking photo download URL",
+                "summary": "Get parking photo presigned download URL",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             }
         },
         "/parkings": {
             "get": {
-                "description": "Returns public parking listings for explore page.",
-                "requestBody": {
-                    "content": {
-                        "text/plain": {
-                            "schema": {
-                                "oneOf": [
-                                    {
-                                        "title": "latitude",
-                                        "type": "number"
-                                    },
-                                    {
-                                        "title": "longitude",
-                                        "type": "number"
-                                    },
-                                    {
-                                        "title": "query",
-                                        "type": "string"
-                                    },
-                                    {
-                                        "title": "vehicle_type",
-                                        "type": "string"
-                                    },
-                                    {
-                                        "title": "spot_type",
-                                        "type": "string"
-                                    },
-                                    {
-                                        "title": "sort_by",
-                                        "type": "string"
-                                    },
-                                    {
-                                        "title": "radius_m",
-                                        "type": "number"
-                                    },
-                                    {
-                                        "title": "price_min",
-                                        "type": "number"
-                                    },
-                                    {
-                                        "title": "price_max",
-                                        "type": "number"
-                                    }
-                                ]
-                            }
+                "description": "Returns public parking listings filtered by location, vehicle type, spot type, price range and sort order. Optionally filters by availability during a specified time window.",
+                "parameters": [
+                    {
+                        "description": "Latitude (-90 to 90)",
+                        "in": "query",
+                        "name": "latitude",
+                        "required": true,
+                        "schema": {
+                            "type": "number"
                         }
                     },
-                    "description": "Latitude | Longitude | Search query | Vehicle type | Spot type | Sort field | Search radius meters | Minimum price | Maximum price"
-                },
+                    {
+                        "description": "Longitude (-180 to 180)",
+                        "in": "query",
+                        "name": "longitude",
+                        "required": true,
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Search radius in metres (\u003e 0)",
+                        "in": "query",
+                        "name": "radius_m",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Free-text search query (max 255)",
+                        "in": "query",
+                        "name": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Max vehicle size (compact | suv | van)",
+                        "in": "query",
+                        "name": "vehicle_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Spot type (driveway | garage | street)",
+                        "in": "query",
+                        "name": "spot_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Minimum hourly price (\u003e 0)",
+                        "in": "query",
+                        "name": "price_min",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Maximum hourly price (\u003e 0)",
+                        "in": "query",
+                        "name": "price_max",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "description": "Sort field (price | rating | distance | created_at)",
+                        "in": "query",
+                        "name": "sort_by",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Sort in descending order (default ascending)",
+                        "in": "query",
+                        "name": "desc",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "description": "Booking window start (RFC3339). Both start_time and end_time required for availability filtering.",
+                        "in": "query",
+                        "name": "start_time",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Booking window end (RFC3339). Both start_time and end_time required for availability filtering.",
+                        "in": "query",
+                        "name": "end_time",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Page size (\u003e= 1, default 50)",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Page offset (\u003e= 0, default 0)",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -2264,7 +1926,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Explore parkings"
+                        "description": "Explore parkings list"
                     },
                     "400": {
                         "content": {
@@ -3223,7 +2885,7 @@ const docTemplate = `{
         },
         "/parkings/{parking_id}/photos": {
             "delete": {
-                "description": "Deletes a parking photo from the specified parking listing.",
+                "description": "Removes a photo from the parking listing.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -3246,13 +2908,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.DeleteParkingPhoto",
                                         "summary": "request",
-                                        "description": "Parking photo delete payload"
+                                        "description": "Photo ID to delete"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Parking photo delete payload",
+                    "description": "Photo ID to delete",
                     "required": true
                 },
                 "responses": {
@@ -3264,7 +2926,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo deleted"
+                        "description": "Photo deleted"
                     },
                     "400": {
                         "content": {
@@ -3304,11 +2966,11 @@ const docTemplate = `{
                 ],
                 "summary": "Delete parking photo",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             },
             "patch": {
-                "description": "Updates parking photo metadata such as cover flag or sort order.",
+                "description": "Sets the cover flag or sort order for a parking photo.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -3331,13 +2993,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.UpdateParkingPhoto",
                                         "summary": "request",
-                                        "description": "Parking photo update payload"
+                                        "description": "Photo ID and fields to update"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Parking photo update payload",
+                    "description": "Photo ID and fields to update",
                     "required": true
                 },
                 "responses": {
@@ -3349,7 +3011,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo updated"
+                        "description": "Photo updated"
                     },
                     "400": {
                         "content": {
@@ -3387,13 +3049,13 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Update parking photo",
+                "summary": "Update parking photo metadata",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             },
             "post": {
-                "description": "Uploads a parking photo directly as multipart form data.",
+                "description": "Uploads an image as multipart/form-data and attaches it to the parking listing.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -3419,7 +3081,7 @@ const docTemplate = `{
                             }
                         }
                     },
-                    "description": "Parking photo file",
+                    "description": "Image file (jpg, jpeg, png, webp)",
                     "required": true
                 },
                 "responses": {
@@ -3431,7 +3093,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo added"
+                        "description": "Photo added"
                     },
                     "400": {
                         "content": {
@@ -3453,6 +3115,16 @@ const docTemplate = `{
                         },
                         "description": "Parking not found"
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Photo already exists"
+                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -3469,15 +3141,109 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Add parking photo",
+                "summary": "Upload parking photo (multipart)",
                 "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
+                ]
+            }
+        },
+        "/parkings/{parking_id}/photos/bulk": {
+            "post": {
+                "description": "Uploads multiple photos at once for a parking listing. Files are provided as multipart/form-data under the \"images\" field.",
+                "parameters": [
+                    {
+                        "description": "Parking ID (UUID)",
+                        "in": "path",
+                        "name": "parking_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "title": "images",
+                                "type": "file"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Image files (jpg, jpeg, png, webp) — repeat field for multiple files",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.Response"
+                                }
+                            }
+                        },
+                        "description": "Photos uploaded"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Parking not found"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Photo limit exceeded"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "parkly_access": []
+                    }
+                ],
+                "summary": "Bulk upload parking photos",
+                "tags": [
+                    "Parking Photos"
                 ]
             }
         },
         "/parkings/{parking_id}/photos/confirm": {
             "post": {
-                "description": "Confirms a previously uploaded parking photo and persists it.",
+                "description": "Persists photo metadata after the client has PUT the file to the presigned URL.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -3500,13 +3266,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.ConfirmParkingPhotoUpload",
                                         "summary": "request",
-                                        "description": "Parking photo confirmation payload"
+                                        "description": "Photo ID and content-type"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Parking photo confirmation payload",
+                    "description": "Photo ID and content-type",
                     "required": true
                 },
                 "responses": {
@@ -3518,7 +3284,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo upload confirmed"
+                        "description": "Photo confirmed"
                     },
                     "400": {
                         "content": {
@@ -3558,100 +3324,13 @@ const docTemplate = `{
                 ],
                 "summary": "Confirm parking photo upload",
                 "tags": [
-                    "ParkingPhotos"
-                ]
-            }
-        },
-        "/parkings/{parking_id}/photos/order": {
-            "put": {
-                "description": "Updates the display order of parking photos for a listing.",
-                "parameters": [
-                    {
-                        "description": "Parking ID (UUID)",
-                        "in": "path",
-                        "name": "parking_id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "oneOf": [
-                                    {
-                                        "type": "object"
-                                    },
-                                    {
-                                        "$ref": "#/components/schemas/request.ReorderParkingPhotos",
-                                        "summary": "request",
-                                        "description": "Parking photo reorder payload"
-                                    }
-                                ]
-                            }
-                        }
-                    },
-                    "description": "Parking photo reorder payload",
-                    "required": true
-                },
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Parking photos reordered"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Parking or photo not found"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Reorder parking photos",
-                "tags": [
-                    "ParkingPhotos"
+                    "Parking Photos"
                 ]
             }
         },
         "/parkings/{parking_id}/photos/upload-url": {
             "post": {
-                "description": "Creates a presigned upload URL for a parking photo.",
+                "description": "Returns a presigned S3 PUT URL and the photo ID. Client uploads directly to S3 then calls /confirm.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -3674,13 +3353,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.CreateParkingPhotoUploadURL",
                                         "summary": "request",
-                                        "description": "Parking photo upload URL payload"
+                                        "description": "Content-type of the image"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Parking photo upload URL payload",
+                    "description": "Content-type of the image",
                     "required": true
                 },
                 "responses": {
@@ -3692,7 +3371,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Parking photo upload URL created"
+                        "description": "Upload URL and photo ID returned"
                     },
                     "400": {
                         "content": {
@@ -3730,162 +3409,9 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Create parking photo upload URL",
+                "summary": "Create parking photo presigned upload URL",
                 "tags": [
-                    "ParkingPhotos"
-                ]
-            }
-        },
-        "/payments": {
-            "post": {
-                "description": "Creates a payment intent and returns client-facing payment details.",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "oneOf": [
-                                    {
-                                        "type": "object"
-                                    },
-                                    {
-                                        "$ref": "#/components/schemas/request.CreatePayment",
-                                        "summary": "request",
-                                        "description": "Create payment payload"
-                                    }
-                                ]
-                            }
-                        }
-                    },
-                    "description": "Create payment payload",
-                    "required": true
-                },
-                "responses": {
-                    "201": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Payment created"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Unauthorized"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "User or parking not found"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Create payment",
-                "tags": [
-                    "Payments"
-                ]
-            }
-        },
-        "/payments/{id}": {
-            "get": {
-                "description": "Returns payment details by payment ID.",
-                "parameters": [
-                    {
-                        "description": "Payment ID (UUID)",
-                        "in": "path",
-                        "name": "id",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
-                                }
-                            }
-                        },
-                        "description": "Payment fetched"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Payment not found"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "parkly_access": []
-                    }
-                ],
-                "summary": "Get payment",
-                "tags": [
-                    "Payments"
+                    "Parking Photos"
                 ]
             }
         },
@@ -4382,7 +3908,7 @@ const docTemplate = `{
         },
         "/users/{id}/avatar/confirm": {
             "post": {
-                "description": "Confirms a previously uploaded avatar and links it to the user profile.",
+                "description": "Persists avatar metadata after the client has PUT the file to the presigned S3 URL.",
                 "parameters": [
                     {
                         "description": "User ID (UUID)",
@@ -4405,13 +3931,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.ConfirmAvatarUpload",
                                         "summary": "request",
-                                        "description": "Avatar confirmation payload"
+                                        "description": "Content-type of the uploaded image"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Avatar confirmation payload",
+                    "description": "Content-type of the uploaded image",
                     "required": true
                 },
                 "responses": {
@@ -4445,16 +3971,6 @@ const docTemplate = `{
                         },
                         "description": "Forbidden"
                     },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "User not found"
-                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -4479,7 +3995,7 @@ const docTemplate = `{
         },
         "/users/{id}/avatar/file": {
             "get": {
-                "description": "Streams the stored avatar image file for the specified user.",
+                "description": "Streams the user's avatar image binary directly (no redirect). Useful when a presigned URL is not desired.",
                 "parameters": [
                     {
                         "description": "User ID (UUID)",
@@ -4500,17 +4016,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Avatar file stream"
-                    },
-                    "400": {
-                        "content": {
-                            "application/octet-stream": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
+                        "description": "Image binary"
                     },
                     "403": {
                         "content": {
@@ -4548,7 +4054,7 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Download avatar file",
+                "summary": "Stream avatar file",
                 "tags": [
                     "Users"
                 ]
@@ -4556,7 +4062,7 @@ const docTemplate = `{
         },
         "/users/{id}/avatar/upload-url": {
             "post": {
-                "description": "Creates a presigned upload URL for a user's avatar image.",
+                "description": "Generates a presigned S3 PUT URL. Client uploads directly to S3, then calls /avatar/confirm.",
                 "parameters": [
                     {
                         "description": "User ID (UUID)",
@@ -4579,13 +4085,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.CreateAvatarUploadURL",
                                         "summary": "request",
-                                        "description": "Avatar upload URL payload"
+                                        "description": "Content-type of the image to upload"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Avatar upload URL payload",
+                    "description": "Content-type of the image to upload",
                     "required": true
                 },
                 "responses": {
@@ -4597,7 +4103,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Avatar upload URL created"
+                        "description": "Upload URL created"
                     },
                     "400": {
                         "content": {
@@ -4619,16 +4125,6 @@ const docTemplate = `{
                         },
                         "description": "Forbidden"
                     },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "User not found"
-                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -4645,7 +4141,7 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Create avatar upload URL",
+                "summary": "Create avatar presigned upload URL",
                 "tags": [
                     "Users"
                 ]
@@ -4653,7 +4149,7 @@ const docTemplate = `{
         },
         "/users/{id}/avatar/url": {
             "get": {
-                "description": "Returns a signed download URL for the user's avatar image.",
+                "description": "Returns a presigned S3 GET URL for the user's current avatar.",
                 "parameters": [
                     {
                         "description": "User ID (UUID)",
@@ -4674,17 +4170,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "Avatar download URL created"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
+                        "description": "Download URL returned"
                     },
                     "403": {
                         "content": {
@@ -4722,7 +4208,7 @@ const docTemplate = `{
                         "parkly_access": []
                     }
                 ],
-                "summary": "Get avatar download URL",
+                "summary": "Get avatar presigned download URL",
                 "tags": [
                     "Users"
                 ]
@@ -4817,7 +4303,7 @@ const docTemplate = `{
         },
         "/users/{id}/role": {
             "patch": {
-                "description": "Updates the role for the specified user account.",
+                "description": "Updates the role of the user with the given ID. Allowed values: normal_user, parking_owner.",
                 "parameters": [
                     {
                         "description": "User ID (UUID)",
@@ -4840,13 +4326,13 @@ const docTemplate = `{
                                     {
                                         "$ref": "#/components/schemas/request.UpdateUserRole",
                                         "summary": "request",
-                                        "description": "Update role payload"
+                                        "description": "New role"
                                     }
                                 ]
                             }
                         }
                     },
-                    "description": "Update role payload",
+                    "description": "New role",
                     "required": true
                 },
                 "responses": {
@@ -4858,7 +4344,7 @@ const docTemplate = `{
                                 }
                             }
                         },
-                        "description": "User role updated"
+                        "description": "Role updated"
                     },
                     "400": {
                         "content": {
@@ -4899,67 +4385,6 @@ const docTemplate = `{
                 "summary": "Update user role",
                 "tags": [
                     "Users"
-                ]
-            }
-        },
-        "/webhooks/stripe": {
-            "post": {
-                "description": "Processes incoming Stripe webhook events.",
-                "parameters": [
-                    {
-                        "description": "Stripe webhook signature",
-                        "in": "header",
-                        "name": "Stripe-Signature",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        },
-                        "description": "Webhook processed"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Bad request"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/response.APIErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "summary": "Handle Stripe webhook",
-                "tags": [
-                    "Payments"
                 ]
             }
         }

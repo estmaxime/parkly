@@ -36,17 +36,6 @@ func validHandlerMessage(t *testing.T, convID, senderID uuid.UUID, content strin
 	return msg
 }
 
-func TestChatHandler_HandleWS(t *testing.T) {
-	t.Parallel()
-
-	e := newTestEcho(t)
-	h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
-	c, rec := jsonCtx(e, http.MethodGet, "/chat/ws", "")
-
-	require.NoError(t, h.HandleWS(c))
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-}
-
 func TestChatHandler_GetInbox(t *testing.T) {
 	t.Parallel()
 

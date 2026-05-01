@@ -2,18 +2,25 @@ package app
 
 import (
 	"context"
+	swaggerdocs "github.com/PureTeamLead/parkly/docs/swagger"
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
 	postgresrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
+	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
+	http_server "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/closer"
+	"github.com/PureTeamLead/parkly/pkg/logger"
+	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/PureTeamLead/parkly/pkg/validation"
 	"go.uber.org/zap"
 	"os"
 )
-
-// TODO: complete and inject into app.go
 
 type diContainer struct {
 	// config
@@ -22,9 +29,12 @@ type diContainer struct {
 	// log
 	l *zap.Logger
 
-	db    *postgres.DB
-	cache *redis.RedisClient
-	//eventBus events.EventBus
+	db     *postgres.DB
+	cache  *redis.RedisClient
+	s3     *s3.S3Client
+	stripe *stripe.Client
+	v      *validation.Validation
+	local  *local.StorageClient
 
 	// Repositories
 	oauthRepo        *postgresrepo.OAuthProviderRepository
@@ -33,8 +43,19 @@ type diContainer struct {
 	parkingRepo      *postgresrepo.ParkingRepository
 	parkingPhotoRepo *postgresrepo.ParkingPhotoRepo
 	reviewRepo       *postgresrepo.ReviewRepository
+	messageRepo      *postgresrepo.MessageRepository
+	conversationRepo *postgresrepo.ConversationRepository
 	bookingRepo      *postgresrepo.BookingRepository
 	paymentRepo      *postgresrepo.PaymentRepository
+
+	// Redis Repositories
+	userCache         *redisrepo.UserRepository
+	parkingCache      *redisrepo.ParkingRepository
+	parkingPhotoCache *redisrepo.ParkingPhotoRepository
+	bookingCache      *redisrepo.BookingRepository
+	conversationCache *redisrepo.ConversationRepository
+	messageCache      *redisrepo.MessageRepository
+	reviewCache       *redisrepo.ReviewRepository
 
 	// Services
 	userService         *application.UserService
@@ -43,19 +64,44 @@ type diContainer struct {
 	bookingService      *application.BookingService
 	paymentService      *application.PaymentService
 	reviewService       *application.ReviewService
+	messageService      *application.MessageService
+	convService         *application.ConversationService
 
 	// API
-	userHandler    *handler.UserHandler
-	parkingHandler *handler.ParkingHandler
-	bookingHandler *handler.BookingHandler
-	//paymentHandler handler.PaymentHandler
+	userHandler         *handler.UserHandler
+	parkingHandler      *handler.ParkingHandler
+	bookingHandler      *handler.BookingHandler
+	paymentHandler      *handler.PaymentHandler
 	reviewHandler       *handler.ReviewHandler
 	parkingPhotoHandler *handler.ParkingPhotoHandler
 	oauthHandler        *handler.OAuthHandler
+	chatHandler         *handler.ChatHandler
+	fileHandler         *handler.FileHandler
+
+	// Servers
+	httpServer *http_server.Server
+	wsServer   *ws.Server
 }
 
-func newDIContainer(cfg *config.Config, l *zap.Logger) *diContainer {
+func newDIContainer(cfg *config.Config) *diContainer {
+	l := logger.InitLogger()
 	return &diContainer{cfg: cfg, l: l}
+}
+
+func (d *diContainer) Config() *config.Config {
+	return d.cfg
+}
+
+func (d *diContainer) Logger() *zap.Logger {
+	if d.l == nil {
+		d.l = logger.InitLogger()
+	}
+
+	closer.Add("Logger", func(_ context.Context) error {
+		return d.l.Sync()
+	})
+
+	return d.l
 }
 
 func (d *diContainer) DB(ctx context.Context) *postgres.DB {
@@ -95,6 +141,111 @@ func (d *diContainer) Cache() *redis.RedisClient {
 	return d.cache
 }
 
+func (d *diContainer) S3() *s3.S3Client {
+	if d.s3 == nil {
+		s3Client, err := s3.NewClient(context.Background(), &d.cfg.S3)
+		if err != nil {
+			d.l.Error("failed to initialize s3 client", zap.Error(err))
+			os.Exit(1)
+		}
+
+		d.s3 = s3Client
+	}
+
+	return d.s3
+}
+
+func (d *diContainer) LocalStorage() *local.StorageClient {
+	if d.local == nil {
+		localClient, err := local.NewClient(&d.cfg.LocalStorage)
+		if err != nil {
+			d.l.Error("failed to initialize local storage client", zap.Error(err))
+			os.Exit(1)
+		}
+
+		d.local = localClient
+	}
+
+	return d.local
+}
+
+func (d *diContainer) Stripe() *stripe.Client {
+	if d.stripe == nil {
+		d.stripe = stripe.NewClient(context.Background(), &d.cfg.Stripe)
+	}
+
+	return d.stripe
+}
+
+func (d *diContainer) Validator() *validation.Validation {
+	if d.v == nil {
+		v, err := validation.NewValidator()
+		if err != nil {
+			d.l.Error("failed to initialize validator", zap.Error(err))
+			os.Exit(1)
+		}
+		d.v = v
+	}
+
+	return d.v
+}
+
+func (d *diContainer) UserCache() *redisrepo.UserRepository {
+	if d.userCache == nil {
+		d.userCache = redisrepo.NewUserRepository(d.Cache())
+	}
+
+	return d.userCache
+}
+
+func (d *diContainer) ParkingCache() *redisrepo.ParkingRepository {
+	if d.parkingCache == nil {
+		d.parkingCache = redisrepo.NewParkingRepository(d.Cache())
+	}
+
+	return d.parkingCache
+}
+
+func (d *diContainer) ParkingPhotoCache() *redisrepo.ParkingPhotoRepository {
+	if d.parkingPhotoCache == nil {
+		d.parkingPhotoCache = redisrepo.NewParkingPhotoRepository(d.Cache())
+	}
+
+	return d.parkingPhotoCache
+}
+
+func (d *diContainer) ReviewCache() *redisrepo.ReviewRepository {
+	if d.reviewCache == nil {
+		d.reviewCache = redisrepo.NewReviewRepository(d.Cache())
+	}
+
+	return d.reviewCache
+}
+
+func (d *diContainer) BookingCache() *redisrepo.BookingRepository {
+	if d.bookingCache == nil {
+		d.bookingCache = redisrepo.NewBookingRepository(d.Cache())
+	}
+
+	return d.bookingCache
+}
+
+func (d *diContainer) ConversationCache() *redisrepo.ConversationRepository {
+	if d.conversationCache == nil {
+		d.conversationCache = redisrepo.NewConversationRepository(d.Cache())
+	}
+
+	return d.conversationCache
+}
+
+func (d *diContainer) MessageCache() *redisrepo.MessageRepository {
+	if d.messageCache == nil {
+		d.messageCache = redisrepo.NewMessageRepository(d.Cache())
+	}
+
+	return d.messageCache
+}
+
 func (d *diContainer) UserRepo(ctx context.Context) *postgresrepo.UserRepository {
 	if d.userRepo == nil {
 		d.userRepo = postgresrepo.NewUserRepository(d.DB(ctx))
@@ -119,6 +270,22 @@ func (d *diContainer) ParkingPhotoRepo(ctx context.Context) *postgresrepo.Parkin
 	return d.parkingPhotoRepo
 }
 
+func (d *diContainer) ConversationRepo(ctx context.Context) *postgresrepo.ConversationRepository {
+	if d.conversationRepo == nil {
+		d.conversationRepo = postgresrepo.NewConversationRepository(d.DB(ctx))
+	}
+
+	return d.conversationRepo
+}
+
+func (d *diContainer) MessageRepo(ctx context.Context) *postgresrepo.MessageRepository {
+	if d.messageRepo == nil {
+		d.messageRepo = postgresrepo.NewMessageRepository(d.DB(ctx))
+	}
+
+	return d.messageRepo
+}
+
 func (d *diContainer) ReviewRepo(ctx context.Context) *postgresrepo.ReviewRepository {
 	if d.reviewRepo == nil {
 		d.reviewRepo = postgresrepo.NewReviewRepository(d.DB(ctx))
@@ -135,54 +302,278 @@ func (d *diContainer) BookingRepo(ctx context.Context) *postgresrepo.BookingRepo
 	return d.bookingRepo
 }
 
-//func (d *diContainer) SessionRepo() repository.SessionRepo {
-//	if d.sessionRepo == nil {
-//		d.sessionRepo = repository.NewSessionRepo(d.DB(), d.Cache())
-//	}
-//
-//	return d.sessionRepo
-//}
-//
-//func (d *diContainer) NotificationRepo() repository.NotificationRepo {
-//	if d.notificationRepo == nil {
-//		d.notificationRepo = repository.NewNotificationRepo(d.DB())
-//	}
-//
-//	return d.notificationRepo
-//}
-//
-//func (d *diContainer) AuthService() service.AuthService {
-//	if d.authService == nil {
-//		d.authService = service.NewAuthService(d.UserRepo(), d.SessionRepo(), d.Cache(), d.EventBus())
-//	}
-//
-//	return d.authService
-//}
-//
-//func (d *diContainer) UserService() service.UserService {
-//	if d.userService == nil {
-//		d.userService = service.NewUserService(d.UserRepo(), d.AuthService(), d.EventBus())
-//	}
-//
-//	return d.userService
-//}
-//
-//func (d *diContainer) NotificationService() service.NotificationService {
-//	if d.notificationService == nil {
-//		d.notificationService = service.NewNotificationService(d.NotificationRepo(), d.UserService(), d.EventBus())
-//	}
-//
-//	return d.notificationService
-//}
-//
-//func (d *diContainer) Handler() api.Handler {
-//	if d.handler == nil {
-//		d.handler = api.NewHandler(
-//			d.UserService(),
-//			d.AuthService(),
-//			d.NotificationService(),
-//		)
-//	}
-//
-//	return d.handler
-//}
+func (d *diContainer) PaymentRepo(ctx context.Context) *postgresrepo.PaymentRepository {
+	if d.paymentRepo == nil {
+		d.paymentRepo = postgresrepo.NewPaymentRepository(d.DB(ctx))
+	}
+
+	return d.paymentRepo
+}
+
+func (d *diContainer) OAuthRepo(ctx context.Context) *postgresrepo.OAuthProviderRepository {
+	if d.oauthRepo == nil {
+		d.oauthRepo = postgresrepo.NewOAuthProviderRepository(d.DB(ctx))
+	}
+
+	return d.oauthRepo
+}
+
+func (d *diContainer) SessionRepo(ctx context.Context) *postgresrepo.RefreshTokenRepository {
+	if d.sessionRepo == nil {
+		d.sessionRepo = postgresrepo.NewRefreshTokenRepository(d.DB(ctx))
+	}
+
+	return d.sessionRepo
+}
+
+func (d *diContainer) UserService(ctx context.Context) *application.UserService {
+	if d.userService == nil {
+		d.userService = application.NewUserService(
+			d.UserRepo(ctx),
+			d.SessionRepo(ctx),
+			d.OAuthRepo(ctx),
+			d.UserCache(),
+			d.S3(),
+			d.cfg.SigningKey,
+			d.cfg.AccessTokenDuration,
+			d.cfg.RefreshTokenDuration,
+		)
+	}
+
+	return d.userService
+}
+
+func (d *diContainer) ParkingService(ctx context.Context) *application.ParkingService {
+	if d.parkingService == nil {
+		d.parkingService = application.NewParkingService(
+			d.ParkingRepo(ctx),
+			d.ParkingCache(),
+			d.BookingRepo(ctx),
+		)
+	}
+
+	return d.parkingService
+}
+
+func (d *diContainer) ParkingPhotoService(ctx context.Context) *application.ParkingPhotoService {
+	if d.parkingPhotoService == nil {
+		d.parkingPhotoService = application.NewParkingPhotoService(
+			d.ParkingPhotoRepo(ctx),
+			d.ParkingPhotoCache(),
+			d.S3(),
+		)
+	}
+
+	return d.parkingPhotoService
+}
+
+func (d *diContainer) ReviewService(ctx context.Context) *application.ReviewService {
+	if d.reviewService == nil {
+		d.reviewService = application.NewReviewService(
+			d.ReviewRepo(ctx),
+			d.ReviewCache(),
+			d.ParkingCache(),
+		)
+	}
+
+	return d.reviewService
+}
+
+func (d *diContainer) BookingService(ctx context.Context) *application.BookingService {
+	if d.bookingService == nil {
+		d.bookingService = application.NewBookingService(
+			d.BookingRepo(ctx),
+			d.BookingCache(),
+			d.ParkingCache(),
+		)
+	}
+
+	return d.bookingService
+}
+
+func (d *diContainer) PaymentService(ctx context.Context) *application.PaymentService {
+	if d.paymentService == nil {
+		d.paymentService = application.NewPaymentService(
+			d.Stripe(),
+			d.UserRepo(ctx),
+			d.PaymentRepo(ctx),
+		)
+	}
+
+	return d.paymentService
+}
+
+func (d *diContainer) ConversationService(ctx context.Context) *application.ConversationService {
+	if d.convService == nil {
+		d.convService = application.NewConversationService(
+			d.ConversationRepo(ctx),
+			d.ConversationCache(),
+			d.UserRepo(ctx),
+		)
+	}
+
+	return d.convService
+}
+
+func (d *diContainer) MessageService(ctx context.Context) *application.MessageService {
+	if d.messageService == nil {
+		d.messageService = application.NewMessageService(
+			d.MessageRepo(ctx),
+			d.MessageCache(),
+			d.ConversationService(ctx),
+		)
+	}
+
+	return d.messageService
+}
+
+func (d *diContainer) UserHandler(ctx context.Context) *handler.UserHandler {
+	if d.userHandler == nil {
+		d.userHandler = handler.NewUserHandler(
+			d.UserService(ctx),
+			d.Logger(),
+		)
+
+		// Registration of admin user on startup
+		if err := registerAdmin(d.UserService(ctx), d.UserRepo(ctx), d.cfg, d.l); err != nil {
+			d.l.Fatal("failed to register admin user", zap.Error(err))
+		}
+	}
+
+	return d.userHandler
+}
+
+func (d *diContainer) ParkingHandler(ctx context.Context) *handler.ParkingHandler {
+	if d.parkingHandler == nil {
+		d.parkingHandler = handler.NewParkingHandler(
+			d.ParkingService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.parkingHandler
+}
+
+func (d *diContainer) BookingHandler(ctx context.Context) *handler.BookingHandler {
+	if d.bookingHandler == nil {
+		d.bookingHandler = handler.NewBookingHandler(
+			d.BookingService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.bookingHandler
+}
+
+func (d *diContainer) PaymentHandler(ctx context.Context) *handler.PaymentHandler {
+	if d.paymentHandler == nil {
+		d.paymentHandler = handler.NewPaymentHandler(
+			d.PaymentService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.paymentHandler
+}
+
+func (d *diContainer) ReviewHandler(ctx context.Context) *handler.ReviewHandler {
+	if d.reviewHandler == nil {
+		d.reviewHandler = handler.NewReviewHandler(
+			d.ReviewService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.reviewHandler
+}
+
+func (d *diContainer) ParkingPhotoHandler(ctx context.Context) *handler.ParkingPhotoHandler {
+	if d.parkingPhotoHandler == nil {
+		d.parkingPhotoHandler = handler.NewParkingPhotoHandler(
+			d.ParkingPhotoService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.parkingPhotoHandler
+}
+
+func (d *diContainer) OAuthHandler(ctx context.Context) *handler.OAuthHandler {
+	if d.oauthHandler == nil && d.cfg.GoogleOAuth.ClientID != "" {
+		d.oauthHandler = handler.NewOAuthHandler(
+			d.UserService(ctx),
+			d.Logger(),
+			&d.cfg.GoogleOAuth,
+		)
+	}
+
+	return d.oauthHandler
+}
+
+func (d *diContainer) ChatHandler(ctx context.Context) *handler.ChatHandler {
+	if d.chatHandler == nil {
+		d.chatHandler = handler.NewChatHandler(
+			d.ConversationService(ctx),
+			d.MessageService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.chatHandler
+}
+
+func (d *diContainer) FileHandler() *handler.FileHandler {
+	if d.fileHandler == nil {
+		d.fileHandler = handler.NewFileHandler(
+			d.LocalStorage(),
+			d.Logger(),
+			d.cfg.LocalStorage.MaxFileSizeMB,
+		)
+	}
+
+	return d.fileHandler
+}
+
+func (d *diContainer) WSServer() *ws.Server {
+	if d.wsServer == nil {
+		d.wsServer = ws.NewServer(d.l, []byte(d.cfg.SigningKey), d.MessageService(context.Background()), d.ConversationService(context.Background()))
+	}
+
+	return d.wsServer
+}
+
+func (d *diContainer) HealthHandler(_ context.Context) *handler.HealthHandler {
+	healthHandler, err := handler.NewHealthHandler(d.l, d.cfg, d.S3(), d.Stripe())
+	if err != nil {
+		d.l.Error("failed to initialize health handler", zap.Error(err))
+		os.Exit(1)
+	}
+	return healthHandler
+}
+
+func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
+	if d.httpServer == nil {
+		router := http_server.NewRouter(
+			d.UserHandler(ctx),
+			d.OAuthHandler(ctx),
+			d.ParkingHandler(ctx),
+			d.ParkingPhotoHandler(ctx),
+			d.ReviewHandler(ctx),
+			d.BookingHandler(ctx),
+			d.ChatHandler(ctx),
+			d.WSServer(),
+			d.PaymentHandler(ctx),
+			d.FileHandler(),
+			d.HealthHandler(ctx),
+			d.Validator(),
+			[]byte(d.cfg.SigningKey),
+			d.cfg.Swagger.Enabled,
+			swaggerdocs.SwaggerInfo.ReadDoc,
+			d.l,
+			d.cfg.HTTP.CORS,
+		)
+		d.httpServer = http_server.NewServer(&d.cfg.HTTP, router, d.l, &d.cfg.TLSManager)
+	}
+
+	return d.httpServer
+}

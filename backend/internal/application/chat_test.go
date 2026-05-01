@@ -38,7 +38,7 @@ func validMessageAggregate(t *testing.T, convID, senderID uuid.UUID, content str
 }
 
 func newConversationService(repo *mocks.FakeConversationRepo, cache *mocks.FakeConversationCache) *application.ConversationService {
-	return application.NewConversationService(repo, cache)
+	return application.NewConversationService(repo, cache, &mocks.FakeConversationUserRepo{})
 }
 
 func newMessageService(repo *mocks.FakeMessageRepo, cache *mocks.FakeMessageCache, convs *mocks.FakeConversationAccessor) *application.MessageService {
@@ -478,49 +478,54 @@ func TestMessageService_GetMessages(t *testing.T) {
 	})
 }
 
-func TestMessageService_MarkConversationRead(t *testing.T) {
+func TestMessageService_MarkRead(t *testing.T) {
 	t.Parallel()
 
 	convID := uuid.New()
+	msgID := uuid.New()
 	readerID := uuid.New()
 	repoCalled := false
-	invalidateCalled := false
-	resetCalled := false
+	cacheUpdated := false
+	decrCalled := false
 
-	convs := &mocks.FakeConversationAccessor{
-		GetConversationFn: func(_ context.Context, gotConvID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-			assert.Equal(t, convID, gotConvID)
-			assert.Equal(t, readerID, requesterID)
-			return validConversationAggregate(readerID, uuid.New()), nil
-		},
-	}
+	msg := validMessageAggregate(t, convID, uuid.New(), "hello")
+	msg.ID = entity.MessageID(msgID)
+
 	repo := &mocks.FakeMessageRepo{
-		MarkReadByConversationFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) error {
+		GetByIDFn: func(_ context.Context, gotMsgID uuid.UUID) (*aggregate.Message, error) {
+			assert.Equal(t, msgID, gotMsgID)
+			return msg, nil
+		},
+		MarkReadFn: func(_ context.Context, gotMsgID, gotReaderID uuid.UUID) error {
 			repoCalled = true
-			assert.Equal(t, convID, gotConvID)
+			assert.Equal(t, msgID, gotMsgID)
 			assert.Equal(t, readerID, gotReaderID)
 			return nil
 		},
 	}
 	cache := &mocks.FakeMessageCache{
-		InvalidateConversationMessagesFn: func(_ context.Context, gotConvID uuid.UUID) error {
-			invalidateCalled = true
-			assert.Equal(t, convID, gotConvID)
+		GetMessageFn: func(_ context.Context, gotMsgID uuid.UUID) (*aggregate.Message, error) {
+			assert.Equal(t, msgID, gotMsgID)
+			return msg, nil
+		},
+		UpdateMessageFn: func(_ context.Context, gotMsg *aggregate.Message) error {
+			cacheUpdated = true
+			assert.Equal(t, entity.MessageStatusRead, gotMsg.Status)
 			return nil
 		},
-		ResetUnreadFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) error {
-			resetCalled = true
+		DecrUnreadFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) error {
+			decrCalled = true
 			assert.Equal(t, convID, gotConvID)
 			assert.Equal(t, readerID, gotReaderID)
 			return nil
 		},
 	}
 
-	err := newMessageService(repo, cache, convs).MarkConversationRead(context.Background(), convID, readerID)
+	err := newMessageService(repo, cache, &mocks.FakeConversationAccessor{}).MarkRead(context.Background(), msgID, readerID)
 	require.NoError(t, err)
 	assert.True(t, repoCalled)
-	assert.True(t, invalidateCalled)
-	assert.True(t, resetCalled)
+	assert.True(t, cacheUpdated)
+	assert.True(t, decrCalled)
 }
 
 func TestMessageService_EditMessage(t *testing.T) {

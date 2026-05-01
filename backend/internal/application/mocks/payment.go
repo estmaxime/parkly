@@ -13,6 +13,7 @@ type FakePaymentGateway struct {
 	CreateCustomerFn      func(ctx context.Context, email, userID string) (string, error)
 	CreatePaymentIntentFn func(ctx context.Context, customerID string, amountCents int64, currency string) (*pkgpayment.CreatePaymentResult, error)
 	ParseWebhookEventFn   func(payload []byte, signature string) (*pkgpayment.WebhookEvent, error)
+	TestConnectionFn      func(ctx context.Context) error
 }
 
 func (f *FakePaymentGateway) CreateCustomer(ctx context.Context, email, userID string) (string, error) {
@@ -34,6 +35,13 @@ func (f *FakePaymentGateway) ParseWebhookEvent(payload []byte, signature string)
 		return f.ParseWebhookEventFn(payload, signature)
 	}
 	return nil, nil
+}
+
+func (f *FakePaymentGateway) TestConnection(ctx context.Context) error {
+	if f.TestConnectionFn != nil {
+		return f.TestConnectionFn(ctx)
+	}
+	return nil
 }
 
 type FakeUserPaymentRepo struct {

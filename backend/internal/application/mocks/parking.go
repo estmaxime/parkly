@@ -3,6 +3,7 @@ package mocks
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -12,13 +13,15 @@ import (
 var errCacheMiss = fmt.Errorf("cache miss")
 
 type FakeParkingRepo struct {
-	CreateParkingFn        func(ctx context.Context, p *aggregate.Parking) error
-	GetParkingByIDFn       func(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
-	ListExploreParkingFn   func(ctx context.Context, filter *dto.ExploreParkingFilter, limit, offset uint64) ([]*dto.ExploreParking, error)
-	ListParkingFn          func(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.Parking, error)
-	UpdateParkingFn        func(ctx context.Context, p *aggregate.Parking) error
-	DeleteParkingByOwnerFn func(ctx context.Context, ownerID uuid.UUID) error
-	DeleteParkingFn        func(ctx context.Context, id uuid.UUID) error
+	CreateParkingFn              func(ctx context.Context, p *aggregate.Parking) error
+	GetParkingByIDFn             func(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
+	ListExploreParkingFn         func(ctx context.Context, filter *dto.ExploreParkingFilter, limit, offset uint64) ([]*dto.ExploreParking, error)
+	ListParkingFn                func(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.Parking, error)
+	CountParkingsFn              func(ctx context.Context) (int64, error)
+	UpdateParkingFn              func(ctx context.Context, p *aggregate.Parking) error
+	DeleteParkingByOwnerFn       func(ctx context.Context, ownerID uuid.UUID) error
+	DeleteParkingFn              func(ctx context.Context, id uuid.UUID) error
+	GetBookedParkingIDsInRangeFn func(ctx context.Context, start, end time.Time) ([]uuid.UUID, error)
 }
 
 func (f *FakeParkingRepo) CreateParking(ctx context.Context, p *aggregate.Parking) error {
@@ -49,6 +52,13 @@ func (f *FakeParkingRepo) ListParking(ctx context.Context, ownerID uuid.UUID, li
 	return nil, nil
 }
 
+func (f *FakeParkingRepo) CountParkings(ctx context.Context) (int64, error) {
+	if f.CountParkingsFn != nil {
+		return f.CountParkingsFn(ctx)
+	}
+	return 0, nil
+}
+
 func (f *FakeParkingRepo) UpdateParking(ctx context.Context, p *aggregate.Parking) error {
 	if f.UpdateParkingFn != nil {
 		return f.UpdateParkingFn(ctx, p)
@@ -68,6 +78,13 @@ func (f *FakeParkingRepo) DeleteParking(ctx context.Context, id uuid.UUID) error
 		return f.DeleteParkingFn(ctx, id)
 	}
 	return nil
+}
+
+func (f *FakeParkingRepo) GetBookedParkingIDsInRange(ctx context.Context, start, end time.Time) ([]uuid.UUID, error) {
+	if f.GetBookedParkingIDsInRangeFn != nil {
+		return f.GetBookedParkingIDsInRangeFn(ctx, start, end)
+	}
+	return nil, nil
 }
 
 type FakeParkingCache struct {

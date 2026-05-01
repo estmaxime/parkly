@@ -228,6 +228,7 @@ func TestUserHandler_DeleteUserAccount(t *testing.T) {
 		c, rec := jsonCtx(e, http.MethodDelete, "/users/"+userID.String(), "")
 		c.SetParamNames("id")
 		c.SetParamValues(userID.String())
+		withAuth(c, userID, "normal_user")
 
 		require.NoError(t, h.DeleteUserAccount(c))
 		assert.Equal(t, http.StatusOK, rec.Code)
@@ -241,7 +242,7 @@ func TestUserHandler_GetAllUsers(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		h := handler.NewUserHandler(&mocks.FakeUserService{}, zap.NewNop())
-		c, rec := jsonCtx(e, http.MethodGet, "/admin/users", `{}`)
+		c, rec := jsonCtx(e, http.MethodGet, "/admin/users?role=invalid", "")
 
 		require.NoError(t, h.GetAllUsers(c))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)

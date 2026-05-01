@@ -17,7 +17,7 @@ type MessageRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Message, error)
 	GetByConversationID(ctx context.Context, convID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
 	MarkDelivered(ctx context.Context, id uuid.UUID) error
-	MarkReadByConversation(ctx context.Context, convID, readerID uuid.UUID) error
+	MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error
 	Edit(ctx context.Context, id uuid.UUID, content string) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	GetUnreadCount(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
@@ -31,7 +31,7 @@ type MessageCache interface {
 	RemoveMessage(ctx context.Context, msgID, convID uuid.UUID) error
 	InvalidateConversationMessages(ctx context.Context, convID uuid.UUID) error
 	IncrUnread(ctx context.Context, convID, readerID uuid.UUID) error
-	ResetUnread(ctx context.Context, convID, readerID uuid.UUID) error
+	DecrUnread(ctx context.Context, convID, readerID uuid.UUID) error
 	GetUnreadCount(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
 }
 
@@ -105,20 +105,30 @@ func (s *MessageService) GetMessages(ctx context.Context, convID, requesterID uu
 	return msgs, nil
 }
 
-// MarkConversationRead marks all messages in the conversation that the reader
-// did not send as 'read', then resets the reader's unread counter.
-func (s *MessageService) MarkConversationRead(ctx context.Context, convID, readerID uuid.UUID) error {
-	if _, err := s.convs.GetConversation(ctx, convID, readerID); err != nil {
+// MarkRead transitions a single message to 'read' status.
+// Returns ErrMessageNotFound if the message does not exist, is already read,
+// or if readerID is the original sender (you cannot read your own message).
+func (s *MessageService) MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error {
+	// Fetch the message to obtain its convID for cache operations.
+	msg, err := s.getMessage(ctx, msgID)
+	if err != nil {
 		return err
 	}
 
-	if err := s.repo.MarkReadByConversation(ctx, convID, readerID); err != nil {
-		return errs.ErrInternal("failed to mark messages as read", err)
+	if err = s.repo.MarkRead(ctx, msgID, readerID); err != nil {
+		if errors.Is(err, repoerrs.ErrMessageNotFound) {
+			return errs.ErrMessageNotFound("message not found, already read, or you are the sender")
+		}
+		return errs.ErrInternal("failed to mark message as read", err)
 	}
 
-	// All cached message objects now have stale status fields — evict the set.
-	_ = s.cache.InvalidateConversationMessages(ctx, convID)
-	_ = s.cache.ResetUnread(ctx, convID, readerID)
+	// Update the cached message object so subsequent reads see the correct status.
+	msg.Status = entity.MessageStatusRead
+	_ = s.cache.UpdateMessage(ctx, msg)
+
+	// Decrement the reader's unread counter for this conversation.
+	_ = s.cache.DecrUnread(ctx, msg.ConversationID.UUID(), readerID)
+
 	return nil
 }
 
@@ -172,13 +182,9 @@ func (s *MessageService) DeleteMessage(ctx context.Context, msgID, senderID uuid
 }
 
 // MarkDelivered transitions a single message from 'sent' to 'delivered'.
-// Typically called when the recipient's device acknowledges receipt.
 func (s *MessageService) MarkDelivered(ctx context.Context, msgID uuid.UUID) error {
 	if err := s.repo.MarkDelivered(ctx, msgID); err != nil {
-		if errors.Is(err, repoerrs.ErrMessageNotFound) {
-			return errs.ErrMessageNotFound("message not found or already past 'sent' status")
-		}
-		return errs.ErrInternal("failed to mark message as delivered", err)
+		return errs.MapRepoError(err)
 	}
 
 	// Refresh the cached message object if present.
@@ -212,6 +218,15 @@ func (s *MessageService) GetUnreadCount(ctx context.Context, convID, readerID uu
 		return 0, errs.ErrInternal("failed to fetch unread count", err)
 	}
 	return count, nil
+}
+
+func (s *MessageService) GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error) {
+	msg, err := s.getMessage(ctx, msgID)
+	if err != nil {
+		return nil, err
+	}
+
+	return msg, nil
 }
 
 // getMessage is an internal helper: tries cache first, falls back to DB.

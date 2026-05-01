@@ -9,16 +9,17 @@ import (
 )
 
 type FakeParkingService struct {
-	CreateListingFn    func(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error)
-	ExploreListFn      func(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error)
-	ListSpotsFn        func(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error)
-	ListSpotsDetailsFn func(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.Parking, error)
-	GetSpotFn          func(ctx context.Context, parkingID uuid.UUID) (*dto.Parking, error)
+	CreateListingFn     func(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error)
+	ExploreListFn       func(ctx context.Context, f *dto.ExploreParkingFilter, limit uint64, offset uint64) ([]*dto.ExploreParking, error)
+	ListSpotsFn         func(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.ExploreParking, error)
+	ListSpotsDetailsFn  func(ctx context.Context, ownerID uuid.UUID, limit, offset uint64) ([]*dto.Parking, error)
+	CountParkingsFn     func(ctx context.Context) (int64, error)
+	GetSpotFn           func(ctx context.Context, parkingID uuid.UUID) (*dto.Parking, error)
 	UpdateSpotDetailsFn func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdateDetailsInput) error
-	UpdateLocationFn   func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.LocationInput) error
-	UpdatePricingFn    func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdatePricingInput) error
-	UpdateRulesFn      func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdateRulesInput) error
-	DeleteParkingFn    func(ctx context.Context, ownerID, parkingID uuid.UUID, role string) error
+	UpdateLocationFn    func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.LocationInput) error
+	UpdatePricingFn     func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdatePricingInput) error
+	UpdateRulesFn       func(ctx context.Context, ownerID, parkingID uuid.UUID, role string, in dto.UpdateRulesInput) error
+	DeleteParkingFn     func(ctx context.Context, ownerID, parkingID uuid.UUID, role string) error
 }
 
 func (f *FakeParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, in dto.CreateListingInput) (*aggregate.Parking, error) {
@@ -47,6 +48,13 @@ func (f *FakeParkingService) ListSpotsDetails(ctx context.Context, ownerID uuid.
 		return f.ListSpotsDetailsFn(ctx, ownerID, limit, offset)
 	}
 	return nil, nil
+}
+
+func (f *FakeParkingService) CountParkings(ctx context.Context) (int64, error) {
+	if f.CountParkingsFn != nil {
+		return f.CountParkingsFn(ctx)
+	}
+	return 0, nil
 }
 
 func (f *FakeParkingService) GetSpot(ctx context.Context, parkingID uuid.UUID) (*dto.Parking, error) {

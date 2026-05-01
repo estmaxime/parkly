@@ -14,6 +14,7 @@ type FakeUserRepo struct {
 	CreateFn         func(ctx context.Context, user *entity.User) (uuid.UUID, error)
 	GetByIDFn        func(ctx context.Context, userID entity.UserID) (*entity.User, error)
 	GetAllFn         func(ctx context.Context, filter *dto.UserFilter, limit, offset uint64) ([]*entity.User, error)
+	CountFn          func(ctx context.Context) (int64, error)
 	UpdateNameFn     func(ctx context.Context, userID entity.UserID, firstName, lastName string) error
 	UpdateAvatarFn   func(ctx context.Context, userID entity.UserID, photo *entity.Photo) error
 	GetAvatarPhotoFn func(ctx context.Context, userID entity.UserID) (*entity.Photo, error)
@@ -43,6 +44,13 @@ func (f *FakeUserRepo) GetAll(ctx context.Context, filter *dto.UserFilter, limit
 		return f.GetAllFn(ctx, filter, limit, offset)
 	}
 	return nil, nil
+}
+
+func (f *FakeUserRepo) Count(ctx context.Context) (int64, error) {
+	if f.CountFn != nil {
+		return f.CountFn(ctx)
+	}
+	return 0, nil
 }
 
 func (f *FakeUserRepo) UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error {

@@ -20,8 +20,8 @@ type BookingRepository struct {
 	ttl time.Duration
 }
 
-func NewBookingRepository(rds *pkgredis.RedisClient, ttl time.Duration) *BookingRepository {
-	return &BookingRepository{rds: rds, ttl: ttl}
+func NewBookingRepository(rds *pkgredis.RedisClient) *BookingRepository {
+	return &BookingRepository{rds: rds, ttl: bookingTTL}
 }
 
 func (r *BookingRepository) SetBooking(ctx context.Context, booking *aggregate.Booking) error {

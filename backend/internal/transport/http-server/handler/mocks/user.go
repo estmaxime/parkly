@@ -17,6 +17,7 @@ type FakeUserService struct {
 	DeleteUserFn             func(ctx context.Context, id uuid.UUID) error
 	GetUserByIDFn            func(ctx context.Context, id uuid.UUID) (*appdto.User, error)
 	GetUsersFn               func(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
+	CountUsersFn             func(ctx context.Context) (int64, error)
 	UpdateNameFn             func(ctx context.Context, id uuid.UUID, firstname, lastname string) error
 	UploadWithFileFn         func(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error
 	UploadURLFn              func(ctx context.Context, id uuid.UUID, contentType string) (string, error)
@@ -80,6 +81,13 @@ func (f *FakeUserService) GetUsers(ctx context.Context, filter *appdto.UserFilte
 		return f.GetUsersFn(ctx, filter, limit, offset)
 	}
 	return nil, nil
+}
+
+func (f *FakeUserService) CountUsers(ctx context.Context) (int64, error) {
+	if f.CountUsersFn != nil {
+		return f.CountUsersFn(ctx)
+	}
+	return 0, nil
 }
 
 func (f *FakeUserService) UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error {

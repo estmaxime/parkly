@@ -1,0 +1,966 @@
+{
+  "info": {
+    "_postman_id": "parkly-api-collection",
+    "name": "Parkly API",
+    "description": "Parkly parking marketplace backend API collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refresh_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "00000000-0000-0000-0000-000000000001",
+      "type": "string"
+    },
+    {
+      "key": "parking_id",
+      "value": "00000000-0000-0000-0000-000000000002",
+      "type": "string"
+    },
+    {
+      "key": "photo_id",
+      "value": "00000000-0000-0000-0000-000000000003",
+      "type": "string"
+    },
+    {
+      "key": "review_id",
+      "value": "00000000-0000-0000-0000-000000000004",
+      "type": "string"
+    },
+    {
+      "key": "booking_id",
+      "value": "00000000-0000-0000-0000-000000000005",
+      "type": "string"
+    },
+    {
+      "key": "device_id",
+      "value": "device-abc-123",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.access_token) pm.collectionVariables.set('access_token', json.access_token);",
+                  "if (json.refresh_token) pm.collectionVariables.set('refresh_token', json.refresh_token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"John\",\n  \"lastname\": \"Doe\",\n  \"password\": \"secret123\",\n  \"email\": \"john.doe@example.com\",\n  \"role\": \"normal_user\",\n  \"device_id\": \"{{device_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "Register (Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Jane\",\n  \"lastname\": \"Owner\",\n  \"password\": \"secret123\",\n  \"email\": \"jane.owner@example.com\",\n  \"role\": \"parking_owner\",\n  \"device_id\": \"{{device_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.access_token) pm.collectionVariables.set('access_token', json.access_token);",
+                  "if (json.refresh_token) pm.collectionVariables.set('refresh_token', json.refresh_token);",
+                  "if (json.user_id) pm.collectionVariables.set('user_id', json.user_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"john.doe@example.com\",\n  \"password\": \"secret123\",\n  \"device_id\": \"{{device_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Refresh Tokens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.access_token) pm.collectionVariables.set('access_token', json.access_token);",
+                  "if (json.refresh_token) pm.collectionVariables.set('refresh_token', json.refresh_token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\",\n  \"device_id\": \"{{device_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/refresh",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "refresh"]
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\",\n  \"device_id\": \"{{device_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "logout"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "OAuth",
+      "item": [
+        {
+          "name": "Google Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_token\": \"<google-id-token>\",\n  \"device_id\": \"{{device_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/oauth/google",
+              "host": ["{{base_url}}"],
+              "path": ["api", "oauth", "google"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Get User by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Update Name",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Johnny\",\n  \"lastname\": \"Doe\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}/name",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}", "name"]
+            }
+          }
+        },
+        {
+          "name": "Update Avatar (multipart)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Image file (image/jpeg or image/png)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}/avatar",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}", "avatar"]
+            }
+          }
+        },
+        {
+          "name": "Create Avatar Upload URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content_type\": \"image/jpeg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}/avatar/upload-url",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}", "avatar", "upload-url"]
+            }
+          }
+        },
+        {
+          "name": "Confirm Avatar Upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content_type\": \"image/jpeg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}/avatar/confirm",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}", "avatar", "confirm"]
+            }
+          }
+        },
+        {
+          "name": "Get Avatar Download URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}/avatar/url",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}", "avatar", "url"]
+            }
+          }
+        },
+        {
+          "name": "Delete User Account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{user_id}}\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Parkings",
+      "item": [
+        {
+          "name": "Explore Parkings (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/parkings?lat=55.751244&lng=37.618423&radius_m=2000&sort_by=distance&limit=20&offset=0",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings"],
+              "query": [
+                { "key": "lat", "value": "55.751244", "description": "Latitude for distance search" },
+                { "key": "lng", "value": "37.618423", "description": "Longitude for distance search" },
+                { "key": "radius_m", "value": "2000", "description": "Search radius in meters" },
+                { "key": "sort_by", "value": "distance", "description": "price | distance | created_at" },
+                { "key": "vehicle_type", "value": "compact", "disabled": true, "description": "compact | suv | van" },
+                { "key": "spot_type", "value": "garage", "disabled": true, "description": "driveway | garage | street" },
+                { "key": "price_min", "value": "5", "disabled": true },
+                { "key": "price_max", "value": "50", "disabled": true },
+                { "key": "q", "value": "downtown", "disabled": true },
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Spot (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Create Parking Listing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('parking_id', json.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Secure Garage Downtown\",\n  \"description\": \"Clean, secure underground garage in the city center.\",\n  \"address\": \"123 Main St, Moscow, Russia\",\n  \"latitude\": 55.751244,\n  \"longitude\": 37.618423,\n  \"spot_type\": \"garage\",\n  \"max_vehicle_size\": \"suv\",\n  \"hourly_rate\": 5.00,\n  \"daily_rate\": 40.00,\n  \"minimum_booking_duration_hours\": 1,\n  \"no_overnight_parking\": false,\n  \"requires_call_before_arrival\": false,\n  \"requires_entry_code\": true,\n  \"entry_code\": \"1234\",\n  \"entry_instructions\": \"Enter through the side gate.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings"]
+            }
+          }
+        },
+        {
+          "name": "List Owner Parkings",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/parkings/owner?limit=20&offset=0",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "owner"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Parking Details",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner_id\": \"{{user_id}}\",\n  \"title\": \"Premium Garage Downtown\",\n  \"description\": \"Updated description.\",\n  \"spot_type\": \"garage\",\n  \"max_vehicle_size\": \"van\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/owner/{{parking_id}}/details",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "owner", "{{parking_id}}", "details"]
+            }
+          }
+        },
+        {
+          "name": "Update Parking Location",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner_id\": \"{{user_id}}\",\n  \"address\": \"456 New St, Moscow, Russia\",\n  \"latitude\": 55.752000,\n  \"longitude\": 37.620000\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/owner/{{parking_id}}/location",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "owner", "{{parking_id}}", "location"]
+            }
+          }
+        },
+        {
+          "name": "Update Parking Pricing",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner_id\": \"{{user_id}}\",\n  \"hourly_rate\": 7.50,\n  \"daily_rate\": 50.00,\n  \"minimum_booking_duration_hours\": 2\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/owner/{{parking_id}}/pricing",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "owner", "{{parking_id}}", "pricing"]
+            }
+          }
+        },
+        {
+          "name": "Update Parking Rules",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner_id\": \"{{user_id}}\",\n  \"no_overnight_parking\": true,\n  \"overnight_removal_time\": \"23:00\",\n  \"requires_call_before_arrival\": true,\n  \"call_before_arrival_minutes\": 15,\n  \"requires_entry_code\": true,\n  \"entry_code\": \"5678\",\n  \"entry_instructions\": \"Call on arrival and use code.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/owner/{{parking_id}}/rules",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "owner", "{{parking_id}}", "rules"]
+            }
+          }
+        },
+        {
+          "name": "Delete Parking (Owner)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner_id\": \"{{user_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/owner/{{parking_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "owner", "{{parking_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Parking Photos",
+      "item": [
+        {
+          "name": "Add Photo (multipart upload)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.photo_id) pm.collectionVariables.set('photo_id', json.photo_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Image file (image/jpeg or image/png)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}/photos",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}", "photos"]
+            }
+          }
+        },
+        {
+          "name": "Create Photo Upload URL (S3 presigned)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.photo_id) pm.collectionVariables.set('photo_id', json.photo_id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content_type\": \"image/jpeg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}/photos/upload-url",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}", "photos", "upload-url"]
+            }
+          }
+        },
+        {
+          "name": "Confirm Photo Upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"photo_id\": \"{{photo_id}}\",\n  \"content_type\": \"image/jpeg\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}/photos/confirm",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}", "photos", "confirm"]
+            }
+          }
+        },
+        {
+          "name": "Get Photo Download URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/parking-photos/{{photo_id}}/url",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parking-photos", "{{photo_id}}", "url"]
+            }
+          }
+        },
+        {
+          "name": "Update Photo (set cover / sort order)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"photo_id\": \"{{photo_id}}\",\n  \"is_cover\": true,\n  \"sort_order\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}/photos",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}", "photos"]
+            }
+          }
+        },
+        {
+          "name": "Delete Photo",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"photo_id\": \"{{photo_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}/photos",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}", "photos"]
+            }
+          }
+        },
+        {
+          "name": "Reorder Photos",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"photo_ids\": [\n    \"{{photo_id}}\",\n    \"00000000-0000-0000-0000-000000000006\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/parkings/{{parking_id}}/photos/order",
+              "host": ["{{base_url}}"],
+              "path": ["api", "parkings", "{{parking_id}}", "photos", "order"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviews",
+      "item": [
+        {
+          "name": "Create Review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('review_id', json.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parking_id\": \"{{parking_id}}\",\n  \"rating\": 5,\n  \"review_text\": \"Great spot, very clean and easy to find!\",\n  \"easy_access\": true,\n  \"safe\": true,\n  \"accurate_listing\": true,\n  \"great_host\": true,\n  \"clean\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/reviews",
+              "host": ["{{base_url}}"],
+              "path": ["api", "reviews"]
+            }
+          }
+        },
+        {
+          "name": "Get Review by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/reviews/{{review_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "reviews", "{{review_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Reviews by Parking",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/reviews/parking/{{parking_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "reviews", "parking", "{{parking_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Review",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/reviews/{{review_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "reviews", "{{review_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Create Booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.id) pm.collectionVariables.set('booking_id', json.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parking_id\": \"{{parking_id}}\",\n  \"user_id\": \"{{user_id}}\",\n  \"start_time\": \"2026-05-01T10:00:00Z\",\n  \"end_time\": \"2026-05-01T14:00:00Z\",\n  \"total_price\": 20.00\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/bookings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "bookings"]
+            }
+          }
+        },
+        {
+          "name": "Get Booking by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/bookings/{{booking_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "bookings", "{{booking_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Bookings by User",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/bookings/user/{{user_id}}?limit=20&offset=0",
+              "host": ["{{base_url}}"],
+              "path": ["api", "bookings", "user", "{{user_id}}"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel Booking",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/bookings/{{booking_id}}/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["api", "bookings", "{{booking_id}}", "cancel"]
+            }
+          }
+        },
+        {
+          "name": "Change Booking Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/bookings/{{booking_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["api", "bookings", "{{booking_id}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "Delete Booking",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/bookings/{{booking_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "bookings", "{{booking_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Get All Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"limit\": 20,\n  \"offset\": 0,\n  \"search\": null,\n  \"role\": null\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/users",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "users"]
+            }
+          }
+        },
+        {
+          "name": "Delete User (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{user_id}}\",\n  \"password\": \"admin-bypass\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Parking (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/parkings/{{parking_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "parkings", "{{parking_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Get All Bookings (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/bookings?limit=20&offset=0",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "bookings"],
+              "query": [
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

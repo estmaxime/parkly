@@ -8,11 +8,12 @@ import (
 )
 
 type FakeConversationService struct {
-	GetOrCreateFn        func(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error)
-	GetConversationFn    func(ctx context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error)
-	GetInboxFn           func(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
-	DeleteInboxFn        func(ctx context.Context, userID uuid.UUID) error
-	DeleteConversationFn func(ctx context.Context, convID uuid.UUID) error
+	GetOrCreateFn               func(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error)
+	GetConversationFn           func(ctx context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error)
+	GetInboxFn                  func(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
+	DeleteInboxFn               func(ctx context.Context, userID uuid.UUID) error
+	DeleteConversationFn        func(ctx context.Context, convID uuid.UUID) error
+	DeleteConversationForUserFn func(ctx context.Context, convID, userID uuid.UUID) error
 }
 
 func (f *FakeConversationService) GetOrCreate(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error) {
@@ -50,14 +51,22 @@ func (f *FakeConversationService) DeleteConversation(ctx context.Context, convID
 	return nil
 }
 
+func (f *FakeConversationService) DeleteConversationForUser(ctx context.Context, convID, userID uuid.UUID) error {
+	if f.DeleteConversationForUserFn != nil {
+		return f.DeleteConversationForUserFn(ctx, convID, userID)
+	}
+	return nil
+}
+
 type FakeMessageService struct {
-	SendMessageFn          func(ctx context.Context, convID, senderID uuid.UUID, content string) (*aggregate.Message, error)
-	GetMessagesFn          func(ctx context.Context, convID, requesterID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
-	MarkConversationReadFn func(ctx context.Context, convID, readerID uuid.UUID) error
-	EditMessageFn          func(ctx context.Context, msgID, senderID uuid.UUID, newContent string) error
-	DeleteMessageFn        func(ctx context.Context, msgID, senderID uuid.UUID) error
-	MarkDeliveredFn        func(ctx context.Context, msgID uuid.UUID) error
-	GetUnreadCountFn       func(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
+	SendMessageFn    func(ctx context.Context, convID, senderID uuid.UUID, content string) (*aggregate.Message, error)
+	GetMessagesFn    func(ctx context.Context, convID, requesterID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
+	MarkReadFn       func(ctx context.Context, msgID, readerID uuid.UUID) error
+	EditMessageFn    func(ctx context.Context, msgID, senderID uuid.UUID, newContent string) error
+	DeleteMessageFn  func(ctx context.Context, msgID, senderID uuid.UUID) error
+	MarkDeliveredFn  func(ctx context.Context, msgID uuid.UUID) error
+	GetUnreadCountFn func(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
+	GetMessageFn     func(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error)
 }
 
 func (f *FakeMessageService) SendMessage(ctx context.Context, convID, senderID uuid.UUID, content string) (*aggregate.Message, error) {
@@ -74,9 +83,9 @@ func (f *FakeMessageService) GetMessages(ctx context.Context, convID, requesterI
 	return nil, nil
 }
 
-func (f *FakeMessageService) MarkConversationRead(ctx context.Context, convID, readerID uuid.UUID) error {
-	if f.MarkConversationReadFn != nil {
-		return f.MarkConversationReadFn(ctx, convID, readerID)
+func (f *FakeMessageService) MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error {
+	if f.MarkReadFn != nil {
+		return f.MarkReadFn(ctx, msgID, readerID)
 	}
 	return nil
 }
@@ -107,4 +116,11 @@ func (f *FakeMessageService) GetUnreadCount(ctx context.Context, convID, readerI
 		return f.GetUnreadCountFn(ctx, convID, readerID)
 	}
 	return 0, nil
+}
+
+func (f *FakeMessageService) GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error) {
+	if f.GetMessageFn != nil {
+		return f.GetMessageFn(ctx, msgID)
+	}
+	return nil, nil
 }

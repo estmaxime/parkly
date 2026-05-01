@@ -39,25 +39,31 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 
 // AddParkingPhoto godoc
 //
-//	@Summary		Add parking photo
-//	@Description	Uploads a parking photo directly as multipart form data.
-//	@Tags			ParkingPhotos
+//	@Summary		Upload parking photo (multipart)
+//	@Description	Uploads an image as multipart/form-data and attaches it to the parking listing.
+//	@Tags			Parking Photos
 //	@Accept			multipart/form-data
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			image		formData	file					true	"Parking photo file"
-//	@Success		201			{object}	response.Response		"Parking photo added"
+//	@Param			image		formData	file					true	"Image file (jpg, jpeg, png, webp)"
+//	@Success		201			{object}	response.Response		"Photo added"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
+//	@Failure		409			{object}	response.APIErrorResponse	"Photo already exists"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos [post]
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
+
+	var p request.AddParkingPhoto
+	if err := c.Bind(&p); err != nil {
 		return badRequest(c, logging, err, "invalid parking_id")
 	}
+	if err := c.Validate(&p); err != nil {
+		return validationError(c, logging, err)
+	}
+	parkingID, _ := uuid.Parse(p.ParkingID)
 
 	file, err := c.FormFile("image")
 	if err != nil {
@@ -70,8 +76,7 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	}
 	defer src.Close()
 
-	contentType := file.Header.Get("Content-Type")
-	contentType = normalizeUploadedImageContentType(contentType, filepath.Ext(file.Filename))
+	contentType := normalizeUploadedImageContentType(file.Header.Get("Content-Type"), filepath.Ext(file.Filename))
 	if contentType == "" {
 		return badRequest(c, logging, fmt.Errorf("missing content-type"), "image content type is required")
 	}
@@ -86,33 +91,30 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 
 // CreateParkingPhotoUploadURL godoc
 //
-//	@Summary		Create parking photo upload URL
-//	@Description	Creates a presigned upload URL for a parking photo.
-//	@Tags			ParkingPhotos
+//	@Summary		Create parking photo presigned upload URL
+//	@Description	Returns a presigned S3 PUT URL and the photo ID. Client uploads directly to S3 then calls /confirm.
+//	@Tags			Parking Photos
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			parking_id	path		string								true	"Parking ID (UUID)"
-//	@Param			request		body		request.CreateParkingPhotoUploadURL	true	"Parking photo upload URL payload"
-//	@Success		200			{object}	response.Response					"Parking photo upload URL created"
-//	@Failure		400			{object}	response.APIErrorResponse			"Bad request"
-//	@Failure		404			{object}	response.APIErrorResponse			"Parking not found"
-//	@Failure		500			{object}	response.APIErrorResponse			"Internal server error"
+//	@Param			parking_id	path		string									true	"Parking ID (UUID)"
+//	@Param			request		body		request.CreateParkingPhotoUploadURL		true	"Content-type of the image"
+//	@Success		200			{object}	response.Response						"Upload URL and photo ID returned"
+//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse				"Parking not found"
+//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings/{parking_id}/photos/upload-url [post]
 func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingPhotoUploadURL")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.CreateParkingPhotoUploadURL
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
 
 	uploadURL, photoID, err := h.service.UploadPhotoURL(c.Request().Context(), parkingID, req.ContentType)
 	if err != nil {
@@ -126,37 +128,30 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 // ConfirmParkingPhotoUpload godoc
 //
 //	@Summary		Confirm parking photo upload
-//	@Description	Confirms a previously uploaded parking photo and persists it.
-//	@Tags			ParkingPhotos
+//	@Description	Persists photo metadata after the client has PUT the file to the presigned URL.
+//	@Tags			Parking Photos
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			parking_id	path		string								true	"Parking ID (UUID)"
-//	@Param			request		body		request.ConfirmParkingPhotoUpload	true	"Parking photo confirmation payload"
-//	@Success		200			{object}	response.Response					"Parking photo upload confirmed"
+//	@Param			request		body		request.ConfirmParkingPhotoUpload	true	"Photo ID and content-type"
+//	@Success		200			{object}	response.Response					"Photo confirmed"
 //	@Failure		400			{object}	response.APIErrorResponse			"Bad request"
 //	@Failure		404			{object}	response.APIErrorResponse			"Parking or photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse			"Internal server error"
 //	@Router			/parkings/{parking_id}/photos/confirm [post]
 func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmParkingPhotoUpload")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.ConfirmParkingPhotoUpload
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
-
-	photoID, err := uuid.Parse(req.PhotoID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid photo_id")
-	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+	photoID, _ := uuid.Parse(req.PhotoID)
 
 	photo, err := h.service.ConfirmPhotoUpload(c.Request().Context(), parkingID, photoID, req.ContentType)
 	if err != nil {
@@ -168,68 +163,66 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 
 // GetParkingPhotoDownloadURL godoc
 //
-//	@Summary		Get parking photo download URL
-//	@Description	Returns a signed download URL for the specified parking photo.
-//	@Tags			ParkingPhotos
+//	@Summary		Get parking photo presigned download URL
+//	@Description	Returns a presigned S3 GET URL for the specified parking photo.
+//	@Tags			Parking Photos
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			photo_id	path		string					true	"Photo ID (UUID)"
-//	@Success		200			{object}	response.Response		"Parking photo download URL created"
+//	@Success		200			{object}	response.Response		"Download URL returned"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404			{object}	response.APIErrorResponse	"Photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parking-photos/{photo_id}/url [get]
 func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoDownloadURL")
-	photoID, err := parseUUIDParam(c, "photo_id")
-	if err != nil {
+
+	var pp request.PhotoParam
+	if err := c.Bind(&pp); err != nil {
 		return badRequest(c, logging, err, "invalid photo_id")
 	}
+	if err := c.Validate(&pp); err != nil {
+		return validationError(c, logging, err)
+	}
+	photoID, _ := uuid.Parse(pp.PhotoID)
 
 	downloadURL, err := h.service.DownloadPhotoURL(c.Request().Context(), photoID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
-	logging.Info("parking photo download url created", zap.String("photo_id", photoID.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: photoID.String(), DownloadURL: downloadURL}))
+	logging.Info("parking photo download url created", zap.String("photo_id", pp.PhotoID))
+	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: pp.PhotoID, DownloadURL: downloadURL}))
 }
 
 // UpdateParkingPhoto godoc
 //
-//	@Summary		Update parking photo
-//	@Description	Updates parking photo metadata such as cover flag or sort order.
-//	@Tags			ParkingPhotos
+//	@Summary		Update parking photo metadata
+//	@Description	Sets the cover flag or sort order for a parking photo.
+//	@Tags			Parking Photos
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			parking_id	path		string						true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingPhoto	true	"Parking photo update payload"
-//	@Success		200			{object}	response.Response			"Parking photo updated"
+//	@Param			request		body		request.UpdateParkingPhoto	true	"Photo ID and fields to update"
+//	@Success		200			{object}	response.Response			"Photo updated"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos [patch]
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.UpdateParkingPhoto
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+	photoID, _ := uuid.Parse(req.PhotoID)
 
-	photoID, err := uuid.Parse(req.PhotoID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid photo_id")
-	}
-
-	if err = h.service.UpdatePhoto(c.Request().Context(), parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
+	if err := h.service.UpdatePhoto(c.Request().Context(), parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photo updated", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
@@ -239,39 +232,32 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 // DeleteParkingPhoto godoc
 //
 //	@Summary		Delete parking photo
-//	@Description	Deletes a parking photo from the specified parking listing.
-//	@Tags			ParkingPhotos
+//	@Description	Removes a photo from the parking listing.
+//	@Tags			Parking Photos
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			parking_id	path		string						true	"Parking ID (UUID)"
-//	@Param			request		body		request.DeleteParkingPhoto	true	"Parking photo delete payload"
-//	@Success		200			{object}	response.Response			"Parking photo deleted"
+//	@Param			request		body		request.DeleteParkingPhoto	true	"Photo ID to delete"
+//	@Success		200			{object}	response.Response			"Photo deleted"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos [delete]
 func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteParkingPhoto")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid parking_id")
-	}
 
 	var req request.DeleteParkingPhoto
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+	photoID, _ := uuid.Parse(req.PhotoID)
 
-	photoID, err := uuid.Parse(req.PhotoID)
-	if err != nil {
-		return badRequest(c, logging, err, "invalid photo_id")
-	}
-
-	if err = h.service.DeletePhoto(c.Request().Context(), parkingID, photoID); err != nil {
+	if err := h.service.DeletePhoto(c.Request().Context(), parkingID, photoID); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photo deleted", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
@@ -280,23 +266,28 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 
 // GetParkingPhotoFile godoc
 //
-//	@Summary		Download parking photo file
-//	@Description	Streams the stored parking photo file.
-//	@Tags			ParkingPhotos
+//	@Summary		Stream parking photo file
+//	@Description	Streams the parking photo binary directly.
+//	@Tags			Parking Photos
 //	@Produce		octet-stream
 //	@Security		parkly_access
 //	@Param			photo_id	path		string					true	"Photo ID (UUID)"
-//	@Success		200			{file}		file					"Parking photo file stream"
+//	@Success		200			{file}		binary					"Image binary"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404			{object}	response.APIErrorResponse	"Photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parking-photos/{photo_id}/file [get]
 func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoFile")
-	photoID, err := parseUUIDParam(c, "photo_id")
-	if err != nil {
+
+	var pp request.PhotoParam
+	if err := c.Bind(&pp); err != nil {
 		return badRequest(c, logging, err, "invalid photo_id")
 	}
+	if err := c.Validate(&pp); err != nil {
+		return validationError(c, logging, err)
+	}
+	photoID, _ := uuid.Parse(pp.PhotoID)
 
 	body, contentType, err := h.service.DownloadPhotoFile(c.Request().Context(), photoID)
 	if err != nil {
@@ -304,39 +295,88 @@ func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	}
 	defer body.Close()
 
-	logging.Info("streaming parking photo file", zap.String("photo_id", photoID.String()))
+	logging.Info("streaming parking photo file", zap.String("photo_id", pp.PhotoID))
 	return c.Stream(http.StatusOK, contentType, body)
 }
 
-// ReorderParkingPhotos godoc
+// BulkUploadParkingPhotos godoc
 //
-//	@Summary		Reorder parking photos
-//	@Description	Updates the display order of parking photos for a listing.
-//	@Tags			ParkingPhotos
-//	@Accept			json
+//	@Summary		Bulk upload parking photos
+//	@Description	Uploads multiple photos at once for a parking listing. Files are provided as multipart/form-data under the "images" field.
+//	@Tags			Parking Photos
+//	@Accept			multipart/form-data
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			parking_id	path		string								true	"Parking ID (UUID)"
-//	@Param			request		body		request.ReorderParkingPhotos		true	"Parking photo reorder payload"
-//	@Success		200			{object}	response.Response					"Parking photos reordered"
-//	@Failure		400			{object}	response.APIErrorResponse			"Bad request"
-//	@Failure		404			{object}	response.APIErrorResponse			"Parking or photo not found"
-//	@Failure		500			{object}	response.APIErrorResponse			"Internal server error"
-//	@Router			/parkings/{parking_id}/photos/order [put]
-func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
-	logging := loggerWithUsecase(h.l, "ReorderParkingPhotos")
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
+//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
+//	@Param			images		formData	file					true	"Image files (jpg, jpeg, png, webp) — repeat field for multiple files"
+//	@Success		201			{object}	response.Response		"Photos uploaded"
+//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
+//	@Failure		422			{object}	response.APIErrorResponse	"Photo limit exceeded"
+//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/parkings/{parking_id}/photos/bulk [post]
+func (h *ParkingPhotoHandler) BulkUploadParkingPhotos(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "BulkUploadParkingPhotos")
+
+	var req request.BulkAddParkingPhotos
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid parking_id")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
+
+	if err := c.Request().ParseMultipartForm(32 << 20); err != nil {
+		return badRequest(c, logging, err, "failed to parse multipart form")
+	}
+
+	fileHeaders := c.Request().MultipartForm.File["images"]
+	if len(fileHeaders) == 0 {
+		return badRequest(c, logging, fmt.Errorf("no images provided"), "at least one image is required")
+	}
+
+	inputs := make([]appdto.PhotoUploadInput, 0, len(fileHeaders))
+	closers := make([]io.Closer, 0, len(fileHeaders))
+	defer func() {
+		for _, cl := range closers {
+			_ = cl.Close()
+		}
+	}()
+
+	for _, fh := range fileHeaders {
+		src, err := fh.Open()
+		if err != nil {
+			return badRequest(c, logging, err, "failed to open uploaded file")
+		}
+		closers = append(closers, src)
+
+		ct := fh.Header.Get("Content-Type")
+		if ct == "" {
+			return badRequest(c, logging, fmt.Errorf("missing content-type for %s", fh.Filename), "each file must include a Content-Type header")
+		}
+		inputs = append(inputs, appdto.PhotoUploadInput{ContentType: ct, Body: src})
+	}
+
+	photos, err := h.service.BulkUploadPhotos(c.Request().Context(), parkingID, inputs)
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+	logging.Info("parking photos bulk uploaded", zap.String("parking_id", parkingID.String()), zap.Int("count", len(photos)))
+	return c.JSON(http.StatusCreated, response.NewOkResponse("parking photos uploaded", response.ParkingPhotosFromEntities(photos)))
+}
+
+func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "ReorderParkingPhotos")
 
 	var req request.ReorderParkingPhotos
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
 
 	photoIDs := make([]uuid.UUID, 0, len(req.PhotoIDs))
 	for _, raw := range req.PhotoIDs {
@@ -347,7 +387,7 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 		photoIDs = append(photoIDs, id)
 	}
 
-	if err = h.service.ReorderPhotos(c.Request().Context(), parkingID, photoIDs); err != nil {
+	if err := h.service.ReorderPhotos(c.Request().Context(), parkingID, photoIDs); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photos reordered", zap.String("parking_id", parkingID.String()), zap.Int("count", len(photoIDs)))

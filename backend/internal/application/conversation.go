@@ -6,6 +6,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
 )
@@ -17,6 +18,7 @@ type ConversationRepository interface {
 	GetByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
 	DeleteInbox(ctx context.Context, userID uuid.UUID) error
 	DeleteByID(ctx context.Context, convID uuid.UUID) error
+	DeleteByIDForUser(ctx context.Context, convID, userID uuid.UUID) error
 }
 
 type ConversationCache interface {
@@ -28,13 +30,20 @@ type ConversationCache interface {
 	InvalidateInbox(ctx context.Context, userID uuid.UUID) error
 }
 
-type ConversationService struct {
-	repo  ConversationRepository
-	cache ConversationCache
+// ConversationUserRepository is the narrow user-repo slice ConversationService needs
+// to verify that a recipient exists before creating a conversation.
+type ConversationUserRepository interface {
+	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 }
 
-func NewConversationService(repo ConversationRepository, cache ConversationCache) *ConversationService {
-	return &ConversationService{repo: repo, cache: cache}
+type ConversationService struct {
+	repo     ConversationRepository
+	cache    ConversationCache
+	userRepo ConversationUserRepository
+}
+
+func NewConversationService(repo ConversationRepository, cache ConversationCache, userRepo ConversationUserRepository) *ConversationService {
+	return &ConversationService{repo: repo, cache: cache, userRepo: userRepo}
 }
 
 // GetOrCreate returns an existing conversation between two users or creates a new one.
@@ -42,6 +51,13 @@ func NewConversationService(repo ConversationRepository, cache ConversationCache
 func (s *ConversationService) GetOrCreate(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error) {
 	if senderID == recipientID {
 		return nil, errs.ErrSelfConversation("cannot start a conversation with yourself")
+	}
+
+	if _, err := s.userRepo.GetByID(ctx, entity.UserID(recipientID)); err != nil {
+		if errors.Is(err, repoerrs.ErrUserNotFound) {
+			return nil, errs.ErrUserNotFound("recipient not found")
+		}
+		return nil, errs.ErrInternal("failed to verify recipient", err)
 	}
 
 	conv, err := s.repo.GetOrCreate(ctx, senderID, recipientID)
@@ -95,7 +111,8 @@ func (s *ConversationService) DeleteInbox(ctx context.Context, userID uuid.UUID)
 	if err := s.repo.DeleteInbox(ctx, userID); err != nil {
 		return errs.MapRepoError(err)
 	}
-	return s.cache.InvalidateInbox(ctx, userID)
+	_ = s.cache.InvalidateInbox(ctx, userID)
+	return nil
 }
 
 // DeleteConversation marks a conversation deleted for both participants.
@@ -110,6 +127,29 @@ func (s *ConversationService) DeleteConversation(ctx context.Context, convID uui
 	}
 
 	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
+	return nil
+}
+
+// DeleteConversationForUser soft-deletes the conversation only for the requesting user.
+// The conversation remains visible to the other participant.
+// Returns ErrConversationNotFound if the user is not a participant or the conversation
+// is already deleted for them.
+func (s *ConversationService) DeleteConversationForUser(ctx context.Context, convID, userID uuid.UUID) error {
+	// GetByIDForUser enforces participant membership and visibility in one query.
+	conv, err := s.repo.GetByIDForUser(ctx, convID, userID)
+	if err != nil {
+		if errors.Is(err, repoerrs.ErrConversationNotFound) {
+			return errs.ErrConversationNotFound("conversation not found")
+		}
+		return errs.ErrInternal("failed to fetch conversation", err)
+	}
+
+	if err = s.repo.DeleteByIDForUser(ctx, convID, userID); err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
+	_ = s.cache.InvalidateInbox(ctx, userID)
 	return nil
 }
 

@@ -123,9 +123,6 @@ clean: ## cleans binary and other generated files
 vendor: ## all packages required to support builds and tests in the /vendor directory
 	go mod vendor
 
-wire: ## for wiring dependencies (update if using some other DI tool)
-	wire ./...
-
 swagger: ## generate OpenAPI artifacts into docs/swagger
 	$(SWAGGER_GEN) init \
 		--v3.1 \
@@ -156,10 +153,6 @@ swagger-docx: ## build endpoint-only Word docs from downloaded OpenAPI spec into
 	$(MAKE) swagger-markdown
 	pandoc $(DOCS_MARKDOWN_FILE) -o $(DOCS_WORD_FILE) --toc --toc-depth=2
 	@echo "Saved Word documentation to $(DOCS_WORD_FILE)"
-
-# [Optional] mock generation via go generate
-generate_mocks:
-	go generate -x `go list ./... | grep - v wire`
 
 all-web: ## runs setup, quality checks and builds for web server application
 	make check-quality

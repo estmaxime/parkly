@@ -4,16 +4,18 @@ import (
 	"context"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
 type FakeConversationRepo struct {
-	GetOrCreateFn    func(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error)
-	GetByIDFn        func(ctx context.Context, id uuid.UUID) (*aggregate.Conversation, error)
-	GetByIDForUserFn func(ctx context.Context, convID, userID uuid.UUID) (*aggregate.Conversation, error)
-	GetByUserIDFn    func(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
-	DeleteInboxFn    func(ctx context.Context, userID uuid.UUID) error
-	DeleteByIDFn     func(ctx context.Context, convID uuid.UUID) error
+	GetOrCreateFn       func(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error)
+	GetByIDFn           func(ctx context.Context, id uuid.UUID) (*aggregate.Conversation, error)
+	GetByIDForUserFn    func(ctx context.Context, convID, userID uuid.UUID) (*aggregate.Conversation, error)
+	GetByUserIDFn       func(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
+	DeleteInboxFn       func(ctx context.Context, userID uuid.UUID) error
+	DeleteByIDFn        func(ctx context.Context, convID uuid.UUID) error
+	DeleteByIDForUserFn func(ctx context.Context, convID, userID uuid.UUID) error
 }
 
 func (f *FakeConversationRepo) GetOrCreate(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error) {
@@ -54,6 +56,13 @@ func (f *FakeConversationRepo) DeleteInbox(ctx context.Context, userID uuid.UUID
 func (f *FakeConversationRepo) DeleteByID(ctx context.Context, convID uuid.UUID) error {
 	if f.DeleteByIDFn != nil {
 		return f.DeleteByIDFn(ctx, convID)
+	}
+	return nil
+}
+
+func (f *FakeConversationRepo) DeleteByIDForUser(ctx context.Context, convID, userID uuid.UUID) error {
+	if f.DeleteByIDForUserFn != nil {
+		return f.DeleteByIDForUserFn(ctx, convID, userID)
 	}
 	return nil
 }
@@ -114,6 +123,7 @@ type FakeMessageRepo struct {
 	GetByIDFn                func(ctx context.Context, id uuid.UUID) (*aggregate.Message, error)
 	GetByConversationIDFn    func(ctx context.Context, convID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
 	MarkDeliveredFn          func(ctx context.Context, id uuid.UUID) error
+	MarkReadFn               func(ctx context.Context, msgID, readerID uuid.UUID) error
 	MarkReadByConversationFn func(ctx context.Context, convID, readerID uuid.UUID) error
 	EditFn                   func(ctx context.Context, id uuid.UUID, content string) error
 	DeleteFn                 func(ctx context.Context, id uuid.UUID) error
@@ -144,6 +154,13 @@ func (f *FakeMessageRepo) GetByConversationID(ctx context.Context, convID uuid.U
 func (f *FakeMessageRepo) MarkDelivered(ctx context.Context, id uuid.UUID) error {
 	if f.MarkDeliveredFn != nil {
 		return f.MarkDeliveredFn(ctx, id)
+	}
+	return nil
+}
+
+func (f *FakeMessageRepo) MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error {
+	if f.MarkReadFn != nil {
+		return f.MarkReadFn(ctx, msgID, readerID)
 	}
 	return nil
 }
@@ -184,6 +201,7 @@ type FakeMessageCache struct {
 	RemoveMessageFn                  func(ctx context.Context, msgID, convID uuid.UUID) error
 	InvalidateConversationMessagesFn func(ctx context.Context, convID uuid.UUID) error
 	IncrUnreadFn                     func(ctx context.Context, convID, readerID uuid.UUID) error
+	DecrUnreadFn                     func(ctx context.Context, convID, readerID uuid.UUID) error
 	ResetUnreadFn                    func(ctx context.Context, convID, readerID uuid.UUID) error
 	GetUnreadCountFn                 func(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
 }
@@ -237,6 +255,13 @@ func (f *FakeMessageCache) IncrUnread(ctx context.Context, convID, readerID uuid
 	return nil
 }
 
+func (f *FakeMessageCache) DecrUnread(ctx context.Context, convID, readerID uuid.UUID) error {
+	if f.DecrUnreadFn != nil {
+		return f.DecrUnreadFn(ctx, convID, readerID)
+	}
+	return nil
+}
+
 func (f *FakeMessageCache) ResetUnread(ctx context.Context, convID, readerID uuid.UUID) error {
 	if f.ResetUnreadFn != nil {
 		return f.ResetUnreadFn(ctx, convID, readerID)
@@ -258,6 +283,17 @@ type FakeConversationAccessor struct {
 func (f *FakeConversationAccessor) GetConversation(ctx context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
 	if f.GetConversationFn != nil {
 		return f.GetConversationFn(ctx, convID, requesterID)
+	}
+	return nil, nil
+}
+
+type FakeConversationUserRepo struct {
+	GetByIDFn func(ctx context.Context, userID entity.UserID) (*entity.User, error)
+}
+
+func (f *FakeConversationUserRepo) GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error) {
+	if f.GetByIDFn != nil {
+		return f.GetByIDFn(ctx, userID)
 	}
 	return nil, nil
 }

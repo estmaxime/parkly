@@ -52,7 +52,7 @@ func (h *ReviewHandler) CreateReview(c echo.Context) error {
 
 	userID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(c, logging)
 	}
 
 	var r request.CreateReview
@@ -60,7 +60,7 @@ func (h *ReviewHandler) CreateReview(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding create review request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid create review request")
+		return validationError(c, logging, err)
 	}
 
 	parkingID, err := uuid.Parse(r.ParkingID)
@@ -105,17 +105,21 @@ func (h *ReviewHandler) CreateReview(c echo.Context) error {
 func (h *ReviewHandler) GetReviewByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetReviewByID")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.GetReviewByID
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid review ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
 
 	review, err := h.service.GetReviewByID(c.Request().Context(), id)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("fetched review", zap.String("id", id.String()))
+	logging.Info("fetched review", zap.String("id", req.ID))
 	return c.JSON(http.StatusOK, response.NewOkResponse("review fetched", response.ReviewFromEntity(review)))
 }
 
@@ -135,17 +139,21 @@ func (h *ReviewHandler) GetReviewByID(c echo.Context) error {
 func (h *ReviewHandler) GetReviewsByParkingID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetReviewsByParkingID")
 
-	parkingID, err := parseUUIDParam(c, "parking_id")
-	if err != nil {
+	var req request.GetReviewsByParking
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid parking ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	parkingID, _ := uuid.Parse(req.ParkingID)
 
 	reviews, err := h.service.GetReviewsByParkingID(c.Request().Context(), parkingID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("fetched reviews", zap.String("parking_id", parkingID.String()), zap.Int("count", len(reviews)))
+	logging.Info("fetched reviews", zap.String("parking_id", req.ParkingID), zap.Int("count", len(reviews)))
 	return c.JSON(http.StatusOK, response.NewOkResponse("reviews fetched", response.ReviewsFromEntities(reviews)))
 }
 
@@ -165,15 +173,19 @@ func (h *ReviewHandler) GetReviewsByParkingID(c echo.Context) error {
 func (h *ReviewHandler) DeleteReview(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteReview")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.DeleteReview
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid review ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
 
-	if err = h.service.DeleteReview(c.Request().Context(), id); err != nil {
+	if err := h.service.DeleteReview(c.Request().Context(), id); err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("deleted review", zap.String("id", id.String()))
+	logging.Info("deleted review", zap.String("id", req.ID))
 	return c.JSON(http.StatusOK, response.NewOkResponse("review deleted", nil))
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
@@ -19,6 +20,7 @@ type UserHandler interface {
 	RefreshToken(c echo.Context) error
 	Logout(c echo.Context) error
 	DeleteUserAccount(c echo.Context) error
+	CountUsers(c echo.Context) error
 	GetAllUsers(c echo.Context) error
 	GetUserByID(c echo.Context) error
 	UpdateName(c echo.Context) error
@@ -36,6 +38,7 @@ type OAuthHandler interface {
 
 type ParkingHandler interface {
 	CreateParkingListing(c echo.Context) error
+	CountParkings(c echo.Context) error
 	GetSpot(c echo.Context) error               // public, for any authorized user
 	ListParking(c echo.Context) error           // private, only for owner — minified (explore-style)
 	ListOwnerParkingsFull(c echo.Context) error // private, only for owner — full details + stats
@@ -51,6 +54,7 @@ type ParkingHandler interface {
 
 type ParkingPhotoHandler interface {
 	AddParkingPhoto(c echo.Context) error
+	BulkUploadParkingPhotos(c echo.Context) error
 	CreateParkingPhotoUploadURL(c echo.Context) error
 	ConfirmParkingPhotoUpload(c echo.Context) error
 	GetParkingPhotoDownloadURL(c echo.Context) error
@@ -85,11 +89,23 @@ type BookingHandler interface {
 }
 
 type ChatHandler interface {
-	HandleWS(c echo.Context) error
 	GetInbox(c echo.Context) error
 	GetConversation(c echo.Context) error
 	SendMessage(c echo.Context) error
 	CreateConversation(c echo.Context) error
+	DeleteConversationForAll(c echo.Context) error
+	DeleteConversationForMe(c echo.Context) error
+	DeleteMessage(c echo.Context) error
+}
+
+type FileHandler interface {
+	Upload(c echo.Context) error
+	Download(c echo.Context) error
+}
+
+type HealthCheckHandler interface {
+	Health(c echo.Context) error
+	Ready(c echo.Context) error
 }
 
 type Router struct {
@@ -97,10 +113,13 @@ type Router struct {
 	parkingPhotoHandler ParkingPhotoHandler
 	bookingHandler      BookingHandler
 	chatHandler         ChatHandler
+	wsServer            *ws.Server
 	paymentHandler      PaymentHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
+	fileHandler         FileHandler
+	healthHandler       HealthCheckHandler
 	e                   *echo.Echo
 	signingKey          []byte
 	swaggerEnabled      bool
@@ -125,7 +144,10 @@ func NewRouter(
 	reviewHandler ReviewHandler,
 	bookingHandler BookingHandler,
 	chatHandler ChatHandler,
+	wsServer *ws.Server,
 	paymentHandler PaymentHandler,
+	fileHandler FileHandler,
+	healthHandler HealthCheckHandler,
 	v validation.Validator,
 	signingKey []byte,
 	swaggerEnabled bool,
@@ -147,7 +169,10 @@ func NewRouter(
 		reviewHandler:       reviewHandler,
 		bookingHandler:      bookingHandler,
 		chatHandler:         chatHandler,
+		wsServer:            wsServer,
 		paymentHandler:      paymentHandler,
+		fileHandler:         fileHandler,
+		healthHandler:       healthHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
 		openAPIDoc:          openAPIDoc,
@@ -157,6 +182,14 @@ func NewRouter(
 
 	r.initRoutes()
 	return r
+}
+
+func (r *Router) initHealthRoutes() {
+	if r.healthHandler == nil {
+		return
+	}
+	r.e.GET("/health", r.healthHandler.Health)
+	r.e.GET("/ready", r.healthHandler.Ready)
 }
 
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -174,6 +207,8 @@ func (r *Router) initRoutes() {
 		MaxAge:           r.corsCfg.MaxAgeSeconds,
 	}))
 
+	r.initHealthRoutes()
+
 	api := r.e.Group("/api", middleware.IncludeLogger(r.logger), middleware.RequestID())
 
 	r.initUserRoutes(api)
@@ -186,6 +221,7 @@ func (r *Router) initRoutes() {
 	r.initBookingRoutes(api)
 	r.initPaymentRoutes(api)
 	r.initChatRoutes(api)
+	r.initFileRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -253,6 +289,7 @@ func (r *Router) initParkingPhotoRoutes(api *echo.Group) {
 	g := api.Group("/parkings/:parking_id/photos", middleware.JWTAuth(r.signingKey, r.logger))
 
 	g.POST("", r.parkingPhotoHandler.AddParkingPhoto)
+	g.POST("/bulk", r.parkingPhotoHandler.BulkUploadParkingPhotos)
 	g.POST("/upload-url", r.parkingPhotoHandler.CreateParkingPhotoUploadURL)
 	g.POST("/confirm", r.parkingPhotoHandler.ConfirmParkingPhotoUpload)
 	g.PATCH("", r.parkingPhotoHandler.UpdateParkingPhoto)
@@ -269,10 +306,12 @@ func (r *Router) initAdminRoutes(api *echo.Group) {
 
 	// users
 	users := admin.Group("/users")
+	users.GET("/count", r.userHandler.CountUsers)
 	users.GET("", r.userHandler.GetAllUsers)
 	users.DELETE("/:id", r.userHandler.DeleteUserAccount)
 
 	parkings := admin.Group("/parkings")
+	parkings.GET("/count", r.parkingHandler.CountParkings)
 	parkings.DELETE("/:id", r.parkingHandler.AdminDeleteParking)
 
 	bookings := admin.Group("/bookings")
@@ -307,16 +346,26 @@ func (r *Router) initPaymentRoutes(api *echo.Group) {
 }
 
 func (r *Router) initChatRoutes(api *echo.Group) {
-	if r.chatHandler == nil {
-		return
-	}
+	r.wsServer.InitEndpoint(api)
 
 	g := api.Group("/chat", middleware.JWTAuth(r.signingKey, r.logger))
-	g.GET("/ws", r.chatHandler.HandleWS)
 	g.GET("/inbox", r.chatHandler.GetInbox)
 	g.POST("/conversations", r.chatHandler.CreateConversation)
 	g.GET("/conversations/:conversation_id", r.chatHandler.GetConversation)
 	g.POST("/conversations/:conversation_id/messages", r.chatHandler.SendMessage)
+	g.DELETE("/conversations/:conversation_id", r.chatHandler.DeleteConversationForAll)
+	g.DELETE("/conversations/:conversation_id/me", r.chatHandler.DeleteConversationForMe)
+	g.DELETE("/messages/:message_id", r.chatHandler.DeleteMessage)
+}
+
+func (r *Router) initFileRoutes(api *echo.Group) {
+	if r.fileHandler == nil {
+		return
+	}
+
+	g := api.Group("/files", middleware.JWTAuth(r.signingKey, r.logger))
+	g.POST("", r.fileHandler.Upload)
+	g.GET("/:file_id", r.fileHandler.Download)
 }
 
 func (r *Router) initSwaggerRoutes(api *echo.Group) {

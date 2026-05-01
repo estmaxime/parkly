@@ -8,9 +8,9 @@ import (
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	apperrs "github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/config"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler/mocks"
+	"github.com/PureTeamLead/parkly/pkg/oauth"
 	"github.com/google/uuid"
 	"google.golang.org/api/idtoken"
 
@@ -30,8 +30,8 @@ func oauthAuthResult(userID uuid.UUID, role string) *appdto.AuthResult {
 	}
 }
 
-func oauthConfig() *config.GoogleOAuthConfig {
-	return &config.GoogleOAuthConfig{ClientID: "google-client-id"}
+func oauthConfig() *oauth.GoogleOAuthConfig {
+	return &oauth.GoogleOAuthConfig{ClientID: "google-client-id"}
 }
 
 func TestOAuthHandler_GoogleLogin(t *testing.T) {

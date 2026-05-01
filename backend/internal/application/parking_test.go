@@ -52,7 +52,7 @@ func validParkingDTO(ownerID uuid.UUID) *dto.Parking {
 }
 
 func newService(repo *mocks.FakeParkingRepo, cache *mocks.FakeParkingCache) *application.ParkingService {
-	return application.NewParkingService(repo, cache)
+	return application.NewParkingService(repo, cache, repo)
 }
 
 // --- CreateListing -----------------------------------------------------------

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
@@ -17,8 +18,6 @@ import (
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
-
-// TODO: limit the max size of photo
 
 type UserService interface {
 	Register(ctx context.Context, firstname, lastname, password, email, role, deviceID string) (*appdto.AuthResult, error)
@@ -29,6 +28,7 @@ type UserService interface {
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetUserByID(ctx context.Context, id uuid.UUID) (*appdto.User, error)
 	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
+	CountUsers(ctx context.Context) (int64, error)
 	UpdateName(ctx context.Context, id uuid.UUID, firstname, lastname string) error
 	UploadWithFile(ctx context.Context, id uuid.UUID, contentType string, body io.Reader) error
 	UploadURL(ctx context.Context, id uuid.UUID, contentType string) (string, error)
@@ -74,7 +74,7 @@ func (h *UserHandler) RegisterUser(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding register request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid register request")
+		return validationError(c, logging, err)
 	}
 
 	role := r.Role
@@ -121,7 +121,7 @@ func (h *UserHandler) LoginUser(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding login request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid login request")
+		return validationError(c, logging, err)
 	}
 
 	authResult, err := h.service.Login(c.Request().Context(), r.Email, r.Password, r.DeviceID)
@@ -161,7 +161,7 @@ func (h *UserHandler) RefreshToken(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding refresh token request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid refresh token request")
+		return validationError(c, logging, err)
 	}
 
 	authResult, err := h.service.RefreshTokens(c.Request().Context(), r.RefreshToken, r.DeviceID)
@@ -200,7 +200,7 @@ func (h *UserHandler) Logout(c echo.Context) error {
 		return badRequest(c, logging, err, "error on binding logout request")
 	}
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid logout request")
+		return validationError(c, logging, err)
 	}
 
 	if err := h.service.Logout(c.Request().Context(), r.RefreshToken, r.DeviceID); err != nil {
@@ -224,16 +224,28 @@ func (h *UserHandler) Logout(c echo.Context) error {
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/users/{id} [delete]
-//	@Router			/admin/users/{id} [delete]
 func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteAccount")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
 
-	if err = h.service.DeleteUser(c.Request().Context(), id); err != nil {
+	userID, exists := utils.GetUserID(c.Request().Context())
+	if !exists {
+		return unauthorized(c, logging)
+	}
+	role, _ := utils.GetUserRole(c.Request().Context())
+	if userID != id && role != string(entity.AdminRole) {
+		return forbiddenNotOwner(c, logging, "authenticated user does not match user id")
+	}
+
+	if err := h.service.DeleteUser(c.Request().Context(), id); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -241,15 +253,41 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
 }
 
+// CountUsers godoc
+//
+//	@Summary		Count users (admin)
+//	@Description	Returns total users count.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Success		200		{object}	response.CountWrappedResponse	"Users count fetched"
+//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/admin/users/count [get]
+func (h *UserHandler) CountUsers(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "CountUsers")
+
+	count, err := h.service.CountUsers(c.Request().Context())
+	if err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("counted users", zap.Int64("count", count))
+	return c.JSON(http.StatusOK, response.NewOkResponse("Users count fetched", response.CountResponse{Count: count}))
+}
+
 // GetAllUsers godoc
 //
 //	@Summary		List users (admin)
 //	@Description	Returns paginated users list with optional filters.
 //	@Tags			Users
-//	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			request	body		request.GetAllUsers	true	"Users list filter payload"
+//	@Param			limit	query		integer			false	"Page size (gte=1)"
+//	@Param			offset	query		integer			false	"Page offset"
+//	@Param			search	query		string			false	"Search by name or email (max 255)"
+//	@Param			role	query		string			false	"Filter by role (normal_user, parking_owner, admin)"
 //	@Success		200		{object}	response.Response		"Users fetched"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
@@ -264,7 +302,7 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	}
 
 	if err := c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid get all users request")
+		return validationError(c, logging, err)
 	}
 
 	users, err := h.service.GetUsers(
@@ -297,10 +335,14 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 func (h *UserHandler) GetUserByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetUserByID")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
 
 	user, err := h.service.GetUserByID(c.Request().Context(), id)
 	if err != nil {
@@ -329,20 +371,16 @@ func (h *UserHandler) GetUserByID(c echo.Context) error {
 func (h *UserHandler) UpdateName(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateName")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-
 	var r request.UpdateName
-	if err = c.Bind(&r); err != nil {
+	if err := c.Bind(&r); err != nil {
 		return badRequest(c, logging, err, "error on binding update name request")
 	}
-	if err = c.Validate(&r); err != nil {
-		return badRequest(c, logging, err, "invalid update name request")
+	if err := c.Validate(&r); err != nil {
+		return validationError(c, logging, err)
 	}
+	id, _ := uuid.Parse(r.ID)
 
-	if err = h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
+	if err := h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -368,12 +406,16 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateAvatar")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var ureq request.UpdateAvatar
+	if err := c.Bind(&ureq); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&ureq); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(ureq.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	imageHeader, err := c.FormFile("image")
@@ -408,37 +450,32 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 
 // CreateAvatarUploadURL godoc
 //
-//	@Summary		Create avatar upload URL
-//	@Description	Creates a presigned upload URL for a user's avatar image.
+//	@Summary		Create avatar presigned upload URL
+//	@Description	Generates a presigned S3 PUT URL. Client uploads directly to S3, then calls /avatar/confirm.
 //	@Tags			Users
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			id		path		string							true	"User ID (UUID)"
-//	@Param			request	body		request.CreateAvatarUploadURL	true	"Avatar upload URL payload"
-//	@Success		200		{object}	response.Response				"Avatar upload URL created"
+//	@Param			request	body		request.CreateAvatarUploadURL	true	"Content-type of the image to upload"
+//	@Success		200		{object}	response.Response				"Upload URL created"
 //	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
 //	@Failure		403		{object}	response.APIErrorResponse		"Forbidden"
-//	@Failure		404		{object}	response.APIErrorResponse		"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
 //	@Router			/users/{id}/avatar/upload-url [post]
 func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateAvatarUploadURL")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
-	}
-
 	var req request.CreateAvatarUploadURL
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	uploadURL, err := h.service.UploadURL(c.Request().Context(), id, req.ContentType)
@@ -453,39 +490,34 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 // ConfirmAvatarUpload godoc
 //
 //	@Summary		Confirm avatar upload
-//	@Description	Confirms a previously uploaded avatar and links it to the user profile.
+//	@Description	Persists avatar metadata after the client has PUT the file to the presigned S3 URL.
 //	@Tags			Users
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			id		path		string							true	"User ID (UUID)"
-//	@Param			request	body		request.ConfirmAvatarUpload		true	"Avatar confirmation payload"
-//	@Success		200		{object}	response.Response				"Avatar upload confirmed"
-//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse		"Forbidden"
-//	@Failure		404		{object}	response.APIErrorResponse		"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
+//	@Param			id		path		string						true	"User ID (UUID)"
+//	@Param			request	body		request.ConfirmAvatarUpload	true	"Content-type of the uploaded image"
+//	@Success		200		{object}	response.Response			"Avatar upload confirmed"
+//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
+//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/users/{id}/avatar/confirm [post]
 func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmAvatarUpload")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
-	}
-
 	var req request.ConfirmAvatarUpload
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
-	if err = h.service.ConfirmAvatarUpload(c.Request().Context(), id, req.ContentType); err != nil {
+	if err := h.service.ConfirmAvatarUpload(c.Request().Context(), id, req.ContentType); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -495,14 +527,13 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 
 // GetAvatarDownloadURL godoc
 //
-//	@Summary		Get avatar download URL
-//	@Description	Returns a signed download URL for the user's avatar image.
+//	@Summary		Get avatar presigned download URL
+//	@Description	Returns a presigned S3 GET URL for the user's current avatar.
 //	@Tags			Users
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			id	path		string					true	"User ID (UUID)"
-//	@Success		200	{object}	response.Response		"Avatar download URL created"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Success		200	{object}	response.Response		"Download URL returned"
 //	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
 //	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
 //	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
@@ -510,12 +541,16 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarDownloadURL")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	downloadURL, err := h.service.DownloadAvatarURL(c.Request().Context(), id)
@@ -530,14 +565,14 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 // UpdateUserRole godoc
 //
 //	@Summary		Update user role
-//	@Description	Updates the role for the specified user account.
+//	@Description	Updates the role of the user with the given ID. Allowed values: normal_user, parking_owner.
 //	@Tags			Users
 //	@Accept			json
 //	@Produce		json
 //	@Security		parkly_access
-//	@Param			id		path		string						true	"User ID (UUID)"
-//	@Param			request	body		request.UpdateUserRole		true	"Update role payload"
-//	@Success		200		{object}	response.Response			"User role updated"
+//	@Param			id		path		string					true	"User ID (UUID)"
+//	@Param			request	body		request.UpdateUserRole	true	"New role"
+//	@Success		200		{object}	response.Response		"Role updated"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
@@ -545,20 +580,16 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateUserRole")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
-		return badRequest(c, logging, err, "invalid user ID")
-	}
-
 	var req request.UpdateUserRole
-	if err = c.Bind(&req); err != nil {
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid request body")
 	}
-	if err = c.Validate(&req); err != nil {
-		return badRequest(c, logging, err, "invalid request body")
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
 	}
+	id, _ := uuid.Parse(req.ID)
 
-	if err = h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {
+	if err := h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {
 		return handleError(c, err, logging)
 	}
 
@@ -568,14 +599,13 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 
 // GetAvatarFile godoc
 //
-//	@Summary		Download avatar file
-//	@Description	Streams the stored avatar image file for the specified user.
+//	@Summary		Stream avatar file
+//	@Description	Streams the user's avatar image binary directly (no redirect). Useful when a presigned URL is not desired.
 //	@Tags			Users
 //	@Produce		octet-stream
 //	@Security		parkly_access
 //	@Param			id	path		string					true	"User ID (UUID)"
-//	@Success		200	{file}		file					"Avatar file stream"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Success		200	{file}		binary					"Image binary"
 //	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
 //	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
 //	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
@@ -583,12 +613,16 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarFile")
 
-	id, err := parseUUIDParam(c, "id")
-	if err != nil {
+	var req request.UserIDParam
+	if err := c.Bind(&req); err != nil {
 		return badRequest(c, logging, err, "invalid user ID")
 	}
-	if err = requireJWTUser(c, id); err != nil {
-		return c.JSON(http.StatusForbidden, response.NewErrorResponse(nil, err.Error()))
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
 	}
 
 	body, contentType, err := h.service.DownloadAvatarFile(c.Request().Context(), id)
@@ -604,10 +638,10 @@ func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 func requireJWTUser(c echo.Context, userID uuid.UUID) error {
 	jwtUserID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return fmt.Errorf("missing authentication")
+		return errs.ErrUnauthenticated("missing authentication")
 	}
 	if jwtUserID != userID {
-		return fmt.Errorf("authenticated user does not match user id")
+		return errs.ErrNotOwner("authenticated user does not match user id")
 	}
 	return nil
 }

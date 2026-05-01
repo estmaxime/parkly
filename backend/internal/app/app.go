@@ -7,43 +7,33 @@ import (
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
+	"github.com/PureTeamLead/parkly/pkg/closer"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	swaggerdocs "github.com/PureTeamLead/parkly/docs/swagger"
-	"github.com/PureTeamLead/parkly/pkg/cache/redis"
-	"github.com/PureTeamLead/parkly/pkg/logger"
-	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
-
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
-	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
-	stripeclient "github.com/PureTeamLead/parkly/pkg/payment/stripe"
-
-	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"go.uber.org/zap"
 )
 
 const (
-	shutdownTimeout           = 15 * time.Second
-	httpServerShutdownTimeout = 10 * time.Second
+	shutdownTimeout = 20 * time.Second
 
 	adminFirstName = "Parkly"
 	adminLastName  = "Admin"
 )
 
 type App struct {
-	cfg    *config.Config
-	srv    *httpserver.Server
-	logger *zap.Logger
-	db     *pgstore.DB
-	cache  *redis.RedisClient
-	// payment service
+	di         *diContainer
+	httpServer *httpserver.Server
+	wsServer   *ws.Server
+	l          *zap.Logger
 }
 
 // @title Parkly API
@@ -81,191 +71,76 @@ type App struct {
 // @securityDefinitions.apikey parkly_access
 // @in cookie
 // @name parkly_access
-func InitApp(configPath string) (*App, error) {
-	const op = "app.InitApp"
+func New(configPath string) *App {
 	ctx := context.Background()
-
 	v, err := validation.NewValidator()
 	if err != nil {
-		return nil, fmt.Errorf("%s: create validator: %w", op, err)
+		log.Println("Failed to create validator:", err)
+		os.Exit(1)
 	}
-
-	l := logger.InitLogger()
 
 	cfg, err := config.Load(configPath, v)
 	if err != nil {
-		return nil, fmt.Errorf("%s: load config: %w", op, err)
+		log.Println("failed to load config:", err)
+		os.Exit(1)
 	}
 
-	store, err := pgstore.New(ctx, cfg.DB)
-	if err != nil {
-		return nil, fmt.Errorf("%s: init postgres storage: %w", op, err)
+	a := &App{
+		di: newDIContainer(cfg),
 	}
 
-	rds, err := redis.NewClient(ctx, &cfg.RedisConfig)
-	if err != nil {
-		return nil, fmt.Errorf("%s: init redis client: %w", op, err)
-	}
+	a.initDeps(ctx)
+	return a
+}
 
-	s3Client, err := s3.NewClient(ctx, &cfg.S3)
-	if err != nil {
-		return nil, fmt.Errorf("%s: init s3 client: %w", op, err)
-	}
-
-	// Postgres Repositories
-	userRepo := postgres.NewUserRepository(store)
-	refreshTokenRepo := postgres.NewRefreshTokenRepository(store)
-	oauthProviderRepo := postgres.NewOAuthProviderRepository(store)
-	parkingRepo := postgres.NewParkingRepository(store)
-	parkingPhotoRepo := postgres.NewParkingPhotoRepository(store)
-	reviewRepo := postgres.NewReviewRepository(store)
-	bookingRepo := postgres.NewBookingRepository(store)
-	paymentRepo := postgres.NewPaymentRepository(store)
-	conversationRepo := postgres.NewConversationRepository(store)
-	messageRepo := postgres.NewMessageRepository(store)
-
-	// Cache repositories
-	userCacheRepo := redisrepo.NewUserRepository(rds, cfg.CacheTTL.User)
-	parkingCacheRepo := redisrepo.NewParkingRepository(rds, cfg.CacheTTL.Parking)
-	photoCacheRepo := redisrepo.NewParkingPhotoRepository(rds, cfg.CacheTTL.ParkingPhoto)
-	reviewCacheRepo := redisrepo.NewReviewRepository(rds, cfg.CacheTTL.Review)
-	bookingCacheRepo := redisrepo.NewBookingRepository(rds, cfg.CacheTTL.Booking)
-	conversationCacheRepo := redisrepo.NewConversationRepository(rds, cfg.CacheTTL.Conversation)
-	messageCacheRepo := redisrepo.NewMessageRepository(rds, cfg.CacheTTL.Message)
-
-	// Services
-	userService := application.NewUserService(
-		userRepo,
-		refreshTokenRepo,
-		oauthProviderRepo,
-		userCacheRepo,
-		s3Client,
-		cfg.SigningKey,
-		cfg.AccessTokenDuration,
-		cfg.RefreshTokenDuration,
-	)
-	parkingService := application.NewParkingService(parkingRepo, parkingCacheRepo)
-	parkingPhotoService := application.NewParkingPhotoService(parkingPhotoRepo, photoCacheRepo, s3Client)
-	reviewService := application.NewReviewService(reviewRepo, reviewCacheRepo, parkingCacheRepo)
-	bookingService := application.NewBookingService(bookingRepo, bookingCacheRepo, parkingCacheRepo)
-	conversationService := application.NewConversationService(conversationRepo, conversationCacheRepo)
-	messageService := application.NewMessageService(messageRepo, messageCacheRepo, conversationService)
-
-	var paymentHandler *handler.PaymentHandler
-	if cfg.Stripe.SecretKey != "" {
-		stripeClient := stripeclient.NewClient(ctx, &cfg.Stripe)
-		paymentService := application.NewPaymentService(stripeClient, userRepo, paymentRepo)
-		paymentHandler = handler.NewPaymentHandler(paymentService, l)
-	}
-
-	// Registration of admin user on startup
-	if err = registerAdmin(userService, userRepo, cfg, l); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
-	// Handlers
-	userHandler := handler.NewUserHandler(
-		userService,
-		l,
-	)
-	parkingHandler := handler.NewParkingHandler(parkingService, l)
-	parkingPhotoHandler := handler.NewParkingPhotoHandler(parkingPhotoService, l)
-	reviewHandler := handler.NewReviewHandler(reviewService, l)
-	bookingHandler := handler.NewBookingHandler(bookingService, l)
-	chatHandler := handler.NewChatHandler(conversationService, messageService, l)
-
-	var oauthHandler *handler.OAuthHandler
-	if cfg.GoogleOAuth.ClientID != "" {
-		oauthHandler = handler.NewOAuthHandler(
-			userService,
-			l,
-			&cfg.GoogleOAuth,
-		)
-	}
-
-	signingKey := []byte(cfg.SigningKey)
-	router := httpserver.NewRouter(
-		userHandler,
-		oauthHandler,
-		parkingHandler,
-		parkingPhotoHandler,
-		reviewHandler,
-		bookingHandler,
-		chatHandler,
-		paymentHandler,
-		v,
-		signingKey,
-		cfg.Swagger.Enabled,
-		swaggerdocs.SwaggerInfo.ReadDoc,
-		l,
-		cfg.HTTP.CORS,
-	)
-	server := httpserver.NewServer(cfg.HTTP, router, l)
-
-	return &App{
-		cfg:    cfg,
-		srv:    server,
-		logger: l,
-		db:     store,
-		cache:  rds,
-	}, nil
+func (a *App) initDeps(ctx context.Context) {
+	a.httpServer = a.di.HTTPServer(ctx)
+	a.wsServer = a.di.WSServer()
+	a.l = a.di.Logger()
 }
 
 func (a *App) Run() {
-	a.logger.Info("storage ready")
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	serverDone := make(chan struct{})
+	a.l.Info(
+		"starting http server",
+		zap.String("host", a.di.cfg.HTTP.Host),
+		zap.String("port", a.di.cfg.HTTP.Port),
+	)
+
 	go func() {
-		defer close(serverDone)
-		a.logger.Info(
-			"starting http server",
-			zap.String("host", a.cfg.HTTP.Host),
-			zap.String("port", a.cfg.HTTP.Port),
-		)
-		a.srv.Run()
+		if err := a.httpServer.Run(); err != nil {
+			a.l.Error("http server error", zap.Error(err))
+		}
 	}()
 
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(sigCh)
+	a.l.Info("ws server ready")
 
-	select {
-	case sig := <-sigCh:
-		a.logger.Info("shutdown signal received", zap.String("signal", sig.String()))
-		a.srv.Shutdown()
-		select {
-		case <-serverDone:
-		case <-time.After(httpServerShutdownTimeout):
-			a.logger.Warn("server did not stop within timeout")
-		}
-	case <-serverDone:
-		a.logger.Warn("http server stopped unexpectedly")
-	}
+	<-ctx.Done()
+	a.l.Info("shutdown signal received, shutting down gracefully...")
 
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	stop() // double killing process
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	a.shutdown(ctx)
+	a.shutdown(shutdownCtx)
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	if a.srv != nil {
-		a.srv.Shutdown()
+	if a.wsServer != nil {
+		a.wsServer.Stop()
 	}
 
-	if a.db != nil {
-		a.db.Close()
-		a.logger.Info("database connection closed")
+	if a.httpServer != nil {
+		a.httpServer.Shutdown()
 	}
 
-	if a.cache != nil {
-		if err := a.cache.Close(ctx); err != nil {
-			a.logger.Error("failed to close redis client", zap.Error(err))
-		} else {
-			a.logger.Info("redis client closed")
-		}
+	if err := closer.CloseAll(ctx); err != nil {
+		a.l.Error("error during shutdown", zap.Error(err))
 	}
-	_ = a.logger.Sync()
-	a.logger.Info("app shutdown complete")
+
+	a.l.Info("app shutdown complete")
 }
 
 func registerAdmin(userSvc handler.UserService, userRepo application.UserRepository, cfg *config.Config, l *zap.Logger) error {
