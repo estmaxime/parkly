@@ -35,17 +35,34 @@ type ParkingBookingInvalidatorCache interface {
 	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
 }
 
+// ParkingReader is the narrow parking-repo slice that BookingService needs
+// to fetch entry code and location for booking responses.
+type ParkingReader interface {
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
+}
+
 type BookingService struct {
 	repo               BookingRepository
 	cache              BookingCache
 	parkingInvalidator ParkingBookingInvalidatorCache
+	parkingRepo        ParkingReader
 }
 
-func NewBookingService(repo BookingRepository, cache BookingCache, parkingInvalidator ParkingInvalidatorCache) *BookingService {
-	return &BookingService{repo: repo, cache: cache, parkingInvalidator: parkingInvalidator}
+func NewBookingService(
+	repo BookingRepository,
+	cache BookingCache,
+	parkingInvalidator ParkingInvalidatorCache,
+	parkingRepo ParkingReader,
+) *BookingService {
+	return &BookingService{
+		repo:               repo,
+		cache:              cache,
+		parkingInvalidator: parkingInvalidator,
+		parkingRepo:        parkingRepo,
+	}
 }
 
-func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*aggregate.Booking, error) {
+func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*dto.BookingInfo, error) {
 	booking, err := aggregate.NewBooking(entity.ParkingID(parkingID), entity.UserID(userID), startTime, endTime, totalPrice)
 	if err != nil {
 		return nil, errs.NewAppError("invalid booking payload", errs.ErrorValidationFailed, err)
@@ -61,12 +78,12 @@ func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uu
 	_ = s.cache.DeleteBookingsByUserID(ctx, userID)
 	_ = s.parkingInvalidator.InvalidateParking(ctx, parkingID, userID)
 
-	return booking, nil
+	return s.enrichBooking(ctx, booking), nil
 }
 
-func (s *BookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*aggregate.Booking, error) {
+func (s *BookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*dto.BookingInfo, error) {
 	if cached, err := s.cache.GetBookingByID(ctx, bookingID); err == nil {
-		return cached, nil
+		return s.enrichBooking(ctx, cached), nil
 	}
 
 	booking, err := s.repo.GetByID(ctx, entity.BookingID(bookingID))
@@ -75,13 +92,13 @@ func (s *BookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID
 	}
 
 	_ = s.cache.SetBooking(ctx, booking)
-	return booking, nil
+	return s.enrichBooking(ctx, booking), nil
 }
 
-func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
+func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*dto.BookingInfo, error) {
 	if offset == 0 {
 		if cached, err := s.cache.GetBookingsByUserID(ctx, userID); err == nil {
-			return cached, nil
+			return s.enrichBookings(ctx, cached), nil
 		}
 	}
 
@@ -93,30 +110,31 @@ func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UU
 	if offset == 0 {
 		_ = s.cache.SetBookingsByUserID(ctx, userID, bookings)
 	}
-	return bookings, nil
+	return s.enrichBookings(ctx, bookings), nil
 }
 
-func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
+func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, limit, offset uint64) ([]*dto.BookingInfo, error) {
 	bookings, err := s.repo.GetByParkingID(ctx, entity.ParkingID(parkingID), limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	return bookings, nil
+	return s.enrichBookings(ctx, bookings), nil
 }
 
-func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
+func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*dto.BookingInfo, error) {
 	bookings, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	return bookings, nil
+	return s.enrichBookings(ctx, bookings), nil
 }
 
 func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID) error {
-	booking, err := s.GetBookingByID(ctx, bookingID)
+	info, err := s.GetBookingByID(ctx, bookingID)
 	if err != nil {
 		return err
 	}
+	booking := info.Booking
 
 	if err = s.repo.Delete(ctx, entity.BookingID(bookingID)); err != nil {
 		return errs.MapRepoError(err)
@@ -133,10 +151,11 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		return errs.NewAppError("invalid booking status", errs.ErrorValidationFailed, err)
 	}
 
-	booking, err := s.GetBookingByID(ctx, bookingID)
+	info, err := s.GetBookingByID(ctx, bookingID)
 	if err != nil {
 		return err
 	}
+	booking := info.Booking
 	if !booking.Status.CanTransitionTo(bookingStatus) {
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
 	}
@@ -149,4 +168,31 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	_ = s.cache.SetBooking(ctx, booking)
 	_ = s.cache.DeleteBookingsByUserID(ctx, booking.UserID.UUID())
 	return nil
+}
+
+// enrichBooking decorates a booking with entry code and coordinates from the
+// associated parking spot. Parking lookup failures are silently ignored so
+// that a missing or deleted parking does not break the booking response.
+func (s *BookingService) enrichBooking(ctx context.Context, booking *aggregate.Booking) *dto.BookingInfo {
+	info := &dto.BookingInfo{Booking: booking}
+	parking, err := s.parkingRepo.GetParkingByID(ctx, booking.ParkingID.UUID())
+	if err != nil || parking == nil || parking.Parking == nil {
+		return info
+	}
+	if parking.Parking.Rules != nil {
+		info.EntryCode = parking.Parking.Rules.EntryCode
+	}
+	if parking.Parking.Location != nil {
+		info.Latitude = parking.Parking.Location.Latitude
+		info.Longitude = parking.Parking.Location.Longitude
+	}
+	return info
+}
+
+func (s *BookingService) enrichBookings(ctx context.Context, bookings []*aggregate.Booking) []*dto.BookingInfo {
+	infos := make([]*dto.BookingInfo, 0, len(bookings))
+	for _, b := range bookings {
+		infos = append(infos, s.enrichBooking(ctx, b))
+	}
+	return infos
 }
