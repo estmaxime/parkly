@@ -18,7 +18,7 @@ fi
 declare -a SEMGREP_CMD
 if command -v semgrep >/dev/null 2>&1; then
   SEMGREP_CMD=(semgrep)
-elif command -v docker >/dev/null 2>&1; then
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   SEMGREP_CMD=(
     docker run --rm
     -v "$PROJECT_ROOT:/src"
@@ -28,9 +28,9 @@ elif command -v docker >/dev/null 2>&1; then
   )
 else
   cat >&2 <<'MSG'
-Semgrep is not installed.
+Semgrep is not installed and Docker is not available (or the daemon is not running).
 Install Semgrep locally (https://semgrep.dev/docs/getting-started/quickstart)
-or install Docker so this script can run semgrep/semgrep.
+or start Docker so this script can run semgrep/semgrep.
 MSG
   exit 2
 fi
