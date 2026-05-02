@@ -91,10 +91,16 @@ export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePres
   const { theme } = useParklyTheme();
   const [remaining, setRemaining] = useState(() => secondsUntil(booking.endTime));
   const hasCoordinate = hasParkingCoordinate(booking);
-  const parkingRegion = hasCoordinate
+  const parkingCoordinate = hasCoordinate
     ? {
         latitude: booking.latitude,
         longitude: booking.longitude,
+      }
+    : null;
+  const parkingRegion = parkingCoordinate
+    ? {
+        latitude: parkingCoordinate.latitude,
+        longitude: parkingCoordinate.longitude,
         latitudeDelta: 0.018,
         longitudeDelta: 0.018,
       }
@@ -113,11 +119,11 @@ export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePres
       return;
     }
 
-    if (!hasCoordinate) {
+    if (!parkingCoordinate) {
       return;
     }
 
-    void openParkingDirections(booking.latitude, booking.longitude);
+    void openParkingDirections(parkingCoordinate.latitude, parkingCoordinate.longitude);
   };
 
   return (
@@ -137,9 +143,9 @@ export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePres
         className="items-center justify-center overflow-hidden"
         style={{ backgroundColor: theme.inputBackground, height: 192 }}
       >
-        {parkingRegion ? (
+        {parkingCoordinate && parkingRegion ? (
           <MapView
-            key={`${booking.latitude}:${booking.longitude}`}
+            key={`${parkingCoordinate.latitude}:${parkingCoordinate.longitude}`}
             style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }}
             initialRegion={parkingRegion}
             region={parkingRegion}
@@ -153,7 +159,7 @@ export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePres
             toolbarEnabled={false}
             pointerEvents="none"
           >
-            <Marker coordinate={{ latitude: booking.latitude, longitude: booking.longitude }}>
+            <Marker coordinate={parkingCoordinate}>
               <View
                 className="items-center justify-center rounded-full"
                 style={{
