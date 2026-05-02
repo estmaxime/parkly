@@ -6,24 +6,23 @@ import { Provider } from 'react-redux';
 
 import OwnerParkingTab from '@/app/(tabs)/owner-parking-spots';
 import { useDevice } from '@/hooks/use-device';
+import type { AuthUserRole } from '@/services/auth/types';
 import type { OwnerParkingSpot } from '@/services/parking';
 import { authReducer } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
 
 const mockReplace = jest.fn();
-const mockGetUserProfile = jest.fn();
+const mockPush = jest.fn();
+const mockUseFocusEffect = jest.fn();
 const mockListOwnerParkingSpots = jest.fn();
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: mockReplace }),
+  useFocusEffect: (effect: () => void | (() => void)) => mockUseFocusEffect(effect),
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 
 jest.mock('@/hooks/use-device', () => ({
   useDevice: jest.fn(),
-}));
-
-jest.mock('@/services/profile', () => ({
-  getUserProfile: (...args: unknown[]) => mockGetUserProfile(...args),
 }));
 
 jest.mock('@/services/parking', () => ({
@@ -63,7 +62,7 @@ const OWNER_SPOTS: OwnerParkingSpot[] = [
   },
 ];
 
-function makeStore() {
+function makeStore(role: AuthUserRole = 'parking_owner') {
   return configureStore({
     reducer: { auth: authReducer, theme: themeReducer },
     preloadedState: {
@@ -74,7 +73,7 @@ function makeStore() {
           email: 'test@parkly.app',
           firstname: 'Test',
           lastname: 'User',
-          role: 'parking_owner' as const,
+          role,
         },
         accessToken: 'mock-access-token',
         refreshToken: 'mock-refresh-token',
@@ -91,9 +90,9 @@ function makeStore() {
   });
 }
 
-function renderOwnerScreen() {
+function renderOwnerScreen(role?: AuthUserRole) {
   return render(
-    <Provider store={makeStore()}>
+    <Provider store={makeStore(role)}>
       <OwnerParkingTab />
     </Provider>,
   );
@@ -102,6 +101,9 @@ function renderOwnerScreen() {
 describe('OwnerParkingSpotsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseFocusEffect.mockImplementation((effect: () => void | (() => void)) => {
+      React.useEffect(effect, [effect]);
+    });
     mockUseDevice.mockReturnValue({
       isLandscape: false,
       isLargeTablet: false,
@@ -110,15 +112,6 @@ describe('OwnerParkingSpotsScreen', () => {
       screenHeight: 844,
       screenWidth: 390,
       shortestSide: 390,
-    });
-    mockGetUserProfile.mockResolvedValue({
-      id: 'mock-user-1',
-      email: 'test@parkly.app',
-      firstname: 'Alex',
-      lastname: 'Rivera',
-      role: 'parking_owner',
-      avatarUrl: null,
-      createdAt: '2023-04-21T08:30:00Z',
     });
     mockListOwnerParkingSpots.mockResolvedValue(OWNER_SPOTS);
   });
@@ -131,7 +124,6 @@ describe('OwnerParkingSpotsScreen', () => {
       expect(screen.getByTestId('owner-parking-card-owner-2')).toBeTruthy();
     });
 
-    expect(mockGetUserProfile).toHaveBeenCalledWith('mock-user-1');
     expect(mockListOwnerParkingSpots).toHaveBeenCalledWith('mock-user-1');
     expect(screen.getByText('My Parking Spots')).toBeTruthy();
   });
@@ -164,6 +156,39 @@ describe('OwnerParkingSpotsScreen', () => {
     expect(screen.queryByTestId('owner-parking-search-input')).toBeNull();
   });
 
+  it('opens the create listing screen from owner actions', async () => {
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-add-button')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('owner-parking-add-button'));
+
+    expect(mockPush).toHaveBeenCalledWith('/parking/create-listing');
+  });
+
+  it('shows a styled retry action when owner spots fail to load', async () => {
+    mockListOwnerParkingSpots
+      .mockRejectedValueOnce(new Error('invalid or expired token'))
+      .mockResolvedValueOnce([]);
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-error')).toBeTruthy();
+    });
+
+    expect(screen.getByText('Try Again')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('owner-parking-retry-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-empty-state')).toBeTruthy();
+    });
+    expect(mockListOwnerParkingSpots).toHaveBeenCalledTimes(2);
+  });
+
   it('uses a two-column card grid on tablets', async () => {
     mockUseDevice.mockReturnValue({
       isLandscape: true,
@@ -194,21 +219,11 @@ describe('OwnerParkingSpotsScreen', () => {
   });
 
   it('redirects users who do not have the parking_owner role', async () => {
-    mockGetUserProfile.mockResolvedValueOnce({
-      id: 'mock-user-1',
-      email: 'test@parkly.app',
-      firstname: 'Alex',
-      lastname: 'Rivera',
-      role: 'normal_user',
-      avatarUrl: null,
-      createdAt: '2023-04-21T08:30:00Z',
-    });
-
-    renderOwnerScreen();
+    renderOwnerScreen('normal_user');
 
     await waitFor(() => {
       expect(screen.getByTestId('owner-parking-access-denied')).toBeTruthy();
-      expect(mockReplace).toHaveBeenCalledWith('/profile');
+      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/profile');
     });
 
     expect(mockListOwnerParkingSpots).not.toHaveBeenCalled();

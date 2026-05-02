@@ -7,6 +7,7 @@ type ProfileOwnerModeCardProps = {
   canUseOwnerMode: boolean;
   isTablet?: boolean;
   isOwnerModeEnabled: boolean;
+  isUpdating?: boolean;
   onValueChange: (value: boolean) => void;
 };
 
@@ -14,6 +15,7 @@ export function ProfileOwnerModeCard({
   canUseOwnerMode,
   isTablet = false,
   isOwnerModeEnabled,
+  isUpdating = false,
   onValueChange,
 }: ProfileOwnerModeCardProps) {
   const { theme } = useParklyTheme();
@@ -84,7 +86,7 @@ export function ProfileOwnerModeCard({
 
         <Switch
           testID="profile-owner-mode-switch"
-          disabled={!canUseOwnerMode}
+          disabled={!canUseOwnerMode || isUpdating}
           value={canUseOwnerMode ? isOwnerModeEnabled : false}
           onValueChange={onValueChange}
           trackColor={{

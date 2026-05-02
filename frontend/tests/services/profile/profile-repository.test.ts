@@ -88,6 +88,30 @@ describe('HttpProfileRepository', () => {
     ).rejects.toThrow('Unsupported image format');
   });
 
+  it('throws with the backend message when role update fails', async () => {
+    const mockDispatch = jest.fn().mockResolvedValue({
+      error: { status: 400, data: { message: 'Invalid user role' } },
+    });
+
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(
+      repository.updateRole('mock-user-1', { role: 'parking_owner' }, MOCK_CURRENT_PROFILE),
+    ).rejects.toThrow('Invalid user role');
+  });
+
+  it('updates the role and returns the patched profile', async () => {
+    const mockDispatch = jest.fn().mockResolvedValue({});
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(
+      repository.updateRole('mock-user-1', { role: 'normal_user' }, MOCK_CURRENT_PROFILE),
+    ).resolves.toEqual({
+      ...MOCK_CURRENT_PROFILE,
+      role: 'normal_user',
+    });
+  });
+
   it('updates the avatar and returns the refreshed profile', async () => {
     const refreshedProfile = {
       id: 'mock-user-1',
@@ -208,5 +232,25 @@ describe('MockProfileRepository', () => {
 
     await jest.runAllTimersAsync();
     await expectation;
+  });
+
+  it('persists updated roles', async () => {
+    const updatePromise = repository.updateRole(
+      'mock-user-1',
+      { role: 'normal_user' },
+      MOCK_CURRENT_PROFILE,
+    );
+
+    await jest.runAllTimersAsync();
+    await expect(updatePromise).resolves.toMatchObject({
+      role: 'normal_user',
+    });
+
+    const profilePromise = repository.getProfile('mock-user-1');
+    await jest.runAllTimersAsync();
+
+    await expect(profilePromise).resolves.toMatchObject({
+      role: 'normal_user',
+    });
   });
 });

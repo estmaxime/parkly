@@ -1,8 +1,10 @@
-import { unwrapApiData } from '@/services/utils';
+import { assertApiSuccess, unwrapApiData } from '@/services/utils';
 import { parkingApi } from '@/store/api/parking-api';
 import type { AppDispatch } from '@/store/store';
 
 import type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
   ParkingRepository,
@@ -36,6 +38,30 @@ function filterIfCenterProvided(
 
 export class HttpParkingRepository implements ParkingRepository {
   constructor(private readonly dispatch: AppDispatch) {}
+
+  async createParkingListing(
+    input: CreateParkingListingInput,
+  ): Promise<CreateParkingListingResult> {
+    const result = await this.dispatch(parkingApi.endpoints.createParkingListing.initiate(input));
+    const created = unwrapApiData(result, 'Parking listing creation failed');
+    const photos = input.photos?.slice(0, 5) ?? [];
+
+    if (photos.length > 0) {
+      if (!created.parkingId) {
+        throw new Error('Parking listing was created, but the response did not include an ID.');
+      }
+
+      const uploadResult = await this.dispatch(
+        parkingApi.endpoints.bulkUploadParkingPhotos.initiate({
+          parkingId: created.parkingId,
+          photos,
+        }),
+      );
+      assertApiSuccess(uploadResult, 'Parking photo upload failed');
+    }
+
+    return created;
+  }
 
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     const result = await this.dispatch(parkingApi.endpoints.searchParkingSpots.initiate(params));

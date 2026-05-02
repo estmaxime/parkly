@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -17,11 +17,12 @@ import { OwnerParkingSpotCard } from '@/components/parking/owner-parking-spot-ca
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { listOwnerParkingSpots, type OwnerParkingSpot } from '@/services/parking';
-import { getUserProfile } from '@/services/profile';
 import { useAppSelector } from '@/store/hooks';
 import { normalizeError } from '@/utils/error';
 
 type OwnerAccessStatus = 'checking' | 'allowed' | 'denied';
+
+const CREATE_LISTING_ROUTE = '/parking/create-listing' as Href;
 
 function matchesSearchQuery(spot: OwnerParkingSpot, query: string): boolean {
   const normalizedQuery = query.trim().toLowerCase();
@@ -66,7 +67,7 @@ export default function OwnerParkingSpotsTab() {
   const hasOwnerSpots = spots.length > 0;
 
   const loadOwnerParkingSpots = useCallback(async () => {
-    if (!authUser?.id) {
+    if (!authUser?.id || authUser.role !== 'parking_owner') {
       setAccessStatus('denied');
       setSpots([]);
       setIsLoading(false);
@@ -77,12 +78,6 @@ export default function OwnerParkingSpotsTab() {
     setError(null);
 
     try {
-      const profile = await getUserProfile(authUser.id);
-      if (profile.role !== 'parking_owner') {
-        setAccessStatus('denied');
-        setSpots([]);
-        return;
-      }
       setAccessStatus('allowed');
       const nextSpots = await listOwnerParkingSpots(authUser.id);
       setSpots(nextSpots);
@@ -91,19 +86,23 @@ export default function OwnerParkingSpotsTab() {
     } finally {
       setIsLoading(false);
     }
-  }, [authUser?.id]);
+  }, [authUser?.id, authUser?.role]);
 
-  useEffect(() => {
-    void loadOwnerParkingSpots();
-  }, [loadOwnerParkingSpots]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadOwnerParkingSpots();
+    }, [loadOwnerParkingSpots]),
+  );
 
   useEffect(() => {
     if (accessStatus === 'denied') {
-      router.replace('/profile');
+      router.replace('/(tabs)/profile');
     }
   }, [accessStatus, router]);
 
-  const handleAddParkingPress = () => undefined;
+  const handleAddParkingPress = () => {
+    router.push(CREATE_LISTING_ROUTE);
+  };
   const handleManageSpotPress = (_spot: OwnerParkingSpot) => undefined;
 
   if (accessStatus === 'denied') {
@@ -252,22 +251,35 @@ export default function OwnerParkingSpotsTab() {
             <Pressable
               testID="owner-parking-retry-button"
               accessibilityRole="button"
-              className="mt-5 items-center justify-center rounded-[8px] border"
+              className="mt-5"
               style={({ pressed }) => ({
                 alignSelf: 'center',
-                borderColor: theme.accent,
-                minHeight: isTablet ? 38 : 34,
                 opacity: pressed ? 0.72 : 1,
-                paddingHorizontal: isTablet ? 20 : 18,
               })}
               onPress={() => void loadOwnerParkingSpots()}
             >
-              <Text
-                className="font-bold"
-                style={{ color: theme.accent, fontSize: isTablet ? 14 : 13 }}
+              <View
+                className="items-center justify-center rounded-[8px] border"
+                style={{
+                  backgroundColor: theme.surface,
+                  borderColor: theme.accent,
+                  minHeight: isTablet ? 38 : 34,
+                  minWidth: isTablet ? 156 : 132,
+                  paddingHorizontal: isTablet ? 20 : 18,
+                  paddingVertical: isTablet ? 8 : 7,
+                }}
               >
-                Try Again
-              </Text>
+                <Text
+                  className="font-bold"
+                  style={{
+                    color: theme.accent,
+                    fontSize: isTablet ? 14 : 13,
+                    lineHeight: isTablet ? 20 : 18,
+                  }}
+                >
+                  Try Again
+                </Text>
+              </View>
             </Pressable>
           </View>
         ) : !hasOwnerSpots ? (
@@ -305,28 +317,32 @@ export default function OwnerParkingSpotsTab() {
               testID="owner-parking-create-button"
               accessibilityRole="button"
               accessibilityLabel="Create parking"
-              className="mt-9 items-center justify-center"
+              className="mt-9"
               style={({ pressed }) => ({
-                backgroundColor: theme.surface,
-                borderColor: theme.surfaceBorder,
-                borderRadius: 15,
-                borderWidth: 1,
-                height: isTablet ? 44 : 40,
                 opacity: pressed ? 0.72 : 1,
-                width: isTablet ? 212 : 182,
               })}
               onPress={handleAddParkingPress}
             >
-              <Text
-                className="font-bold"
+              <View
+                className="items-center justify-center rounded-[15px] border"
                 style={{
-                  color: theme.accent,
-                  fontSize: isTablet ? 15 : 14,
-                  lineHeight: isTablet ? 22 : 20,
+                  backgroundColor: theme.surface,
+                  borderColor: theme.surfaceBorder,
+                  height: isTablet ? 44 : 40,
+                  width: isTablet ? 212 : 182,
                 }}
               >
-                Create Parking
-              </Text>
+                <Text
+                  className="font-bold"
+                  style={{
+                    color: theme.accent,
+                    fontSize: isTablet ? 15 : 14,
+                    lineHeight: isTablet ? 22 : 20,
+                  }}
+                >
+                  Create Parking
+                </Text>
+              </View>
             </Pressable>
           </View>
         ) : filteredSpots.length > 0 ? (
