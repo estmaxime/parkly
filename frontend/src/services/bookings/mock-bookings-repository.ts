@@ -1,4 +1,10 @@
-import type { ActiveBooking, BookingRepository, PastBooking, UpcomingBooking } from './types';
+import type {
+  ActiveBooking,
+  BookingRepository,
+  OwnerBooking,
+  PastBooking,
+  UpcomingBooking,
+} from './types';
 
 const MOCK_DELAY_MS = 600;
 
@@ -15,6 +21,15 @@ function daysAgo(days: number, hour = 10): string {
   d.setDate(d.getDate() - days);
   d.setHours(hour, 0, 0, 0);
   return d.toISOString();
+}
+
+function daysFromNow(days: number, startHour = 14, endHour = 16): [string, string] {
+  const start = new Date();
+  start.setDate(start.getDate() + days);
+  start.setHours(startHour, 0, 0, 0);
+  const end = new Date(start);
+  end.setHours(endHour, 0, 0, 0);
+  return [start.toISOString(), end.toISOString()];
 }
 
 export class MockBookingRepository implements BookingRepository {
@@ -104,5 +119,77 @@ export class MockBookingRepository implements BookingRepository {
         thumbnailUrl: null,
       },
     ];
+  }
+
+  async getOwnerBookings(): Promise<OwnerBooking[]> {
+    await delay(MOCK_DELAY_MS);
+    const [todayStart, todayEnd] = daysFromNow(0, 14, 16);
+    const [tomorrowStart, tomorrowEnd] = daysFromNow(1, 10, 18);
+    const [nextStart, nextEnd] = daysFromNow(3, 8, 17);
+    return [
+      {
+        id: 'owner-booking-1',
+        parkingId: 'owner-parking-1',
+        parkingTitle: 'Downtown Spot #42',
+        thumbnailUrl: null,
+        renterName: 'John Doe',
+        startTime: todayStart,
+        endTime: todayEnd,
+        price: 12.5,
+        status: 'pending',
+      },
+      {
+        id: 'owner-booking-2',
+        parkingId: 'owner-parking-1',
+        parkingTitle: 'Garage A, Level 2',
+        thumbnailUrl: null,
+        renterName: 'Jane Smith',
+        startTime: tomorrowStart,
+        endTime: tomorrowEnd,
+        price: 45.0,
+        status: 'pending',
+      },
+      {
+        id: 'owner-booking-3',
+        parkingId: 'owner-parking-2',
+        parkingTitle: 'Compact Spot #12',
+        thumbnailUrl: null,
+        renterName: 'Michael B.',
+        startTime: nextStart,
+        endTime: nextEnd,
+        price: 32.0,
+        status: 'confirmed',
+      },
+      {
+        id: 'owner-booking-4',
+        parkingId: 'owner-parking-2',
+        parkingTitle: 'Downtown Spot #42',
+        thumbnailUrl: null,
+        renterName: 'Sarah K.',
+        startTime: daysAgo(5, 10),
+        endTime: daysAgo(5, 14),
+        price: 20.0,
+        status: 'completed',
+      },
+      {
+        id: 'owner-booking-5',
+        parkingId: 'owner-parking-1',
+        parkingTitle: 'Garage A, Level 2',
+        thumbnailUrl: null,
+        renterName: 'Alex P.',
+        startTime: daysAgo(12, 9),
+        endTime: daysAgo(12, 17),
+        price: 56.0,
+        status: 'canceled',
+      },
+    ];
+  }
+
+  async confirmBooking(_bookingId: string): Promise<void> {
+    await delay(400);
+  }
+
+  async rejectBooking(_bookingId: string): Promise<void> {
+    await delay(400);
   }
 }

@@ -42,6 +42,17 @@ function unwrapAttached<T>(payload: unknown): T {
 
 export const bookingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    getBookingsByParkingId: build.query<RawBackendBooking[], string>({
+      query: (parkingId) => ({
+        url: `/bookings/parking/${encodeURIComponent(parkingId)}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => {
+        const data = unwrapAttached<unknown>(payload);
+        return Array.isArray(data) ? (data as RawBackendBooking[]) : [];
+      },
+    }),
+
     getBookingsByUserId: build.query<RawBackendBooking[], GetBookingsByUserParams>({
       query: ({ userId, limit, offset }) => ({
         url: `/bookings/user/${encodeURIComponent(userId)}`,

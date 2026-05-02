@@ -1,5 +1,6 @@
 export type UpcomingBookingStatus = 'confirmed' | 'pending';
 export type PastBookingStatus = 'completed' | 'canceled';
+export type OwnerBookingStatus = 'pending' | 'confirmed' | 'completed' | 'canceled';
 
 export interface ActiveBooking {
   id: string;
@@ -36,8 +37,23 @@ export interface PastBooking {
   thumbnailUrl: string | null;
 }
 
+export interface OwnerBooking {
+  id: string;
+  parkingId: string;
+  parkingTitle: string;
+  thumbnailUrl: string | null;
+  renterName: string;
+  startTime: string;
+  endTime: string;
+  price: number;
+  status: OwnerBookingStatus;
+}
+
 export interface BookingRepository {
   getActiveBooking(): Promise<ActiveBooking | null>;
   getUpcomingBookings(): Promise<UpcomingBooking[]>;
   getPastBookings(): Promise<PastBooking[]>;
+  getOwnerBookings(): Promise<OwnerBooking[]>;
+  confirmBooking(bookingId: string): Promise<void>;
+  rejectBooking(bookingId: string): Promise<void>;
 }
