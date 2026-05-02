@@ -31,12 +31,7 @@ import {
 import { normalizeError } from '@/utils/error';
 
 const MAX_PHOTOS = 5;
-const SUPPORTED_PHOTO_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-]);
+const SUPPORTED_PHOTO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const DEFAULT_ADDRESS = '128 Garden District, Toronto';
 const DEFAULT_LOCATION = {
   latitude: 43.6532,
@@ -200,36 +195,40 @@ export default function CreateListingScreen() {
 
     setFormError(null);
 
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setFormError('Photo library access is required to add listing photos.');
-      return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setFormError('Photo library access is required to add listing photos.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsMultipleSelection: true,
+        mediaTypes: ['images'],
+        preferredAssetRepresentationMode:
+          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+        quality: 0.86,
+        selectionLimit: MAX_PHOTOS - photos.length,
+      });
+
+      if (result.canceled) {
+        return;
+      }
+
+      const selectedPhotos = result.assets.slice(0, MAX_PHOTOS - photos.length).map(toPhotoInput);
+      const supportedPhotos = selectedPhotos.filter(isSupportedPhotoInput);
+
+      if (supportedPhotos.length < selectedPhotos.length) {
+        setFormError('Some selected photos are not supported. Use JPG, PNG, GIF, or WebP images.');
+      }
+
+      setPhotos((currentPhotos) => [
+        ...currentPhotos,
+        ...supportedPhotos.slice(0, MAX_PHOTOS - currentPhotos.length),
+      ]);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to pick photos.');
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsMultipleSelection: true,
-      mediaTypes: ['images'],
-      preferredAssetRepresentationMode:
-        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      quality: 0.86,
-      selectionLimit: MAX_PHOTOS - photos.length,
-    });
-
-    if (result.canceled) {
-      return;
-    }
-
-    const selectedPhotos = result.assets.slice(0, MAX_PHOTOS - photos.length).map(toPhotoInput);
-    const supportedPhotos = selectedPhotos.filter(isSupportedPhotoInput);
-
-    if (supportedPhotos.length < selectedPhotos.length) {
-      setFormError('Some selected photos are not supported. Use JPG, PNG, GIF, or WebP images.');
-    }
-
-    setPhotos((currentPhotos) => [
-      ...currentPhotos,
-      ...supportedPhotos.slice(0, MAX_PHOTOS - currentPhotos.length),
-    ]);
   };
 
   const handleRemovePhoto = (index: number) => {
@@ -363,7 +362,9 @@ export default function CreateListingScreen() {
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: isSelected ? theme.menuSelectedBackground : theme.floatingSurfaceStrong,
+            backgroundColor: isSelected
+              ? theme.menuSelectedBackground
+              : theme.floatingSurfaceStrong,
             borderRadius: 8,
             justifyContent: 'center',
             paddingVertical: 8,
@@ -383,6 +384,16 @@ export default function CreateListingScreen() {
       </Pressable>
     );
   };
+
+  const mapRegion = useMemo(
+    () => ({
+      latitude: location?.latitude ?? 0,
+      longitude: location?.longitude ?? 0,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    }),
+    [location?.latitude, location?.longitude],
+  );
 
   return (
     <SafeAreaView
@@ -595,23 +606,22 @@ export default function CreateListingScreen() {
                   />
                 </View>
 
-                <View style={{ borderRadius: 12, height: 128, overflow: 'hidden' }}>
+                <View
+                  pointerEvents="none"
+                  style={{ borderRadius: 12, height: 128, overflow: 'hidden' }}
+                >
                   <MapView
                     style={{ flex: 1 }}
-                    region={{
-                      latitude: location.latitude,
-                      longitude: location.longitude,
-                      latitudeDelta: 0.01,
-                      longitudeDelta: 0.01,
-                    }}
+                    region={mapRegion}
                     scrollEnabled={false}
                     zoomEnabled={false}
                     rotateEnabled={false}
                     pitchEnabled={false}
                     toolbarEnabled={false}
-                    pointerEvents="none"
                   >
-                    <Marker coordinate={{ latitude: location.latitude, longitude: location.longitude }}>
+                    <Marker
+                      coordinate={{ latitude: location.latitude, longitude: location.longitude }}
+                    >
                       <View
                         style={{
                           alignItems: 'center',
@@ -627,7 +637,12 @@ export default function CreateListingScreen() {
                         }}
                       >
                         <View
-                          style={{ backgroundColor: theme.textPrimary, borderRadius: 3, height: 5, width: 5 }}
+                          style={{
+                            backgroundColor: theme.textPrimary,
+                            borderRadius: 3,
+                            height: 5,
+                            width: 5,
+                          }}
                         />
                       </View>
                     </Marker>
@@ -795,7 +810,12 @@ export default function CreateListingScreen() {
                   }}
                 >
                   <Text
-                    style={{ color: theme.accent, fontSize: 20, fontWeight: 'bold', lineHeight: 28 }}
+                    style={{
+                      color: theme.accent,
+                      fontSize: 20,
+                      fontWeight: 'bold',
+                      lineHeight: 28,
+                    }}
                   >
                     $
                   </Text>
@@ -869,7 +889,12 @@ export default function CreateListingScreen() {
                   <ActivityIndicator size="small" color={theme.accentText} />
                 ) : (
                   <Text
-                    style={{ color: theme.accentText, fontSize: 16, fontWeight: '800', lineHeight: 24 }}
+                    style={{
+                      color: theme.accentText,
+                      fontSize: 16,
+                      fontWeight: '800',
+                      lineHeight: 24,
+                    }}
                   >
                     Publish Spot
                   </Text>

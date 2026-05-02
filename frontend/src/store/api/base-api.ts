@@ -77,10 +77,7 @@ function shouldRefresh(error: FetchBaseQueryError | undefined): boolean {
     return false;
   }
 
-  return (
-    error.status === 401 ||
-    (error.status === 'PARSING_ERROR' && error.originalStatus === 401)
-  );
+  return error.status === 401 || (error.status === 'PARSING_ERROR' && error.originalStatus === 401);
 }
 
 function withApiPrefix(args: string | FetchArgs, baseUrl: string): string | FetchArgs {
