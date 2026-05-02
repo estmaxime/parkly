@@ -1,8 +1,15 @@
 import { config } from '@/config/env';
 import { assertApiSuccess, unwrapApiData } from '@/services/utils';
-import { authApi } from '@/store/api/auth-api';
+import {
+  authApi,
+  buildLoginRequestBody,
+  buildLogoutRequestBody,
+  buildRefreshRequestBody,
+  buildRegisterRequestBody,
+} from '@/store/api/auth-api';
 import type { AppDispatch } from '@/store/store';
 
+import { getAuthDeviceId } from './device-id';
 import { extractMessageFromResponse, parseAuthSession } from './parsers';
 import type { AuthRepository, AuthSession, LoginInput, RefreshInput, RegisterInput } from './types';
 
@@ -38,12 +45,16 @@ export class HttpAuthRepository implements AuthRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
   async signUp(input: RegisterInput): Promise<AuthSession> {
-    const result = await this.dispatch(authApi.endpoints.signUp.initiate(input));
+    const result = await this.dispatch(
+      authApi.endpoints.signUp.initiate(buildRegisterRequestBody(input, await getAuthDeviceId())),
+    );
     return unwrapApiData(result, 'Sign up failed');
   }
 
   async signIn(input: LoginInput): Promise<AuthSession> {
-    const result = await this.dispatch(authApi.endpoints.signIn.initiate(input));
+    const result = await this.dispatch(
+      authApi.endpoints.signIn.initiate(buildLoginRequestBody(input, await getAuthDeviceId())),
+    );
     return unwrapApiData(result, 'Sign in failed');
   }
 
@@ -52,12 +63,14 @@ export class HttpAuthRepository implements AuthRepository {
     const { code, state, codeVerifier, redirectUri } =
       await startGoogleOAuthAuthorizationCodeFlow();
     const exchangeUrl = buildGoogleExchangeUrl();
+    const deviceId = await getAuthDeviceId();
 
     const response = await fetch(exchangeUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         code,
+        device_id: deviceId,
         state,
         code_verifier: codeVerifier,
         redirect_uri: redirectUri,
@@ -84,12 +97,22 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async refresh(input: RefreshInput): Promise<AuthSession> {
-    const result = await this.dispatch(authApi.endpoints.refresh.initiate(input));
+    const result = await this.dispatch(
+      authApi.endpoints.refresh.initiate(buildRefreshRequestBody(input, await getAuthDeviceId())),
+    );
     return unwrapApiData(result, 'Token refresh failed');
   }
 
-  async signOut(): Promise<void> {
-    const result = await this.dispatch(authApi.endpoints.signOut.initiate());
+  async signOut(refreshToken?: string): Promise<void> {
+    if (!refreshToken) {
+      return;
+    }
+
+    const result = await this.dispatch(
+      authApi.endpoints.signOut.initiate(
+        buildLogoutRequestBody(refreshToken, await getAuthDeviceId()),
+      ),
+    );
     assertApiSuccess(result, 'Sign out failed');
   }
 }

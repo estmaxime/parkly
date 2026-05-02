@@ -1,6 +1,8 @@
 import type { AuthSession, AuthUserRole } from './types';
 import { isAuthUserRole } from './types';
 
+type AuthSessionUserFallback = Partial<AuthSession['user']>;
+
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
@@ -32,33 +34,46 @@ function parseRole(value: unknown, fallback: AuthUserRole = 'normal_user'): Auth
   return isAuthUserRole(value) ? value : fallback;
 }
 
-export function parseAuthSession(payload: unknown): AuthSession | null {
+export function parseAuthSession(
+  payload: unknown,
+  fallbackUser: AuthSessionUserFallback = {},
+): AuthSession | null {
   const root = asRecord(payload);
   const candidate = asRecord(root?.attached) ?? root;
   if (!candidate) return null;
 
   const accessToken = extractStringField(candidate, ['accessToken', 'access_token']);
   const refreshToken = extractStringField(candidate, ['refreshToken', 'refresh_token']);
-  const user = asRecord(candidate.user);
+  const user = asRecord(candidate.user) ?? candidate;
 
-  if (!accessToken || !refreshToken || !user) return null;
+  if (!accessToken || !refreshToken) return null;
 
-  const id = extractStringField(user, ['id', 'ID']);
-  const email = extractStringField(user, ['email', 'Email']);
-  const firstname = extractStringField(user, ['firstname', 'first_name', 'Firstname']);
-  const lastname = extractStringField(user, ['lastname', 'last_name', 'Lastname']);
-  const role = parseRole(user.role ?? candidate.role);
-  const avatarUrl = extractStringField(user, [
-    'avatar_url',
-    'avatarUrl',
-    'avatar',
-    'photo_url',
-    'photoUrl',
-    'image_url',
-    'imageUrl',
-  ]);
+  const id =
+    extractStringField(user, ['id', 'ID', 'user_id', 'userId', 'UserID']) ?? fallbackUser.id;
+  const email = extractStringField(user, ['email', 'Email']) ?? fallbackUser.email ?? '';
+  const firstname =
+    extractStringField(user, ['firstname', 'first_name', 'firstName', 'Firstname']) ??
+    fallbackUser.firstname ??
+    '';
+  const lastname =
+    extractStringField(user, ['lastname', 'last_name', 'lastName', 'Lastname']) ??
+    fallbackUser.lastname ??
+    '';
+  const role = parseRole(user.role ?? candidate.role ?? fallbackUser.role);
+  const avatarUrl =
+    extractStringField(user, [
+      'avatar_url',
+      'avatarUrl',
+      'avatar',
+      'photo_url',
+      'photoUrl',
+      'image_url',
+      'imageUrl',
+    ]) ??
+    fallbackUser.avatarUrl ??
+    null;
 
-  if (!id || !email || !firstname || !lastname) return null;
+  if (!id) return null;
 
   return {
     user: { id, email, firstname, lastname, role, avatarUrl },

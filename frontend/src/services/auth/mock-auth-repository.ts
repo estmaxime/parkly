@@ -72,7 +72,7 @@ export class MockAuthRepository implements AuthRepository {
     return refreshedSession;
   }
 
-  async signOut(): Promise<void> {
+  async signOut(_refreshToken?: string): Promise<void> {
     await delay(300);
     this.currentSession = null;
   }
