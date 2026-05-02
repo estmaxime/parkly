@@ -8,10 +8,16 @@ import type {
   CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
+  ParkingListingPhotoInput,
+  ParkingPhotoMetadata,
   ParkingRepository,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from './types';
 
 export type {
@@ -20,17 +26,22 @@ export type {
   ExploreParkingItem,
   GetParkingSpotsParams,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
   ParkingFeature,
   ParkingFeatureKind,
   ParkingListingPhotoInput,
   ParkingListingSpotType,
   ParkingListingVehicleSize,
+  ParkingPhotoMetadata,
   ParkingRepository,
   ParkingReview,
   ParkingReviewAuthor,
   ParkingSpotDetail,
   ParkingSpotOwner,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from './types';
 
 const repositoryAccessor = createRepositoryAccessor<ParkingRepository>({
@@ -63,6 +74,62 @@ export async function createParkingListing(
 ): Promise<CreateParkingListingResult> {
   return withReportedServiceError('parking/createParkingListing', () =>
     getParkingRepository().createParkingListing(input),
+  );
+}
+
+export async function getOwnerParkingSpotDetails(
+  parkingId: string,
+): Promise<OwnerParkingSpotDetails> {
+  return withReportedServiceError('parking/getOwnerParkingSpotDetails', () =>
+    getParkingRepository().getOwnerParkingSpotDetails(parkingId),
+  );
+}
+
+export async function updateOwnerParkingPricing(
+  parkingId: string,
+  input: UpdateOwnerParkingPricingInput,
+): Promise<void> {
+  return withReportedServiceError('parking/updateOwnerParkingPricing', () =>
+    getParkingRepository().updateOwnerParkingPricing(parkingId, input),
+  );
+}
+
+export async function updateOwnerParkingRules(
+  parkingId: string,
+  input: UpdateOwnerParkingRulesInput,
+): Promise<void> {
+  return withReportedServiceError('parking/updateOwnerParkingRules', () =>
+    getParkingRepository().updateOwnerParkingRules(parkingId, input),
+  );
+}
+
+export async function updateParkingPhotoMetadata(
+  parkingId: string,
+  input: UpdateParkingPhotoMetadataInput,
+): Promise<void> {
+  return withReportedServiceError('parking/updateParkingPhotoMetadata', () =>
+    getParkingRepository().updateParkingPhotoMetadata(parkingId, input),
+  );
+}
+
+export async function uploadParkingPhoto(
+  parkingId: string,
+  photo: ParkingListingPhotoInput,
+): Promise<ParkingPhotoMetadata> {
+  return withReportedServiceError('parking/uploadParkingPhoto', () =>
+    getParkingRepository().uploadParkingPhoto(parkingId, photo),
+  );
+}
+
+export async function deleteParkingPhoto(parkingId: string, photoId: string): Promise<void> {
+  return withReportedServiceError('parking/deleteParkingPhoto', () =>
+    getParkingRepository().deleteParkingPhoto(parkingId, photoId),
+  );
+}
+
+export async function deleteOwnerParkingListing(parkingId: string): Promise<void> {
+  return withReportedServiceError('parking/deleteOwnerParkingListing', () =>
+    getParkingRepository().deleteOwnerParkingListing(parkingId),
   );
 }
 

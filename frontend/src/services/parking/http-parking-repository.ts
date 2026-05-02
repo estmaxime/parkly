@@ -7,10 +7,16 @@ import type {
   CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
+  ParkingListingPhotoInput,
+  ParkingPhotoMetadata,
   ParkingRepository,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from './types';
 import { filterParkingSpotsByDistance } from './utils';
 
@@ -66,6 +72,68 @@ export class HttpParkingRepository implements ParkingRepository {
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     const result = await this.dispatch(parkingApi.endpoints.searchParkingSpots.initiate(params));
     return filterIfCenterProvided(unwrapApiData(result, 'Parking fetch failed'), params);
+  }
+
+  async getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.getOwnerParkingSpotDetails.initiate(parkingId),
+    );
+
+    return unwrapApiData(result, 'Owner parking detail fetch failed');
+  }
+
+  async updateOwnerParkingPricing(
+    parkingId: string,
+    input: UpdateOwnerParkingPricingInput,
+  ): Promise<void> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.updateOwnerParkingPricing.initiate({ parkingId, input }),
+    );
+    assertApiSuccess(result, 'Parking pricing update failed');
+  }
+
+  async updateOwnerParkingRules(
+    parkingId: string,
+    input: UpdateOwnerParkingRulesInput,
+  ): Promise<void> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.updateOwnerParkingRules.initiate({ parkingId, input }),
+    );
+    assertApiSuccess(result, 'Parking rules update failed');
+  }
+
+  async updateParkingPhotoMetadata(
+    parkingId: string,
+    input: UpdateParkingPhotoMetadataInput,
+  ): Promise<void> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.updateParkingPhotoMetadata.initiate({ parkingId, input }),
+    );
+    assertApiSuccess(result, 'Parking photo update failed');
+  }
+
+  async uploadParkingPhoto(
+    parkingId: string,
+    photo: ParkingListingPhotoInput,
+  ): Promise<ParkingPhotoMetadata> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.uploadParkingPhoto.initiate({ parkingId, photo }),
+    );
+    return unwrapApiData(result, 'Parking photo upload failed');
+  }
+
+  async deleteParkingPhoto(parkingId: string, photoId: string): Promise<void> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.deleteParkingPhoto.initiate({ parkingId, photoId }),
+    );
+    assertApiSuccess(result, 'Parking photo deletion failed');
+  }
+
+  async deleteOwnerParkingListing(parkingId: string): Promise<void> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.deleteOwnerParkingListing.initiate(parkingId),
+    );
+    assertApiSuccess(result, 'Parking listing deletion failed');
   }
 
   async getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
