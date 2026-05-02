@@ -1,91 +1,32 @@
 import { Feather } from '@expo/vector-icons';
-import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
+import {
+  CARD_BACKGROUND,
+  CARD_BORDER,
+  DARK_BUTTON_BACKGROUND,
+  HERO_BUTTON_GAP,
+  HERO_BUTTON_HEIGHT,
+  HERO_BUTTON_RADIUS,
+  PRIMARY_ACTION,
+  PRIMARY_ACTION_TEXT,
+} from '@/constants/bookings';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { ActiveBooking } from '@/services/bookings';
+import {
+  formatCountdown,
+  hasParkingCoordinate,
+  openParkingDirections,
+  secondsUntil,
+} from '@/utils/bookings';
 
 type Props = {
   booking: ActiveBooking;
   onContactPress?: () => void;
   onNavigatePress?: () => void;
 };
-
-const CARD_BACKGROUND = '#162816';
-const CARD_BORDER = '#244733';
-const DARK_BUTTON_BACKGROUND = '#082614';
-const PRIMARY_ACTION = '#38FF14';
-const PRIMARY_ACTION_TEXT = '#0a0f0a';
-const HERO_BUTTON_HEIGHT = 56;
-const HERO_BUTTON_RADIUS = 16;
-const HERO_BUTTON_GAP = 16;
-
-function secondsUntil(isoTime: string): number {
-  return Math.max(0, Math.floor((new Date(isoTime).getTime() - Date.now()) / 1000));
-}
-
-function formatCountdown(totalSeconds: number): string {
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function hasParkingCoordinate(
-  booking: ActiveBooking,
-): booking is ActiveBooking & { latitude: number; longitude: number } {
-  return (
-    typeof booking.latitude === 'number' &&
-    Number.isFinite(booking.latitude) &&
-    booking.latitude >= -90 &&
-    booking.latitude <= 90 &&
-    typeof booking.longitude === 'number' &&
-    Number.isFinite(booking.longitude) &&
-    booking.longitude >= -180 &&
-    booking.longitude <= 180
-  );
-}
-
-function buildParkingDirectionsUrls(latitude: number, longitude: number): string[] {
-  const destination = `${latitude},${longitude}`;
-  const encodedDestination = encodeURIComponent(destination);
-  const googleDirectionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodedDestination}&travelmode=driving`;
-
-  if (Platform.OS === 'ios') {
-    return [`http://maps.apple.com/?daddr=${encodedDestination}&dirflg=d`, googleDirectionsUrl];
-  }
-
-  if (Platform.OS === 'android') {
-    return [`google.navigation:q=${encodedDestination}&mode=d`, googleDirectionsUrl];
-  }
-
-  return [googleDirectionsUrl];
-}
-
-async function openParkingDirections(latitude: number, longitude: number) {
-  const urls = buildParkingDirectionsUrls(latitude, longitude);
-
-  for (const url of urls) {
-    try {
-      if (await Linking.canOpenURL(url)) {
-        // nosemgrep: expo-unvalidated-linking-openurl
-        await Linking.openURL(url);
-        return;
-      }
-    } catch {
-      // Try the next maps URL if this platform rejects the scheme.
-    }
-  }
-
-  try {
-    // nosemgrep: expo-unvalidated-linking-openurl
-    await Linking.openURL(urls[urls.length - 1]!);
-  } catch {
-    // External map launch failure should not crash the booking screen.
-  }
-}
 
 export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePress }: Props) {
   const { theme } = useParklyTheme();
