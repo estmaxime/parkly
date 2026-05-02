@@ -1,11 +1,123 @@
 import { StatusBar } from 'expo-status-bar';
-import { Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BookingsActiveHeroCard } from '@/components/bookings/bookings-active-hero-card';
+import { BookingsEmptyState } from '@/components/bookings/bookings-empty-state';
+import { BookingsPastItem } from '@/components/bookings/bookings-past-item';
+import { BookingsUpcomingItem } from '@/components/bookings/bookings-upcoming-item';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import {
+  type ActiveBooking,
+  getActiveBooking,
+  getPastBookings,
+  getUpcomingBookings,
+  type PastBooking,
+  type PastBookingStatus,
+  type UpcomingBooking,
+} from '@/services/bookings';
+import { normalizeError } from '@/utils/error';
+
+type Tab = 'upcoming' | 'past';
+type PastFilter = 'all' | PastBookingStatus;
+
+const PAST_FILTERS: { label: string; value: PastFilter }[] = [
+  { label: 'All', value: 'all' },
+  { label: 'Completed', value: 'completed' },
+  { label: 'Canceled', value: 'canceled' },
+];
 
 export default function BookingsScreen() {
   const { theme } = useParklyTheme();
+
+  const [activeTab, setActiveTab] = useState<Tab>('upcoming');
+  const [pastFilter, setPastFilter] = useState<PastFilter>('all');
+
+  const [activeBooking, setActiveBooking] = useState<ActiveBooking | null>(null);
+  const [upcomingBookings, setUpcomingBookings] = useState<UpcomingBooking[]>([]);
+  const [pastBookings, setPastBookings] = useState<PastBooking[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadBookings = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [active, upcoming, past] = await Promise.all([
+        getActiveBooking(),
+        getUpcomingBookings(),
+        getPastBookings(),
+      ]);
+      setActiveBooking(active);
+      setUpcomingBookings(upcoming);
+      setPastBookings(past);
+    } catch (err) {
+      setError(normalizeError(err).message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBookings();
+  }, [loadBookings]);
+
+  const filteredPast =
+    pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);
+
+  const hasUpcomingContent = activeBooking !== null || upcomingBookings.length > 0;
+
+  const renderSegmentedTabs = (placement: 'header' | 'content') => (
+    <View
+      className="flex-row rounded-[12px]"
+      style={{
+        backgroundColor: placement === 'header' ? theme.surface : theme.background,
+        borderColor: placement === 'content' ? theme.surface : 'transparent',
+        borderWidth: placement === 'content' ? 1 : 0,
+        padding: placement === 'header' ? 4 : 5,
+      }}
+    >
+      {(['upcoming', 'past'] as Tab[]).map((tab) => {
+        const isActive = activeTab === tab;
+        return (
+          <Pressable
+            key={tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            className="flex-1"
+            style={({ pressed }) => ({
+              opacity: pressed && !isActive ? 0.7 : 1,
+            })}
+            onPress={() => setActiveTab(tab)}
+          >
+            <View
+              className="items-center justify-center rounded-[8px] py-2"
+              style={{
+                backgroundColor: isActive ? theme.accent : 'transparent',
+                shadowColor: theme.accent,
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: isActive ? 0.16 : 0,
+                shadowRadius: 2,
+                elevation: isActive ? 2 : 0,
+              }}
+            >
+              <Text
+                style={{
+                  color: isActive ? theme.accentText : theme.textSecondary,
+                  fontWeight: '600',
+                  fontSize: 14,
+                  lineHeight: 20,
+                }}
+              >
+                {tab === 'upcoming' ? 'Upcoming' : 'Past'}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   return (
     <SafeAreaView
@@ -15,18 +127,217 @@ export default function BookingsScreen() {
       edges={['top']}
     >
       <StatusBar style={theme.statusBarStyle} />
-      <View className="flex-1 items-center justify-center px-6">
-        <Text className="text-[32px] font-semibold" style={{ color: theme.textPrimary }}>
-          Bookings
-        </Text>
-        <Text
-          testID="bookings-placeholder"
-          className="mt-3 text-center"
-          style={{ color: theme.textSecondary }}
-        >
-          Your upcoming and past bookings will appear here.
-        </Text>
+
+      <View
+        style={{
+          backgroundColor: theme.background,
+          borderBottomColor: activeTab === 'past' ? theme.surface : theme.surfaceBorder,
+          borderBottomWidth: 1,
+          gap: activeTab === 'upcoming' ? 16 : 0,
+          paddingBottom: activeTab === 'upcoming' ? 17 : 13,
+          paddingHorizontal: 16,
+          paddingTop: activeTab === 'upcoming' ? 16 : 12,
+        }}
+      >
+        <View className="flex-row items-center justify-between">
+          <Text
+            className="font-bold"
+            style={{
+              color: theme.textPrimary,
+              fontSize: activeTab === 'past' ? 20 : 24,
+              fontWeight: activeTab === 'past' ? '800' : '700',
+              letterSpacing: activeTab === 'past' ? -0.5 : -0.6,
+              lineHeight: activeTab === 'past' ? 28 : 32,
+            }}
+          >
+            My Bookings
+          </Text>
+        </View>
+
+        {activeTab === 'upcoming' ? renderSegmentedTabs('header') : null}
       </View>
+
+      {isLoading ? (
+        <View testID="bookings-loading" className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color={theme.accent} />
+          <Text className="mt-4 text-center" style={{ color: theme.textSecondary }}>
+            Loading bookings...
+          </Text>
+        </View>
+      ) : error ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <Text
+            className="text-center font-bold"
+            style={{ color: theme.textPrimary, fontSize: 17 }}
+          >
+            Unable to load bookings
+          </Text>
+          <Text className="mt-2 text-center" style={{ color: theme.textSecondary, fontSize: 14 }}>
+            {error}
+          </Text>
+          <Pressable
+            testID="bookings-retry-button"
+            accessibilityRole="button"
+            className="mt-5 items-center justify-center rounded-[8px] border"
+            style={({ pressed }) => ({
+              borderColor: theme.accent,
+              opacity: pressed ? 0.72 : 1,
+              paddingHorizontal: 20,
+              paddingVertical: 9,
+            })}
+            onPress={() => void loadBookings()}
+          >
+            <Text className="font-bold" style={{ color: theme.accent, fontSize: 14 }}>
+              Try Again
+            </Text>
+          </Pressable>
+        </View>
+      ) : activeTab === 'upcoming' ? (
+        hasUpcomingContent ? (
+          <ScrollView
+            testID="bookings-upcoming-list"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              gap: 24,
+              paddingBottom: 36,
+              paddingHorizontal: 16,
+              paddingTop: 24,
+            }}
+          >
+            {/* Active now section */}
+            {activeBooking && (
+              <View style={{ gap: 12 }}>
+                <View className="flex-row items-center justify-between px-1">
+                  <Text
+                    className="font-bold uppercase"
+                    style={{
+                      color: theme.textSecondary,
+                      fontSize: 14,
+                      letterSpacing: 0.7,
+                      lineHeight: 20,
+                    }}
+                  >
+                    Active Now
+                  </Text>
+                  {/* Pulsing dot indicator */}
+                  <View style={{ height: 8, width: 8 }}>
+                    <View
+                      className="absolute rounded-full opacity-75"
+                      style={{
+                        backgroundColor: theme.accent,
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                      }}
+                    />
+                    <View
+                      className="rounded-full"
+                      style={{ backgroundColor: theme.accent, height: 8, width: 8 }}
+                    />
+                  </View>
+                </View>
+                <BookingsActiveHeroCard booking={activeBooking} />
+              </View>
+            )}
+
+            {/* Upcoming list section */}
+            {upcomingBookings.length > 0 && (
+              <View style={{ gap: 12 }}>
+                <Text
+                  className="px-1 font-bold uppercase"
+                  style={{
+                    color: theme.textSecondary,
+                    fontSize: 14,
+                    letterSpacing: 0.7,
+                    lineHeight: 20,
+                  }}
+                >
+                  Upcoming
+                </Text>
+                {upcomingBookings.map((booking) => (
+                  <BookingsUpcomingItem key={booking.id} booking={booking} />
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        ) : (
+          <BookingsEmptyState />
+        )
+      ) : (
+        <ScrollView
+          testID="bookings-past-list"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            gap: 24,
+            paddingBottom: 40,
+            paddingHorizontal: 16,
+            paddingTop: 16,
+          }}
+        >
+          {renderSegmentedTabs('content')}
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+            style={{ flexGrow: 0 }}
+          >
+            {PAST_FILTERS.map((filter) => {
+              const isActive = pastFilter === filter.value;
+              return (
+                <Pressable
+                  key={filter.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
+                  style={({ pressed }) => ({
+                    opacity: pressed && !isActive ? 0.7 : 1,
+                  })}
+                  onPress={() => setPastFilter(filter.value)}
+                >
+                  <View
+                    className="rounded-full px-4"
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: isActive ? theme.accent : theme.surface,
+                      borderColor: isActive ? theme.accent : theme.surface,
+                      borderWidth: 1,
+                      justifyContent: 'center',
+                      paddingVertical: 7,
+                      shadowColor: theme.accent,
+                      shadowOffset: { width: 0, height: 1 },
+                      shadowOpacity: isActive ? 0.2 : 0,
+                      shadowRadius: 2,
+                      elevation: isActive ? 2 : 0,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: isActive ? theme.accentText : theme.textPrimary,
+                        fontWeight: isActive ? '600' : '500',
+                        fontSize: 14,
+                        lineHeight: 20,
+                      }}
+                    >
+                      {filter.label}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {filteredPast.length === 0 ? (
+            <View className="items-center py-16">
+              <Text style={{ color: theme.textSecondary, fontSize: 14 }}>
+                No {pastFilter === 'all' ? '' : pastFilter} bookings yet.
+              </Text>
+            </View>
+          ) : (
+            filteredPast.map((booking) => <BookingsPastItem key={booking.id} booking={booking} />)
+          )}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
