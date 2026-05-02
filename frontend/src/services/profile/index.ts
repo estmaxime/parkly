@@ -7,6 +7,7 @@ import type {
   ProfileUser,
   UpdateProfileAvatarInput,
   UpdateProfileNameInput,
+  UpdateProfileRoleInput,
 } from './types';
 
 export type {
@@ -15,6 +16,7 @@ export type {
   ProfileUser,
   UpdateProfileAvatarInput,
   UpdateProfileNameInput,
+  UpdateProfileRoleInput,
 } from './types';
 
 const repositoryAccessor = createRepositoryAccessor<ProfileRepository>({
@@ -48,6 +50,16 @@ export async function updateUserProfileAvatar(
 ): Promise<ProfileUser> {
   return withReportedServiceError('profile/updateUserProfileAvatar', () =>
     getProfileRepository().updateAvatar(userId, input),
+  );
+}
+
+export async function updateUserProfileRole(
+  userId: string,
+  input: UpdateProfileRoleInput,
+  currentProfile: ProfileUser,
+): Promise<ProfileUser> {
+  return withReportedServiceError('profile/updateUserProfileRole', () =>
+    getProfileRepository().updateRole(userId, input, currentProfile),
   );
 }
 

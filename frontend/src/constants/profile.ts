@@ -14,7 +14,13 @@ export function buildFallbackProfile(user: AuthUser): ProfileUser {
 }
 
 export function getProfileDisplayName(profile: ProfileUser): string {
-  return `${profile.firstname} ${profile.lastname}`.trim();
+  const fullName = `${profile.firstname} ${profile.lastname}`.trim();
+
+  if (fullName) {
+    return fullName;
+  }
+
+  return profile.email.trim() || 'Parkly user';
 }
 
 export function getProfileMemberSinceLabel(createdAt: string | null): string {

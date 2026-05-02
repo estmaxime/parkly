@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import { getAuthRepository } from '@/services/auth';
 import type { AuthUser, LoginInput, RegisterInput } from '@/services/auth/types';
 import { reportError } from '@/services/firebase/utils';
+import { sessionExpired, sessionRefreshed } from '@/store/actions/auth-session-actions';
 import { normalizeError } from '@/utils/error';
 
 export type ProfileModePreference = 'driver' | 'owner';
@@ -157,7 +158,19 @@ const authSlice = createSlice({
       .addCase(signOut.rejected, (state, action) => {
         state.status = state.accessToken ? 'authenticated' : 'error';
         state.error = (action.payload as string) ?? 'Sign out failed';
-      });
+      })
+      .addCase(sessionRefreshed, (state, action) => {
+        state.status = 'authenticated';
+        state.user = action.payload.user;
+        state.accessToken = action.payload.accessToken;
+        state.refreshToken = action.payload.refreshToken;
+        state.error = null;
+      })
+      .addCase(sessionExpired, (state) => ({
+        ...initialState,
+        profileModePreferences: state.profileModePreferences,
+        isHydrated: true,
+      }));
   },
 });
 

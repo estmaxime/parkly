@@ -7,6 +7,7 @@ import type {
   ProfileUser,
   UpdateProfileAvatarInput,
   UpdateProfileNameInput,
+  UpdateProfileRoleInput,
 } from './types';
 
 export class HttpProfileRepository implements ProfileRepository {
@@ -46,5 +47,22 @@ export class HttpProfileRepository implements ProfileRepository {
     assertApiSuccess(result, 'Avatar update failed');
 
     return this.getProfile(userId);
+  }
+
+  async updateRole(
+    userId: string,
+    input: UpdateProfileRoleInput,
+    currentProfile: ProfileUser,
+  ): Promise<ProfileUser> {
+    const result = await this.dispatch(
+      profileApi.endpoints.updateRole.initiate({
+        userId,
+        ...input,
+      }),
+    );
+
+    assertApiSuccess(result, 'Role update failed');
+
+    return { ...currentProfile, role: input.role };
   }
 }

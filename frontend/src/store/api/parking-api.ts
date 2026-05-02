@@ -10,14 +10,158 @@ import {
   parseParkingSpotDetail,
 } from '@/services/parking/parsers';
 import type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
+  ParkingListingPhotoInput,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
 } from '@/services/parking/types';
+import { inferImageName, inferImageType } from '@/utils/avatar-image';
 
 import { baseApi } from './base-api';
+
+type ApiRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is ApiRecord {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export type CreateParkingListingRequestBody = {
+  address: string;
+  call_before_arrival_minutes?: number;
+  daily_rate: number;
+  description?: string;
+  entry_code?: string;
+  entry_instructions?: string;
+  hourly_rate: number;
+  latitude: number;
+  longitude: number;
+  max_vehicle_size: string;
+  minimum_booking_duration_hours: number;
+  no_overnight_parking: boolean;
+  overnight_removal_time?: string;
+  requires_call_before_arrival: boolean;
+  requires_entry_code: boolean;
+  spot_type: string;
+  title: string;
+};
+
+function readStringField(record: ApiRecord, keys: string[]): string | null {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
+function findParkingId(value: unknown, depth = 0): string | null {
+  if (depth > 3) {
+    return null;
+  }
+
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const id = findParkingId(item, depth + 1);
+      if (id) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const directId = readStringField(value, ['parking_id', 'parkingId', 'id', 'uuid']);
+  if (directId) {
+    return directId;
+  }
+
+  for (const key of ['attached', 'data', 'result', 'parking', 'parking_spot', 'listing', 'item']) {
+    const id = findParkingId(value[key], depth + 1);
+    if (id) {
+      return id;
+    }
+  }
+
+  return null;
+}
+
+export function parseCreateParkingListingResponse(payload: unknown): CreateParkingListingResult {
+  return {
+    parkingId: findParkingId(payload),
+  };
+}
+
+export function buildCreateParkingListingRequestBody(
+  input: CreateParkingListingInput,
+): CreateParkingListingRequestBody {
+  const body: CreateParkingListingRequestBody = {
+    address: input.address,
+    daily_rate: input.dailyRate,
+    hourly_rate: input.hourlyRate,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    max_vehicle_size: input.maxVehicleSize,
+    minimum_booking_duration_hours: 1,
+    no_overnight_parking: input.noOvernightParking ?? false,
+    requires_call_before_arrival: input.requiresCallBeforeArrival ?? false,
+    requires_entry_code: input.requiresEntryCode ?? false,
+    spot_type: input.spotType,
+    title: input.title,
+  };
+
+  if (input.callBeforeArrivalMinutes != null) {
+    body.call_before_arrival_minutes = input.callBeforeArrivalMinutes;
+  }
+
+  const description = input.description.trim();
+  if (description) {
+    body.description = description;
+  }
+
+  const entryCode = input.entryCode?.trim();
+  if (entryCode) {
+    body.entry_code = entryCode;
+  }
+
+  const entryInstructions = input.entryInstructions?.trim();
+  if (entryInstructions) {
+    body.entry_instructions = entryInstructions;
+  }
+
+  const overnightRemovalTime = input.overnightRemovalTime?.trim();
+  if (overnightRemovalTime) {
+    body.overnight_removal_time = overnightRemovalTime;
+  }
+
+  return body;
+}
+
+export function buildParkingPhotosFormData(photos: ParkingListingPhotoInput[]): FormData {
+  const body = new FormData();
+
+  photos.forEach((photo) => {
+    body.append('images', {
+      uri: photo.uri,
+      name: inferImageName(photo),
+      type: inferImageType(photo),
+    } as unknown as Blob);
+  });
+
+  return body;
+}
 
 export function buildParkingSearchRequestParams(
   params?: SearchParkingSpotsParams | void,
@@ -35,6 +179,25 @@ export function buildParkingSearchRequestParams(
 
 export const parkingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    createParkingListing: build.mutation<CreateParkingListingResult, CreateParkingListingInput>({
+      query: (input) => ({
+        url: PARKINGS_PATH,
+        method: 'POST',
+        body: buildCreateParkingListingRequestBody(input),
+      }),
+      transformResponse: (payload: unknown) => parseCreateParkingListingResponse(payload),
+    }),
+    bulkUploadParkingPhotos: build.mutation<
+      void,
+      { parkingId: string; photos: ParkingListingPhotoInput[] }
+    >({
+      query: ({ parkingId, photos }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos/bulk`,
+        method: 'POST',
+        body: buildParkingPhotosFormData(photos),
+      }),
+      transformResponse: () => undefined,
+    }),
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
       query: (params) => {
         return {

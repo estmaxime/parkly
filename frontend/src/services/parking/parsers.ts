@@ -94,6 +94,50 @@ function readNestedRecord(
   return null;
 }
 
+const HOURLY_PRICE_KEYS = [
+  'price_from',
+  'priceFrom',
+  'hourly_rate',
+  'hourlyRate',
+  'HourlyRate',
+  'hourly',
+  'price_per_hour',
+  'pricePerHour',
+  'price',
+];
+
+const DAILY_PRICE_KEYS = [
+  'daily_rate',
+  'dailyRate',
+  'DailyRate',
+  'daily',
+  'price_per_day',
+  'pricePerDay',
+];
+
+const RATE_RECORD_KEYS = ['rate', 'Rate', 'price', 'Price', 'pricing', 'pricing_details'];
+
+function readPriceFrom(record: Record<string, unknown>): number {
+  const rateRecord = readNestedRecord(record, RATE_RECORD_KEYS);
+  const hourlyRate =
+    readNumber(record, HOURLY_PRICE_KEYS) ??
+    (rateRecord ? readNumber(rateRecord, HOURLY_PRICE_KEYS) : null);
+
+  if (hourlyRate != null) {
+    return hourlyRate;
+  }
+
+  const dailyRate =
+    readNumber(record, DAILY_PRICE_KEYS) ??
+    (rateRecord ? readNumber(rateRecord, DAILY_PRICE_KEYS) : null);
+
+  if (dailyRate != null) {
+    return Math.round((dailyRate / 24) * 100) / 100;
+  }
+
+  return 0;
+}
+
 function collectStrings(record: Record<string, unknown>, keys: string[]): string[] {
   const values: string[] = [];
 
@@ -702,8 +746,7 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
     readString(record, ['address_short', 'addressShort', 'address', 'location']) ??
     'Address unavailable';
   const { latitude, longitude } = readCoordinates(record);
-  const priceFrom =
-    readNumber(record, ['price_from', 'hourly_rate', 'price_per_hour', 'price']) ?? 0;
+  const priceFrom = readPriceFrom(record);
   const pricingMode = readString(record, ['pricing_mode', 'pricingMode']) ?? 'per_hour';
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
@@ -758,8 +801,7 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     readString(record, ['description', 'details', 'summary']) ??
     'Host will share access details after booking.';
   const { latitude, longitude } = readCoordinates(record);
-  const priceFrom =
-    readNumber(record, ['price_from', 'hourly_rate', 'price_per_hour', 'price']) ?? 0;
+  const priceFrom = readPriceFrom(record);
   const pricingMode = readString(record, ['pricing_mode', 'pricingMode']) ?? 'per_hour';
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
