@@ -131,12 +131,12 @@ export default function BookingsScreen() {
       <View
         style={{
           backgroundColor: theme.background,
-          borderBottomColor: activeTab === 'past' ? theme.surface : theme.surfaceBorder,
+          borderBottomColor: theme.surfaceBorder,
           borderBottomWidth: 1,
-          gap: activeTab === 'upcoming' ? 16 : 0,
-          paddingBottom: activeTab === 'upcoming' ? 17 : 13,
+          gap: 16,
+          paddingBottom: 17,
           paddingHorizontal: 16,
-          paddingTop: activeTab === 'upcoming' ? 16 : 12,
+          paddingTop: 16,
         }}
       >
         <View className="flex-row items-center justify-between">
@@ -144,17 +144,17 @@ export default function BookingsScreen() {
             className="font-bold"
             style={{
               color: theme.textPrimary,
-              fontSize: activeTab === 'past' ? 20 : 24,
-              fontWeight: activeTab === 'past' ? '800' : '700',
-              letterSpacing: activeTab === 'past' ? -0.5 : -0.6,
-              lineHeight: activeTab === 'past' ? 28 : 32,
+              fontSize: 24,
+              fontWeight: '700',
+              letterSpacing: -0.6,
+              lineHeight: 32,
             }}
           >
             My Bookings
           </Text>
         </View>
 
-        {activeTab === 'upcoming' ? renderSegmentedTabs('header') : null}
+        {renderSegmentedTabs('header')}
       </View>
 
       {isLoading ? (
@@ -275,8 +275,6 @@ export default function BookingsScreen() {
             paddingTop: 16,
           }}
         >
-          {renderSegmentedTabs('content')}
-
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
