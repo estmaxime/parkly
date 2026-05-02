@@ -262,7 +262,7 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 //	@Tags			Users
 //	@Produce		json
 //	@Security		parkly_access
-//	@Success		200		{object}	response.CountWrappedResponse	"Users count fetched"
+//	@Success		200		{object}	response.Response{attached=response.CountResponse}	"Users count fetched"
 //	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
 //	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"

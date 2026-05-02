@@ -47,7 +47,7 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 //	@Tags			Parkings
 //	@Produce		json
 //	@Security		parkly_access
-//	@Success		200	{object}	response.CountWrappedResponse	"Parkings count fetched"
+//	@Success		200	{object}	response.Response{attached=response.CountResponse}	"Parkings count fetched"
 //	@Failure		401	{object}	response.APIErrorResponse		"Unauthorized"
 //	@Failure		403	{object}	response.APIErrorResponse		"Forbidden"
 //	@Failure		500	{object}	response.APIErrorResponse		"Internal server error"
