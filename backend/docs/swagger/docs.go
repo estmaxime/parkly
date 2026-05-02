@@ -8,6 +8,14 @@ const docTemplate = `{
     "schemes": {{ marshal .Schemes }},
     "components": {
         "schemas": {
+            "attached": {
+                "properties": {
+                    "attached": {
+                        "$ref": "#/components/schemas/response.CountResponse"
+                    }
+                },
+                "type": "object"
+            },
             "request.ChangeBookingStatus": {
                 "properties": {
                     "status": {
@@ -419,6 +427,48 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "response.Booking": {
+                "description": "Booking details including parking location and entry access data.",
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "end_time": {
+                        "type": "string"
+                    },
+                    "entry_code": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "latitude": {
+                        "type": "number"
+                    },
+                    "longitude": {
+                        "type": "number"
+                    },
+                    "parking_id": {
+                        "type": "string"
+                    },
+                    "start_time": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "total_price": {
+                        "type": "number"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "user_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "response.CountResponse": {
                 "properties": {
                     "count": {
@@ -427,18 +477,12 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
-            "response.CountWrappedResponse": {
-                "properties": {
-                    "attached": {
-                        "$ref": "#/components/schemas/response.CountResponse"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "type": "object"
-            },
             "response.Response": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/attached"
+                    }
+                ],
                 "properties": {
                     "attached": {},
                     "error": {
@@ -470,7 +514,7 @@ const docTemplate = `{
     "paths": {
         "/admin/bookings": {
             "get": {
-                "description": "Returns paginated bookings across all users.",
+                "description": "Returns paginated bookings across all users, including parking entry code and coordinates.",
                 "parameters": [
                     {
                         "description": "Page size",
@@ -494,7 +538,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -550,7 +614,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.CountWrappedResponse"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -763,7 +847,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.CountWrappedResponse"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -1123,7 +1227,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -1163,7 +1287,7 @@ const docTemplate = `{
         },
         "/bookings/parking/{parking_id}": {
             "get": {
-                "description": "Returns paginated bookings for a specific parking listing.",
+                "description": "Returns paginated bookings for a specific parking listing, including entry code and coordinates.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -1196,7 +1320,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -1236,7 +1380,7 @@ const docTemplate = `{
         },
         "/bookings/user/{user_id}": {
             "get": {
-                "description": "Returns paginated bookings for a user.",
+                "description": "Returns paginated bookings for a user, including parking entry code and coordinates.",
                 "parameters": [
                     {
                         "description": "User ID (UUID)",
@@ -1269,7 +1413,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -1374,7 +1538,7 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "Returns booking details by booking ID.",
+                "description": "Returns booking details by booking ID, including parking entry code and coordinates.",
                 "parameters": [
                     {
                         "description": "Booking ID (UUID)",
@@ -1391,7 +1555,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
