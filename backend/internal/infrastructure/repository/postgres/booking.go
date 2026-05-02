@@ -197,7 +197,8 @@ func (r *BookingRepository) ChangeStatus(ctx context.Context, bookingID entity.B
 }
 
 // GetBookedParkingIDsInRange returns IDs of parkings that have at least one
-// active (non-cancelled, non-deleted) booking overlapping [start, end).
+// confirmed (active) booking overlapping [start, end). Pending bookings do not
+// occupy a slot until the owner confirms one.
 func (r *BookingRepository) GetBookedParkingIDsInRange(ctx context.Context, start, end time.Time) ([]uuid.UUID, error) {
 	const op = "postgres.(BookingRepository).GetBookedParkingIDsInRange"
 
@@ -205,7 +206,7 @@ func (r *BookingRepository) GetBookedParkingIDsInRange(ctx context.Context, star
 		Select("DISTINCT " + parkingIDColumn).
 		From(bookingTable).
 		Where(sq.Expr(deletedAtColumn + " IS NULL")).
-		Where(sq.NotEq{statusColumn: "cancelled"}).
+		Where(sq.Eq{statusColumn: string(entity.BookingStatusActive)}).
 		Where(sq.Expr(startTimeColumn+" < ? AND "+endTimeColumn+" > ?", end, start)).
 		ToSql()
 	if err != nil {
