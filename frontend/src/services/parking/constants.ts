@@ -7,7 +7,7 @@ import type {
 
 export const PARKINGS_PATH = '/parkings';
 export const REVIEWS_PATH = '/reviews';
-export const OWNER_PARKINGS_PATH = `${PARKINGS_PATH}/owner`;
+export const OWNER_PARKINGS_PATH = `${PARKINGS_PATH}/owner/full`;
 export const DEFAULT_SEARCH_RADIUS_METERS = 1200;
 export const DISTANCE_FALLBACK_LIMIT = 8;
 export const MOCK_DELAY_MS = 800;

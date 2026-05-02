@@ -6,6 +6,8 @@ import {
   MOCK_PARKING_REVIEWS,
 } from './constants';
 import type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
   ParkingRepository,
@@ -42,6 +44,32 @@ function filterIfCenterProvided(
 }
 
 export class MockParkingRepository implements ParkingRepository {
+  private readonly createdOwnerSpots: OwnerParkingSpot[] = [];
+
+  async createParkingListing(
+    input: CreateParkingListingInput,
+  ): Promise<CreateParkingListingResult> {
+    await delay(MOCK_DELAY_MS);
+
+    const parkingId = `mock-created-${Date.now()}`;
+    this.createdOwnerSpots.unshift({
+      id: parkingId,
+      title: input.title,
+      addressShort: input.address,
+      searchText: `${input.title} ${input.address} ${input.spotType} ${input.maxVehicleSize}`,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      priceFrom: input.hourlyRate,
+      pricingMode: 'per_hour',
+      ratingAvg: 0,
+      ratingCount: 0,
+      distanceMeters: 0,
+      coverPhotoId: null,
+    });
+
+    return { parkingId };
+  }
+
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     await delay(MOCK_DELAY_MS);
     return filterIfCenterProvided(MOCK_EXPLORE_ITEMS, params);
@@ -66,6 +94,6 @@ export class MockParkingRepository implements ParkingRepository {
 
   async listOwnerParkingSpots(_ownerId: string): Promise<OwnerParkingSpot[]> {
     await delay(MOCK_DELAY_MS);
-    return MOCK_OWNER_PARKING_ITEMS;
+    return [...this.createdOwnerSpots, ...MOCK_OWNER_PARKING_ITEMS];
   }
 }

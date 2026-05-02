@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 
 import { reportError } from '@/services/firebase/utils';
+import { sessionExpired, sessionRefreshed } from '@/store/actions/auth-session-actions';
 import type { AuthState } from '@/store/slices/auth-slice';
 import {
   authReducer,
@@ -297,6 +298,57 @@ describe('authSlice — reducer transitions', () => {
     );
 
     expect(state.profileModePreferences).toEqual({ '1': 'owner' });
+  });
+
+  it('sessionRefreshed updates tokens and keeps the user authenticated', () => {
+    const refreshedSession = {
+      ...MOCK_SESSION,
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+    };
+
+    const state = authReducer(
+      {
+        status: 'authenticated',
+        user: MOCK_SESSION.user,
+        accessToken: 'old-access-token',
+        refreshToken: 'old-refresh-token',
+        profileModePreferences: {},
+        error: 'invalid or expired token',
+        isHydrated: true,
+      },
+      sessionRefreshed(refreshedSession),
+    );
+
+    expect(state.status).toBe('authenticated');
+    expect(state.accessToken).toBe('new-access-token');
+    expect(state.refreshToken).toBe('new-refresh-token');
+    expect(state.user).toEqual(MOCK_SESSION.user);
+    expect(state.error).toBeNull();
+  });
+
+  it('sessionExpired clears the session while preserving profile mode preferences', () => {
+    const state = authReducer(
+      {
+        status: 'authenticated',
+        user: MOCK_SESSION.user,
+        accessToken: 'old-access-token',
+        refreshToken: 'old-refresh-token',
+        profileModePreferences: {
+          '1': 'owner',
+        },
+        error: null,
+        isHydrated: true,
+      },
+      sessionExpired(),
+    );
+
+    expect(state.status).toBe('idle');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
+    expect(state.profileModePreferences).toEqual({ '1': 'owner' });
+    expect(state.isHydrated).toBe(true);
   });
 });
 
