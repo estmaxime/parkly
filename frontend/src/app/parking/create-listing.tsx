@@ -195,40 +195,36 @@ export default function CreateListingScreen() {
 
     setFormError(null);
 
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setFormError('Photo library access is required to add listing photos.');
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        allowsMultipleSelection: true,
-        mediaTypes: ['images'],
-        preferredAssetRepresentationMode:
-          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-        quality: 0.86,
-        selectionLimit: MAX_PHOTOS - photos.length,
-      });
-
-      if (result.canceled) {
-        return;
-      }
-
-      const selectedPhotos = result.assets.slice(0, MAX_PHOTOS - photos.length).map(toPhotoInput);
-      const supportedPhotos = selectedPhotos.filter(isSupportedPhotoInput);
-
-      if (supportedPhotos.length < selectedPhotos.length) {
-        setFormError('Some selected photos are not supported. Use JPG, PNG, GIF, or WebP images.');
-      }
-
-      setPhotos((currentPhotos) => [
-        ...currentPhotos,
-        ...supportedPhotos.slice(0, MAX_PHOTOS - currentPhotos.length),
-      ]);
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to pick photos.');
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setFormError('Photo library access is required to add listing photos.');
+      return;
     }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsMultipleSelection: true,
+      mediaTypes: ['images'],
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      quality: 0.86,
+      selectionLimit: MAX_PHOTOS - photos.length,
+    });
+
+    if (result.canceled) {
+      return;
+    }
+
+    const selectedPhotos = result.assets.slice(0, MAX_PHOTOS - photos.length).map(toPhotoInput);
+    const supportedPhotos = selectedPhotos.filter(isSupportedPhotoInput);
+
+    if (supportedPhotos.length < selectedPhotos.length) {
+      setFormError('Some selected photos are not supported. Use JPG, PNG, GIF, or WebP images.');
+    }
+
+    setPhotos((currentPhotos) => [
+      ...currentPhotos,
+      ...supportedPhotos.slice(0, MAX_PHOTOS - currentPhotos.length),
+    ]);
   };
 
   const handleRemovePhoto = (index: number) => {
@@ -384,16 +380,6 @@ export default function CreateListingScreen() {
       </Pressable>
     );
   };
-
-  const mapRegion = useMemo(
-    () => ({
-      latitude: location?.latitude ?? 0,
-      longitude: location?.longitude ?? 0,
-      latitudeDelta: 0.01,
-      longitudeDelta: 0.01,
-    }),
-    [location?.latitude, location?.longitude],
-  );
 
   return (
     <SafeAreaView
@@ -606,18 +592,21 @@ export default function CreateListingScreen() {
                   />
                 </View>
 
-                <View
-                  pointerEvents="none"
-                  style={{ borderRadius: 12, height: 128, overflow: 'hidden' }}
-                >
+                <View style={{ borderRadius: 12, height: 128, overflow: 'hidden' }}>
                   <MapView
                     style={{ flex: 1 }}
-                    region={mapRegion}
+                    region={{
+                      latitude: location.latitude,
+                      longitude: location.longitude,
+                      latitudeDelta: 0.01,
+                      longitudeDelta: 0.01,
+                    }}
                     scrollEnabled={false}
                     zoomEnabled={false}
                     rotateEnabled={false}
                     pitchEnabled={false}
                     toolbarEnabled={false}
+                    pointerEvents="none"
                   >
                     <Marker
                       coordinate={{ latitude: location.latitude, longitude: location.longitude }}
