@@ -142,28 +142,32 @@ export function OwnerParkingSpotCard({
           testID={testID ? `${testID}-manage-button` : undefined}
           accessibilityRole="button"
           accessibilityLabel={`Manage ${spot.title}`}
-          className="items-center justify-center"
-          style={({ pressed }) => ({
-            backgroundColor: theme.accentSoft,
-            borderColor: 'rgba(255,255,255,0.25)',
-            borderRadius: 8,
-            borderWidth: 1,
-            opacity: pressed ? 0.72 : 1,
-            paddingHorizontal: 17,
-            paddingVertical: 7,
-          })}
+          style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
           onPress={() => onManagePress?.(spot)}
         >
-          <Text
-            className="font-bold"
+          <View
             style={{
-              color: theme.accent,
-              fontSize: isTablet ? 13 : 12,
-              lineHeight: isTablet ? 18 : 16,
+              alignItems: 'center',
+              backgroundColor: theme.floatingSurfaceStrong,
+              borderColor: theme.accent,
+              borderRadius: 8,
+              borderWidth: 1,
+              justifyContent: 'center',
+              paddingHorizontal: 17,
+              paddingVertical: 7,
             }}
           >
-            Manage
-          </Text>
+            <Text
+              style={{
+                color: theme.accent,
+                fontSize: isTablet ? 13 : 12,
+                fontWeight: 'bold',
+                lineHeight: isTablet ? 18 : 16,
+              }}
+            >
+              Manage
+            </Text>
+          </View>
         </Pressable>
       </View>
     </View>

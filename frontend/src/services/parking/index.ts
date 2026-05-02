@@ -4,6 +4,8 @@ import { createRepositoryAccessor, withReportedServiceError } from '@/services/u
 import { HttpParkingRepository } from './http-parking-repository';
 import { MockParkingRepository } from './mock-parking-repository';
 import type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
   ParkingRepository,
@@ -13,11 +15,16 @@ import type {
 } from './types';
 
 export type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
   GetParkingSpotsParams,
   OwnerParkingSpot,
   ParkingFeature,
   ParkingFeatureKind,
+  ParkingListingPhotoInput,
+  ParkingListingSpotType,
+  ParkingListingVehicleSize,
   ParkingRepository,
   ParkingReview,
   ParkingReviewAuthor,
@@ -50,6 +57,14 @@ export async function searchParkingSpots(
 }
 
 export const getParkingSpots = searchParkingSpots;
+
+export async function createParkingListing(
+  input: CreateParkingListingInput,
+): Promise<CreateParkingListingResult> {
+  return withReportedServiceError('parking/createParkingListing', () =>
+    getParkingRepository().createParkingListing(input),
+  );
+}
 
 export async function getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
   return withReportedServiceError('parking/getParkingSpotDetail', () =>
