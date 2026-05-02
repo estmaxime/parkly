@@ -97,6 +97,8 @@ export class HttpBookingRepository implements BookingRepository {
       addressDetail: '',
       entryCode: '',
       endTime: raw.end_time,
+      latitude: parking?.latitude ?? null,
+      longitude: parking?.longitude ?? null,
       thumbnailUrl: parking?.photoUrls[0] ?? null,
     };
   }
