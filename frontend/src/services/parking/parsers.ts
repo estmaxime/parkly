@@ -1,7 +1,9 @@
 import type {
   ExploreParkingItem,
+  OwnerParkingSpotDetails,
   ParkingFeature,
   ParkingFeatureKind,
+  ParkingPhotoMetadata,
   ParkingReview,
   ParkingReviewAuthor,
   ParkingSpotDetail,
@@ -373,6 +375,79 @@ function readPhotoUrls(record: Record<string, unknown>): string[] {
   }
 
   return [...urls];
+}
+
+function readParkingPhotos(
+  record: Record<string, unknown>,
+  photoUrls: string[],
+): ParkingPhotoMetadata[] {
+  const items = [
+    ...readArray(record, ['photos', 'parking_photos', 'parkingPhotos', 'images', 'media']),
+    ...readArray(readNestedRecord(record, ['attached']) ?? {}, [
+      'photos',
+      'parking_photos',
+      'parkingPhotos',
+      'images',
+    ]),
+  ];
+
+  const photos = items
+    .map((item, index): ParkingPhotoMetadata | null => {
+      if (typeof item === 'string' && item.trim().length > 0) {
+        const url = item.trim();
+        return {
+          id: `url-${index}`,
+          isCover: index === 0,
+          photoId: null,
+          sortOrder: index + 1,
+          url,
+        };
+      }
+
+      const photoRecord = asRecord(item);
+      if (!photoRecord) {
+        return null;
+      }
+
+      const photoId = readString(photoRecord, ['photo_id', 'photoId', 'id', 'ID', 'uuid']) ?? null;
+      const url = readString(photoRecord, [
+        'url',
+        'src',
+        'photo_url',
+        'photoUrl',
+        'image_url',
+        'imageUrl',
+        'download_url',
+        'downloadUrl',
+      ]);
+      const sortOrder = readNumber(photoRecord, ['sort_order', 'sortOrder', 'order', 'position']);
+      const isCover = readBoolean(photoRecord, ['is_cover', 'isCover', 'cover']);
+
+      if (!photoId && !url) {
+        return null;
+      }
+
+      return {
+        id: photoId ?? `url-${index}`,
+        isCover: isCover ?? index === 0,
+        photoId,
+        sortOrder: sortOrder ?? index + 1,
+        url,
+      };
+    })
+    .filter((photo): photo is ParkingPhotoMetadata => photo != null);
+
+  if (photos.length > 0) {
+    return photos.sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  return photoUrls.map((url, index) => ({
+    id: `url-${index}`,
+    isCover: index === 0,
+    photoId: null,
+    sortOrder: index + 1,
+    url,
+  }));
 }
 
 function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
@@ -835,6 +910,87 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     owner,
     features,
     availabilityLabel,
+  };
+}
+
+export function parseParkingPhotoMetadata(
+  payload: unknown,
+  fallbackParkingId: string,
+): ParkingPhotoMetadata | null {
+  const record = resolveParkingDetailRecord(payload);
+  if (!record) {
+    return null;
+  }
+
+  const photoId = readString(record, ['photo_id', 'photoId', 'id', 'ID', 'uuid']);
+  const url = readString(record, [
+    'download_url',
+    'downloadUrl',
+    'url',
+    'src',
+    'photo_url',
+    'photoUrl',
+    'image_url',
+    'imageUrl',
+  ]);
+  const sortOrder = readNumber(record, ['sort_order', 'sortOrder', 'order', 'position']) ?? 1;
+
+  if (!photoId && !url) {
+    return null;
+  }
+
+  return {
+    id: photoId ?? `${fallbackParkingId}-photo-${sortOrder}`,
+    isCover: readBoolean(record, ['is_cover', 'isCover', 'cover']) ?? sortOrder === 1,
+    photoId,
+    sortOrder,
+    url,
+  };
+}
+
+export function parseOwnerParkingSpotDetails(payload: unknown): OwnerParkingSpotDetails | null {
+  const record = resolveParkingDetailRecord(payload);
+  const detail = parseParkingSpotDetail(payload);
+
+  if (!record || !detail) {
+    return null;
+  }
+
+  const hourlyRate = readNumber(record, HOURLY_PRICE_KEYS) ?? detail.priceFrom;
+  const dailyRate = readNumber(record, DAILY_PRICE_KEYS) ?? Number((hourlyRate * 24).toFixed(2));
+  const minimumBookingDurationHours =
+    readNumber(record, [
+      'minimum_booking_duration_hours',
+      'minimumBookingDurationHours',
+      'min_duration_hours',
+      'minDurationHours',
+    ]) ?? 1;
+  const requiresEntryCode =
+    readBoolean(record, ['requires_entry_code', 'requiresEntryCode']) ?? false;
+  const entryCode = readString(record, ['entry_code', 'entryCode']);
+  const requiresCallBeforeArrival =
+    readBoolean(record, ['requires_call_before_arrival', 'requiresCallBeforeArrival']) ?? false;
+
+  return {
+    ...detail,
+    callBeforeArrivalMinutes: readNumber(record, [
+      'call_before_arrival_minutes',
+      'callBeforeArrivalMinutes',
+    ]),
+    dailyRate,
+    entryCode,
+    entryInstructions:
+      readString(record, ['entry_instructions', 'entryInstructions']) ??
+      'Park on the left side, watch out for the low curb...',
+    hourlyRate,
+    minimumBookingDurationHours,
+    noOvernightParking:
+      readBoolean(record, ['no_overnight_parking', 'noOvernightParking']) ?? false,
+    overnightRemovalTime: readString(record, ['overnight_removal_time', 'overnightRemovalTime']),
+    photos: readParkingPhotos(record, detail.photoUrls),
+    requiresCallBeforeArrival,
+    requiresEntryCode,
+    totalBookings: readNumber(record, ['total_bookings', 'totalBookings', 'bookings']) ?? 0,
   };
 }
 

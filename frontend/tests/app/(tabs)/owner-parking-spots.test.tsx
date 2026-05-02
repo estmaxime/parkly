@@ -168,6 +168,21 @@ describe('OwnerParkingSpotsScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/parking/create-listing');
   });
 
+  it('opens the manage spot screen from an owner spot card', async () => {
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-card-owner-1-manage-button')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('owner-parking-card-owner-1-manage-button'));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/parking/manage/[id]',
+      params: { id: 'owner-1' },
+    });
+  });
+
   it('shows a styled retry action when owner spots fail to load', async () => {
     mockListOwnerParkingSpots
       .mockRejectedValueOnce(new Error('invalid or expired token'))

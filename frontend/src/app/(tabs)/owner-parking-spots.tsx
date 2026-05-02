@@ -103,7 +103,12 @@ export default function OwnerParkingSpotsTab() {
   const handleAddParkingPress = () => {
     router.push(CREATE_LISTING_ROUTE);
   };
-  const handleManageSpotPress = (_spot: OwnerParkingSpot) => undefined;
+  const handleManageSpotPress = (spot: OwnerParkingSpot) => {
+    router.push({
+      pathname: '/parking/manage/[id]',
+      params: { id: spot.id },
+    });
+  };
 
   if (accessStatus === 'denied') {
     return (

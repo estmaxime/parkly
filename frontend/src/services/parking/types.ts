@@ -56,6 +56,30 @@ export interface ParkingSpotDetail {
   availabilityLabel: string;
 }
 
+export interface ParkingPhotoMetadata {
+  id: string;
+  isCover: boolean;
+  localImage?: number;
+  photoId: string | null;
+  sortOrder: number;
+  url: string | null;
+}
+
+export interface OwnerParkingSpotDetails extends ParkingSpotDetail {
+  callBeforeArrivalMinutes: number | null;
+  dailyRate: number;
+  entryCode: string | null;
+  entryInstructions: string;
+  hourlyRate: number;
+  minimumBookingDurationHours: number;
+  noOvernightParking: boolean;
+  overnightRemovalTime: string | null;
+  photos: ParkingPhotoMetadata[];
+  requiresCallBeforeArrival: boolean;
+  requiresEntryCode: boolean;
+  totalBookings: number;
+}
+
 export interface ParkingReviewAuthor {
   id: string | null;
   name: string;
@@ -87,6 +111,28 @@ export interface ParkingListingPhotoInput {
   name?: string | null;
   type?: string | null;
   uri: string;
+}
+
+export interface UpdateOwnerParkingPricingInput {
+  dailyRate?: number;
+  hourlyRate?: number;
+  minimumBookingDurationHours?: number;
+}
+
+export interface UpdateOwnerParkingRulesInput {
+  callBeforeArrivalMinutes?: number | null;
+  entryCode?: string | null;
+  entryInstructions?: string | null;
+  noOvernightParking?: boolean;
+  overnightRemovalTime?: string | null;
+  requiresCallBeforeArrival?: boolean;
+  requiresEntryCode?: boolean;
+}
+
+export interface UpdateParkingPhotoMetadataInput {
+  isCover?: boolean;
+  photoId: string;
+  sortOrder?: number;
 }
 
 export interface CreateParkingListingInput {
@@ -124,8 +170,24 @@ export type GetParkingSpotsParams = SearchParkingSpotsParams;
 
 export interface ParkingRepository {
   createParkingListing(input: CreateParkingListingInput): Promise<CreateParkingListingResult>;
+  deleteOwnerParkingListing(parkingId: string): Promise<void>;
+  deleteParkingPhoto(parkingId: string, photoId: string): Promise<void>;
+  getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails>;
   searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]>;
   getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail>;
   getParkingReviews(parkingId: string): Promise<ParkingReview[]>;
   listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]>;
+  updateOwnerParkingPricing(
+    parkingId: string,
+    input: UpdateOwnerParkingPricingInput,
+  ): Promise<void>;
+  updateOwnerParkingRules(parkingId: string, input: UpdateOwnerParkingRulesInput): Promise<void>;
+  updateParkingPhotoMetadata(
+    parkingId: string,
+    input: UpdateParkingPhotoMetadataInput,
+  ): Promise<void>;
+  uploadParkingPhoto(
+    parkingId: string,
+    photo: ParkingListingPhotoInput,
+  ): Promise<ParkingPhotoMetadata>;
 }

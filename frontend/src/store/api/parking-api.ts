@@ -5,7 +5,9 @@ import {
   REVIEWS_PATH,
 } from '@/services/parking/constants';
 import {
+  parseOwnerParkingSpotDetails,
   parseParkingItems,
+  parseParkingPhotoMetadata,
   parseParkingReviews,
   parseParkingSpotDetail,
 } from '@/services/parking/parsers';
@@ -14,10 +16,15 @@ import type {
   CreateParkingListingResult,
   ExploreParkingItem,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
   ParkingListingPhotoInput,
+  ParkingPhotoMetadata,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from '@/services/parking/types';
 import { inferImageName, inferImageType } from '@/utils/avatar-image';
 
@@ -47,6 +54,28 @@ export type CreateParkingListingRequestBody = {
   requires_entry_code: boolean;
   spot_type: string;
   title: string;
+};
+
+export type UpdateOwnerParkingPricingRequestBody = {
+  daily_rate?: number;
+  hourly_rate?: number;
+  minimum_booking_duration_hours?: number;
+};
+
+export type UpdateOwnerParkingRulesRequestBody = {
+  call_before_arrival_minutes?: number | null;
+  entry_code?: string | null;
+  entry_instructions?: string | null;
+  no_overnight_parking?: boolean;
+  overnight_removal_time?: string | null;
+  requires_call_before_arrival?: boolean;
+  requires_entry_code?: boolean;
+};
+
+export type UpdateParkingPhotoMetadataRequestBody = {
+  is_cover?: boolean;
+  photo_id: string;
+  sort_order?: number;
 };
 
 function readStringField(record: ApiRecord, keys: string[]): string | null {
@@ -163,6 +192,92 @@ export function buildParkingPhotosFormData(photos: ParkingListingPhotoInput[]): 
   return body;
 }
 
+export function buildParkingPhotoFormData(photo: ParkingListingPhotoInput): FormData {
+  const body = new FormData();
+
+  body.append('image', {
+    uri: photo.uri,
+    name: inferImageName(photo),
+    type: inferImageType(photo),
+  } as unknown as Blob);
+
+  return body;
+}
+
+export function buildUpdateOwnerParkingPricingRequestBody(
+  input: UpdateOwnerParkingPricingInput,
+): UpdateOwnerParkingPricingRequestBody {
+  const body: UpdateOwnerParkingPricingRequestBody = {};
+
+  if (input.dailyRate != null) {
+    body.daily_rate = input.dailyRate;
+  }
+
+  if (input.hourlyRate != null) {
+    body.hourly_rate = input.hourlyRate;
+  }
+
+  if (input.minimumBookingDurationHours != null) {
+    body.minimum_booking_duration_hours = input.minimumBookingDurationHours;
+  }
+
+  return body;
+}
+
+export function buildUpdateOwnerParkingRulesRequestBody(
+  input: UpdateOwnerParkingRulesInput,
+): UpdateOwnerParkingRulesRequestBody {
+  const body: UpdateOwnerParkingRulesRequestBody = {};
+
+  if (input.callBeforeArrivalMinutes !== undefined) {
+    body.call_before_arrival_minutes = input.callBeforeArrivalMinutes;
+  }
+
+  if (input.entryCode !== undefined) {
+    body.entry_code = input.entryCode?.trim() || null;
+  }
+
+  if (input.entryInstructions !== undefined) {
+    body.entry_instructions = input.entryInstructions?.trim() || null;
+  }
+
+  if (input.noOvernightParking !== undefined) {
+    body.no_overnight_parking = input.noOvernightParking;
+  }
+
+  if (input.overnightRemovalTime !== undefined) {
+    body.overnight_removal_time = input.overnightRemovalTime?.trim() || null;
+  }
+
+  if (input.requiresCallBeforeArrival !== undefined) {
+    body.requires_call_before_arrival = input.requiresCallBeforeArrival;
+  }
+
+  if (input.requiresEntryCode !== undefined) {
+    body.requires_entry_code = input.requiresEntryCode;
+  }
+
+  return body;
+}
+
+export function buildUpdateParkingPhotoMetadataRequestBody(
+  input: UpdateParkingPhotoMetadataInput,
+): UpdateParkingPhotoMetadataRequestBody {
+  const body: UpdateParkingPhotoMetadataRequestBody = {
+    photo_id: input.photoId,
+  };
+
+  if (input.isCover !== undefined) {
+    body.is_cover = input.isCover;
+  }
+
+  if (input.sortOrder !== undefined) {
+    body.sort_order = input.sortOrder;
+  }
+
+  return body;
+}
+
 export function buildParkingSearchRequestParams(
   params?: SearchParkingSpotsParams | void,
 ): Record<string, string> | undefined {
@@ -198,6 +313,23 @@ export const parkingApi = baseApi.injectEndpoints({
       }),
       transformResponse: () => undefined,
     }),
+    uploadParkingPhoto: build.mutation<
+      ParkingPhotoMetadata,
+      { parkingId: string; photo: ParkingListingPhotoInput }
+    >({
+      query: ({ parkingId, photo }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos`,
+        method: 'POST',
+        body: buildParkingPhotoFormData(photo),
+      }),
+      transformResponse: (payload: unknown, _meta, { parkingId }) => {
+        const parsed = parseParkingPhotoMetadata(payload, parkingId);
+        if (!parsed) {
+          throw new Error('Parking photo endpoint returned an invalid record');
+        }
+        return parsed;
+      },
+    }),
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
       query: (params) => {
         return {
@@ -220,6 +352,67 @@ export const parkingApi = baseApi.injectEndpoints({
         }
         return parsed;
       },
+    }),
+    getOwnerParkingSpotDetails: build.mutation<OwnerParkingSpotDetails, string>({
+      query: (parkingId) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => {
+        const parsed = parseOwnerParkingSpotDetails(payload);
+        if (!parsed) {
+          throw new Error('Owner parking detail endpoint returned an invalid record');
+        }
+        return parsed;
+      },
+    }),
+    updateOwnerParkingPricing: build.mutation<
+      void,
+      { parkingId: string; input: UpdateOwnerParkingPricingInput }
+    >({
+      query: ({ parkingId, input }) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}/pricing`,
+        method: 'PATCH',
+        body: buildUpdateOwnerParkingPricingRequestBody(input),
+      }),
+      transformResponse: () => undefined,
+    }),
+    updateOwnerParkingRules: build.mutation<
+      void,
+      { parkingId: string; input: UpdateOwnerParkingRulesInput }
+    >({
+      query: ({ parkingId, input }) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}/rules`,
+        method: 'PATCH',
+        body: buildUpdateOwnerParkingRulesRequestBody(input),
+      }),
+      transformResponse: () => undefined,
+    }),
+    updateParkingPhotoMetadata: build.mutation<
+      void,
+      { parkingId: string; input: UpdateParkingPhotoMetadataInput }
+    >({
+      query: ({ parkingId, input }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos`,
+        method: 'PATCH',
+        body: buildUpdateParkingPhotoMetadataRequestBody(input),
+      }),
+      transformResponse: () => undefined,
+    }),
+    deleteParkingPhoto: build.mutation<void, { parkingId: string; photoId: string }>({
+      query: ({ parkingId, photoId }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos`,
+        method: 'DELETE',
+        body: { photo_id: photoId },
+      }),
+      transformResponse: () => undefined,
+    }),
+    deleteOwnerParkingListing: build.mutation<void, string>({
+      query: (parkingId) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}`,
+        method: 'DELETE',
+      }),
+      transformResponse: () => undefined,
     }),
     getParkingReviews: build.mutation<ParkingReview[], string>({
       query: (parkingId) => ({

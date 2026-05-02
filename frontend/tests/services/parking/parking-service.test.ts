@@ -24,6 +24,9 @@ import type {
 import {
   buildCreateParkingListingRequestBody,
   buildParkingSearchRequestParams,
+  buildUpdateOwnerParkingPricingRequestBody,
+  buildUpdateOwnerParkingRulesRequestBody,
+  buildUpdateParkingPhotoMetadataRequestBody,
   parseCreateParkingListingResponse,
 } from '@/store/api/parking-api';
 
@@ -318,6 +321,56 @@ describe('parking API request mapping', () => {
         },
       }),
     ).toEqual({ parkingId: 'parking-123' });
+  });
+
+  it('uses the Swagger owner-management field names for pricing updates', () => {
+    expect(
+      buildUpdateOwnerParkingPricingRequestBody({
+        dailyRate: 96,
+        hourlyRate: 4,
+        minimumBookingDurationHours: 2,
+      }),
+    ).toEqual({
+      daily_rate: 96,
+      hourly_rate: 4,
+      minimum_booking_duration_hours: 2,
+    });
+  });
+
+  it('uses the Swagger owner-management field names for rules updates', () => {
+    expect(
+      buildUpdateOwnerParkingRulesRequestBody({
+        callBeforeArrivalMinutes: null,
+        entryCode: null,
+        entryInstructions: 'Use left side.',
+        noOvernightParking: true,
+        overnightRemovalTime: '08:00:00',
+        requiresCallBeforeArrival: false,
+        requiresEntryCode: false,
+      }),
+    ).toEqual({
+      call_before_arrival_minutes: null,
+      entry_code: null,
+      entry_instructions: 'Use left side.',
+      no_overnight_parking: true,
+      overnight_removal_time: '08:00:00',
+      requires_call_before_arrival: false,
+      requires_entry_code: false,
+    });
+  });
+
+  it('uses the Swagger parking photo metadata field names', () => {
+    expect(
+      buildUpdateParkingPhotoMetadataRequestBody({
+        photoId: 'photo-1',
+        isCover: true,
+        sortOrder: 1,
+      }),
+    ).toEqual({
+      photo_id: 'photo-1',
+      is_cover: true,
+      sort_order: 1,
+    });
   });
 });
 
