@@ -349,6 +349,7 @@ func (d *diContainer) ParkingService(ctx context.Context) *application.ParkingSe
 			d.ParkingRepo(ctx),
 			d.ParkingCache(),
 			d.BookingRepo(ctx),
+			d.ParkingPhotoRepo(ctx),
 		)
 	}
 
