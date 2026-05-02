@@ -9,6 +9,8 @@ export interface ActiveBooking {
   addressDetail: string;
   entryCode: string;
   endTime: string;
+  latitude: number | null;
+  longitude: number | null;
   thumbnailUrl: string | null;
 }
 

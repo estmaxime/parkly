@@ -68,6 +68,57 @@ export default function BookingsScreen() {
 
   const hasUpcomingContent = activeBooking !== null || upcomingBookings.length > 0;
 
+  const renderSegmentedTabs = (placement: 'header' | 'content') => (
+    <View
+      className="flex-row rounded-[12px]"
+      style={{
+        backgroundColor: placement === 'header' ? theme.surface : theme.background,
+        borderColor: placement === 'content' ? theme.surface : 'transparent',
+        borderWidth: placement === 'content' ? 1 : 0,
+        padding: placement === 'header' ? 4 : 5,
+      }}
+    >
+      {(['upcoming', 'past'] as Tab[]).map((tab) => {
+        const isActive = activeTab === tab;
+        return (
+          <Pressable
+            key={tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            className="flex-1"
+            style={({ pressed }) => ({
+              opacity: pressed && !isActive ? 0.7 : 1,
+            })}
+            onPress={() => setActiveTab(tab)}
+          >
+            <View
+              className="items-center justify-center rounded-[8px] py-2"
+              style={{
+                backgroundColor: isActive ? theme.accent : 'transparent',
+                shadowColor: theme.accent,
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: isActive ? 0.16 : 0,
+                shadowRadius: 2,
+                elevation: isActive ? 2 : 0,
+              }}
+            >
+              <Text
+                style={{
+                  color: isActive ? theme.accentText : theme.textSecondary,
+                  fontWeight: '600',
+                  fontSize: 14,
+                  lineHeight: 20,
+                }}
+              >
+                {tab === 'upcoming' ? 'Upcoming' : 'Past'}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
     <SafeAreaView
       testID="bookings-screen"
@@ -77,61 +128,33 @@ export default function BookingsScreen() {
     >
       <StatusBar style={theme.statusBarStyle} />
 
-      {/* Header */}
       <View
         style={{
           backgroundColor: theme.background,
-          borderBottomColor: theme.surfaceBorder,
+          borderBottomColor: activeTab === 'past' ? theme.surface : theme.surfaceBorder,
           borderBottomWidth: 1,
-          gap: 16,
-          paddingBottom: 17,
+          gap: activeTab === 'upcoming' ? 16 : 0,
+          paddingBottom: activeTab === 'upcoming' ? 17 : 13,
           paddingHorizontal: 16,
-          paddingTop: 16,
+          paddingTop: activeTab === 'upcoming' ? 16 : 12,
         }}
       >
-        <Text
-          className="font-bold"
-          style={{ color: theme.textPrimary, fontSize: 24, letterSpacing: -0.6, lineHeight: 32 }}
-        >
-          My Bookings
-        </Text>
-
-        {/* Segmented tab control */}
-        <View className="flex-row rounded-[12px] p-1" style={{ backgroundColor: theme.surface }}>
-          {(['upcoming', 'past'] as Tab[]).map((tab) => {
-            const isActive = activeTab === tab;
-            return (
-              <Pressable
-                key={tab}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-                className="flex-1"
-                style={({ pressed }) => ({
-                  opacity: pressed && !isActive ? 0.7 : 1,
-                })}
-                onPress={() => setActiveTab(tab)}
-              >
-                <View
-                  className="items-center justify-center rounded-[8px] py-2"
-                  style={{
-                    backgroundColor: isActive ? theme.accent : 'transparent',
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: isActive ? theme.accentText : theme.textSecondary,
-                      fontWeight: isActive ? '600' : '500',
-                      fontSize: 14,
-                      lineHeight: 20,
-                    }}
-                  >
-                    {tab === 'upcoming' ? 'Upcoming' : 'Past'}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
+        <View className="flex-row items-center justify-between">
+          <Text
+            className="font-bold"
+            style={{
+              color: theme.textPrimary,
+              fontSize: activeTab === 'past' ? 20 : 24,
+              fontWeight: activeTab === 'past' ? '800' : '700',
+              letterSpacing: activeTab === 'past' ? -0.5 : -0.6,
+              lineHeight: activeTab === 'past' ? 28 : 32,
+            }}
+          >
+            My Bookings
+          </Text>
         </View>
+
+        {activeTab === 'upcoming' ? renderSegmentedTabs('header') : null}
       </View>
 
       {isLoading ? (
@@ -246,13 +269,14 @@ export default function BookingsScreen() {
           testID="bookings-past-list"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            gap: 16,
-            paddingBottom: 36,
+            gap: 24,
+            paddingBottom: 40,
             paddingHorizontal: 16,
             paddingTop: 16,
           }}
         >
-          {/* Filter chips */}
+          {renderSegmentedTabs('content')}
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -266,26 +290,38 @@ export default function BookingsScreen() {
                   key={filter.value}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isActive }}
-                  className="rounded-full px-4"
                   style={({ pressed }) => ({
-                    backgroundColor: isActive ? theme.accentSoft : theme.surface,
-                    borderColor: isActive ? theme.accent : theme.surfaceBorder,
-                    borderWidth: 1,
                     opacity: pressed && !isActive ? 0.7 : 1,
-                    paddingVertical: 7,
                   })}
                   onPress={() => setPastFilter(filter.value)}
                 >
-                  <Text
+                  <View
+                    className="rounded-full px-4"
                     style={{
-                      color: isActive ? theme.accent : theme.textPrimary,
-                      fontWeight: isActive ? '600' : '500',
-                      fontSize: 14,
-                      lineHeight: 20,
+                      alignItems: 'center',
+                      backgroundColor: isActive ? theme.accent : theme.surface,
+                      borderColor: isActive ? theme.accent : theme.surface,
+                      borderWidth: 1,
+                      justifyContent: 'center',
+                      paddingVertical: 7,
+                      shadowColor: theme.accent,
+                      shadowOffset: { width: 0, height: 1 },
+                      shadowOpacity: isActive ? 0.2 : 0,
+                      shadowRadius: 2,
+                      elevation: isActive ? 2 : 0,
                     }}
                   >
-                    {filter.label}
-                  </Text>
+                    <Text
+                      style={{
+                        color: isActive ? theme.accentText : theme.textPrimary,
+                        fontWeight: isActive ? '600' : '500',
+                        fontSize: 14,
+                        lineHeight: 20,
+                      }}
+                    >
+                      {filter.label}
+                    </Text>
+                  </View>
                 </Pressable>
               );
             })}

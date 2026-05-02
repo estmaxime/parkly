@@ -28,6 +28,8 @@ export class MockBookingRepository implements BookingRepository {
       addressDetail: 'Level 2, Spot B12',
       entryCode: '4829',
       endTime: hoursFromNow(1.75),
+      latitude: 37.7749,
+      longitude: -122.4194,
       thumbnailUrl: null,
     };
   }
