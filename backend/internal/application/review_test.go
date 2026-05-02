@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/PureTeamLead/parkly/internal/application"
@@ -13,11 +14,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func validReviewAggregate(t *testing.T, parkingID, userID uuid.UUID) *aggregate.Review {
 	t.Helper()
-
 	description := "great parking"
 	review, err := aggregate.NewReview(
 		entity.ParkingID(parkingID),
@@ -27,74 +28,64 @@ func validReviewAggregate(t *testing.T, parkingID, userID uuid.UUID) *aggregate.
 		*entity.NewParkingPerks(true, true, true, false, true),
 	)
 	require.NoError(t, err)
-
 	return review
 }
 
-func newReviewService(
-	repo *mocks.FakeReviewRepo,
-	cache *mocks.FakeReviewCache,
-	invalidator *mocks.FakeReviewParkingInvalidator,
-) *application.ReviewService {
-	return application.NewReviewService(repo, cache, invalidator)
+type reviewDeps struct {
+	repo  *mocks.MockReviewRepository
+	cache *mocks.MockReviewCache
+	inv   *mocks.MockParkingInvalidatorCache
+	svc   *application.ReviewService
 }
+
+func newReviewDeps(t *testing.T) *reviewDeps {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockReviewRepository(ctrl)
+	cache := mocks.NewMockReviewCache(ctrl)
+	inv := mocks.NewMockParkingInvalidatorCache(ctrl)
+	return &reviewDeps{
+		repo:  repo,
+		cache: cache,
+		inv:   inv,
+		svc:   application.NewReviewService(repo, cache, inv),
+	}
+}
+
+var errReviewCacheMiss = errors.New("cache miss")
 
 func TestReviewService_CreateReview(t *testing.T) {
 	t.Parallel()
 
 	t.Run("success invalidates parking review list and parking cache", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		parkingID := uuid.New()
 		userID := uuid.New()
 		review := validReviewAggregate(t, parkingID, userID)
 		reviewID := uuid.New()
 
-		deleteListCalled := false
-		parkingInvalidated := false
+		gomock.InOrder(
+			d.repo.EXPECT().Create(gomock.Any(), review).Return(reviewID, nil),
+			d.cache.EXPECT().DeleteReviewsByParkingID(gomock.Any(), parkingID).Return(nil),
+			d.inv.EXPECT().InvalidateParking(gomock.Any(), parkingID, userID).Return(nil),
+		)
 
-		repo := &mocks.FakeReviewRepo{
-			CreateFn: func(_ context.Context, gotReview *aggregate.Review) (uuid.UUID, error) {
-				assert.Equal(t, review, gotReview)
-				return reviewID, nil
-			},
-		}
-		cache := &mocks.FakeReviewCache{
-			DeleteReviewsByParkingIDFn: func(_ context.Context, id uuid.UUID) error {
-				deleteListCalled = true
-				assert.Equal(t, parkingID, id)
-				return nil
-			},
-		}
-		invalidator := &mocks.FakeReviewParkingInvalidator{
-			InvalidateParkingFn: func(_ context.Context, id uuid.UUID, ownerID uuid.UUID) error {
-				parkingInvalidated = true
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, userID, ownerID)
-				return nil
-			},
-		}
-
-		id, err := newReviewService(repo, cache, invalidator).CreateReview(context.Background(), review)
+		id, err := d.svc.CreateReview(context.Background(), review)
 		require.NoError(t, err)
 		assert.Equal(t, reviewID, id)
-		assert.True(t, deleteListCalled)
-		assert.True(t, parkingInvalidated)
 	})
 
-	t.Run("repo conflict is mapped", func(t *testing.T) {
+	t.Run("repo conflict is mapped to ReviewAlreadyExists", func(t *testing.T) {
 		t.Parallel()
+		d := newReviewDeps(t)
 
-		repo := &mocks.FakeReviewRepo{
-			CreateFn: func(_ context.Context, _ *aggregate.Review) (uuid.UUID, error) {
-				return uuid.Nil, repoerrs.ErrReviewAlreadyExists
-			},
-		}
+		d.repo.EXPECT().
+			Create(gomock.Any(), gomock.Any()).
+			Return(uuid.Nil, repoerrs.ErrReviewAlreadyExists)
 
-		_, err := newReviewService(repo, &mocks.FakeReviewCache{}, &mocks.FakeReviewParkingInvalidator{}).
-			CreateReview(context.Background(), validReviewAggregate(t, uuid.New(), uuid.New()))
+		_, err := d.svc.CreateReview(context.Background(), validReviewAggregate(t, uuid.New(), uuid.New()))
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorReviewAlreadyExists)
@@ -106,70 +97,44 @@ func TestReviewService_GetReviewByID(t *testing.T) {
 
 	t.Run("cache hit bypasses repo", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		expected := validReviewAggregate(t, uuid.New(), uuid.New())
-		repoCalled := false
+		id := expected.ID.UUID()
 
-		cache := &mocks.FakeReviewCache{
-			GetReviewByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Review, error) {
-				assert.Equal(t, expected.ID.UUID(), id)
-				return expected, nil
-			},
-		}
-		repo := &mocks.FakeReviewRepo{
-			GetByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Review, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		d.cache.EXPECT().GetReviewByID(gomock.Any(), id).Return(expected, nil)
 
-		result, err := newReviewService(repo, cache, &mocks.FakeReviewParkingInvalidator{}).
-			GetReviewByID(context.Background(), expected.ID.UUID())
+		result, err := d.svc.GetReviewByID(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("cache miss falls back to repo and caches result", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		expected := validReviewAggregate(t, uuid.New(), uuid.New())
-		setCalled := false
+		id := expected.ID.UUID()
 
-		repo := &mocks.FakeReviewRepo{
-			GetByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Review, error) {
-				assert.Equal(t, expected.ID.UUID(), id)
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeReviewCache{
-			SetReviewFn: func(_ context.Context, review *aggregate.Review) error {
-				setCalled = true
-				assert.Equal(t, expected, review)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetReviewByID(gomock.Any(), id).Return(nil, errReviewCacheMiss),
+			d.repo.EXPECT().GetByID(gomock.Any(), id).Return(expected, nil),
+			d.cache.EXPECT().SetReview(gomock.Any(), expected).Return(nil),
+		)
 
-		result, err := newReviewService(repo, cache, &mocks.FakeReviewParkingInvalidator{}).
-			GetReviewByID(context.Background(), expected.ID.UUID())
+		result, err := d.svc.GetReviewByID(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled)
 	})
 
 	t.Run("repo not found is mapped", func(t *testing.T) {
 		t.Parallel()
+		d := newReviewDeps(t)
+		id := uuid.New()
 
-		repo := &mocks.FakeReviewRepo{
-			GetByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Review, error) {
-				return nil, repoerrs.ErrReviewNotFound
-			},
-		}
+		d.cache.EXPECT().GetReviewByID(gomock.Any(), id).Return(nil, errReviewCacheMiss)
+		d.repo.EXPECT().GetByID(gomock.Any(), id).Return(nil, repoerrs.ErrReviewNotFound)
 
-		_, err := newReviewService(repo, &mocks.FakeReviewCache{}, &mocks.FakeReviewParkingInvalidator{}).
-			GetReviewByID(context.Background(), uuid.New())
+		_, err := d.svc.GetReviewByID(context.Background(), id)
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorReviewNotFound)
@@ -181,58 +146,32 @@ func TestReviewService_GetReviewsByParkingID(t *testing.T) {
 
 	t.Run("cache hit bypasses repo", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		parkingID := uuid.New()
 		expected := []*aggregate.Review{validReviewAggregate(t, parkingID, uuid.New())}
-		repoCalled := false
 
-		cache := &mocks.FakeReviewCache{
-			GetReviewsByParkingIDFn: func(_ context.Context, id uuid.UUID) ([]*aggregate.Review, error) {
-				assert.Equal(t, parkingID, id)
-				return expected, nil
-			},
-		}
-		repo := &mocks.FakeReviewRepo{
-			GetByParkingIDFn: func(_ context.Context, _ uuid.UUID) ([]*aggregate.Review, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		d.cache.EXPECT().GetReviewsByParkingID(gomock.Any(), parkingID).Return(expected, nil)
 
-		result, err := newReviewService(repo, cache, &mocks.FakeReviewParkingInvalidator{}).
-			GetReviewsByParkingID(context.Background(), parkingID)
+		result, err := d.svc.GetReviewsByParkingID(context.Background(), parkingID)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("cache miss falls back to repo and caches result", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		parkingID := uuid.New()
 		expected := []*aggregate.Review{validReviewAggregate(t, parkingID, uuid.New())}
-		setCalled := false
 
-		repo := &mocks.FakeReviewRepo{
-			GetByParkingIDFn: func(_ context.Context, id uuid.UUID) ([]*aggregate.Review, error) {
-				assert.Equal(t, parkingID, id)
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeReviewCache{
-			SetReviewsByParkingIDFn: func(_ context.Context, id uuid.UUID, reviews []*aggregate.Review) error {
-				setCalled = true
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, expected, reviews)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetReviewsByParkingID(gomock.Any(), parkingID).Return(nil, errReviewCacheMiss),
+			d.repo.EXPECT().GetByParkingID(gomock.Any(), parkingID).Return(expected, nil),
+			d.cache.EXPECT().SetReviewsByParkingID(gomock.Any(), parkingID, expected).Return(nil),
+		)
 
-		result, err := newReviewService(repo, cache, &mocks.FakeReviewParkingInvalidator{}).
-			GetReviewsByParkingID(context.Background(), parkingID)
+		result, err := d.svc.GetReviewsByParkingID(context.Background(), parkingID)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled)
 	})
 }
 
@@ -241,70 +180,34 @@ func TestReviewService_DeleteReview(t *testing.T) {
 
 	t.Run("deletes review and invalidates caches", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		parkingID := uuid.New()
 		userID := uuid.New()
 		review := validReviewAggregate(t, parkingID, userID)
+		reviewID := review.ID.UUID()
 
-		deleteCalled := false
-		invalidateCalled := false
-		parkingInvalidated := false
+		gomock.InOrder(
+			d.cache.EXPECT().GetReviewByID(gomock.Any(), reviewID).Return(review, nil),
+			d.repo.EXPECT().Delete(gomock.Any(), reviewID).Return(nil),
+			d.cache.EXPECT().InvalidateReview(gomock.Any(), reviewID, parkingID).Return(nil),
+			d.inv.EXPECT().InvalidateParking(gomock.Any(), parkingID, userID).Return(nil),
+		)
 
-		cache := &mocks.FakeReviewCache{
-			GetReviewByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Review, error) {
-				assert.Equal(t, review.ID.UUID(), id)
-				return review, nil
-			},
-			InvalidateReviewFn: func(_ context.Context, reviewID, gotParkingID uuid.UUID) error {
-				invalidateCalled = true
-				assert.Equal(t, review.ID.UUID(), reviewID)
-				assert.Equal(t, parkingID, gotParkingID)
-				return nil
-			},
-		}
-		repo := &mocks.FakeReviewRepo{
-			DeleteFn: func(_ context.Context, id uuid.UUID) error {
-				deleteCalled = true
-				assert.Equal(t, review.ID.UUID(), id)
-				return nil
-			},
-		}
-		invalidator := &mocks.FakeReviewParkingInvalidator{
-			InvalidateParkingFn: func(_ context.Context, id uuid.UUID, ownerID uuid.UUID) error {
-				parkingInvalidated = true
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, userID, ownerID)
-				return nil
-			},
-		}
-
-		err := newReviewService(repo, cache, invalidator).
-			DeleteReview(context.Background(), review.ID.UUID())
+		err := d.svc.DeleteReview(context.Background(), reviewID)
 		require.NoError(t, err)
-		assert.True(t, deleteCalled)
-		assert.True(t, invalidateCalled)
-		assert.True(t, parkingInvalidated)
 	})
 
 	t.Run("delete repo not found is mapped", func(t *testing.T) {
 		t.Parallel()
-
+		d := newReviewDeps(t)
 		review := validReviewAggregate(t, uuid.New(), uuid.New())
-		cache := &mocks.FakeReviewCache{
-			GetReviewByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Review, error) {
-				return review, nil
-			},
-		}
-		repo := &mocks.FakeReviewRepo{
-			DeleteFn: func(_ context.Context, _ uuid.UUID) error {
-				return repoerrs.ErrReviewNotFound
-			},
-		}
+		reviewID := review.ID.UUID()
 
-		err := newReviewService(repo, cache, &mocks.FakeReviewParkingInvalidator{}).
-			DeleteReview(context.Background(), review.ID.UUID())
+		d.cache.EXPECT().GetReviewByID(gomock.Any(), reviewID).Return(review, nil)
+		d.repo.EXPECT().Delete(gomock.Any(), reviewID).Return(repoerrs.ErrReviewNotFound)
+
+		err := d.svc.DeleteReview(context.Background(), reviewID)
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorReviewNotFound)

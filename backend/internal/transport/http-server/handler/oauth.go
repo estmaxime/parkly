@@ -1,5 +1,7 @@
 package handler
 
+//go:generate go run go.uber.org/mock/mockgen -source=oauth.go -destination=mocks/oauth.go -package=mocks
+
 import (
 	"context"
 	"fmt"

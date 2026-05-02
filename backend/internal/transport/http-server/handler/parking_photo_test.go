@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
@@ -28,13 +29,19 @@ func validHandlerParkingPhoto(t *testing.T, parkingID uuid.UUID, isCover bool, s
 	return pp
 }
 
+func newPhotoSvcMock(t *testing.T) *mocks.MockParkingPhotoService {
+	t.Helper()
+	return mocks.NewMockParkingPhotoService(gomock.NewController(t))
+}
+
 func TestParkingPhotoHandler_AddParkingPhoto(t *testing.T) {
 	t.Parallel()
 
 	t.Run("invalid parking id returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := multipartCtxWithContentType(t, e, http.MethodPost, "/parkings/owner/bad/photos", "image", "photo.png", "image/png", []byte("data"))
 		c.SetParamNames("parking_id")
 		c.SetParamValues("bad-id")
@@ -47,7 +54,8 @@ func TestParkingPhotoHandler_AddParkingPhoto(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		parkingID := uuid.New()
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := multipartCtxWithContentType(t, e, http.MethodPost, "/parkings/owner/"+parkingID.String()+"/photos", "image", "photo", "", []byte("data"))
 		c.SetParamNames("parking_id")
 		c.SetParamValues(parkingID.String())
@@ -60,16 +68,16 @@ func TestParkingPhotoHandler_AddParkingPhoto(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		parkingID := uuid.New()
-		svc := &mocks.FakeParkingPhotoService{
-			UploadPhotoWithFileFn: func(_ context.Context, id uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, "application/pdf", contentType)
+
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			UploadPhotoWithFile(gomock.Any(), parkingID, "application/pdf", gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ uuid.UUID, _ string, body io.Reader) (*aggregate.ParkingPhoto, error) {
 				bytes, err := io.ReadAll(body)
 				require.NoError(t, err)
 				assert.Equal(t, "photo-bytes", string(bytes))
 				return nil, apperrs.NewAppError("unsupported content type: application/pdf", apperrs.ErrorValidationFailed, nil)
-			},
-		}
+			})
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := multipartCtxWithContentType(t, e, http.MethodPost, "/parkings/owner/"+parkingID.String()+"/photos", "image", "photo.png", "application/pdf", []byte("photo-bytes"))
@@ -86,16 +94,15 @@ func TestParkingPhotoHandler_AddParkingPhoto(t *testing.T) {
 		parkingID := uuid.New()
 		photo := validHandlerParkingPhoto(t, parkingID, true, 1)
 
-		svc := &mocks.FakeParkingPhotoService{
-			UploadPhotoWithFileFn: func(_ context.Context, id uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, "image/png", contentType)
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			UploadPhotoWithFile(gomock.Any(), parkingID, "image/png", gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ uuid.UUID, _ string, body io.Reader) (*aggregate.ParkingPhoto, error) {
 				bytes, err := io.ReadAll(body)
 				require.NoError(t, err)
 				assert.Equal(t, "photo-bytes", string(bytes))
 				return photo, nil
-			},
-		}
+			})
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := multipartCtxWithContentType(t, e, http.MethodPost, "/parkings/owner/"+parkingID.String()+"/photos", "image", "photo.png", "image/png", []byte("photo-bytes"))
@@ -112,16 +119,10 @@ func TestParkingPhotoHandler_AddParkingPhoto(t *testing.T) {
 		parkingID := uuid.New()
 		photo := validHandlerParkingPhoto(t, parkingID, true, 1)
 
-		svc := &mocks.FakeParkingPhotoService{
-			UploadPhotoWithFileFn: func(_ context.Context, id uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, "image/png", contentType)
-				bytes, err := io.ReadAll(body)
-				require.NoError(t, err)
-				assert.Equal(t, "photo-bytes", string(bytes))
-				return photo, nil
-			},
-		}
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			UploadPhotoWithFile(gomock.Any(), parkingID, "image/png", gomock.Any()).
+			Return(photo, nil)
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := multipartCtxWithContentType(t, e, http.MethodPost, "/parkings/owner/"+parkingID.String()+"/photos", "image", "photo.png", "application/octet-stream", []byte("photo-bytes"))
@@ -140,7 +141,8 @@ func TestParkingPhotoHandler_CreateParkingPhotoUploadURL(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		parkingID := uuid.New()
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/parkings/"+parkingID.String()+"/photos/upload-url", `{}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues(parkingID.String())
@@ -154,13 +156,11 @@ func TestParkingPhotoHandler_CreateParkingPhotoUploadURL(t *testing.T) {
 		e := newTestEcho(t)
 		parkingID := uuid.New()
 		photoID := uuid.New()
-		svc := &mocks.FakeParkingPhotoService{
-			UploadPhotoURLFn: func(_ context.Context, id uuid.UUID, contentType string) (string, uuid.UUID, error) {
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, "image/jpeg", contentType)
-				return "https://upload.example.com", photoID, nil
-			},
-		}
+
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			UploadPhotoURL(gomock.Any(), parkingID, "image/jpeg").
+			Return("https://upload.example.com", photoID, nil)
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/parkings/"+parkingID.String()+"/photos/upload-url", `{"content_type":"image/jpeg"}`)
@@ -180,7 +180,8 @@ func TestParkingPhotoHandler_ConfirmParkingPhotoUpload(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		parkingID := uuid.New()
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/parkings/"+parkingID.String()+"/photos/confirm", `{"photo_id":"bad","content_type":"image/png"}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues(parkingID.String())
@@ -196,14 +197,10 @@ func TestParkingPhotoHandler_ConfirmParkingPhotoUpload(t *testing.T) {
 		photoID := uuid.New()
 		photo := validHandlerParkingPhoto(t, parkingID, false, 2)
 
-		svc := &mocks.FakeParkingPhotoService{
-			ConfirmPhotoUploadFn: func(_ context.Context, gotParkingID, gotPhotoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error) {
-				assert.Equal(t, parkingID, gotParkingID)
-				assert.Equal(t, photoID, gotPhotoID)
-				assert.Equal(t, "image/png", contentType)
-				return photo, nil
-			},
-		}
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			ConfirmPhotoUpload(gomock.Any(), parkingID, photoID, "image/png").
+			Return(photo, nil)
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/parkings/"+parkingID.String()+"/photos/confirm", `{"photo_id":"`+photoID.String()+`","content_type":"image/png"}`)
@@ -220,12 +217,11 @@ func TestParkingPhotoHandler_GetParkingPhotoDownloadURL(t *testing.T) {
 
 	e := newTestEcho(t)
 	photoID := uuid.New()
-	svc := &mocks.FakeParkingPhotoService{
-		DownloadPhotoURLFn: func(_ context.Context, id uuid.UUID) (string, error) {
-			assert.Equal(t, photoID, id)
-			return "https://download.example.com", nil
-		},
-	}
+
+	svc := newPhotoSvcMock(t)
+	svc.EXPECT().
+		DownloadPhotoURL(gomock.Any(), photoID).
+		Return("https://download.example.com", nil)
 
 	h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 	c, rec := jsonCtx(e, http.MethodGet, "/parkings/photos/"+photoID.String()+"/url", "")
@@ -243,7 +239,8 @@ func TestParkingPhotoHandler_UpdateParkingPhoto(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		parkingID := uuid.New()
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPatch, "/parkings/"+parkingID.String()+"/photos", `{}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues(parkingID.String())
@@ -257,20 +254,17 @@ func TestParkingPhotoHandler_UpdateParkingPhoto(t *testing.T) {
 		e := newTestEcho(t)
 		parkingID := uuid.New()
 		photoID := uuid.New()
-		isCover := true
-		sortOrder := 2
 
-		svc := &mocks.FakeParkingPhotoService{
-			UpdatePhotoFn: func(_ context.Context, gotParkingID, gotPhotoID uuid.UUID, gotIsCover *bool, gotSortOrder *int) error {
-				assert.Equal(t, parkingID, gotParkingID)
-				assert.Equal(t, photoID, gotPhotoID)
-				require.NotNil(t, gotIsCover)
-				require.NotNil(t, gotSortOrder)
-				assert.Equal(t, isCover, *gotIsCover)
-				assert.Equal(t, sortOrder, *gotSortOrder)
-				return nil
-			},
-		}
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			UpdatePhoto(
+				gomock.Any(),
+				parkingID,
+				photoID,
+				gomock.Cond(func(b *bool) bool { return b != nil && *b }),
+				gomock.Cond(func(o *int) bool { return o != nil && *o == 2 }),
+			).
+			Return(nil)
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPatch, "/parkings/"+parkingID.String()+"/photos", `{"photo_id":"`+photoID.String()+`","is_cover":true,"sort_order":2}`)
@@ -289,7 +283,8 @@ func TestParkingPhotoHandler_DeleteParkingPhoto(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		parkingID := uuid.New()
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/parkings/"+parkingID.String()+"/photos", `{}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues(parkingID.String())
@@ -303,11 +298,11 @@ func TestParkingPhotoHandler_DeleteParkingPhoto(t *testing.T) {
 		e := newTestEcho(t)
 		parkingID := uuid.New()
 		photoID := uuid.New()
-		svc := &mocks.FakeParkingPhotoService{
-			DeletePhotoFn: func(_ context.Context, _, _ uuid.UUID) error {
-				return apperrs.ErrParkingPhotoNotFound("not found")
-			},
-		}
+
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			DeletePhoto(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(apperrs.ErrParkingPhotoNotFound("not found"))
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/parkings/"+parkingID.String()+"/photos", `{"photo_id":"`+photoID.String()+`"}`)
@@ -324,12 +319,11 @@ func TestParkingPhotoHandler_GetParkingPhotoFile(t *testing.T) {
 
 	e := newTestEcho(t)
 	photoID := uuid.New()
-	svc := &mocks.FakeParkingPhotoService{
-		DownloadPhotoFileFn: func(_ context.Context, id uuid.UUID) (io.ReadCloser, string, error) {
-			assert.Equal(t, photoID, id)
-			return io.NopCloser(strings.NewReader("photo-stream")), "image/png", nil
-		},
-	}
+
+	svc := newPhotoSvcMock(t)
+	svc.EXPECT().
+		DownloadPhotoFile(gomock.Any(), photoID).
+		Return(io.NopCloser(strings.NewReader("photo-stream")), "image/png", nil)
 
 	h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 	c, rec := jsonCtx(e, http.MethodGet, "/parkings/photos/"+photoID.String()+"/file", "")
@@ -348,7 +342,8 @@ func TestParkingPhotoHandler_ReorderParkingPhotos(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		parkingID := uuid.New()
-		h := handler.NewParkingPhotoHandler(&mocks.FakeParkingPhotoService{}, zap.NewNop())
+		svc := newPhotoSvcMock(t)
+		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPut, "/parkings/"+parkingID.String()+"/photos/order", `{}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues(parkingID.String())
@@ -364,13 +359,10 @@ func TestParkingPhotoHandler_ReorderParkingPhotos(t *testing.T) {
 		p1 := uuid.New()
 		p2 := uuid.New()
 
-		svc := &mocks.FakeParkingPhotoService{
-			ReorderPhotosFn: func(_ context.Context, id uuid.UUID, photoIDs []uuid.UUID) error {
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, []uuid.UUID{p1, p2}, photoIDs)
-				return nil
-			},
-		}
+		svc := newPhotoSvcMock(t)
+		svc.EXPECT().
+			ReorderPhotos(gomock.Any(), parkingID, []uuid.UUID{p1, p2}).
+			Return(nil)
 
 		h := handler.NewParkingPhotoHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPut, "/parkings/"+parkingID.String()+"/photos/order", `{"photo_ids":["`+p1.String()+`","`+p2.String()+`"]}`)

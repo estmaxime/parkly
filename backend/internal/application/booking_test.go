@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func validBookingAggregate(t *testing.T) *aggregate.Booking {
@@ -32,13 +33,28 @@ func validBookingAggregate(t *testing.T) *aggregate.Booking {
 	return booking
 }
 
-func newBookingService(
-	repo *mocks.FakeBookingRepo,
-	cache *mocks.FakeBookingCache,
-	invalidator *mocks.FakeParkingBookingInvalidator,
-) *application.BookingService {
-	return application.NewBookingService(repo, cache, invalidator)
+type bookingDeps struct {
+	repo  *mocks.MockBookingRepository
+	cache *mocks.MockBookingCache
+	inv   *mocks.MockParkingBookingInvalidatorCache
+	svc   *application.BookingService
 }
+
+func newBookingDeps(t *testing.T) *bookingDeps {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockBookingRepository(ctrl)
+	cache := mocks.NewMockBookingCache(ctrl)
+	inv := mocks.NewMockParkingBookingInvalidatorCache(ctrl)
+	return &bookingDeps{
+		repo:  repo,
+		cache: cache,
+		inv:   inv,
+		svc:   application.NewBookingService(repo, cache, inv),
+	}
+}
+
+var errBookingCacheMiss = errors.New("cache miss")
 
 func TestBookingService_CreateBooking(t *testing.T) {
 	t.Parallel()
@@ -46,69 +62,47 @@ func TestBookingService_CreateBooking(t *testing.T) {
 	t.Run("success creates booking and invalidates related caches", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		parkingID := uuid.New()
 		userID := uuid.New()
 		startTime := time.Now().Add(time.Hour)
 		endTime := startTime.Add(2 * time.Hour)
 		bookingID := uuid.New()
 
-		var created *aggregate.Booking
-		setCalled := false
-		deleteListCalled := false
-		parkingInvalidated := false
+		gomock.InOrder(
+			d.repo.EXPECT().
+				Create(gomock.Any(), gomock.Cond(func(b *aggregate.Booking) bool {
+					return b.ParkingID == entity.ParkingID(parkingID) &&
+						b.UserID == entity.UserID(userID) &&
+						b.StartTime.Equal(startTime) &&
+						b.EndTime.Equal(endTime) &&
+						b.TotalPrice == 25.0 &&
+						b.Status == entity.BookingStatusPending
+				})).
+				Return(bookingID, nil),
+			d.cache.EXPECT().
+				SetBooking(gomock.Any(), gomock.Cond(func(b *aggregate.Booking) bool {
+					return b.ID.UUID() == bookingID
+				})).
+				Return(nil),
+			d.cache.EXPECT().DeleteBookingsByUserID(gomock.Any(), userID).Return(nil),
+			d.inv.EXPECT().InvalidateParking(gomock.Any(), parkingID, userID).Return(nil),
+		)
 
-		repo := &mocks.FakeBookingRepo{
-			CreateFn: func(_ context.Context, booking *aggregate.Booking) (uuid.UUID, error) {
-				created = booking
-				assert.Equal(t, entity.ParkingID(parkingID), booking.ParkingID)
-				assert.Equal(t, entity.UserID(userID), booking.UserID)
-				assert.Equal(t, startTime, booking.StartTime)
-				assert.Equal(t, endTime, booking.EndTime)
-				assert.Equal(t, 25.0, booking.TotalPrice)
-				assert.Equal(t, entity.BookingStatusPending, booking.Status)
-				return bookingID, nil
-			},
-		}
-		cache := &mocks.FakeBookingCache{
-			SetBookingFn: func(_ context.Context, booking *aggregate.Booking) error {
-				setCalled = true
-				assert.Equal(t, bookingID, booking.ID.UUID())
-				return nil
-			},
-			DeleteBookingsByUserIDFn: func(_ context.Context, id uuid.UUID) error {
-				deleteListCalled = true
-				assert.Equal(t, userID, id)
-				return nil
-			},
-		}
-		invalidator := &mocks.FakeParkingBookingInvalidator{
-			InvalidateParkingFn: func(_ context.Context, id uuid.UUID, ownerID uuid.UUID) error {
-				parkingInvalidated = true
-				assert.Equal(t, parkingID, id)
-				assert.Equal(t, userID, ownerID)
-				return nil
-			},
-		}
-
-		result, err := newBookingService(repo, cache, invalidator).
-			CreateBooking(context.Background(), parkingID, userID, startTime, endTime, 25.0)
+		result, err := d.svc.CreateBooking(context.Background(), parkingID, userID, startTime, endTime, 25.0)
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		require.NotNil(t, created)
 		assert.Equal(t, bookingID, result.ID.UUID())
-		assert.True(t, setCalled)
-		assert.True(t, deleteListCalled)
-		assert.True(t, parkingInvalidated)
 	})
 
-	t.Run("invalid payload returns validation error", func(t *testing.T) {
+	t.Run("invalid payload (end before start) returns validation error and skips repo", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		startTime := time.Now().Add(2 * time.Hour)
 		endTime := time.Now().Add(time.Hour)
 
-		_, err := newBookingService(&mocks.FakeBookingRepo{}, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-			CreateBooking(context.Background(), uuid.New(), uuid.New(), startTime, endTime, 25.0)
+		_, err := d.svc.CreateBooking(context.Background(), uuid.New(), uuid.New(), startTime, endTime, 25.0)
 		require.Error(t, err)
 
 		var appErr *apperrs.AppError
@@ -117,17 +111,18 @@ func TestBookingService_CreateBooking(t *testing.T) {
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorValidationFailed)
 	})
 
-	t.Run("repo error is mapped", func(t *testing.T) {
+	t.Run("repo error is mapped and cache layer is not touched", func(t *testing.T) {
 		t.Parallel()
 
-		repo := &mocks.FakeBookingRepo{
-			CreateFn: func(_ context.Context, _ *aggregate.Booking) (uuid.UUID, error) {
-				return uuid.Nil, errors.New("db down")
-			},
-		}
+		d := newBookingDeps(t)
+		d.repo.EXPECT().
+			Create(gomock.Any(), gomock.Any()).
+			Return(uuid.Nil, errors.New("db down"))
 
-		_, err := newBookingService(repo, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-			CreateBooking(context.Background(), uuid.New(), uuid.New(), time.Now().Add(time.Hour), time.Now().Add(2*time.Hour), 25.0)
+		_, err := d.svc.CreateBooking(
+			context.Background(), uuid.New(), uuid.New(),
+			time.Now().Add(time.Hour), time.Now().Add(2*time.Hour), 25.0,
+		)
 		require.Error(t, err)
 
 		var appErr *apperrs.AppError
@@ -142,67 +137,45 @@ func TestBookingService_GetBookingByID(t *testing.T) {
 	t.Run("cache hit bypasses repo", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		expected := validBookingAggregate(t)
-		repoCalled := false
+		id := expected.ID.UUID()
 
-		cache := &mocks.FakeBookingCache{
-			GetBookingByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Booking, error) {
-				assert.Equal(t, expected.ID.UUID(), id)
-				return expected, nil
-			},
-		}
-		repo := &mocks.FakeBookingRepo{
-			GetByIDFn: func(_ context.Context, _ entity.BookingID) (*aggregate.Booking, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		d.cache.EXPECT().GetBookingByID(gomock.Any(), id).Return(expected, nil)
 
-		result, err := newBookingService(repo, cache, &mocks.FakeParkingBookingInvalidator{}).
-			GetBookingByID(context.Background(), expected.ID.UUID())
+		result, err := d.svc.GetBookingByID(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("cache miss falls back to repo and caches result", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		expected := validBookingAggregate(t)
-		setCalled := false
+		id := expected.ID.UUID()
 
-		repo := &mocks.FakeBookingRepo{
-			GetByIDFn: func(_ context.Context, id entity.BookingID) (*aggregate.Booking, error) {
-				assert.Equal(t, expected.ID.UUID(), id.UUID())
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeBookingCache{
-			SetBookingFn: func(_ context.Context, booking *aggregate.Booking) error {
-				setCalled = true
-				assert.Equal(t, expected, booking)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetBookingByID(gomock.Any(), id).Return(nil, errBookingCacheMiss),
+			d.repo.EXPECT().GetByID(gomock.Any(), entity.BookingID(id)).Return(expected, nil),
+			d.cache.EXPECT().SetBooking(gomock.Any(), expected).Return(nil),
+		)
 
-		result, err := newBookingService(repo, cache, &mocks.FakeParkingBookingInvalidator{}).
-			GetBookingByID(context.Background(), expected.ID.UUID())
+		result, err := d.svc.GetBookingByID(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled)
 	})
 
 	t.Run("repo not found returns mapped error", func(t *testing.T) {
 		t.Parallel()
 
-		repo := &mocks.FakeBookingRepo{
-			GetByIDFn: func(_ context.Context, _ entity.BookingID) (*aggregate.Booking, error) {
-				return nil, repoerrs.ErrBookingNotFound
-			},
-		}
+		d := newBookingDeps(t)
+		id := uuid.New()
 
-		_, err := newBookingService(repo, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-			GetBookingByID(context.Background(), uuid.New())
+		d.cache.EXPECT().GetBookingByID(gomock.Any(), id).Return(nil, errBookingCacheMiss)
+		d.repo.EXPECT().GetByID(gomock.Any(), entity.BookingID(id)).Return(nil, repoerrs.ErrBookingNotFound)
+
+		_, err := d.svc.GetBookingByID(context.Background(), id)
 		require.Error(t, err)
 
 		var appErr *apperrs.AppError
@@ -217,104 +190,82 @@ func TestBookingService_GetBookingsByUserID(t *testing.T) {
 	t.Run("offset zero cache hit returns cached list", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		userID := uuid.New()
 		expected := []*aggregate.Booking{validBookingAggregate(t)}
-		repoCalled := false
 
-		cache := &mocks.FakeBookingCache{
-			GetBookingsByUserIDFn: func(_ context.Context, id uuid.UUID) ([]*aggregate.Booking, error) {
-				assert.Equal(t, userID, id)
-				return expected, nil
-			},
-		}
-		repo := &mocks.FakeBookingRepo{
-			GetByUserIDFn: func(_ context.Context, _ entity.UserID, _, _ uint64) ([]*aggregate.Booking, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		d.cache.EXPECT().GetBookingsByUserID(gomock.Any(), userID).Return(expected, nil)
 
-		result, err := newBookingService(repo, cache, &mocks.FakeParkingBookingInvalidator{}).
-			GetBookingsByUserID(context.Background(), userID, 10, 0)
+		result, err := d.svc.GetBookingsByUserID(context.Background(), userID, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("offset zero cache miss queries repo and caches result", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		userID := uuid.New()
 		expected := []*aggregate.Booking{validBookingAggregate(t)}
-		setCalled := false
 
-		repo := &mocks.FakeBookingRepo{
-			GetByUserIDFn: func(_ context.Context, id entity.UserID, limit, offset uint64) ([]*aggregate.Booking, error) {
-				assert.Equal(t, userID, id.UUID())
-				assert.Equal(t, uint64(10), limit)
-				assert.Equal(t, uint64(0), offset)
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeBookingCache{
-			SetBookingsByUserIDFn: func(_ context.Context, id uuid.UUID, bookings []*aggregate.Booking) error {
-				setCalled = true
-				assert.Equal(t, userID, id)
-				assert.Equal(t, expected, bookings)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetBookingsByUserID(gomock.Any(), userID).Return(nil, errBookingCacheMiss),
+			d.repo.EXPECT().
+				GetByUserID(gomock.Any(), entity.UserID(userID), uint64(10), uint64(0)).
+				Return(expected, nil),
+			d.cache.EXPECT().SetBookingsByUserID(gomock.Any(), userID, expected).Return(nil),
+		)
 
-		result, err := newBookingService(repo, cache, &mocks.FakeParkingBookingInvalidator{}).
-			GetBookingsByUserID(context.Background(), userID, 10, 0)
+		result, err := d.svc.GetBookingsByUserID(context.Background(), userID, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled)
 	})
 
-	t.Run("non-zero offset bypasses cache", func(t *testing.T) {
+	t.Run("non-zero offset bypasses cache entirely", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		userID := uuid.New()
 		expected := []*aggregate.Booking{validBookingAggregate(t)}
-		cacheChecked := false
 
-		cache := &mocks.FakeBookingCache{
-			GetBookingsByUserIDFn: func(_ context.Context, _ uuid.UUID) ([]*aggregate.Booking, error) {
-				cacheChecked = true
-				return nil, errors.New("should not be called")
-			},
-		}
-		repo := &mocks.FakeBookingRepo{
-			GetByUserIDFn: func(_ context.Context, _ entity.UserID, _, _ uint64) ([]*aggregate.Booking, error) {
-				return expected, nil
-			},
-		}
+		// no cache expectations -> any unexpected call would fail
+		d.repo.EXPECT().
+			GetByUserID(gomock.Any(), entity.UserID(userID), uint64(10), uint64(5)).
+			Return(expected, nil)
 
-		result, err := newBookingService(repo, cache, &mocks.FakeParkingBookingInvalidator{}).
-			GetBookingsByUserID(context.Background(), userID, 10, 5)
+		result, err := d.svc.GetBookingsByUserID(context.Background(), userID, 10, 5)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, cacheChecked)
+	})
+
+	t.Run("repo error returns mapped AppError", func(t *testing.T) {
+		t.Parallel()
+
+		d := newBookingDeps(t)
+		userID := uuid.New()
+		d.repo.EXPECT().
+			GetByUserID(gomock.Any(), entity.UserID(userID), uint64(10), uint64(5)).
+			Return(nil, errors.New("db down"))
+
+		_, err := d.svc.GetBookingsByUserID(context.Background(), userID, 10, 5)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		assert.ErrorAs(t, err, &appErr)
 	})
 }
 
 func TestBookingService_GetBookingsByParkingID(t *testing.T) {
 	t.Parallel()
 
+	d := newBookingDeps(t)
 	parkingID := uuid.New()
 	expected := []*aggregate.Booking{validBookingAggregate(t)}
-	repo := &mocks.FakeBookingRepo{
-		GetByParkingIDFn: func(_ context.Context, id entity.ParkingID, limit, offset uint64) ([]*aggregate.Booking, error) {
-			assert.Equal(t, parkingID, id.UUID())
-			assert.Equal(t, uint64(10), limit)
-			assert.Equal(t, uint64(1), offset)
-			return expected, nil
-		},
-	}
 
-	result, err := newBookingService(repo, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-		GetBookingsByParkingID(context.Background(), parkingID, 10, 1)
+	d.repo.EXPECT().
+		GetByParkingID(gomock.Any(), entity.ParkingID(parkingID), uint64(10), uint64(1)).
+		Return(expected, nil)
+
+	result, err := d.svc.GetBookingsByParkingID(context.Background(), parkingID, 10, 1)
 	require.NoError(t, err)
 	assert.Equal(t, expected, result)
 }
@@ -322,19 +273,13 @@ func TestBookingService_GetBookingsByParkingID(t *testing.T) {
 func TestBookingService_GetAllBookings(t *testing.T) {
 	t.Parallel()
 
+	d := newBookingDeps(t)
 	filter := &dto.BookingFilter{}
 	expected := []*aggregate.Booking{validBookingAggregate(t)}
-	repo := &mocks.FakeBookingRepo{
-		GetAllFn: func(_ context.Context, got *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
-			assert.Equal(t, filter, got)
-			assert.Equal(t, uint64(20), limit)
-			assert.Equal(t, uint64(5), offset)
-			return expected, nil
-		},
-	}
 
-	result, err := newBookingService(repo, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-		GetAllBookings(context.Background(), filter, 20, 5)
+	d.repo.EXPECT().GetAll(gomock.Any(), filter, uint64(20), uint64(5)).Return(expected, nil)
+
+	result, err := d.svc.GetAllBookings(context.Background(), filter, 20, 5)
 	require.NoError(t, err)
 	assert.Equal(t, expected, result)
 }
@@ -345,62 +290,54 @@ func TestBookingService_DeleteBooking(t *testing.T) {
 	t.Run("success deletes booking and invalidates caches", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		booking := validBookingAggregate(t)
-		deleteCalled := false
-		invalidateCalled := false
-		parkingInvalidated := false
+		bookingID := booking.ID.UUID()
+		userID := booking.UserID.UUID()
+		parkingID := booking.ParkingID.UUID()
 
-		cache := &mocks.FakeBookingCache{
-			GetBookingByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Booking, error) {
-				assert.Equal(t, booking.ID.UUID(), id)
-				return booking, nil
-			},
-			InvalidateBookingFn: func(_ context.Context, bookingID, userID uuid.UUID) error {
-				invalidateCalled = true
-				assert.Equal(t, booking.ID.UUID(), bookingID)
-				assert.Equal(t, booking.UserID.UUID(), userID)
-				return nil
-			},
-		}
-		repo := &mocks.FakeBookingRepo{
-			DeleteFn: func(_ context.Context, id entity.BookingID) error {
-				deleteCalled = true
-				assert.Equal(t, booking.ID.UUID(), id.UUID())
-				return nil
-			},
-		}
-		invalidator := &mocks.FakeParkingBookingInvalidator{
-			InvalidateParkingFn: func(_ context.Context, id uuid.UUID, ownerID uuid.UUID) error {
-				parkingInvalidated = true
-				assert.Equal(t, booking.ParkingID.UUID(), id)
-				assert.Equal(t, booking.UserID.UUID(), ownerID)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetBookingByID(gomock.Any(), bookingID).Return(booking, nil),
+			d.repo.EXPECT().Delete(gomock.Any(), entity.BookingID(bookingID)).Return(nil),
+			d.cache.EXPECT().InvalidateBooking(gomock.Any(), bookingID, userID).Return(nil),
+			d.inv.EXPECT().InvalidateParking(gomock.Any(), parkingID, userID).Return(nil),
+		)
 
-		err := newBookingService(repo, cache, invalidator).DeleteBooking(context.Background(), booking.ID.UUID())
+		err := d.svc.DeleteBooking(context.Background(), bookingID)
 		require.NoError(t, err)
-		assert.True(t, deleteCalled)
-		assert.True(t, invalidateCalled)
-		assert.True(t, parkingInvalidated)
 	})
 
-	t.Run("get booking failure is returned", func(t *testing.T) {
+	t.Run("get booking failure is returned and delete is not called", func(t *testing.T) {
 		t.Parallel()
 
-		repo := &mocks.FakeBookingRepo{
-			GetByIDFn: func(_ context.Context, _ entity.BookingID) (*aggregate.Booking, error) {
-				return nil, repoerrs.ErrBookingNotFound
-			},
-		}
+		d := newBookingDeps(t)
+		id := uuid.New()
 
-		err := newBookingService(repo, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-			DeleteBooking(context.Background(), uuid.New())
+		d.cache.EXPECT().GetBookingByID(gomock.Any(), id).Return(nil, errBookingCacheMiss)
+		d.repo.EXPECT().GetByID(gomock.Any(), entity.BookingID(id)).Return(nil, repoerrs.ErrBookingNotFound)
+
+		err := d.svc.DeleteBooking(context.Background(), id)
 		require.Error(t, err)
 
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorBookingNotFound)
+	})
+
+	t.Run("repo delete error is mapped", func(t *testing.T) {
+		t.Parallel()
+
+		d := newBookingDeps(t)
+		booking := validBookingAggregate(t)
+		bookingID := booking.ID.UUID()
+
+		d.cache.EXPECT().GetBookingByID(gomock.Any(), bookingID).Return(booking, nil)
+		d.repo.EXPECT().Delete(gomock.Any(), entity.BookingID(bookingID)).Return(errors.New("db down"))
+
+		err := d.svc.DeleteBooking(context.Background(), bookingID)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		assert.ErrorAs(t, err, &appErr)
 	})
 }
 
@@ -410,49 +347,33 @@ func TestBookingService_ChangeBookingStatus(t *testing.T) {
 	t.Run("success updates status and invalidates user list cache", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		booking := validBookingAggregate(t)
-		changeCalled := false
-		setCalled := false
-		deleteListCalled := false
+		bookingID := booking.ID.UUID()
+		userID := booking.UserID.UUID()
 
-		cache := &mocks.FakeBookingCache{
-			GetBookingByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Booking, error) {
-				assert.Equal(t, booking.ID.UUID(), id)
-				return booking, nil
-			},
-			SetBookingFn: func(_ context.Context, updated *aggregate.Booking) error {
-				setCalled = true
-				assert.Equal(t, entity.BookingStatusActive, updated.Status)
-				return nil
-			},
-			DeleteBookingsByUserIDFn: func(_ context.Context, userID uuid.UUID) error {
-				deleteListCalled = true
-				assert.Equal(t, booking.UserID.UUID(), userID)
-				return nil
-			},
-		}
-		repo := &mocks.FakeBookingRepo{
-			ChangeStatusFn: func(_ context.Context, id entity.BookingID, status entity.BookingStatus) error {
-				changeCalled = true
-				assert.Equal(t, booking.ID.UUID(), id.UUID())
-				assert.Equal(t, entity.BookingStatusActive, status)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetBookingByID(gomock.Any(), bookingID).Return(booking, nil),
+			d.repo.EXPECT().
+				ChangeStatus(gomock.Any(), entity.BookingID(bookingID), entity.BookingStatusActive).
+				Return(nil),
+			d.cache.EXPECT().
+				SetBooking(gomock.Any(), gomock.Cond(func(b *aggregate.Booking) bool {
+					return b.Status == entity.BookingStatusActive
+				})).
+				Return(nil),
+			d.cache.EXPECT().DeleteBookingsByUserID(gomock.Any(), userID).Return(nil),
+		)
 
-		err := newBookingService(repo, cache, &mocks.FakeParkingBookingInvalidator{}).
-			ChangeBookingStatus(context.Background(), booking.ID.UUID(), string(entity.BookingStatusActive))
+		err := d.svc.ChangeBookingStatus(context.Background(), bookingID, string(entity.BookingStatusActive))
 		require.NoError(t, err)
-		assert.True(t, changeCalled)
-		assert.True(t, setCalled)
-		assert.True(t, deleteListCalled)
 	})
 
-	t.Run("invalid status returns validation error", func(t *testing.T) {
+	t.Run("invalid status returns validation error before any repo call", func(t *testing.T) {
 		t.Parallel()
 
-		err := newBookingService(&mocks.FakeBookingRepo{}, &mocks.FakeBookingCache{}, &mocks.FakeParkingBookingInvalidator{}).
-			ChangeBookingStatus(context.Background(), uuid.New(), "archived")
+		d := newBookingDeps(t)
+		err := d.svc.ChangeBookingStatus(context.Background(), uuid.New(), "archived")
 		require.Error(t, err)
 
 		var appErr *apperrs.AppError
@@ -464,20 +385,37 @@ func TestBookingService_ChangeBookingStatus(t *testing.T) {
 	t.Run("invalid status transition returns validation error", func(t *testing.T) {
 		t.Parallel()
 
+		d := newBookingDeps(t)
 		booking := validBookingAggregate(t)
-		cache := &mocks.FakeBookingCache{
-			GetBookingByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Booking, error) {
-				return booking, nil
-			},
-		}
+		bookingID := booking.ID.UUID()
 
-		err := newBookingService(&mocks.FakeBookingRepo{}, cache, &mocks.FakeParkingBookingInvalidator{}).
-			ChangeBookingStatus(context.Background(), booking.ID.UUID(), string(entity.BookingStatusCompleted))
+		d.cache.EXPECT().GetBookingByID(gomock.Any(), bookingID).Return(booking, nil)
+		// repo.ChangeStatus must NOT be called
+
+		err := d.svc.ChangeBookingStatus(context.Background(), bookingID, string(entity.BookingStatusCompleted))
 		require.Error(t, err)
 
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.Equal(t, "invalid booking status transition", appErr.Message)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorValidationFailed)
+	})
+
+	t.Run("repo change status error is mapped", func(t *testing.T) {
+		t.Parallel()
+
+		d := newBookingDeps(t)
+		booking := validBookingAggregate(t)
+		bookingID := booking.ID.UUID()
+
+		d.cache.EXPECT().GetBookingByID(gomock.Any(), bookingID).Return(booking, nil)
+		d.repo.EXPECT().
+			ChangeStatus(gomock.Any(), entity.BookingID(bookingID), entity.BookingStatusActive).
+			Return(errors.New("db down"))
+
+		err := d.svc.ChangeBookingStatus(context.Background(), bookingID, string(entity.BookingStatusActive))
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		assert.ErrorAs(t, err, &appErr)
 	})
 }

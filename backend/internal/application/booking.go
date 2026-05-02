@@ -1,5 +1,7 @@
 package application
 
+//go:generate go run go.uber.org/mock/mockgen -source=booking.go -destination=mocks/booking.go -package=mocks
+
 import (
 	"context"
 	"time"

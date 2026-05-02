@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 // --- helpers -----------------------------------------------------------------
@@ -39,7 +40,8 @@ func validCreateInput() dto.CreateListingInput {
 }
 
 func validParkingDTO(ownerID uuid.UUID) *dto.Parking {
-	rate := entity.ParkingRate{HourlyRate: func() *float64 { v := 10.0; return &v }(), MinimumBookingDurationHours: 1}
+	hr := 10.0
+	rate := entity.ParkingRate{HourlyRate: &hr, MinimumBookingDurationHours: 1}
 	p := &aggregate.Parking{
 		ID:             entity.NewParkingID(),
 		OwnerID:        entity.UserID(ownerID),
@@ -51,9 +53,29 @@ func validParkingDTO(ownerID uuid.UUID) *dto.Parking {
 	return &dto.Parking{Parking: p}
 }
 
-func newService(repo *mocks.FakeParkingRepo, cache *mocks.FakeParkingCache) *application.ParkingService {
-	return application.NewParkingService(repo, cache, repo)
+type parkingDeps struct {
+	repo  *mocks.MockParkingRepository
+	cache *mocks.MockParkingCache
+	avail *mocks.MockParkingAvailabilityRepository
+	svc   *application.ParkingService
 }
+
+func newParkingDeps(t *testing.T) *parkingDeps {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockParkingRepository(ctrl)
+	cache := mocks.NewMockParkingCache(ctrl)
+	avail := mocks.NewMockParkingAvailabilityRepository(ctrl)
+	return &parkingDeps{
+		repo:  repo,
+		cache: cache,
+		avail: avail,
+		svc:   application.NewParkingService(repo, cache, avail),
+	}
+}
+
+// errCacheMiss is used to simulate a cache miss returned by the cache layer.
+var errCacheMiss = errors.New("cache miss")
 
 // --- CreateListing -----------------------------------------------------------
 
@@ -62,38 +84,28 @@ func TestParkingService_CreateListing(t *testing.T) {
 
 	t.Run("success creates parking and invalidates cache", func(t *testing.T) {
 		t.Parallel()
-		repo := &mocks.FakeParkingRepo{}
-		cache := &mocks.FakeParkingCache{}
-
-		deleteListCalled := false
-		deleteExploreCalled := false
-		cache.DeleteParkingListFn = func(_ context.Context, _ uuid.UUID) error {
-			deleteListCalled = true
-			return nil
-		}
-		cache.DeleteExploreListFn = func(_ context.Context) error {
-			deleteExploreCalled = true
-			return nil
-		}
-
-		svc := newService(repo, cache)
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 
-		p, err := svc.CreateListing(context.Background(), ownerID, validCreateInput())
+		gomock.InOrder(
+			d.repo.EXPECT().CreateParking(gomock.Any(), gomock.Any()).Return(nil),
+			d.cache.EXPECT().DeleteParkingList(gomock.Any(), ownerID).Return(nil),
+			d.cache.EXPECT().DeleteExploreList(gomock.Any()).Return(nil),
+		)
+
+		p, err := d.svc.CreateListing(context.Background(), ownerID, validCreateInput())
 		require.NoError(t, err)
 		require.NotNil(t, p)
 		assert.Equal(t, entity.UserID(ownerID), p.OwnerID)
-		assert.True(t, deleteListCalled, "owner list cache should be invalidated")
-		assert.True(t, deleteExploreCalled, "explore list cache should be invalidated")
 	})
 
-	t.Run("invalid spot type returns 400-class error", func(t *testing.T) {
+	t.Run("invalid spot type returns 400-class error and does not touch repo", func(t *testing.T) {
 		t.Parallel()
-		svc := newService(&mocks.FakeParkingRepo{}, &mocks.FakeParkingCache{})
+		d := newParkingDeps(t)
 		in := validCreateInput()
 		in.SpotType = "rooftop"
 
-		_, err := svc.CreateListing(context.Background(), uuid.New(), in)
+		_, err := d.svc.CreateListing(context.Background(), uuid.New(), in)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
@@ -102,11 +114,11 @@ func TestParkingService_CreateListing(t *testing.T) {
 
 	t.Run("invalid vehicle size returns 400-class error", func(t *testing.T) {
 		t.Parallel()
-		svc := newService(&mocks.FakeParkingRepo{}, &mocks.FakeParkingCache{})
+		d := newParkingDeps(t)
 		in := validCreateInput()
 		in.MaxVehicleSize = "truck"
 
-		_, err := svc.CreateListing(context.Background(), uuid.New(), in)
+		_, err := d.svc.CreateListing(context.Background(), uuid.New(), in)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
@@ -115,11 +127,11 @@ func TestParkingService_CreateListing(t *testing.T) {
 
 	t.Run("invalid location returns 400-class error", func(t *testing.T) {
 		t.Parallel()
-		svc := newService(&mocks.FakeParkingRepo{}, &mocks.FakeParkingCache{})
+		d := newParkingDeps(t)
 		in := validCreateInput()
 		in.Location.Latitude = 200.0 // out of range
 
-		_, err := svc.CreateListing(context.Background(), uuid.New(), in)
+		_, err := d.svc.CreateListing(context.Background(), uuid.New(), in)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
@@ -128,28 +140,40 @@ func TestParkingService_CreateListing(t *testing.T) {
 
 	t.Run("invalid pricing returns 400-class error", func(t *testing.T) {
 		t.Parallel()
-		svc := newService(&mocks.FakeParkingRepo{}, &mocks.FakeParkingCache{})
+		d := newParkingDeps(t)
 		in := validCreateInput()
-		in.Pricing.HourlyRate = nil // both nil => invalid
+		in.Pricing.HourlyRate = nil
 		in.Pricing.DailyRate = nil
 
-		_, err := svc.CreateListing(context.Background(), uuid.New(), in)
+		_, err := d.svc.CreateListing(context.Background(), uuid.New(), in)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorInvalidParkingPricing)
 	})
 
-	t.Run("repo error is mapped to AppError", func(t *testing.T) {
+	t.Run("invalid overnight removal time returns 400-class error", func(t *testing.T) {
 		t.Parallel()
-		repo := &mocks.FakeParkingRepo{
-			CreateParkingFn: func(_ context.Context, _ *aggregate.Parking) error {
-				return errors.New("db down")
-			},
-		}
-		svc := newService(repo, &mocks.FakeParkingCache{})
+		d := newParkingDeps(t)
+		in := validCreateInput()
+		bad := "25:99"
+		in.Rules.OvernightRemovalTime = &bad
 
-		_, err := svc.CreateListing(context.Background(), uuid.New(), validCreateInput())
+		_, err := d.svc.CreateListing(context.Background(), uuid.New(), in)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		require.ErrorAs(t, err, &appErr)
+		assert.ErrorIs(t, appErr.Err, apperrs.ErrorInvalidParkingOvernightRemovalTime)
+	})
+
+	t.Run("repo error is mapped to AppError and cache is not invalidated", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		d.repo.EXPECT().
+			CreateParking(gomock.Any(), gomock.Any()).
+			Return(errors.New("db down"))
+
+		_, err := d.svc.CreateListing(context.Background(), uuid.New(), validCreateInput())
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		assert.ErrorAs(t, err, &appErr)
@@ -163,64 +187,45 @@ func TestParkingService_GetSpot(t *testing.T) {
 
 	t.Run("cache hit returns from cache without calling repo", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		expected := validParkingDTO(ownerID)
-		cache := &mocks.FakeParkingCache{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return expected, nil
-			},
-		}
-		repoCalled := false
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		id := expected.Parking.ID.UUID()
 
-		svc := newService(repo, cache)
-		result, err := svc.GetSpot(context.Background(), uuid.New())
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), id).Return(expected, nil)
+
+		result, err := d.svc.GetSpot(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled, "repo should not be called on cache hit")
 	})
 
 	t.Run("cache miss falls back to repo and populates cache", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		expected := validParkingDTO(ownerID)
+		id := expected.Parking.ID.UUID()
 
-		setCalled := false
-		cache := &mocks.FakeParkingCache{
-			// default GetParkingByIDFn returns cache miss
-			SetParkingFn: func(_ context.Context, _ *dto.Parking) error {
-				setCalled = true
-				return nil
-			},
-		}
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return expected, nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetParkingByID(gomock.Any(), id).Return(nil, errCacheMiss),
+			d.repo.EXPECT().GetParkingByID(gomock.Any(), id).Return(expected, nil),
+			d.cache.EXPECT().SetParking(gomock.Any(), expected).Return(nil),
+		)
 
-		svc := newService(repo, cache)
-		result, err := svc.GetSpot(context.Background(), expected.Parking.ID.UUID())
+		result, err := d.svc.GetSpot(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled, "result should be cached after repo fetch")
 	})
 
 	t.Run("not found in repo returns mapped AppError", func(t *testing.T) {
 		t.Parallel()
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return nil, repoerrs.ErrParkingNotFound
-			},
-		}
+		d := newParkingDeps(t)
+		id := uuid.New()
 
-		svc := newService(repo, &mocks.FakeParkingCache{})
-		_, err := svc.GetSpot(context.Background(), uuid.New())
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), id).Return(nil, errCacheMiss)
+		d.repo.EXPECT().GetParkingByID(gomock.Any(), id).Return(nil, repoerrs.ErrParkingNotFound)
+
+		_, err := d.svc.GetSpot(context.Background(), id)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
@@ -235,76 +240,120 @@ func TestParkingService_ListSpots(t *testing.T) {
 
 	t.Run("cache hit at offset=0 returns cached list", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		cached := []*dto.ExploreParking{{Title: "cached"}}
-		cache := &mocks.FakeParkingCache{
-			GetParkingListFn: func(_ context.Context, _ uuid.UUID) ([]*dto.ExploreParking, error) {
-				return cached, nil
-			},
-		}
-		repoCalled := false
-		repo := &mocks.FakeParkingRepo{
-			ListExploreParkingFn: func(_ context.Context, _ *dto.ExploreParkingFilter, _, _ uint64) ([]*dto.ExploreParking, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
 
-		svc := newService(repo, cache)
-		result, err := svc.ListSpots(context.Background(), ownerID, 10, 0)
+		d.cache.EXPECT().GetParkingList(gomock.Any(), ownerID).Return(cached, nil)
+
+		result, err := d.svc.ListSpots(context.Background(), ownerID, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, cached, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("cache miss at offset=0 queries repo and caches result", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		fromRepo := []*dto.ExploreParking{{Title: "from-repo"}}
 
-		setCalled := false
-		cache := &mocks.FakeParkingCache{
-			SetParkingListFn: func(_ context.Context, _ uuid.UUID, _ []*dto.ExploreParking) error {
-				setCalled = true
-				return nil
-			},
-		}
-		repo := &mocks.FakeParkingRepo{
-			ListExploreParkingFn: func(_ context.Context, _ *dto.ExploreParkingFilter, _, _ uint64) ([]*dto.ExploreParking, error) {
-				return fromRepo, nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetParkingList(gomock.Any(), ownerID).Return(nil, errCacheMiss),
+			d.repo.EXPECT().
+				ListExploreParking(gomock.Any(), gomock.Any(), uint64(10), uint64(0)).
+				Return(fromRepo, nil),
+			d.cache.EXPECT().SetParkingList(gomock.Any(), ownerID, fromRepo).Return(nil),
+		)
 
-		svc := newService(repo, cache)
-		result, err := svc.ListSpots(context.Background(), ownerID, 10, 0)
+		result, err := d.svc.ListSpots(context.Background(), ownerID, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, fromRepo, result)
-		assert.True(t, setCalled)
 	})
 
-	t.Run("non-zero offset bypasses cache", func(t *testing.T) {
+	t.Run("non-zero offset bypasses cache entirely", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		fromRepo := []*dto.ExploreParking{{Title: "page2"}}
 
-		cacheChecked := false
-		cache := &mocks.FakeParkingCache{
-			GetParkingListFn: func(_ context.Context, _ uuid.UUID) ([]*dto.ExploreParking, error) {
-				cacheChecked = true
-				return nil, errors.New("should not be called")
-			},
-		}
-		repo := &mocks.FakeParkingRepo{
-			ListExploreParkingFn: func(_ context.Context, _ *dto.ExploreParkingFilter, _, _ uint64) ([]*dto.ExploreParking, error) {
-				return fromRepo, nil
-			},
-		}
+		// No cache expectations -> any call to cache fails the test.
+		d.repo.EXPECT().
+			ListExploreParking(gomock.Any(), gomock.Any(), uint64(10), uint64(10)).
+			Return(fromRepo, nil)
 
-		svc := newService(repo, cache)
-		result, err := svc.ListSpots(context.Background(), ownerID, 10, 10)
+		result, err := d.svc.ListSpots(context.Background(), ownerID, 10, 10)
 		require.NoError(t, err)
 		assert.Equal(t, fromRepo, result)
-		assert.False(t, cacheChecked)
+	})
+
+	t.Run("repo error at non-zero offset returns mapped AppError", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		ownerID := uuid.New()
+
+		d.repo.EXPECT().
+			ListExploreParking(gomock.Any(), gomock.Any(), uint64(10), uint64(10)).
+			Return(nil, errors.New("db down"))
+
+		_, err := d.svc.ListSpots(context.Background(), ownerID, 10, 10)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		require.ErrorAs(t, err, &appErr)
+	})
+}
+
+// --- ExploreList -------------------------------------------------------------
+
+func TestParkingService_ExploreList(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil filter is treated as empty filter", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+
+		// Booked-IDs lookup is invoked first; filter is then passed to repo.
+		d.avail.EXPECT().
+			GetBookedParkingIDsInRange(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return([]uuid.UUID{}, nil)
+		d.repo.EXPECT().
+			ListExploreParking(gomock.Any(), gomock.Any(), uint64(20), uint64(0)).
+			Return([]*dto.ExploreParking{}, nil)
+
+		result, err := d.svc.ExploreList(context.Background(), nil, 20, 0)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("booked IDs are excluded via filter", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		booked := []uuid.UUID{uuid.New(), uuid.New()}
+
+		d.avail.EXPECT().
+			GetBookedParkingIDsInRange(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(booked, nil)
+		d.repo.EXPECT().
+			ListExploreParking(gomock.Any(), gomock.Cond(func(f *dto.ExploreParkingFilter) bool {
+				return len(f.ExcludedParkingIDs) == len(booked)
+			}), uint64(20), uint64(0)).
+			Return([]*dto.ExploreParking{}, nil)
+
+		_, err := d.svc.ExploreList(context.Background(), &dto.ExploreParkingFilter{}, 20, 0)
+		require.NoError(t, err)
+	})
+
+	t.Run("availability lookup error is mapped", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+
+		d.avail.EXPECT().
+			GetBookedParkingIDsInRange(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, errors.New("db down"))
+
+		_, err := d.svc.ExploreList(context.Background(), &dto.ExploreParkingFilter{}, 20, 0)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		assert.ErrorAs(t, err, &appErr)
 	})
 }
 
@@ -315,52 +364,37 @@ func TestParkingService_UpdateSpotDetails(t *testing.T) {
 
 	t.Run("owner can update own parking", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		parking := validParkingDTO(ownerID)
 		parkingID := parking.Parking.ID.UUID()
 
-		updateCalled := false
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return parking, nil
-			},
-			UpdateParkingFn: func(_ context.Context, _ *aggregate.Parking) error {
-				updateCalled = true
-				return nil
-			},
-		}
-		invalidateCalled := false
-		cache := &mocks.FakeParkingCache{
-			InvalidateParkingFn: func(_ context.Context, _, _ uuid.UUID) error {
-				invalidateCalled = true
-				return nil
-			},
-		}
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+		d.repo.EXPECT().UpdateParking(gomock.Any(), parking.Parking).Return(nil)
+		d.cache.EXPECT().InvalidateParking(gomock.Any(), parkingID, ownerID).Return(nil)
 
 		newTitle := "Updated Title"
-		err := newService(repo, cache).UpdateSpotDetails(
+		err := d.svc.UpdateSpotDetails(
 			context.Background(), ownerID, parkingID, string(entity.OwnerRole),
 			dto.UpdateDetailsInput{Title: &newTitle},
 		)
 		require.NoError(t, err)
-		assert.True(t, updateCalled)
-		assert.True(t, invalidateCalled)
+		assert.Equal(t, "Updated Title", parking.Parking.Title)
 	})
 
 	t.Run("non-owner non-admin gets forbidden error", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		otherUserID := uuid.New()
 		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
 
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return parking, nil
-			},
-		}
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+		// repo.UpdateParking and cache.InvalidateParking must NOT be called.
 
-		err := newService(repo, &mocks.FakeParkingCache{}).UpdateSpotDetails(
-			context.Background(), otherUserID, parking.Parking.ID.UUID(), string(entity.UserRoleRegular),
+		err := d.svc.UpdateSpotDetails(
+			context.Background(), otherUserID, parkingID, string(entity.UserRoleRegular),
 			dto.UpdateDetailsInput{},
 		)
 		require.Error(t, err)
@@ -371,18 +405,18 @@ func TestParkingService_UpdateSpotDetails(t *testing.T) {
 
 	t.Run("admin can update any parking", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		adminID := uuid.New()
 		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
 
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return parking, nil
-			},
-		}
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+		d.repo.EXPECT().UpdateParking(gomock.Any(), parking.Parking).Return(nil)
+		d.cache.EXPECT().InvalidateParking(gomock.Any(), parkingID, adminID).Return(nil)
 
-		err := newService(repo, &mocks.FakeParkingCache{}).UpdateSpotDetails(
-			context.Background(), adminID, parking.Parking.ID.UUID(), string(entity.AdminRole),
+		err := d.svc.UpdateSpotDetails(
+			context.Background(), adminID, parkingID, string(entity.AdminRole),
 			dto.UpdateDetailsInput{},
 		)
 		require.NoError(t, err)
@@ -390,20 +424,40 @@ func TestParkingService_UpdateSpotDetails(t *testing.T) {
 
 	t.Run("parking not found returns 404-class error", func(t *testing.T) {
 		t.Parallel()
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return nil, repoerrs.ErrParkingNotFound
-			},
-		}
+		d := newParkingDeps(t)
+		parkingID := uuid.New()
 
-		err := newService(repo, &mocks.FakeParkingCache{}).UpdateSpotDetails(
-			context.Background(), uuid.New(), uuid.New(), string(entity.OwnerRole),
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(nil, errCacheMiss)
+		d.repo.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(nil, repoerrs.ErrParkingNotFound)
+
+		err := d.svc.UpdateSpotDetails(
+			context.Background(), uuid.New(), parkingID, string(entity.OwnerRole),
 			dto.UpdateDetailsInput{},
 		)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorParkingNotFound)
+	})
+
+	t.Run("invalid spot type during update returns error", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		ownerID := uuid.New()
+		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+
+		bad := "skyport"
+		err := d.svc.UpdateSpotDetails(
+			context.Background(), ownerID, parkingID, string(entity.OwnerRole),
+			dto.UpdateDetailsInput{SpotType: &bad},
+		)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		require.ErrorAs(t, err, &appErr)
+		assert.ErrorIs(t, appErr.Err, apperrs.ErrorInvalidSpotType)
 	})
 }
 
@@ -414,24 +468,43 @@ func TestParkingService_UpdatePricing(t *testing.T) {
 
 	t.Run("negative hourly rate returns error", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
 
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return parking, nil
-			},
-		}
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
 
 		neg := -5.0
-		err := newService(repo, &mocks.FakeParkingCache{}).UpdatePricing(
-			context.Background(), ownerID, parking.Parking.ID.UUID(), string(entity.OwnerRole),
+		err := d.svc.UpdatePricing(
+			context.Background(), ownerID, parkingID, string(entity.OwnerRole),
 			dto.UpdatePricingInput{HourlyRate: &neg},
 		)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorPriceNotPositive)
+	})
+
+	t.Run("valid pricing update succeeds and invalidates cache", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		ownerID := uuid.New()
+		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+		d.repo.EXPECT().UpdateParking(gomock.Any(), parking.Parking).Return(nil)
+		d.cache.EXPECT().InvalidateParking(gomock.Any(), parkingID, ownerID).Return(nil)
+
+		hourly := 25.0
+		err := d.svc.UpdatePricing(
+			context.Background(), ownerID, parkingID, string(entity.OwnerRole),
+			dto.UpdatePricingInput{HourlyRate: &hourly},
+		)
+		require.NoError(t, err)
+		require.NotNil(t, parking.Parking.Rate.HourlyRate)
+		assert.Equal(t, 25.0, *parking.Parking.Rate.HourlyRate)
 	})
 }
 
@@ -442,53 +515,85 @@ func TestParkingService_DeleteParking(t *testing.T) {
 
 	t.Run("owner deletes own parking and invalidates cache", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
 
-		deleteCalled := false
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return parking, nil
-			},
-			DeleteParkingFn: func(_ context.Context, _ uuid.UUID) error {
-				deleteCalled = true
-				return nil
-			},
-		}
-		invalidateCalled := false
-		cache := &mocks.FakeParkingCache{
-			InvalidateParkingFn: func(_ context.Context, _, _ uuid.UUID) error {
-				invalidateCalled = true
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil),
+			d.repo.EXPECT().DeleteParking(gomock.Any(), parkingID).Return(nil),
+			d.cache.EXPECT().InvalidateParking(gomock.Any(), parkingID, ownerID).Return(nil),
+		)
 
-		err := newService(repo, cache).DeleteParking(
-			context.Background(), ownerID, parking.Parking.ID.UUID(), string(entity.OwnerRole),
+		err := d.svc.DeleteParking(
+			context.Background(), ownerID, parkingID, string(entity.OwnerRole),
 		)
 		require.NoError(t, err)
-		assert.True(t, deleteCalled)
-		assert.True(t, invalidateCalled)
 	})
 
-	t.Run("non-owner delete is forbidden", func(t *testing.T) {
+	t.Run("non-owner delete is forbidden and repo is not called", func(t *testing.T) {
 		t.Parallel()
+		d := newParkingDeps(t)
 		ownerID := uuid.New()
 		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
 		otherID := uuid.New()
 
-		repo := &mocks.FakeParkingRepo{
-			GetParkingByIDFn: func(_ context.Context, _ uuid.UUID) (*dto.Parking, error) {
-				return parking, nil
-			},
-		}
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+		// no DeleteParking expectation -> ensures non-owner cannot trigger delete
 
-		err := newService(repo, &mocks.FakeParkingCache{}).DeleteParking(
-			context.Background(), otherID, parking.Parking.ID.UUID(), string(entity.UserRoleRegular),
+		err := d.svc.DeleteParking(
+			context.Background(), otherID, parkingID, string(entity.UserRoleRegular),
 		)
 		require.Error(t, err)
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorNotOwner)
+	})
+
+	t.Run("repo delete error is mapped to AppError", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		ownerID := uuid.New()
+		parking := validParkingDTO(ownerID)
+		parkingID := parking.Parking.ID.UUID()
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(parking, nil)
+		d.repo.EXPECT().DeleteParking(gomock.Any(), parkingID).Return(errors.New("db down"))
+
+		err := d.svc.DeleteParking(
+			context.Background(), ownerID, parkingID, string(entity.OwnerRole),
+		)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		assert.ErrorAs(t, err, &appErr)
+	})
+}
+
+// --- CountParkings -----------------------------------------------------------
+
+func TestParkingService_CountParkings(t *testing.T) {
+	t.Parallel()
+
+	t.Run("returns count from repo", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		d.repo.EXPECT().CountParkings(gomock.Any()).Return(int64(42), nil)
+
+		got, err := d.svc.CountParkings(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, int64(42), got)
+	})
+
+	t.Run("repo error is mapped", func(t *testing.T) {
+		t.Parallel()
+		d := newParkingDeps(t)
+		d.repo.EXPECT().CountParkings(gomock.Any()).Return(int64(0), errors.New("db down"))
+
+		_, err := d.svc.CountParkings(context.Background())
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		assert.ErrorAs(t, err, &appErr)
 	})
 }

@@ -1,11 +1,14 @@
 package handler
 
+//go:generate go run go.uber.org/mock/mockgen -source=booking.go -destination=mocks/booking.go -package=mocks
+
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"net/http"
 	"time"
+
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"

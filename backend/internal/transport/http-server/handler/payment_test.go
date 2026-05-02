@@ -1,7 +1,6 @@
 package handler_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
@@ -30,13 +30,19 @@ func validPaymentDTO(userID uuid.UUID) *appdto.Payment {
 	}
 }
 
+func newPaymentMock(t *testing.T) *mocks.MockPaymentService {
+	t.Helper()
+	return mocks.NewMockPaymentService(gomock.NewController(t))
+}
+
 func TestPaymentHandler_CreatePayment(t *testing.T) {
 	t.Parallel()
 
 	t.Run("missing auth returns 401", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewPaymentHandler(&mocks.FakePaymentService{}, zap.NewNop())
+		svc := newPaymentMock(t)
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments", `{"amount_cents":1500,"currency":"eur"}`)
 
 		require.NoError(t, h.CreatePayment(c))
@@ -47,7 +53,8 @@ func TestPaymentHandler_CreatePayment(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		userID := uuid.New()
-		h := handler.NewPaymentHandler(&mocks.FakePaymentService{}, zap.NewNop())
+		svc := newPaymentMock(t)
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments", `{}`)
 		withAuth(c, userID, string(entity.UserRoleRegular))
 
@@ -59,7 +66,8 @@ func TestPaymentHandler_CreatePayment(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		userID := uuid.New()
-		h := handler.NewPaymentHandler(&mocks.FakePaymentService{}, zap.NewNop())
+		svc := newPaymentMock(t)
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments", `{"amount_cents":1500,"currency":"eur","parking_id":"bad"}`)
 		withAuth(c, userID, string(entity.UserRoleRegular))
 
@@ -74,22 +82,22 @@ func TestPaymentHandler_CreatePayment(t *testing.T) {
 		parkingID := uuid.New()
 		paymentID := uuid.New()
 
-		svc := &mocks.FakePaymentService{
-			CreatePaymentFn: func(_ context.Context, gotUserID uuid.UUID, gotParkingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error) {
-				assert.Equal(t, userID, gotUserID)
-				require.NotNil(t, gotParkingID)
-				assert.Equal(t, parkingID, *gotParkingID)
-				assert.Equal(t, int64(1500), amountCents)
-				assert.Equal(t, "eur", currency)
-				return &appdto.CreatePaymentResponse{
-					PaymentID:    paymentID,
-					IntentID:     "pi_123",
-					ClientSecret: "secret",
-					EphemeralKey: "eph",
-					CustomerID:   "cus_123",
-				}, nil
-			},
-		}
+		svc := newPaymentMock(t)
+		svc.EXPECT().
+			CreatePayment(
+				gomock.Any(),
+				userID,
+				gomock.Cond(func(p *uuid.UUID) bool { return p != nil && *p == parkingID }),
+				int64(1500),
+				"eur",
+			).
+			Return(&appdto.CreatePaymentResponse{
+				PaymentID:    paymentID,
+				IntentID:     "pi_123",
+				ClientSecret: "secret",
+				EphemeralKey: "eph",
+				CustomerID:   "cus_123",
+			}, nil)
 
 		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments", `{"amount_cents":1500,"currency":"eur","parking_id":"`+parkingID.String()+`"}`)
@@ -107,7 +115,8 @@ func TestPaymentHandler_GetPayment(t *testing.T) {
 	t.Run("invalid UUID returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewPaymentHandler(&mocks.FakePaymentService{}, zap.NewNop())
+		svc := newPaymentMock(t)
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/payments/bad", "")
 		c.SetParamNames("id")
 		c.SetParamValues("not-a-uuid")
@@ -120,11 +129,10 @@ func TestPaymentHandler_GetPayment(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		paymentID := uuid.New()
-		svc := &mocks.FakePaymentService{
-			GetPaymentFn: func(_ context.Context, _ uuid.UUID) (*appdto.Payment, error) {
-				return nil, apperrs.ErrPaymentNotFound("not found")
-			},
-		}
+		svc := newPaymentMock(t)
+		svc.EXPECT().
+			GetPayment(gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrPaymentNotFound("not found"))
 
 		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/payments/"+paymentID.String(), "")
@@ -141,12 +149,8 @@ func TestPaymentHandler_GetPayment(t *testing.T) {
 		userID := uuid.New()
 		payment := validPaymentDTO(userID)
 
-		svc := &mocks.FakePaymentService{
-			GetPaymentFn: func(_ context.Context, id uuid.UUID) (*appdto.Payment, error) {
-				assert.Equal(t, payment.ID, id)
-				return payment, nil
-			},
-		}
+		svc := newPaymentMock(t)
+		svc.EXPECT().GetPayment(gomock.Any(), payment.ID).Return(payment, nil)
 
 		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/payments/"+payment.ID.String(), "")
@@ -161,10 +165,11 @@ func TestPaymentHandler_GetPayment(t *testing.T) {
 func TestPaymentHandler_HandleWebhook(t *testing.T) {
 	t.Parallel()
 
-	t.Run("missing signature returns 400", func(t *testing.T) {
+	t.Run("missing signature returns 400 without calling service", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewPaymentHandler(&mocks.FakePaymentService{}, zap.NewNop())
+		svc := newPaymentMock(t)
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments/webhook", `{"type":"test"}`)
 
 		require.NoError(t, h.HandleWebhook(c))
@@ -174,13 +179,10 @@ func TestPaymentHandler_HandleWebhook(t *testing.T) {
 	t.Run("service error returns 500", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		svc := &mocks.FakePaymentService{
-			HandleWebhookEventFn: func(_ context.Context, payload []byte, signature string) error {
-				assert.Equal(t, `{"type":"test"}`, string(payload))
-				assert.Equal(t, "sig_123", signature)
-				return apperrs.ErrInternal("failed", nil)
-			},
-		}
+		svc := newPaymentMock(t)
+		svc.EXPECT().
+			HandleWebhookEvent(gomock.Any(), []byte(`{"type":"test"}`), "sig_123").
+			Return(apperrs.ErrInternal("failed", nil))
 
 		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments/webhook", `{"type":"test"}`)
@@ -193,15 +195,10 @@ func TestPaymentHandler_HandleWebhook(t *testing.T) {
 	t.Run("success returns 200", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		called := false
-		svc := &mocks.FakePaymentService{
-			HandleWebhookEventFn: func(_ context.Context, payload []byte, signature string) error {
-				called = true
-				assert.Equal(t, `{"type":"test"}`, string(payload))
-				assert.Equal(t, "sig_456", signature)
-				return nil
-			},
-		}
+		svc := newPaymentMock(t)
+		svc.EXPECT().
+			HandleWebhookEvent(gomock.Any(), []byte(`{"type":"test"}`), "sig_456").
+			Return(nil)
 
 		h := handler.NewPaymentHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/payments/webhook", `{"type":"test"}`)
@@ -209,6 +206,5 @@ func TestPaymentHandler_HandleWebhook(t *testing.T) {
 
 		require.NoError(t, h.HandleWebhook(c))
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.True(t, called)
 	})
 }

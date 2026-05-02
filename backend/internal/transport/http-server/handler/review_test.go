@@ -1,7 +1,6 @@
 package handler_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -13,12 +12,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
 func validHandlerReview(t *testing.T, parkingID, userID uuid.UUID) *aggregate.Review {
 	t.Helper()
-
 	description := "very convenient"
 	review, err := aggregate.NewReview(
 		entity.ParkingID(parkingID),
@@ -28,8 +27,12 @@ func validHandlerReview(t *testing.T, parkingID, userID uuid.UUID) *aggregate.Re
 		*entity.NewParkingPerks(true, false, true, true, false),
 	)
 	require.NoError(t, err)
-
 	return review
+}
+
+func newReviewMock(t *testing.T) *mocks.MockReviewService {
+	t.Helper()
+	return mocks.NewMockReviewService(gomock.NewController(t))
 }
 
 func TestReviewHandler_CreateReview(t *testing.T) {
@@ -38,7 +41,8 @@ func TestReviewHandler_CreateReview(t *testing.T) {
 	t.Run("missing auth returns 401", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewReviewHandler(&mocks.FakeReviewService{}, zap.NewNop())
+		svc := newReviewMock(t)
+		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/reviews", `{"parking_id":"`+uuid.New().String()+`","rating":5}`)
 
 		require.NoError(t, h.CreateReview(c))
@@ -48,7 +52,8 @@ func TestReviewHandler_CreateReview(t *testing.T) {
 	t.Run("validation failure returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
-		h := handler.NewReviewHandler(&mocks.FakeReviewService{}, zap.NewNop())
+		svc := newReviewMock(t)
+		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/reviews", `{}`)
 		withAuth(c, uuid.New(), string(entity.UserRoleRegular))
 
@@ -59,7 +64,8 @@ func TestReviewHandler_CreateReview(t *testing.T) {
 	t.Run("invalid parking id returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewReviewHandler(&mocks.FakeReviewService{}, zap.NewNop())
+		svc := newReviewMock(t)
+		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/reviews", `{"parking_id":"bad","rating":5}`)
 		withAuth(c, uuid.New(), string(entity.UserRoleRegular))
 
@@ -75,21 +81,17 @@ func TestReviewHandler_CreateReview(t *testing.T) {
 		reviewID := uuid.New()
 		reviewText := "Great host"
 
-		svc := &mocks.FakeReviewService{
-			CreateReviewFn: func(_ context.Context, review *aggregate.Review) (uuid.UUID, error) {
-				assert.Equal(t, parkingID, review.ParkingID.UUID())
-				assert.Equal(t, userID, review.UserID.UUID())
-				assert.Equal(t, 5, review.Rating)
-				require.NotNil(t, review.Description)
-				assert.Equal(t, reviewText, *review.Description)
-				assert.True(t, review.Perks.EasyAccess)
-				assert.True(t, review.Perks.Safe)
-				assert.True(t, review.Perks.AccurateListing)
-				assert.False(t, review.Perks.GreatHost)
-				assert.True(t, review.Perks.Clean)
-				return reviewID, nil
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			CreateReview(gomock.Any(), gomock.Cond(func(r *aggregate.Review) bool {
+				return r.ParkingID.UUID() == parkingID &&
+					r.UserID.UUID() == userID &&
+					r.Rating == 5 &&
+					r.Description != nil && *r.Description == reviewText &&
+					r.Perks.EasyAccess && r.Perks.Safe && r.Perks.AccurateListing &&
+					!r.Perks.GreatHost && r.Perks.Clean
+			})).
+			Return(reviewID, nil)
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(
@@ -110,11 +112,10 @@ func TestReviewHandler_CreateReview(t *testing.T) {
 		e := newTestEcho(t)
 		parkingID := uuid.New()
 
-		svc := &mocks.FakeReviewService{
-			CreateReviewFn: func(_ context.Context, _ *aggregate.Review) (uuid.UUID, error) {
-				return uuid.Nil, apperrs.ErrReviewAlreadyExists("duplicate review", nil)
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			CreateReview(gomock.Any(), gomock.Any()).
+			Return(uuid.Nil, apperrs.ErrReviewAlreadyExists("duplicate review", nil))
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/reviews", `{"parking_id":"`+parkingID.String()+`","rating":5}`)
@@ -131,7 +132,8 @@ func TestReviewHandler_GetReviewByID(t *testing.T) {
 	t.Run("invalid id returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewReviewHandler(&mocks.FakeReviewService{}, zap.NewNop())
+		svc := newReviewMock(t)
+		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/reviews/bad", "")
 		c.SetParamNames("id")
 		c.SetParamValues("not-a-uuid")
@@ -145,12 +147,8 @@ func TestReviewHandler_GetReviewByID(t *testing.T) {
 		e := newTestEcho(t)
 		review := validHandlerReview(t, uuid.New(), uuid.New())
 
-		svc := &mocks.FakeReviewService{
-			GetReviewByIDFn: func(_ context.Context, id uuid.UUID) (*aggregate.Review, error) {
-				assert.Equal(t, review.ID.UUID(), id)
-				return review, nil
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().GetReviewByID(gomock.Any(), review.ID.UUID()).Return(review, nil)
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/reviews/"+review.ID.String(), "")
@@ -166,11 +164,10 @@ func TestReviewHandler_GetReviewByID(t *testing.T) {
 		e := newTestEcho(t)
 		reviewID := uuid.New()
 
-		svc := &mocks.FakeReviewService{
-			GetReviewByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Review, error) {
-				return nil, apperrs.ErrReviewNotFound("not found")
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			GetReviewByID(gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrReviewNotFound("not found"))
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/reviews/"+reviewID.String(), "")
@@ -188,7 +185,8 @@ func TestReviewHandler_GetReviewsByParkingID(t *testing.T) {
 	t.Run("invalid parking id returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewReviewHandler(&mocks.FakeReviewService{}, zap.NewNop())
+		svc := newReviewMock(t)
+		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/reviews/parking/bad", "")
 		c.SetParamNames("parking_id")
 		c.SetParamValues("bad-id")
@@ -206,12 +204,8 @@ func TestReviewHandler_GetReviewsByParkingID(t *testing.T) {
 			validHandlerReview(t, parkingID, uuid.New()),
 		}
 
-		svc := &mocks.FakeReviewService{
-			GetReviewsByParkingIDFn: func(_ context.Context, id uuid.UUID) ([]*aggregate.Review, error) {
-				assert.Equal(t, parkingID, id)
-				return reviews, nil
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().GetReviewsByParkingID(gomock.Any(), parkingID).Return(reviews, nil)
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/reviews/parking/"+parkingID.String(), "")
@@ -229,7 +223,8 @@ func TestReviewHandler_DeleteReview(t *testing.T) {
 	t.Run("invalid review id returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewReviewHandler(&mocks.FakeReviewService{}, zap.NewNop())
+		svc := newReviewMock(t)
+		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/reviews/bad", "")
 		c.SetParamNames("id")
 		c.SetParamValues("bad-id")
@@ -242,15 +237,9 @@ func TestReviewHandler_DeleteReview(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		reviewID := uuid.New()
-		called := false
 
-		svc := &mocks.FakeReviewService{
-			DeleteReviewFn: func(_ context.Context, id uuid.UUID) error {
-				called = true
-				assert.Equal(t, reviewID, id)
-				return nil
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().DeleteReview(gomock.Any(), reviewID).Return(nil)
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/reviews/"+reviewID.String(), "")
@@ -259,7 +248,6 @@ func TestReviewHandler_DeleteReview(t *testing.T) {
 
 		require.NoError(t, h.DeleteReview(c))
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.True(t, called)
 	})
 
 	t.Run("not found returns 404", func(t *testing.T) {
@@ -267,11 +255,10 @@ func TestReviewHandler_DeleteReview(t *testing.T) {
 		e := newTestEcho(t)
 		reviewID := uuid.New()
 
-		svc := &mocks.FakeReviewService{
-			DeleteReviewFn: func(_ context.Context, _ uuid.UUID) error {
-				return apperrs.ErrReviewNotFound("not found")
-			},
-		}
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			DeleteReview(gomock.Any(), gomock.Any()).
+			Return(apperrs.ErrReviewNotFound("not found"))
 
 		h := handler.NewReviewHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/reviews/"+reviewID.String(), "")

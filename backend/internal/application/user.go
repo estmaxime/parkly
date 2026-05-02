@@ -1,14 +1,17 @@
 package application
 
+//go:generate go run go.uber.org/mock/mockgen -source=user.go -destination=mocks/user.go -package=mocks
+
 import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/utils"
 	"io"
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/PureTeamLead/parkly/internal/utils"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"

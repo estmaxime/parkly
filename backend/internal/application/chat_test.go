@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func validConversationAggregate(user1ID, user2ID uuid.UUID) *aggregate.Conversation {
@@ -30,72 +31,107 @@ func validConversationAggregate(user1ID, user2ID uuid.UUID) *aggregate.Conversat
 
 func validMessageAggregate(t *testing.T, convID, senderID uuid.UUID, content string) *aggregate.Message {
 	t.Helper()
-
 	msg, err := aggregate.NewMessage(entity.ConversationID(convID), entity.UserID(senderID), content)
 	require.NoError(t, err)
-
 	return msg
 }
 
-func newConversationService(repo *mocks.FakeConversationRepo, cache *mocks.FakeConversationCache) *application.ConversationService {
-	return application.NewConversationService(repo, cache, &mocks.FakeConversationUserRepo{})
+type convDeps struct {
+	repo     *mocks.MockConversationRepository
+	cache    *mocks.MockConversationCache
+	userRepo *mocks.MockConversationUserRepository
+	svc      *application.ConversationService
 }
 
-func newMessageService(repo *mocks.FakeMessageRepo, cache *mocks.FakeMessageCache, convs *mocks.FakeConversationAccessor) *application.MessageService {
-	return application.NewMessageService(repo, cache, convs)
+func newConvDeps(t *testing.T) *convDeps {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockConversationRepository(ctrl)
+	cache := mocks.NewMockConversationCache(ctrl)
+	userRepo := mocks.NewMockConversationUserRepository(ctrl)
+	return &convDeps{
+		repo:     repo,
+		cache:    cache,
+		userRepo: userRepo,
+		svc:      application.NewConversationService(repo, cache, userRepo),
+	}
 }
+
+type msgDeps struct {
+	repo  *mocks.MockMessageRepository
+	cache *mocks.MockMessageCache
+	convs *mocks.MockConversationAccessor
+	svc   *application.MessageService
+}
+
+func newMsgDeps(t *testing.T) *msgDeps {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockMessageRepository(ctrl)
+	cache := mocks.NewMockMessageCache(ctrl)
+	convs := mocks.NewMockConversationAccessor(ctrl)
+	return &msgDeps{
+		repo:  repo,
+		cache: cache,
+		convs: convs,
+		svc:   application.NewMessageService(repo, cache, convs),
+	}
+}
+
+var (
+	errConvCacheMiss = errors.New("cache miss")
+	errMsgCacheMiss  = errors.New("cache miss")
+)
 
 func TestConversationService_GetOrCreate(t *testing.T) {
 	t.Parallel()
 
 	t.Run("success caches conversation and invalidates both inboxes", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		senderID := uuid.New()
 		recipientID := uuid.New()
 		expected := validConversationAggregate(senderID, recipientID)
 
-		setCalled := false
-		var invalidated []uuid.UUID
+		recipient := &entity.User{}
+		d.userRepo.EXPECT().GetByID(gomock.Any(), entity.UserID(recipientID)).Return(recipient, nil)
+		d.repo.EXPECT().GetOrCreate(gomock.Any(), senderID, recipientID).Return(expected, nil)
+		d.cache.EXPECT().SetConversation(gomock.Any(), expected).Return(nil)
+		d.cache.EXPECT().InvalidateInbox(gomock.Any(), senderID).Return(nil)
+		d.cache.EXPECT().InvalidateInbox(gomock.Any(), recipientID).Return(nil)
 
-		repo := &mocks.FakeConversationRepo{
-			GetOrCreateFn: func(_ context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, senderID, userAID)
-				assert.Equal(t, recipientID, userBID)
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeConversationCache{
-			SetConversationFn: func(_ context.Context, conv *aggregate.Conversation) error {
-				setCalled = true
-				assert.Equal(t, expected, conv)
-				return nil
-			},
-			InvalidateInboxFn: func(_ context.Context, userID uuid.UUID) error {
-				invalidated = append(invalidated, userID)
-				return nil
-			},
-		}
-
-		result, err := newConversationService(repo, cache).GetOrCreate(context.Background(), senderID, recipientID)
+		result, err := d.svc.GetOrCreate(context.Background(), senderID, recipientID)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled)
-		assert.ElementsMatch(t, []uuid.UUID{senderID, recipientID}, invalidated)
 	})
 
-	t.Run("same sender and recipient returns validation error", func(t *testing.T) {
+	t.Run("same sender and recipient returns validation error and skips repo", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		userID := uuid.New()
 
-		_, err := newConversationService(&mocks.FakeConversationRepo{}, &mocks.FakeConversationCache{}).
-			GetOrCreate(context.Background(), userID, userID)
+		_, err := d.svc.GetOrCreate(context.Background(), userID, userID)
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorSelfConversation)
+	})
+
+	t.Run("recipient not found is mapped to UserNotFound", func(t *testing.T) {
+		t.Parallel()
+		d := newConvDeps(t)
+		senderID := uuid.New()
+		recipientID := uuid.New()
+
+		d.userRepo.EXPECT().
+			GetByID(gomock.Any(), entity.UserID(recipientID)).
+			Return(nil, repoerrs.ErrUserNotFound)
+
+		_, err := d.svc.GetOrCreate(context.Background(), senderID, recipientID)
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		require.ErrorAs(t, err, &appErr)
+		assert.ErrorIs(t, appErr.Err, apperrs.ErrorUserNotFound)
 	})
 }
 
@@ -104,37 +140,28 @@ func TestConversationService_GetConversation(t *testing.T) {
 
 	t.Run("returns repo conversation for participant", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		userID := uuid.New()
 		expected := validConversationAggregate(userID, uuid.New())
+		convID := expected.ID.UUID()
 
-		repo := &mocks.FakeConversationRepo{
-			GetByIDForUserFn: func(_ context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, expected.ID.UUID(), convID)
-				assert.Equal(t, userID, requesterID)
-				return expected, nil
-			},
-		}
+		d.repo.EXPECT().GetByIDForUser(gomock.Any(), convID, userID).Return(expected, nil)
 
-		result, err := newConversationService(repo, &mocks.FakeConversationCache{}).
-			GetConversation(context.Background(), expected.ID.UUID(), userID)
+		result, err := d.svc.GetConversation(context.Background(), convID, userID)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
 	})
 
 	t.Run("repo not found is mapped", func(t *testing.T) {
 		t.Parallel()
+		d := newConvDeps(t)
 
-		repo := &mocks.FakeConversationRepo{
-			GetByIDForUserFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return nil, repoerrs.ErrConversationNotFound
-			},
-		}
+		d.repo.EXPECT().
+			GetByIDForUser(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, repoerrs.ErrConversationNotFound)
 
-		_, err := newConversationService(repo, &mocks.FakeConversationCache{}).
-			GetConversation(context.Background(), uuid.New(), uuid.New())
+		_, err := d.svc.GetConversation(context.Background(), uuid.New(), uuid.New())
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorConversationNotFound)
@@ -146,82 +173,47 @@ func TestConversationService_GetInbox(t *testing.T) {
 
 	t.Run("offset zero cache hit bypasses repo", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		userID := uuid.New()
 		expected := []*aggregate.Conversation{validConversationAggregate(userID, uuid.New())}
-		repoCalled := false
 
-		cache := &mocks.FakeConversationCache{
-			GetInboxFn: func(_ context.Context, id uuid.UUID) ([]*aggregate.Conversation, error) {
-				assert.Equal(t, userID, id)
-				return expected, nil
-			},
-		}
-		repo := &mocks.FakeConversationRepo{
-			GetByUserIDFn: func(_ context.Context, _ uuid.UUID, _, _ uint64) ([]*aggregate.Conversation, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		d.cache.EXPECT().GetInbox(gomock.Any(), userID).Return(expected, nil)
 
-		result, err := newConversationService(repo, cache).GetInbox(context.Background(), userID, 10, 0)
+		result, err := d.svc.GetInbox(context.Background(), userID, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("offset zero cache miss falls back to repo and caches result", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		userID := uuid.New()
 		expected := []*aggregate.Conversation{validConversationAggregate(userID, uuid.New())}
-		setCalled := false
 
-		repo := &mocks.FakeConversationRepo{
-			GetByUserIDFn: func(_ context.Context, id uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error) {
-				assert.Equal(t, userID, id)
-				assert.Equal(t, uint64(20), limit)
-				assert.Equal(t, uint64(0), offset)
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeConversationCache{
-			SetInboxFn: func(_ context.Context, id uuid.UUID, convs []*aggregate.Conversation) error {
-				setCalled = true
-				assert.Equal(t, userID, id)
-				assert.Equal(t, expected, convs)
-				return nil
-			},
-		}
+		gomock.InOrder(
+			d.cache.EXPECT().GetInbox(gomock.Any(), userID).Return(nil, errConvCacheMiss),
+			d.repo.EXPECT().
+				GetByUserID(gomock.Any(), userID, uint64(20), uint64(0)).
+				Return(expected, nil),
+			d.cache.EXPECT().SetInbox(gomock.Any(), userID, expected).Return(nil),
+		)
 
-		result, err := newConversationService(repo, cache).GetInbox(context.Background(), userID, 20, 0)
+		result, err := d.svc.GetInbox(context.Background(), userID, 20, 0)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.True(t, setCalled)
 	})
 
-	t.Run("non-zero offset bypasses cache", func(t *testing.T) {
+	t.Run("non-zero offset bypasses cache entirely", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		userID := uuid.New()
 		expected := []*aggregate.Conversation{validConversationAggregate(userID, uuid.New())}
 
-		cache := &mocks.FakeConversationCache{
-			GetInboxFn: func(_ context.Context, _ uuid.UUID) ([]*aggregate.Conversation, error) {
-				t.Fatal("cache should not be consulted for non-zero offsets")
-				return nil, nil
-			},
-		}
-		repo := &mocks.FakeConversationRepo{
-			GetByUserIDFn: func(_ context.Context, id uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error) {
-				assert.Equal(t, userID, id)
-				assert.Equal(t, uint64(10), limit)
-				assert.Equal(t, uint64(5), offset)
-				return expected, nil
-			},
-		}
+		d.repo.EXPECT().
+			GetByUserID(gomock.Any(), userID, uint64(10), uint64(5)).
+			Return(expected, nil)
 
-		result, err := newConversationService(repo, cache).GetInbox(context.Background(), userID, 10, 5)
+		result, err := d.svc.GetInbox(context.Background(), userID, 10, 5)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
 	})
@@ -229,30 +221,14 @@ func TestConversationService_GetInbox(t *testing.T) {
 
 func TestConversationService_DeleteInbox(t *testing.T) {
 	t.Parallel()
-
+	d := newConvDeps(t)
 	userID := uuid.New()
-	repoCalled := false
-	cacheCalled := false
 
-	repo := &mocks.FakeConversationRepo{
-		DeleteInboxFn: func(_ context.Context, id uuid.UUID) error {
-			repoCalled = true
-			assert.Equal(t, userID, id)
-			return nil
-		},
-	}
-	cache := &mocks.FakeConversationCache{
-		InvalidateInboxFn: func(_ context.Context, id uuid.UUID) error {
-			cacheCalled = true
-			assert.Equal(t, userID, id)
-			return nil
-		},
-	}
+	d.repo.EXPECT().DeleteInbox(gomock.Any(), userID).Return(nil)
+	d.cache.EXPECT().InvalidateInbox(gomock.Any(), userID).Return(nil)
 
-	err := newConversationService(repo, cache).DeleteInbox(context.Background(), userID)
+	err := d.svc.DeleteInbox(context.Background(), userID)
 	require.NoError(t, err)
-	assert.True(t, repoCalled)
-	assert.True(t, cacheCalled)
 }
 
 func TestConversationService_DeleteConversation(t *testing.T) {
@@ -260,58 +236,32 @@ func TestConversationService_DeleteConversation(t *testing.T) {
 
 	t.Run("cache hit deletes conversation and invalidates participant caches", func(t *testing.T) {
 		t.Parallel()
-
+		d := newConvDeps(t)
 		user1ID := uuid.New()
 		user2ID := uuid.New()
 		conv := validConversationAggregate(user1ID, user2ID)
+		convID := conv.ID.UUID()
 
-		deleteCalled := false
-		invalidateCalled := false
+		gomock.InOrder(
+			d.cache.EXPECT().GetConversation(gomock.Any(), convID).Return(conv, nil),
+			d.repo.EXPECT().DeleteByID(gomock.Any(), convID).Return(nil),
+			d.cache.EXPECT().InvalidateConversation(gomock.Any(), convID, user1ID, user2ID).Return(nil),
+		)
 
-		cache := &mocks.FakeConversationCache{
-			GetConversationFn: func(_ context.Context, id uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, conv.ID.UUID(), id)
-				return conv, nil
-			},
-			InvalidateConversationFn: func(_ context.Context, convID, gotUser1ID, gotUser2ID uuid.UUID) error {
-				invalidateCalled = true
-				assert.Equal(t, conv.ID.UUID(), convID)
-				assert.Equal(t, user1ID, gotUser1ID)
-				assert.Equal(t, user2ID, gotUser2ID)
-				return nil
-			},
-		}
-		repo := &mocks.FakeConversationRepo{
-			GetByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Conversation, error) {
-				t.Fatal("repo get by id should not be called on cache hit")
-				return nil, nil
-			},
-			DeleteByIDFn: func(_ context.Context, convID uuid.UUID) error {
-				deleteCalled = true
-				assert.Equal(t, conv.ID.UUID(), convID)
-				return nil
-			},
-		}
-
-		err := newConversationService(repo, cache).DeleteConversation(context.Background(), conv.ID.UUID())
+		err := d.svc.DeleteConversation(context.Background(), convID)
 		require.NoError(t, err)
-		assert.True(t, deleteCalled)
-		assert.True(t, invalidateCalled)
 	})
 
 	t.Run("repo not found during lookup is mapped", func(t *testing.T) {
 		t.Parallel()
+		d := newConvDeps(t)
+		convID := uuid.New()
 
-		repo := &mocks.FakeConversationRepo{
-			GetByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return nil, repoerrs.ErrConversationNotFound
-			},
-		}
+		d.cache.EXPECT().GetConversation(gomock.Any(), convID).Return(nil, errConvCacheMiss)
+		d.repo.EXPECT().GetByID(gomock.Any(), convID).Return(nil, repoerrs.ErrConversationNotFound)
 
-		err := newConversationService(repo, &mocks.FakeConversationCache{}).
-			DeleteConversation(context.Background(), uuid.New())
+		err := d.svc.DeleteConversation(context.Background(), convID)
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorConversationNotFound)
@@ -323,80 +273,61 @@ func TestMessageService_SendMessage(t *testing.T) {
 
 	t.Run("success persists message and updates caches", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		convID := uuid.New()
 		senderID := uuid.New()
 		recipientID := uuid.New()
 		conv := validConversationAggregate(senderID, recipientID)
 
-		var created *aggregate.Message
-		addCalled := false
-		incrCalled := false
-		invalidateCalled := false
+		d.convs.EXPECT().GetConversation(gomock.Any(), convID, senderID).Return(conv, nil)
+		d.repo.EXPECT().
+			Create(gomock.Any(), gomock.Cond(func(m *aggregate.Message) bool {
+				return m.ConversationID.UUID() == convID &&
+					m.SenderID.UUID() == senderID &&
+					m.Content == "hello there" &&
+					m.Status == entity.MessageStatusSent
+			})).
+			Return(nil)
+		d.cache.EXPECT().AddMessage(gomock.Any(), gomock.Any()).Return(nil)
+		d.cache.EXPECT().IncrUnread(gomock.Any(), convID, recipientID).Return(nil)
+		d.cache.EXPECT().InvalidateConversationMessages(gomock.Any(), convID).Return(nil)
 
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, gotConvID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, senderID, requesterID)
-				return conv, nil
-			},
-		}
-		repo := &mocks.FakeMessageRepo{
-			CreateFn: func(_ context.Context, msg *aggregate.Message) error {
-				created = msg
-				assert.Equal(t, convID, msg.ConversationID.UUID())
-				assert.Equal(t, senderID, msg.SenderID.UUID())
-				assert.Equal(t, "hello there", msg.Content)
-				assert.Equal(t, entity.MessageStatusSent, msg.Status)
-				return nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			AddMessageFn: func(_ context.Context, msg *aggregate.Message) error {
-				addCalled = true
-				assert.Equal(t, created, msg)
-				return nil
-			},
-			IncrUnreadFn: func(_ context.Context, gotConvID, readerID uuid.UUID) error {
-				incrCalled = true
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, recipientID, readerID)
-				return nil
-			},
-			InvalidateConversationMessagesFn: func(_ context.Context, gotConvID uuid.UUID) error {
-				invalidateCalled = true
-				assert.Equal(t, convID, gotConvID)
-				return nil
-			},
-		}
-
-		result, err := newMessageService(repo, cache, convs).SendMessage(context.Background(), convID, senderID, "hello there")
+		result, err := d.svc.SendMessage(context.Background(), convID, senderID, "hello there")
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		assert.Equal(t, created, result)
-		assert.True(t, addCalled)
-		assert.True(t, incrCalled)
-		assert.True(t, invalidateCalled)
+		assert.Equal(t, "hello there", result.Content)
 	})
 
 	t.Run("empty content maps to validation error", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		convID := uuid.New()
 		senderID := uuid.New()
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return validConversationAggregate(senderID, uuid.New()), nil
-			},
-		}
 
-		_, err := newMessageService(&mocks.FakeMessageRepo{}, &mocks.FakeMessageCache{}, convs).
-			SendMessage(context.Background(), convID, senderID, "   ")
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(validConversationAggregate(senderID, uuid.New()), nil)
+
+		_, err := d.svc.SendMessage(context.Background(), convID, senderID, "   ")
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorEmptyContent)
+	})
+
+	t.Run("non-participant cannot send message", func(t *testing.T) {
+		t.Parallel()
+		d := newMsgDeps(t)
+
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrConversationNotFound("nope"))
+
+		_, err := d.svc.SendMessage(context.Background(), uuid.New(), uuid.New(), "hi")
+		require.Error(t, err)
+		var appErr *apperrs.AppError
+		require.ErrorAs(t, err, &appErr)
+		assert.ErrorIs(t, appErr.Err, apperrs.ErrorConversationNotFound)
 	})
 }
 
@@ -405,127 +336,74 @@ func TestMessageService_GetMessages(t *testing.T) {
 
 	t.Run("cache hit bypasses repo", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		convID := uuid.New()
 		userID := uuid.New()
 		expected := []*aggregate.Message{validMessageAggregate(t, convID, userID, "cached")}
-		repoCalled := false
 
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, gotConvID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, userID, requesterID)
-				return validConversationAggregate(userID, uuid.New()), nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			GetMessagesFn: func(_ context.Context, gotConvID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, uint64(25), limit)
-				assert.Equal(t, uint64(5), offset)
-				return expected, nil
-			},
-		}
-		repo := &mocks.FakeMessageRepo{
-			GetByConversationIDFn: func(_ context.Context, _ uuid.UUID, _, _ uint64) ([]*aggregate.Message, error) {
-				repoCalled = true
-				return nil, nil
-			},
-		}
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), convID, userID).
+			Return(validConversationAggregate(userID, uuid.New()), nil)
+		d.cache.EXPECT().
+			GetMessages(gomock.Any(), convID, uint64(25), uint64(5)).
+			Return(expected, nil)
 
-		result, err := newMessageService(repo, cache, convs).GetMessages(context.Background(), convID, userID, 25, 5)
+		result, err := d.svc.GetMessages(context.Background(), convID, userID, 25, 5)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("cache miss queries repo and warms message cache", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		convID := uuid.New()
 		userID := uuid.New()
 		expected := []*aggregate.Message{
 			validMessageAggregate(t, convID, userID, "one"),
 			validMessageAggregate(t, convID, uuid.New(), "two"),
 		}
-		added := 0
 
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return validConversationAggregate(userID, uuid.New()), nil
-			},
-		}
-		repo := &mocks.FakeMessageRepo{
-			GetByConversationIDFn: func(_ context.Context, gotConvID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, uint64(10), limit)
-				assert.Equal(t, uint64(0), offset)
-				return expected, nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			AddMessageFn: func(_ context.Context, msg *aggregate.Message) error {
-				added++
-				assert.Contains(t, expected, msg)
-				return nil
-			},
-		}
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(validConversationAggregate(userID, uuid.New()), nil)
+		d.cache.EXPECT().
+			GetMessages(gomock.Any(), convID, uint64(10), uint64(0)).
+			Return(nil, errMsgCacheMiss)
+		d.repo.EXPECT().
+			GetByConversationID(gomock.Any(), convID, uint64(10), uint64(0)).
+			Return(expected, nil)
+		d.cache.EXPECT().AddMessage(gomock.Any(), gomock.Any()).Times(len(expected)).Return(nil)
 
-		result, err := newMessageService(repo, cache, convs).GetMessages(context.Background(), convID, userID, 10, 0)
+		result, err := d.svc.GetMessages(context.Background(), convID, userID, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
-		assert.Equal(t, len(expected), added)
 	})
 }
 
 func TestMessageService_MarkRead(t *testing.T) {
 	t.Parallel()
 
+	d := newMsgDeps(t)
 	convID := uuid.New()
 	msgID := uuid.New()
 	readerID := uuid.New()
-	repoCalled := false
-	cacheUpdated := false
-	decrCalled := false
 
 	msg := validMessageAggregate(t, convID, uuid.New(), "hello")
 	msg.ID = entity.MessageID(msgID)
 
-	repo := &mocks.FakeMessageRepo{
-		GetByIDFn: func(_ context.Context, gotMsgID uuid.UUID) (*aggregate.Message, error) {
-			assert.Equal(t, msgID, gotMsgID)
-			return msg, nil
-		},
-		MarkReadFn: func(_ context.Context, gotMsgID, gotReaderID uuid.UUID) error {
-			repoCalled = true
-			assert.Equal(t, msgID, gotMsgID)
-			assert.Equal(t, readerID, gotReaderID)
-			return nil
-		},
-	}
-	cache := &mocks.FakeMessageCache{
-		GetMessageFn: func(_ context.Context, gotMsgID uuid.UUID) (*aggregate.Message, error) {
-			assert.Equal(t, msgID, gotMsgID)
-			return msg, nil
-		},
-		UpdateMessageFn: func(_ context.Context, gotMsg *aggregate.Message) error {
-			cacheUpdated = true
-			assert.Equal(t, entity.MessageStatusRead, gotMsg.Status)
-			return nil
-		},
-		DecrUnreadFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) error {
-			decrCalled = true
-			assert.Equal(t, convID, gotConvID)
-			assert.Equal(t, readerID, gotReaderID)
-			return nil
-		},
-	}
+	gomock.InOrder(
+		d.cache.EXPECT().GetMessage(gomock.Any(), msgID).Return(msg, nil),
+		d.repo.EXPECT().MarkRead(gomock.Any(), msgID, readerID).Return(nil),
+		d.cache.EXPECT().
+			UpdateMessage(gomock.Any(), gomock.Cond(func(m *aggregate.Message) bool {
+				return m.Status == entity.MessageStatusRead
+			})).
+			Return(nil),
+		d.cache.EXPECT().DecrUnread(gomock.Any(), convID, readerID).Return(nil),
+	)
 
-	err := newMessageService(repo, cache, &mocks.FakeConversationAccessor{}).MarkRead(context.Background(), msgID, readerID)
+	err := d.svc.MarkRead(context.Background(), msgID, readerID)
 	require.NoError(t, err)
-	assert.True(t, repoCalled)
-	assert.True(t, cacheUpdated)
-	assert.True(t, decrCalled)
 }
 
 func TestMessageService_EditMessage(t *testing.T) {
@@ -533,20 +411,13 @@ func TestMessageService_EditMessage(t *testing.T) {
 
 	t.Run("non-sender cannot edit message", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		msg := validMessageAggregate(t, uuid.New(), uuid.New(), "original")
 
-		cache := &mocks.FakeMessageCache{
-			GetMessageFn: func(_ context.Context, id uuid.UUID) (*aggregate.Message, error) {
-				assert.Equal(t, msg.ID.UUID(), id)
-				return msg, nil
-			},
-		}
+		d.cache.EXPECT().GetMessage(gomock.Any(), msg.ID.UUID()).Return(msg, nil)
 
-		err := newMessageService(&mocks.FakeMessageRepo{}, cache, &mocks.FakeConversationAccessor{}).
-			EditMessage(context.Background(), msg.ID.UUID(), uuid.New(), "updated")
+		err := d.svc.EditMessage(context.Background(), msg.ID.UUID(), uuid.New(), "updated")
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorNotMessageSender)
@@ -554,40 +425,20 @@ func TestMessageService_EditMessage(t *testing.T) {
 
 	t.Run("valid edit updates repo and cache", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		senderID := uuid.New()
 		msg := validMessageAggregate(t, uuid.New(), senderID, "original")
 
-		repoCalled := false
-		cacheUpdated := false
+		d.cache.EXPECT().GetMessage(gomock.Any(), msg.ID.UUID()).Return(msg, nil)
+		d.repo.EXPECT().Edit(gomock.Any(), msg.ID.UUID(), "updated content").Return(nil)
+		d.cache.EXPECT().
+			UpdateMessage(gomock.Any(), gomock.Cond(func(m *aggregate.Message) bool {
+				return m.Content == "updated content" && m.IsEdited && m.EditedAt != nil
+			})).
+			Return(nil)
 
-		repo := &mocks.FakeMessageRepo{
-			EditFn: func(_ context.Context, id uuid.UUID, content string) error {
-				repoCalled = true
-				assert.Equal(t, msg.ID.UUID(), id)
-				assert.Equal(t, "updated content", content)
-				return nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			GetMessageFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Message, error) {
-				return msg, nil
-			},
-			UpdateMessageFn: func(_ context.Context, updated *aggregate.Message) error {
-				cacheUpdated = true
-				assert.Equal(t, msg.ID.UUID(), updated.ID.UUID())
-				assert.Equal(t, "updated content", updated.Content)
-				assert.True(t, updated.IsEdited)
-				require.NotNil(t, updated.EditedAt)
-				return nil
-			},
-		}
-
-		err := newMessageService(repo, cache, &mocks.FakeConversationAccessor{}).
-			EditMessage(context.Background(), msg.ID.UUID(), senderID, "updated content")
+		err := d.svc.EditMessage(context.Background(), msg.ID.UUID(), senderID, "updated content")
 		require.NoError(t, err)
-		assert.True(t, repoCalled)
-		assert.True(t, cacheUpdated)
 	})
 }
 
@@ -596,18 +447,13 @@ func TestMessageService_DeleteMessage(t *testing.T) {
 
 	t.Run("non-sender cannot delete message", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		msg := validMessageAggregate(t, uuid.New(), uuid.New(), "to keep")
-		cache := &mocks.FakeMessageCache{
-			GetMessageFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Message, error) {
-				return msg, nil
-			},
-		}
 
-		err := newMessageService(&mocks.FakeMessageRepo{}, cache, &mocks.FakeConversationAccessor{}).
-			DeleteMessage(context.Background(), msg.ID.UUID(), uuid.New())
+		d.cache.EXPECT().GetMessage(gomock.Any(), msg.ID.UUID()).Return(msg, nil)
+
+		err := d.svc.DeleteMessage(context.Background(), msg.ID.UUID(), uuid.New())
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorNotMessageSender)
@@ -615,67 +461,37 @@ func TestMessageService_DeleteMessage(t *testing.T) {
 
 	t.Run("success removes cached message entry", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		senderID := uuid.New()
 		msg := validMessageAggregate(t, uuid.New(), senderID, "remove me")
-		deleteCalled := false
-		removeCalled := false
 
-		repo := &mocks.FakeMessageRepo{
-			DeleteFn: func(_ context.Context, id uuid.UUID) error {
-				deleteCalled = true
-				assert.Equal(t, msg.ID.UUID(), id)
-				return nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			GetMessageFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Message, error) {
-				return msg, nil
-			},
-			RemoveMessageFn: func(_ context.Context, msgID, convID uuid.UUID) error {
-				removeCalled = true
-				assert.Equal(t, msg.ID.UUID(), msgID)
-				assert.Equal(t, msg.ConversationID.UUID(), convID)
-				return nil
-			},
-		}
+		d.cache.EXPECT().GetMessage(gomock.Any(), msg.ID.UUID()).Return(msg, nil)
+		d.repo.EXPECT().Delete(gomock.Any(), msg.ID.UUID()).Return(nil)
+		d.cache.EXPECT().
+			RemoveMessage(gomock.Any(), msg.ID.UUID(), msg.ConversationID.UUID()).
+			Return(nil)
 
-		err := newMessageService(repo, cache, &mocks.FakeConversationAccessor{}).
-			DeleteMessage(context.Background(), msg.ID.UUID(), senderID)
+		err := d.svc.DeleteMessage(context.Background(), msg.ID.UUID(), senderID)
 		require.NoError(t, err)
-		assert.True(t, deleteCalled)
-		assert.True(t, removeCalled)
 	})
 }
 
 func TestMessageService_MarkDelivered(t *testing.T) {
 	t.Parallel()
 
+	d := newMsgDeps(t)
 	msg := validMessageAggregate(t, uuid.New(), uuid.New(), "delivery")
-	updated := false
 
-	repo := &mocks.FakeMessageRepo{
-		MarkDeliveredFn: func(_ context.Context, id uuid.UUID) error {
-			assert.Equal(t, msg.ID.UUID(), id)
-			return nil
-		},
-	}
-	cache := &mocks.FakeMessageCache{
-		GetMessageFn: func(_ context.Context, id uuid.UUID) (*aggregate.Message, error) {
-			assert.Equal(t, msg.ID.UUID(), id)
-			return msg, nil
-		},
-		UpdateMessageFn: func(_ context.Context, updatedMsg *aggregate.Message) error {
-			updated = true
-			assert.Equal(t, entity.MessageStatusDelivered, updatedMsg.Status)
-			return nil
-		},
-	}
+	d.repo.EXPECT().MarkDelivered(gomock.Any(), msg.ID.UUID()).Return(nil)
+	d.cache.EXPECT().GetMessage(gomock.Any(), msg.ID.UUID()).Return(msg, nil)
+	d.cache.EXPECT().
+		UpdateMessage(gomock.Any(), gomock.Cond(func(m *aggregate.Message) bool {
+			return m.Status == entity.MessageStatusDelivered
+		})).
+		Return(nil)
 
-	err := newMessageService(repo, cache, &mocks.FakeConversationAccessor{}).
-		MarkDelivered(context.Background(), msg.ID.UUID())
+	err := d.svc.MarkDelivered(context.Background(), msg.ID.UUID())
 	require.NoError(t, err)
-	assert.True(t, updated)
 }
 
 func TestMessageService_GetUnreadCount(t *testing.T) {
@@ -683,85 +499,51 @@ func TestMessageService_GetUnreadCount(t *testing.T) {
 
 	t.Run("positive cached count is returned directly", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		convID := uuid.New()
 		readerID := uuid.New()
-		repoCalled := false
 
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return validConversationAggregate(readerID, uuid.New()), nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			GetUnreadCountFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) (int64, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, readerID, gotReaderID)
-				return 3, nil
-			},
-		}
-		repo := &mocks.FakeMessageRepo{
-			GetUnreadCountFn: func(_ context.Context, _, _ uuid.UUID) (int64, error) {
-				repoCalled = true
-				return 0, nil
-			},
-		}
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(validConversationAggregate(readerID, uuid.New()), nil)
+		d.cache.EXPECT().GetUnreadCount(gomock.Any(), convID, readerID).Return(int64(3), nil)
+		// repo.GetUnreadCount must NOT be called
 
-		count, err := newMessageService(repo, cache, convs).GetUnreadCount(context.Background(), convID, readerID)
+		count, err := d.svc.GetUnreadCount(context.Background(), convID, readerID)
 		require.NoError(t, err)
 		assert.Equal(t, int64(3), count)
-		assert.False(t, repoCalled)
 	})
 
 	t.Run("zero cached count falls back to repo", func(t *testing.T) {
 		t.Parallel()
-
+		d := newMsgDeps(t)
 		convID := uuid.New()
 		readerID := uuid.New()
 
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return validConversationAggregate(readerID, uuid.New()), nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			GetUnreadCountFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) (int64, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, readerID, gotReaderID)
-				return 0, nil
-			},
-		}
-		repo := &mocks.FakeMessageRepo{
-			GetUnreadCountFn: func(_ context.Context, gotConvID, gotReaderID uuid.UUID) (int64, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, readerID, gotReaderID)
-				return 5, nil
-			},
-		}
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(validConversationAggregate(readerID, uuid.New()), nil)
+		d.cache.EXPECT().GetUnreadCount(gomock.Any(), convID, readerID).Return(int64(0), nil)
+		d.repo.EXPECT().GetUnreadCount(gomock.Any(), convID, readerID).Return(int64(5), nil)
 
-		count, err := newMessageService(repo, cache, convs).GetUnreadCount(context.Background(), convID, readerID)
+		count, err := d.svc.GetUnreadCount(context.Background(), convID, readerID)
 		require.NoError(t, err)
 		assert.Equal(t, int64(5), count)
 	})
 
 	t.Run("cache error is returned as internal error", func(t *testing.T) {
 		t.Parallel()
+		d := newMsgDeps(t)
 
-		convs := &mocks.FakeConversationAccessor{
-			GetConversationFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return validConversationAggregate(uuid.New(), uuid.New()), nil
-			},
-		}
-		cache := &mocks.FakeMessageCache{
-			GetUnreadCountFn: func(_ context.Context, _, _ uuid.UUID) (int64, error) {
-				return 0, errors.New("redis down")
-			},
-		}
+		d.convs.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(validConversationAggregate(uuid.New(), uuid.New()), nil)
+		d.cache.EXPECT().
+			GetUnreadCount(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(int64(0), errors.New("redis down"))
 
-		_, err := newMessageService(&mocks.FakeMessageRepo{}, cache, convs).
-			GetUnreadCount(context.Background(), uuid.New(), uuid.New())
+		_, err := d.svc.GetUnreadCount(context.Background(), uuid.New(), uuid.New())
 		require.Error(t, err)
-
 		var appErr *apperrs.AppError
 		require.ErrorAs(t, err, &appErr)
 		assert.ErrorIs(t, appErr.Err, apperrs.ErrorInternal)

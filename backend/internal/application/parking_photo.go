@@ -1,13 +1,16 @@
 package application
 
+//go:generate go run go.uber.org/mock/mockgen -source=parking_photo.go -destination=mocks/parking_photo.go -package=mocks
+
 import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/utils"
 	"io"
 	"os"
+
+	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/utils"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"

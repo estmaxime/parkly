@@ -1,9 +1,12 @@
 package handler
 
+//go:generate go run go.uber.org/mock/mockgen -source=chat.go -destination=mocks/chat.go -package=mocks
+
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/application"
 	"net/http"
+
+	"github.com/PureTeamLead/parkly/internal/application"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"

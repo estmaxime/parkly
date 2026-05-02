@@ -1,5 +1,7 @@
 package application
 
+//go:generate go run go.uber.org/mock/mockgen -source=review.go -destination=mocks/review.go -package=mocks
+
 import (
 	"context"
 

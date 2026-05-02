@@ -1,12 +1,10 @@
 package handler_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
 
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	apperrs "github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -15,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
@@ -32,13 +31,19 @@ func validHandlerBooking(t *testing.T) *aggregate.Booking {
 	return booking
 }
 
+func newBookingMock(t *testing.T) *mocks.MockBookingService {
+	t.Helper()
+	return mocks.NewMockBookingService(gomock.NewController(t))
+}
+
 func TestBookingHandler_CreateBooking(t *testing.T) {
 	t.Parallel()
 
-	t.Run("validation failure returns 400", func(t *testing.T) {
+	t.Run("validation failure returns 400 without calling service", func(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/bookings", `{}`)
 
 		require.NoError(t, h.CreateBooking(c))
@@ -48,7 +53,8 @@ func TestBookingHandler_CreateBooking(t *testing.T) {
 	t.Run("invalid parking id returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(
 			e,
 			http.MethodPost,
@@ -69,16 +75,10 @@ func TestBookingHandler_CreateBooking(t *testing.T) {
 		endTime := startTime.Add(2 * time.Hour)
 		expected := validHandlerBooking(t)
 
-		svc := &mocks.FakeBookingService{
-			CreateBookingFn: func(_ context.Context, gotParkingID, gotUserID uuid.UUID, gotStart, gotEnd time.Time, totalPrice float64) (*aggregate.Booking, error) {
-				assert.Equal(t, parkingID, gotParkingID)
-				assert.Equal(t, userID, gotUserID)
-				assert.Equal(t, startTime, gotStart)
-				assert.Equal(t, endTime, gotEnd)
-				assert.Equal(t, 30.0, totalPrice)
-				return expected, nil
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			CreateBooking(gomock.Any(), parkingID, userID, startTime, endTime, 30.0).
+			Return(expected, nil)
 
 		body := `{"parking_id":"` + parkingID.String() + `","user_id":"` + userID.String() + `","start_time":"` + startTime.Format(time.DateTime) + `","end_time":"` + endTime.Format(time.DateTime) + `","total_price":30}`
 		h := handler.NewBookingHandler(svc, zap.NewNop())
@@ -96,11 +96,10 @@ func TestBookingHandler_CreateBooking(t *testing.T) {
 		startTime := time.Date(2026, 4, 13, 10, 0, 0, 0, time.UTC)
 		endTime := startTime.Add(2 * time.Hour)
 
-		svc := &mocks.FakeBookingService{
-			CreateBookingFn: func(_ context.Context, _, _ uuid.UUID, _, _ time.Time, _ float64) (*aggregate.Booking, error) {
-				return nil, apperrs.NewAppError("invalid booking payload", apperrs.ErrorValidationFailed, nil)
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			CreateBooking(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.NewAppError("invalid booking payload", apperrs.ErrorValidationFailed, nil))
 
 		body := `{"parking_id":"` + parkingID.String() + `","user_id":"` + userID.String() + `","start_time":"` + startTime.Format(time.DateTime) + `","end_time":"` + endTime.Format(time.DateTime) + `","total_price":30}`
 		h := handler.NewBookingHandler(svc, zap.NewNop())
@@ -119,16 +118,10 @@ func TestBookingHandler_CreateBooking(t *testing.T) {
 		endTime := startTime.Add(2 * time.Hour)
 		expected := validHandlerBooking(t)
 
-		svc := &mocks.FakeBookingService{
-			CreateBookingFn: func(_ context.Context, gotParkingID, gotUserID uuid.UUID, gotStart, gotEnd time.Time, totalPrice float64) (*aggregate.Booking, error) {
-				assert.Equal(t, parkingID, gotParkingID)
-				assert.Equal(t, userID, gotUserID)
-				assert.Equal(t, startTime, gotStart)
-				assert.Equal(t, endTime, gotEnd)
-				assert.Equal(t, 30.0, totalPrice)
-				return expected, nil
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			CreateBooking(gomock.Any(), parkingID, userID, startTime, endTime, 30.0).
+			Return(expected, nil)
 
 		body := `{"parking_id":"` + parkingID.String() + `","user_id":"` + userID.String() + `","start_time":"` + startTime.Format(time.RFC3339) + `","end_time":"` + endTime.Format(time.RFC3339) + `","total_price":30}`
 		h := handler.NewBookingHandler(svc, zap.NewNop())
@@ -145,7 +138,8 @@ func TestBookingHandler_GetBookingByID(t *testing.T) {
 	t.Run("invalid UUID returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/bad", "")
 		c.SetParamNames("id")
 		c.SetParamValues("not-a-uuid")
@@ -159,12 +153,8 @@ func TestBookingHandler_GetBookingByID(t *testing.T) {
 		e := newTestEcho(t)
 		booking := validHandlerBooking(t)
 
-		svc := &mocks.FakeBookingService{
-			GetBookingByIDFn: func(_ context.Context, bookingID uuid.UUID) (*aggregate.Booking, error) {
-				assert.Equal(t, booking.ID.UUID(), bookingID)
-				return booking, nil
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().GetBookingByID(gomock.Any(), booking.ID.UUID()).Return(booking, nil)
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/"+booking.ID.String(), "")
@@ -180,11 +170,10 @@ func TestBookingHandler_GetBookingByID(t *testing.T) {
 		e := newTestEcho(t)
 		bookingID := uuid.New()
 
-		svc := &mocks.FakeBookingService{
-			GetBookingByIDFn: func(_ context.Context, _ uuid.UUID) (*aggregate.Booking, error) {
-				return nil, apperrs.ErrBookingNotFound("not found")
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			GetBookingByID(gomock.Any(), bookingID).
+			Return(nil, apperrs.ErrBookingNotFound("not found"))
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/"+bookingID.String(), "")
@@ -202,7 +191,8 @@ func TestBookingHandler_GetBookingsByUserID(t *testing.T) {
 	t.Run("invalid UUID returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/user/bad", `{}`)
 		c.SetParamNames("user_id")
 		c.SetParamValues("bad-id")
@@ -217,14 +207,10 @@ func TestBookingHandler_GetBookingsByUserID(t *testing.T) {
 		userID := uuid.New()
 		bookings := []*aggregate.Booking{validHandlerBooking(t)}
 
-		svc := &mocks.FakeBookingService{
-			GetBookingsByUserIDFn: func(_ context.Context, gotUserID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
-				assert.Equal(t, userID, gotUserID)
-				assert.Equal(t, uint64(10), limit)
-				assert.Equal(t, uint64(5), offset)
-				return bookings, nil
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			GetBookingsByUserID(gomock.Any(), userID, uint64(10), uint64(5)).
+			Return(bookings, nil)
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/user/"+userID.String(), `{"limit":10,"offset":5}`)
@@ -242,7 +228,8 @@ func TestBookingHandler_GetBookingsByParkingID(t *testing.T) {
 	t.Run("invalid UUID returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/parking/bad", `{}`)
 		c.SetParamNames("parking_id")
 		c.SetParamValues("bad-id")
@@ -257,14 +244,10 @@ func TestBookingHandler_GetBookingsByParkingID(t *testing.T) {
 		parkingID := uuid.New()
 		bookings := []*aggregate.Booking{validHandlerBooking(t)}
 
-		svc := &mocks.FakeBookingService{
-			GetBookingsByParkingIDFn: func(_ context.Context, gotParkingID uuid.UUID, limit, offset uint64) ([]*aggregate.Booking, error) {
-				assert.Equal(t, parkingID, gotParkingID)
-				assert.Equal(t, uint64(10), limit)
-				assert.Equal(t, uint64(5), offset)
-				return bookings, nil
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			GetBookingsByParkingID(gomock.Any(), parkingID, uint64(10), uint64(5)).
+			Return(bookings, nil)
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/parking/"+parkingID.String(), `{"limit":10,"offset":5}`)
@@ -280,11 +263,10 @@ func TestBookingHandler_GetBookingsByParkingID(t *testing.T) {
 		e := newTestEcho(t)
 		parkingID := uuid.New()
 
-		svc := &mocks.FakeBookingService{
-			GetBookingsByParkingIDFn: func(_ context.Context, _ uuid.UUID, _, _ uint64) ([]*aggregate.Booking, error) {
-				return nil, apperrs.ErrInternal("db down", nil)
-			},
-		}
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			GetBookingsByParkingID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrInternal("db down", nil))
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/bookings/parking/"+parkingID.String(), `{"limit":10,"offset":5}`)
@@ -301,14 +283,11 @@ func TestBookingHandler_GetAllBookings(t *testing.T) {
 
 	e := newTestEcho(t)
 	bookings := []*aggregate.Booking{validHandlerBooking(t)}
-	svc := &mocks.FakeBookingService{
-		GetAllBookingsFn: func(_ context.Context, filter *appdto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error) {
-			assert.Nil(t, filter)
-			assert.Equal(t, uint64(20), limit)
-			assert.Equal(t, uint64(5), offset)
-			return bookings, nil
-		},
-	}
+
+	svc := newBookingMock(t)
+	svc.EXPECT().
+		GetAllBookings(gomock.Any(), gomock.Nil(), uint64(20), uint64(5)).
+		Return(bookings, nil)
 
 	h := handler.NewBookingHandler(svc, zap.NewNop())
 	c, rec := jsonCtx(e, http.MethodGet, "/admin/bookings", `{"limit":20,"offset":5}`)
@@ -323,7 +302,8 @@ func TestBookingHandler_DeleteBooking(t *testing.T) {
 	t.Run("invalid UUID returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/bookings/bad", "")
 		c.SetParamNames("id")
 		c.SetParamValues("bad-id")
@@ -336,12 +316,9 @@ func TestBookingHandler_DeleteBooking(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		bookingID := uuid.New()
-		svc := &mocks.FakeBookingService{
-			DeleteBookingFn: func(_ context.Context, id uuid.UUID) error {
-				assert.Equal(t, bookingID, id)
-				return nil
-			},
-		}
+
+		svc := newBookingMock(t)
+		svc.EXPECT().DeleteBooking(gomock.Any(), bookingID).Return(nil)
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/bookings/"+bookingID.String(), "")
@@ -356,11 +333,11 @@ func TestBookingHandler_DeleteBooking(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		bookingID := uuid.New()
-		svc := &mocks.FakeBookingService{
-			DeleteBookingFn: func(_ context.Context, _ uuid.UUID) error {
-				return apperrs.ErrBookingNotFound("not found")
-			},
-		}
+
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			DeleteBooking(gomock.Any(), gomock.Any()).
+			Return(apperrs.ErrBookingNotFound("not found"))
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodDelete, "/bookings/"+bookingID.String(), "")
@@ -377,13 +354,11 @@ func TestBookingHandler_CancelBooking(t *testing.T) {
 
 	e := newTestEcho(t)
 	bookingID := uuid.New()
-	svc := &mocks.FakeBookingService{
-		ChangeBookingStatusFn: func(_ context.Context, id uuid.UUID, status string) error {
-			assert.Equal(t, bookingID, id)
-			assert.Equal(t, string(entity.BookingStatusCancelled), status)
-			return nil
-		},
-	}
+
+	svc := newBookingMock(t)
+	svc.EXPECT().
+		ChangeBookingStatus(gomock.Any(), bookingID, string(entity.BookingStatusCancelled)).
+		Return(nil)
 
 	h := handler.NewBookingHandler(svc, zap.NewNop())
 	c, rec := jsonCtx(e, http.MethodPatch, "/bookings/"+bookingID.String()+"/cancel", "")
@@ -400,7 +375,8 @@ func TestBookingHandler_ChangeBookingStatus(t *testing.T) {
 	t.Run("invalid UUID returns 400", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPatch, "/bookings/bad/status", `{"status":"active"}`)
 		c.SetParamNames("id")
 		c.SetParamValues("bad-id")
@@ -413,7 +389,8 @@ func TestBookingHandler_ChangeBookingStatus(t *testing.T) {
 		t.Parallel()
 		e := newValidatingEcho(t)
 		bookingID := uuid.New()
-		h := handler.NewBookingHandler(&mocks.FakeBookingService{}, zap.NewNop())
+		svc := newBookingMock(t)
+		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPatch, "/bookings/"+bookingID.String()+"/status", `{}`)
 		c.SetParamNames("id")
 		c.SetParamValues(bookingID.String())
@@ -426,13 +403,11 @@ func TestBookingHandler_ChangeBookingStatus(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
 		bookingID := uuid.New()
-		svc := &mocks.FakeBookingService{
-			ChangeBookingStatusFn: func(_ context.Context, id uuid.UUID, status string) error {
-				assert.Equal(t, bookingID, id)
-				assert.Equal(t, string(entity.BookingStatusActive), status)
-				return nil
-			},
-		}
+
+		svc := newBookingMock(t)
+		svc.EXPECT().
+			ChangeBookingStatus(gomock.Any(), bookingID, string(entity.BookingStatusActive)).
+			Return(nil)
 
 		h := handler.NewBookingHandler(svc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPatch, "/bookings/"+bookingID.String()+"/status", `{"status":"active"}`)

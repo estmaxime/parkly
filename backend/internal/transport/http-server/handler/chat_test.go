@@ -1,7 +1,6 @@
 package handler_test
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
@@ -29,11 +29,15 @@ func validHandlerConversation(user1ID, user2ID uuid.UUID) *aggregate.Conversatio
 
 func validHandlerMessage(t *testing.T, convID, senderID uuid.UUID, content string) *aggregate.Message {
 	t.Helper()
-
 	msg, err := aggregate.NewMessage(entity.ConversationID(convID), entity.UserID(senderID), content)
 	require.NoError(t, err)
-
 	return msg
+}
+
+func newChatMocks(t *testing.T) (*mocks.MockConversationService, *mocks.MockMessageService) {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	return mocks.NewMockConversationService(ctrl), mocks.NewMockMessageService(ctrl)
 }
 
 func TestChatHandler_GetInbox(t *testing.T) {
@@ -42,7 +46,8 @@ func TestChatHandler_GetInbox(t *testing.T) {
 	t.Run("missing auth returns 401", func(t *testing.T) {
 		t.Parallel()
 		e := newTestEcho(t)
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
+		convSvc, msgSvc := newChatMocks(t)
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/chat/inbox", "")
 
 		require.NoError(t, h.GetInbox(c))
@@ -51,21 +56,16 @@ func TestChatHandler_GetInbox(t *testing.T) {
 
 	t.Run("success returns 200", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		userID := uuid.New()
 		conversations := []*aggregate.Conversation{validHandlerConversation(userID, uuid.New())}
 
-		convSvc := &mocks.FakeConversationService{
-			GetInboxFn: func(_ context.Context, gotUserID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error) {
-				assert.Equal(t, userID, gotUserID)
-				assert.Equal(t, uint64(10), limit)
-				assert.Equal(t, uint64(5), offset)
-				return conversations, nil
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		convSvc.EXPECT().
+			GetInbox(gomock.Any(), userID, uint64(10), uint64(5)).
+			Return(conversations, nil)
 
-		h := handler.NewChatHandler(convSvc, &mocks.FakeMessageService{}, zap.NewNop())
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/chat/inbox?limit=10&offset=5", "")
 		withAuth(c, userID, "normal_user")
 
@@ -79,9 +79,9 @@ func TestChatHandler_GetConversation(t *testing.T) {
 
 	t.Run("invalid conversation id returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
+		convSvc, msgSvc := newChatMocks(t)
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/chat/conversations/bad", "")
 		withAuth(c, uuid.New(), "normal_user")
 		c.SetParamNames("conversation_id")
@@ -93,29 +93,18 @@ func TestChatHandler_GetConversation(t *testing.T) {
 
 	t.Run("success returns 200", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		userID := uuid.New()
 		otherUserID := uuid.New()
 		conv := validHandlerConversation(userID, otherUserID)
-		messages := []*aggregate.Message{validHandlerMessage(t, conv.ID.UUID(), userID, "hello")}
+		convID := conv.ID.UUID()
+		messages := []*aggregate.Message{validHandlerMessage(t, convID, userID, "hello")}
 
-		convSvc := &mocks.FakeConversationService{
-			GetConversationFn: func(_ context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, conv.ID.UUID(), convID)
-				assert.Equal(t, userID, requesterID)
-				return conv, nil
-			},
-		}
-		msgSvc := &mocks.FakeMessageService{
-			GetMessagesFn: func(_ context.Context, convID, requesterID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error) {
-				assert.Equal(t, conv.ID.UUID(), convID)
-				assert.Equal(t, userID, requesterID)
-				assert.Equal(t, uint64(15), limit)
-				assert.Equal(t, uint64(3), offset)
-				return messages, nil
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		convSvc.EXPECT().GetConversation(gomock.Any(), convID, userID).Return(conv, nil)
+		msgSvc.EXPECT().
+			GetMessages(gomock.Any(), convID, userID, uint64(15), uint64(3)).
+			Return(messages, nil)
 
 		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/chat/conversations/"+conv.ID.String()+"?limit=15&offset=3", "")
@@ -129,17 +118,15 @@ func TestChatHandler_GetConversation(t *testing.T) {
 
 	t.Run("service not found error returns 404", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		convID := uuid.New()
 
-		convSvc := &mocks.FakeConversationService{
-			GetConversationFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return nil, apperrs.ErrConversationNotFound("conversation not found")
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		convSvc.EXPECT().
+			GetConversation(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrConversationNotFound("conversation not found"))
 
-		h := handler.NewChatHandler(convSvc, &mocks.FakeMessageService{}, zap.NewNop())
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodGet, "/chat/conversations/"+convID.String(), "")
 		withAuth(c, uuid.New(), "normal_user")
 		c.SetParamNames("conversation_id")
@@ -155,9 +142,9 @@ func TestChatHandler_SendMessage(t *testing.T) {
 
 	t.Run("missing auth returns 401", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
+		convSvc, msgSvc := newChatMocks(t)
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations/"+uuid.New().String()+"/messages", `{"content":"hello"}`)
 		c.SetParamNames("conversation_id")
 		c.SetParamValues(uuid.New().String())
@@ -168,10 +155,10 @@ func TestChatHandler_SendMessage(t *testing.T) {
 
 	t.Run("validation failure returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newValidatingEcho(t)
 		convID := uuid.New()
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
+		convSvc, msgSvc := newChatMocks(t)
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations/"+convID.String()+"/messages", `{}`)
 		withAuth(c, uuid.New(), "normal_user")
 		c.SetParamNames("conversation_id")
@@ -183,22 +170,17 @@ func TestChatHandler_SendMessage(t *testing.T) {
 
 	t.Run("success returns 201", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		convID := uuid.New()
 		senderID := uuid.New()
 		expected := validHandlerMessage(t, convID, senderID, "hello")
 
-		msgSvc := &mocks.FakeMessageService{
-			SendMessageFn: func(_ context.Context, gotConvID, gotSenderID uuid.UUID, content string) (*aggregate.Message, error) {
-				assert.Equal(t, convID, gotConvID)
-				assert.Equal(t, senderID, gotSenderID)
-				assert.Equal(t, "hello", content)
-				return expected, nil
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		msgSvc.EXPECT().
+			SendMessage(gomock.Any(), convID, senderID, "hello").
+			Return(expected, nil)
 
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, msgSvc, zap.NewNop())
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations/"+convID.String()+"/messages", `{"content":"hello"}`)
 		withAuth(c, senderID, "normal_user")
 		c.SetParamNames("conversation_id")
@@ -210,17 +192,15 @@ func TestChatHandler_SendMessage(t *testing.T) {
 
 	t.Run("service forbidden error returns 403", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		convID := uuid.New()
 
-		msgSvc := &mocks.FakeMessageService{
-			SendMessageFn: func(_ context.Context, _, _ uuid.UUID, _ string) (*aggregate.Message, error) {
-				return nil, apperrs.ErrNotParticipant("not allowed")
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		msgSvc.EXPECT().
+			SendMessage(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrNotParticipant("not allowed"))
 
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, msgSvc, zap.NewNop())
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations/"+convID.String()+"/messages", `{"content":"hello"}`)
 		withAuth(c, uuid.New(), "normal_user")
 		c.SetParamNames("conversation_id")
@@ -236,9 +216,9 @@ func TestChatHandler_CreateConversation(t *testing.T) {
 
 	t.Run("validation failure returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newValidatingEcho(t)
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
+		convSvc, msgSvc := newChatMocks(t)
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations", `{}`)
 		withAuth(c, uuid.New(), "normal_user")
 
@@ -248,9 +228,9 @@ func TestChatHandler_CreateConversation(t *testing.T) {
 
 	t.Run("invalid recipient id returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		h := handler.NewChatHandler(&mocks.FakeConversationService{}, &mocks.FakeMessageService{}, zap.NewNop())
+		convSvc, msgSvc := newChatMocks(t)
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations", `{"recipient_id":"bad-id"}`)
 		withAuth(c, uuid.New(), "normal_user")
 
@@ -260,21 +240,17 @@ func TestChatHandler_CreateConversation(t *testing.T) {
 
 	t.Run("success returns 201", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		userID := uuid.New()
 		recipientID := uuid.New()
 		expected := validHandlerConversation(userID, recipientID)
 
-		convSvc := &mocks.FakeConversationService{
-			GetOrCreateFn: func(_ context.Context, senderID, gotRecipientID uuid.UUID) (*aggregate.Conversation, error) {
-				assert.Equal(t, userID, senderID)
-				assert.Equal(t, recipientID, gotRecipientID)
-				return expected, nil
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		convSvc.EXPECT().
+			GetOrCreate(gomock.Any(), userID, recipientID).
+			Return(expected, nil)
 
-		h := handler.NewChatHandler(convSvc, &mocks.FakeMessageService{}, zap.NewNop())
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations", `{"recipient_id":"`+recipientID.String()+`"}`)
 		withAuth(c, userID, "normal_user")
 
@@ -284,17 +260,15 @@ func TestChatHandler_CreateConversation(t *testing.T) {
 
 	t.Run("self conversation error returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		userID := uuid.New()
 
-		convSvc := &mocks.FakeConversationService{
-			GetOrCreateFn: func(_ context.Context, _, _ uuid.UUID) (*aggregate.Conversation, error) {
-				return nil, apperrs.ErrSelfConversation("cannot start a conversation with yourself")
-			},
-		}
+		convSvc, msgSvc := newChatMocks(t)
+		convSvc.EXPECT().
+			GetOrCreate(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrSelfConversation("cannot start a conversation with yourself"))
 
-		h := handler.NewChatHandler(convSvc, &mocks.FakeMessageService{}, zap.NewNop())
+		h := handler.NewChatHandler(convSvc, msgSvc, zap.NewNop())
 		c, rec := jsonCtx(e, http.MethodPost, "/chat/conversations", `{"recipient_id":"`+uuid.New().String()+`"}`)
 		withAuth(c, userID, "normal_user")
 

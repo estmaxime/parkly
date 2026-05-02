@@ -1,7 +1,6 @@
 package handler_test
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 )
 
@@ -34,14 +34,21 @@ func oauthConfig() *oauth.GoogleOAuthConfig {
 	return &oauth.GoogleOAuthConfig{ClientID: "google-client-id"}
 }
 
+func newOAuthMocks(t *testing.T) (*mocks.MockUserService, *mocks.MockGoogleIDTokenValidator) {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	return mocks.NewMockUserService(ctrl), mocks.NewMockGoogleIDTokenValidator(ctrl)
+}
+
 func TestOAuthHandler_GoogleLogin(t *testing.T) {
 	t.Parallel()
 
-	t.Run("validation failure returns 400", func(t *testing.T) {
+	t.Run("validation failure returns 400 without calling validator", func(t *testing.T) {
 		t.Parallel()
-
 		e := newValidatingEcho(t)
-		h := handler.NewOAuthHandlerWithValidator(&mocks.FakeUserService{}, zap.NewNop(), oauthConfig(), &mocks.FakeGoogleIDTokenValidator{})
+		svc, validator := newOAuthMocks(t)
+
+		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{}`)
 
 		require.NoError(t, h.GoogleLogin(c))
@@ -50,9 +57,10 @@ func TestOAuthHandler_GoogleLogin(t *testing.T) {
 
 	t.Run("manual required-field check returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		h := handler.NewOAuthHandlerWithValidator(&mocks.FakeUserService{}, zap.NewNop(), oauthConfig(), &mocks.FakeGoogleIDTokenValidator{})
+		svc, validator := newOAuthMocks(t)
+
+		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{"id_token":"","device_id":""}`)
 
 		require.NoError(t, h.GoogleLogin(c))
@@ -61,17 +69,14 @@ func TestOAuthHandler_GoogleLogin(t *testing.T) {
 
 	t.Run("invalid google token returns 401", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		validator := &mocks.FakeGoogleIDTokenValidator{
-			ValidateFn: func(_ context.Context, idToken, audience string) (*idtoken.Payload, error) {
-				assert.Equal(t, "bad-token", idToken)
-				assert.Equal(t, "google-client-id", audience)
-				return nil, errors.New("invalid token")
-			},
-		}
+		svc, validator := newOAuthMocks(t)
 
-		h := handler.NewOAuthHandlerWithValidator(&mocks.FakeUserService{}, zap.NewNop(), oauthConfig(), validator)
+		validator.EXPECT().
+			Validate(gomock.Any(), "bad-token", "google-client-id").
+			Return(nil, errors.New("invalid token"))
+
+		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{"id_token":"bad-token","device_id":"device-1"}`)
 
 		require.NoError(t, h.GoogleLogin(c))
@@ -80,21 +85,20 @@ func TestOAuthHandler_GoogleLogin(t *testing.T) {
 
 	t.Run("missing required claims returns 401", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		validator := &mocks.FakeGoogleIDTokenValidator{
-			ValidateFn: func(_ context.Context, _, _ string) (*idtoken.Payload, error) {
-				return &idtoken.Payload{
-					Subject: "",
-					Claims: map[string]interface{}{
-						"email":          "",
-						"email_verified": true,
-					},
-				}, nil
-			},
-		}
+		svc, validator := newOAuthMocks(t)
 
-		h := handler.NewOAuthHandlerWithValidator(&mocks.FakeUserService{}, zap.NewNop(), oauthConfig(), validator)
+		validator.EXPECT().
+			Validate(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(&idtoken.Payload{
+				Subject: "",
+				Claims: map[string]interface{}{
+					"email":          "",
+					"email_verified": true,
+				},
+			}, nil)
+
+		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{"id_token":"token","device_id":"device-2"}`)
 
 		require.NoError(t, h.GoogleLogin(c))
@@ -103,49 +107,45 @@ func TestOAuthHandler_GoogleLogin(t *testing.T) {
 
 	t.Run("unverified google email returns 400", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		validator := &mocks.FakeGoogleIDTokenValidator{
-			ValidateFn: func(_ context.Context, _, _ string) (*idtoken.Payload, error) {
-				return &idtoken.Payload{
-					Subject: "google-user-1",
-					Claims: map[string]interface{}{
-						"email":          "john@example.com",
-						"email_verified": false,
-					},
-				}, nil
-			},
-		}
+		svc, validator := newOAuthMocks(t)
 
-		h := handler.NewOAuthHandlerWithValidator(&mocks.FakeUserService{}, zap.NewNop(), oauthConfig(), validator)
+		validator.EXPECT().
+			Validate(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(&idtoken.Payload{
+				Subject: "google-user-1",
+				Claims: map[string]interface{}{
+					"email":          "john@example.com",
+					"email_verified": false,
+				},
+			}, nil)
+
+		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{"id_token":"token","device_id":"device-3"}`)
 
 		require.NoError(t, h.GoogleLogin(c))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
 
-	t.Run("service error is mapped", func(t *testing.T) {
+	t.Run("service error is mapped to 500", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
-		validator := &mocks.FakeGoogleIDTokenValidator{
-			ValidateFn: func(_ context.Context, _, _ string) (*idtoken.Payload, error) {
-				return &idtoken.Payload{
-					Subject: "google-user-2",
-					Claims: map[string]interface{}{
-						"email":          "john@example.com",
-						"email_verified": true,
-						"given_name":     "John",
-						"family_name":    "Doe",
-					},
-				}, nil
-			},
-		}
-		svc := &mocks.FakeUserService{
-			LoginOrCreateOAuthUserFn: func(_ context.Context, _, _, _, _, _, _ string) (*appdto.AuthResult, error) {
-				return nil, apperrs.ErrInternal("oauth failed", nil)
-			},
-		}
+		svc, validator := newOAuthMocks(t)
+
+		validator.EXPECT().
+			Validate(gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(&idtoken.Payload{
+				Subject: "google-user-2",
+				Claims: map[string]interface{}{
+					"email":          "john@example.com",
+					"email_verified": true,
+					"given_name":     "John",
+					"family_name":    "Doe",
+				},
+			}, nil)
+		svc.EXPECT().
+			LoginOrCreateOAuthUser(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+			Return(nil, apperrs.ErrInternal("oauth failed", nil))
 
 		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{"id_token":"token","device_id":"device-4"}`)
@@ -156,35 +156,28 @@ func TestOAuthHandler_GoogleLogin(t *testing.T) {
 
 	t.Run("success returns 200", func(t *testing.T) {
 		t.Parallel()
-
 		e := newTestEcho(t)
 		userID := uuid.New()
-		validator := &mocks.FakeGoogleIDTokenValidator{
-			ValidateFn: func(_ context.Context, idToken, audience string) (*idtoken.Payload, error) {
-				assert.Equal(t, "good-token", idToken)
-				assert.Equal(t, "google-client-id", audience)
-				return &idtoken.Payload{
-					Subject: "google-user-3",
-					Claims: map[string]interface{}{
-						"email":          "john@example.com",
-						"email_verified": true,
-						"given_name":     "John",
-						"family_name":    "Doe",
-					},
-				}, nil
-			},
-		}
-		svc := &mocks.FakeUserService{
-			LoginOrCreateOAuthUserFn: func(_ context.Context, provider, providerUserID, email, firstname, lastname, deviceID string) (*appdto.AuthResult, error) {
-				assert.Equal(t, "google", provider)
-				assert.Equal(t, "google-user-3", providerUserID)
-				assert.Equal(t, "john@example.com", email)
-				assert.Equal(t, "John", firstname)
-				assert.Equal(t, "Doe", lastname)
-				assert.Equal(t, "device-5", deviceID)
-				return oauthAuthResult(userID, "normal_user"), nil
-			},
-		}
+		svc, validator := newOAuthMocks(t)
+
+		validator.EXPECT().
+			Validate(gomock.Any(), "good-token", "google-client-id").
+			Return(&idtoken.Payload{
+				Subject: "google-user-3",
+				Claims: map[string]interface{}{
+					"email":          "john@example.com",
+					"email_verified": true,
+					"given_name":     "John",
+					"family_name":    "Doe",
+				},
+			}, nil)
+		svc.EXPECT().
+			LoginOrCreateOAuthUser(
+				gomock.Any(),
+				"google", "google-user-3", "john@example.com",
+				"John", "Doe", "device-5",
+			).
+			Return(oauthAuthResult(userID, "normal_user"), nil)
 
 		h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
 		c, rec := jsonCtx(e, http.MethodPost, "/oauth/google", `{"id_token":"good-token","device_id":"device-5"}`)

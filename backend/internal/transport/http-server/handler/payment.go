@@ -1,5 +1,7 @@
 package handler
 
+//go:generate go run go.uber.org/mock/mockgen -source=payment.go -destination=mocks/payment.go -package=mocks
+
 import (
 	"context"
 	"io"

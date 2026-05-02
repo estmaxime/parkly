@@ -1,5 +1,7 @@
 package handler
 
+//go:generate go run go.uber.org/mock/mockgen -source=parking.go -destination=mocks/parking.go -package=mocks
+
 import (
 	"context"
 	"net/http"
