@@ -7,6 +7,8 @@ import type { ActiveBooking, BookingRepository, PastBooking, UpcomingBooking } f
 export type {
   ActiveBooking,
   BookingRepository,
+  OwnerBooking,
+  OwnerBookingStatus,
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
@@ -37,6 +39,24 @@ export async function getUpcomingBookings(): Promise<UpcomingBooking[]> {
 export async function getPastBookings(): Promise<PastBooking[]> {
   return withReportedServiceError('bookings/getPastBookings', () =>
     getBookingRepository().getPastBookings(),
+  );
+}
+
+export async function getOwnerBookings() {
+  return withReportedServiceError('bookings/getOwnerBookings', () =>
+    getBookingRepository().getOwnerBookings(),
+  );
+}
+
+export async function confirmOwnerBooking(bookingId: string): Promise<void> {
+  return withReportedServiceError('bookings/confirmBooking', () =>
+    getBookingRepository().confirmBooking(bookingId),
+  );
+}
+
+export async function rejectOwnerBooking(bookingId: string): Promise<void> {
+  return withReportedServiceError('bookings/rejectBooking', () =>
+    getBookingRepository().rejectBooking(bookingId),
   );
 }
 

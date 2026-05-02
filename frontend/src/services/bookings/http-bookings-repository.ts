@@ -2,11 +2,14 @@ import type { ParkingSpotDetail } from '@/services/parking/types';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi, type RawBackendBooking } from '@/store/api/booking-api';
 import { parkingApi } from '@/store/api/parking-api';
+import { profileApi } from '@/store/api/profile-api';
 import type { AppDispatch } from '@/store/store';
 
 import type {
   ActiveBooking,
   BookingRepository,
+  OwnerBooking,
+  OwnerBookingStatus,
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
@@ -40,6 +43,14 @@ function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming'
   }
 
   return 'past';
+}
+
+function classifyOwnerBooking(b: RawBackendBooking, now: Date): OwnerBookingStatus {
+  if (b.status === 'cancelled') return 'canceled';
+  if (b.status === 'completed') return 'completed';
+  if (new Date(b.end_time) < now) return 'completed';
+  if (b.status === 'pending') return 'pending';
+  return 'confirmed';
 }
 
 export class HttpBookingRepository implements BookingRepository {
@@ -130,6 +141,31 @@ export class HttpBookingRepository implements BookingRepository {
       });
   }
 
+  private async fetchParkingBookings(parkingId: string): Promise<RawBackendBooking[]> {
+    try {
+      const result = await this.dispatch(
+        bookingApi.endpoints.getBookingsByParkingId.initiate(parkingId, { subscribe: false }),
+      );
+      return 'data' in result ? (result.data ?? []) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async fetchRenterName(userId: string): Promise<string> {
+    try {
+      const result = await this.dispatch(
+        profileApi.endpoints.getProfile.initiate(userId, { subscribe: false }),
+      );
+      if ('data' in result && result.data) {
+        return `${result.data.firstname} ${result.data.lastname}`.trim();
+      }
+      return 'Unknown';
+    } catch {
+      return 'Unknown';
+    }
+  }
+
   async getPastBookings(): Promise<PastBooking[]> {
     const now = new Date();
     const bookings = await this.fetchAllUserBookings();
@@ -154,5 +190,72 @@ export class HttpBookingRepository implements BookingRepository {
           thumbnailUrl: parking?.photoUrls[0] ?? null,
         };
       });
+  }
+
+  async getOwnerBookings(): Promise<OwnerBooking[]> {
+    const ownerId = loadCurrentUserId();
+    if (!ownerId) return [];
+
+    const spotsResult = await this.dispatch(
+      parkingApi.endpoints.listOwnerParkingSpots.initiate(ownerId),
+    );
+    const spots = 'data' in spotsResult ? (spotsResult.data ?? []) : [];
+    if (spots.length === 0) return [];
+
+    const [allBookingsByParking, parkingMap] = await Promise.all([
+      Promise.all(
+        spots.map((s) =>
+          this.fetchParkingBookings(s.id).then((b) => ({ parkingId: s.id, bookings: b })),
+        ),
+      ),
+      this.fetchParkingMap(spots.map((s) => s.id)),
+    ]);
+
+    const allRaw = allBookingsByParking.flatMap(({ parkingId, bookings }) =>
+      bookings.map((b) => ({ ...b, _parkingId: parkingId })),
+    );
+    if (allRaw.length === 0) return [];
+
+    const uniqueUserIds = [...new Set(allRaw.map((b) => b.user_id))];
+    const renterNames: Record<string, string> = {};
+    await Promise.all(
+      uniqueUserIds.map(async (userId) => {
+        renterNames[userId] = await this.fetchRenterName(userId);
+      }),
+    );
+
+    const now = new Date();
+    return allRaw.map((b) => {
+      const parking = parkingMap[b._parkingId];
+      return {
+        id: b.id,
+        parkingId: b._parkingId,
+        parkingTitle: parking?.title ?? 'Parking spot',
+        thumbnailUrl: parking?.photoUrls[0] ?? null,
+        renterName: renterNames[b.user_id] ?? 'Unknown',
+        startTime: b.start_time,
+        endTime: b.end_time,
+        price: b.total_price,
+        status: classifyOwnerBooking(b, now),
+      };
+    });
+  }
+
+  async confirmBooking(bookingId: string): Promise<void> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'active' }),
+    );
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to confirm booking'));
+    }
+  }
+
+  async rejectBooking(bookingId: string): Promise<void> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'cancelled' }),
+    );
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to reject booking'));
+    }
   }
 }

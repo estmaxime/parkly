@@ -5,21 +5,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookingsActiveHeroCard } from '@/components/bookings/bookings-active-hero-card';
 import { BookingsEmptyState } from '@/components/bookings/bookings-empty-state';
+import { BookingsOwnerItem } from '@/components/bookings/bookings-owner-item';
 import { BookingsPastItem } from '@/components/bookings/bookings-past-item';
 import { BookingsUpcomingItem } from '@/components/bookings/bookings-upcoming-item';
+import { useOwnerMode } from '@/hooks/use-owner-mode';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
   type ActiveBooking,
+  confirmOwnerBooking,
   getActiveBooking,
+  getOwnerBookings,
   getPastBookings,
   getUpcomingBookings,
+  type OwnerBooking,
   type PastBooking,
   type PastBookingStatus,
+  rejectOwnerBooking,
   type UpcomingBooking,
 } from '@/services/bookings';
 import { normalizeError } from '@/utils/error';
 
 type Tab = 'upcoming' | 'past';
+type OwnerTab = 'requests' | 'upcoming' | 'past';
 type PastFilter = 'all' | PastBookingStatus;
 
 const PAST_FILTERS: { label: string; value: PastFilter }[] = [
@@ -30,13 +37,19 @@ const PAST_FILTERS: { label: string; value: PastFilter }[] = [
 
 export default function BookingsScreen() {
   const { theme } = useParklyTheme();
+  const { isOwnerMode } = useOwnerMode();
 
+  // Driver state
   const [activeTab, setActiveTab] = useState<Tab>('upcoming');
   const [pastFilter, setPastFilter] = useState<PastFilter>('all');
-
   const [activeBooking, setActiveBooking] = useState<ActiveBooking | null>(null);
   const [upcomingBookings, setUpcomingBookings] = useState<UpcomingBooking[]>([]);
   const [pastBookings, setPastBookings] = useState<PastBooking[]>([]);
+
+  // Owner state
+  const [ownerTab, setOwnerTab] = useState<OwnerTab>('requests');
+  const [ownerBookings, setOwnerBookings] = useState<OwnerBooking[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,24 +57,57 @@ export default function BookingsScreen() {
     setIsLoading(true);
     setError(null);
     try {
-      const [active, upcoming, past] = await Promise.all([
-        getActiveBooking(),
-        getUpcomingBookings(),
-        getPastBookings(),
-      ]);
-      setActiveBooking(active);
-      setUpcomingBookings(upcoming);
-      setPastBookings(past);
+      if (isOwnerMode) {
+        const all = await getOwnerBookings();
+        setOwnerBookings(all);
+      } else {
+        const [active, upcoming, past] = await Promise.all([
+          getActiveBooking(),
+          getUpcomingBookings(),
+          getPastBookings(),
+        ]);
+        setActiveBooking(active);
+        setUpcomingBookings(upcoming);
+        setPastBookings(past);
+      }
     } catch (err) {
       setError(normalizeError(err).message);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isOwnerMode]);
 
   useEffect(() => {
     void loadBookings();
   }, [loadBookings]);
+
+  const handleConfirmBooking = useCallback(async (bookingId: string) => {
+    try {
+      await confirmOwnerBooking(bookingId);
+      setOwnerBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' as const } : b)),
+      );
+    } catch {
+      // silently ignore — the card stays in its current state
+    }
+  }, []);
+
+  const handleRejectBooking = useCallback(async (bookingId: string) => {
+    try {
+      await rejectOwnerBooking(bookingId);
+      setOwnerBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'canceled' as const } : b)),
+      );
+    } catch {
+      // silently ignore
+    }
+  }, []);
+
+  const ownerRequests = ownerBookings.filter((b) => b.status === 'pending');
+  const ownerUpcoming = ownerBookings.filter((b) => b.status === 'confirmed');
+  const ownerPast = ownerBookings.filter(
+    (b) => b.status === 'completed' || b.status === 'canceled',
+  );
 
   const filteredPast =
     pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);
@@ -119,6 +165,175 @@ export default function BookingsScreen() {
     </View>
   );
 
+  // ── Shared loading / error state ────────────────────────────────────────────
+  const sharedLoadingView = (
+    <View testID="bookings-loading" className="flex-1 items-center justify-center">
+      <ActivityIndicator size="large" color={theme.accent} />
+      <Text className="mt-4 text-center" style={{ color: theme.textSecondary }}>
+        Loading bookings...
+      </Text>
+    </View>
+  );
+
+  const sharedErrorView = (
+    <View className="flex-1 items-center justify-center px-6">
+      <Text className="text-center font-bold" style={{ color: theme.textPrimary, fontSize: 17 }}>
+        Unable to load bookings
+      </Text>
+      <Text className="mt-2 text-center" style={{ color: theme.textSecondary, fontSize: 14 }}>
+        {error}
+      </Text>
+      <Pressable
+        testID="bookings-retry-button"
+        accessibilityRole="button"
+        className="mt-5 items-center justify-center rounded-[8px] border"
+        style={({ pressed }) => ({
+          borderColor: theme.accent,
+          opacity: pressed ? 0.72 : 1,
+          paddingHorizontal: 20,
+          paddingVertical: 9,
+        })}
+        onPress={() => void loadBookings()}
+      >
+        <Text className="font-bold" style={{ color: theme.accent, fontSize: 14 }}>
+          Try Again
+        </Text>
+      </Pressable>
+    </View>
+  );
+
+  // ── Owner mode ───────────────────────────────────────────────────────────────
+  if (isOwnerMode) {
+    const ownerTabList: { key: OwnerTab; label: string }[] = [
+      {
+        key: 'requests',
+        label: ownerRequests.length > 0 ? `Requests (${ownerRequests.length})` : 'Requests',
+      },
+      { key: 'upcoming', label: 'Upcoming' },
+      { key: 'past', label: 'Past' },
+    ];
+
+    const ownerDisplayed =
+      ownerTab === 'requests' ? ownerRequests : ownerTab === 'upcoming' ? ownerUpcoming : ownerPast;
+
+    return (
+      <SafeAreaView
+        testID="bookings-screen"
+        className="flex-1"
+        style={{ backgroundColor: theme.background }}
+        edges={['top']}
+      >
+        <StatusBar style={theme.statusBarStyle} />
+
+        {/* Owner header */}
+        <View
+          style={{
+            backgroundColor: theme.background,
+            borderBottomColor: theme.surfaceBorder,
+            borderBottomWidth: 1,
+            gap: 16,
+            paddingBottom: 17,
+            paddingHorizontal: 20,
+            paddingTop: 16,
+          }}
+        >
+          <Text
+            className="font-bold"
+            style={{
+              color: theme.textPrimary,
+              fontSize: 24,
+              fontWeight: '700',
+              letterSpacing: -0.6,
+              lineHeight: 32,
+            }}
+          >
+            Bookings
+          </Text>
+
+          {/* 3-tab segmented control */}
+          <View
+            className="flex-row rounded-[12px]"
+            style={{ backgroundColor: theme.surface, padding: 4 }}
+          >
+            {ownerTabList.map(({ key, label }) => {
+              const isActive = ownerTab === key;
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isActive }}
+                  className="flex-1"
+                  style={({ pressed }) => ({ opacity: pressed && !isActive ? 0.7 : 1 })}
+                  onPress={() => setOwnerTab(key)}
+                >
+                  <View
+                    className="items-center justify-center rounded-[8px] py-2"
+                    style={{
+                      backgroundColor: isActive ? theme.accent : 'transparent',
+                      elevation: isActive ? 2 : 0,
+                      shadowColor: theme.accent,
+                      shadowOffset: { width: 0, height: 1 },
+                      shadowOpacity: isActive ? 0.16 : 0,
+                      shadowRadius: 2,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: isActive ? theme.accentText : theme.textSecondary,
+                        fontSize: 14,
+                        fontWeight: '600',
+                        lineHeight: 20,
+                      }}
+                    >
+                      {label}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {isLoading ? (
+          sharedLoadingView
+        ) : error ? (
+          sharedErrorView
+        ) : ownerDisplayed.length === 0 ? (
+          <View className="flex-1 items-center justify-center">
+            <Text style={{ color: theme.textSecondary, fontSize: 14 }}>
+              {ownerTab === 'requests'
+                ? 'No pending requests.'
+                : ownerTab === 'upcoming'
+                  ? 'No upcoming bookings.'
+                  : 'No past bookings.'}
+            </Text>
+          </View>
+        ) : (
+          <ScrollView
+            testID="bookings-owner-list"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              gap: 24,
+              paddingBottom: 40,
+              paddingHorizontal: 20,
+              paddingTop: 20,
+            }}
+          >
+            {ownerDisplayed.map((booking) => (
+              <BookingsOwnerItem
+                key={booking.id}
+                booking={booking}
+                onConfirm={handleConfirmBooking}
+                onReject={handleRejectBooking}
+              />
+            ))}
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    );
+  }
+
+  // ── Driver mode ──────────────────────────────────────────────────────────────
   return (
     <SafeAreaView
       testID="bookings-screen"
@@ -158,40 +373,9 @@ export default function BookingsScreen() {
       </View>
 
       {isLoading ? (
-        <View testID="bookings-loading" className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={theme.accent} />
-          <Text className="mt-4 text-center" style={{ color: theme.textSecondary }}>
-            Loading bookings...
-          </Text>
-        </View>
+        sharedLoadingView
       ) : error ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text
-            className="text-center font-bold"
-            style={{ color: theme.textPrimary, fontSize: 17 }}
-          >
-            Unable to load bookings
-          </Text>
-          <Text className="mt-2 text-center" style={{ color: theme.textSecondary, fontSize: 14 }}>
-            {error}
-          </Text>
-          <Pressable
-            testID="bookings-retry-button"
-            accessibilityRole="button"
-            className="mt-5 items-center justify-center rounded-[8px] border"
-            style={({ pressed }) => ({
-              borderColor: theme.accent,
-              opacity: pressed ? 0.72 : 1,
-              paddingHorizontal: 20,
-              paddingVertical: 9,
-            })}
-            onPress={() => void loadBookings()}
-          >
-            <Text className="font-bold" style={{ color: theme.accent, fontSize: 14 }}>
-              Try Again
-            </Text>
-          </Pressable>
-        </View>
+        sharedErrorView
       ) : activeTab === 'upcoming' ? (
         hasUpcomingContent ? (
           <ScrollView
@@ -204,7 +388,6 @@ export default function BookingsScreen() {
               paddingTop: 24,
             }}
           >
-            {/* Active now section */}
             {activeBooking && (
               <View style={{ gap: 12 }}>
                 <View className="flex-row items-center justify-between px-1">
@@ -219,7 +402,6 @@ export default function BookingsScreen() {
                   >
                     Active Now
                   </Text>
-                  {/* Pulsing dot indicator */}
                   <View style={{ height: 8, width: 8 }}>
                     <View
                       className="absolute rounded-full opacity-75"
@@ -241,7 +423,6 @@ export default function BookingsScreen() {
               </View>
             )}
 
-            {/* Upcoming list section */}
             {upcomingBookings.length > 0 && (
               <View style={{ gap: 12 }}>
                 <Text
