@@ -269,3 +269,193 @@ func TestReviewHandler_DeleteReview(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 }
+
+// ---------------------------------------------------------------------------
+// Additional coverage tests
+// ---------------------------------------------------------------------------
+
+func TestReviewHandler_CreateReview_ServiceError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("service error returns 500", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		parkingID := uuid.New()
+
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			CreateReview(gomock.Any(), gomock.Any()).
+			Return(uuid.Nil, apperrs.ErrInternal("db", nil))
+
+		h := handler.NewReviewHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodPost, "/reviews", `{"parking_id":"`+parkingID.String()+`","rating":5}`)
+		withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+
+		require.NoError(t, h.CreateReview(c))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	})
+}
+
+func TestReviewHandler_GetReviewByID_ServiceError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("service error returns 500", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		reviewID := uuid.New()
+
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			GetReviewByID(gomock.Any(), reviewID).
+			Return(nil, apperrs.ErrInternal("db", nil))
+
+		h := handler.NewReviewHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodGet, "/reviews/"+reviewID.String(), "")
+		c.SetParamNames("id")
+		c.SetParamValues(reviewID.String())
+
+		require.NoError(t, h.GetReviewByID(c))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	})
+}
+
+func TestReviewHandler_GetReviewsByParkingID_ServiceError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("service error returns 500", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		parkingID := uuid.New()
+
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			GetReviewsByParkingID(gomock.Any(), parkingID).
+			Return(nil, apperrs.ErrInternal("db", nil))
+
+		h := handler.NewReviewHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodGet, "/reviews/parking/"+parkingID.String(), "")
+		c.SetParamNames("parking_id")
+		c.SetParamValues(parkingID.String())
+
+		require.NoError(t, h.GetReviewsByParkingID(c))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	})
+}
+
+func TestReviewHandler_DeleteReview_ServiceError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("service error returns 500", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		reviewID := uuid.New()
+
+		svc := newReviewMock(t)
+		svc.EXPECT().
+			DeleteReview(gomock.Any(), reviewID).
+			Return(apperrs.ErrInternal("db", nil))
+
+		h := handler.NewReviewHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodDelete, "/reviews/"+reviewID.String(), "")
+		c.SetParamNames("id")
+		c.SetParamValues(reviewID.String())
+
+		require.NoError(t, h.DeleteReview(c))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	})
+}
+
+
+// ---------------------------------------------------------------------------
+// Review – uuid.Parse error via noopValidator
+// ---------------------------------------------------------------------------
+
+func TestReviewHandler_CreateReview_InvalidParkingID_NoopValidator(t *testing.T) {
+	t.Parallel()
+	e := echoWithNoopValidator()
+	svc := newReviewMock(t)
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/reviews", `{"parking_id":"bad","rating":5}`)
+	withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+	require.NoError(t, h.CreateReview(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestReviewHandler_CreateReview_EmptyMessageAppError(t *testing.T) {
+	t.Parallel()
+	e := newTestEcho(t)
+	parkingID := uuid.New()
+
+	svc := newReviewMock(t)
+	// Return an AppError with empty Message → mapError returns "request failed"
+	svc.EXPECT().
+		CreateReview(gomock.Any(), gomock.Any()).
+		Return(uuid.Nil, &apperrs.AppError{Message: "", Err: apperrs.ErrorUserNotFound})
+
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	c, rec := jsonCtx(e, http.MethodPost, "/reviews", `{"parking_id":"`+parkingID.String()+`","rating":5}`)
+	withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+
+	require.NoError(t, h.CreateReview(c))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Contains(t, rec.Body.String(), "request failed")
+}
+
+// ---------------------------------------------------------------------------
+// REVIEW – bind error paths
+// ---------------------------------------------------------------------------
+
+func TestReviewHandler_GetReviewByID_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc := newReviewMock(t)
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodGet, "/reviews/"+uuid.New().String(), "")
+	require.NoError(t, h.GetReviewByID(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestReviewHandler_GetReviewsByParkingID_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc := newReviewMock(t)
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodGet, "/reviews/parking/"+uuid.New().String(), "")
+	require.NoError(t, h.GetReviewsByParkingID(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestReviewHandler_DeleteReview_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc := newReviewMock(t)
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodDelete, "/reviews/"+uuid.New().String(), "")
+	require.NoError(t, h.DeleteReview(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestReviewHandler_CreateReview_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc := newReviewMock(t)
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/reviews", `{broken`)
+	withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+	require.NoError(t, h.CreateReview(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// review.go:81-83 NewReview error (rating 0 is invalid) via noopValidator
+func TestReviewHandler_CreateReview_InvalidReviewData(t *testing.T) {
+	t.Parallel()
+	e := echoWithNoopValidator()
+	svc := newReviewMock(t)
+	h := handler.NewReviewHandler(svc, zap.NewNop())
+	parkingID := uuid.New()
+	// rating 0 causes aggregate.NewReview to fail
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/reviews", `{"parking_id":"`+parkingID.String()+`","rating":0}`)
+	withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+	require.NoError(t, h.CreateReview(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}

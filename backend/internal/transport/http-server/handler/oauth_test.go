@@ -187,3 +187,45 @@ func TestOAuthHandler_GoogleLogin(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), userID.String())
 	})
 }
+
+func TestNewOAuthHandler(t *testing.T) {
+	t.Parallel()
+
+	t.Run("creates handler successfully", func(t *testing.T) {
+		t.Parallel()
+		ctrl := gomock.NewController(t)
+		svc := mocks.NewMockUserService(ctrl)
+		h := handler.NewOAuthHandler(svc, zap.NewNop(), oauthConfig())
+		assert.NotNil(t, h)
+	})
+}
+
+
+// ---------------------------------------------------------------------------
+// OAUTH – empty id_token / device_id manual check (oauth.go:77-79)
+// noopValidator lets Validate pass; empty field hits the manual guard.
+// ---------------------------------------------------------------------------
+
+func TestOAuthHandler_GoogleLogin_EmptyIDToken(t *testing.T) {
+	t.Parallel()
+	e := echoWithNoopValidator()
+	svc, validator := newOAuthMocks(t)
+	h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/oauth/google", `{"id_token":"","device_id":"device-1"}`)
+	require.NoError(t, h.GoogleLogin(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// ---------------------------------------------------------------------------
+// OAUTH – bind error path
+// ---------------------------------------------------------------------------
+
+func TestOAuthHandler_GoogleLogin_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc, validator := newOAuthMocks(t)
+	h := handler.NewOAuthHandlerWithValidator(svc, zap.NewNop(), oauthConfig(), validator)
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/oauth/google", `{broken`)
+	require.NoError(t, h.GoogleLogin(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}

@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler/mocks"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -208,3 +210,115 @@ func TestPaymentHandler_HandleWebhook(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 	})
 }
+
+// ---------------------------------------------------------------------------
+// Additional coverage tests
+// ---------------------------------------------------------------------------
+
+func TestPaymentHandler_CreatePayment_ServiceError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("service error returns 500", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		userID := uuid.New()
+		parkingID := uuid.New()
+
+		svc := newPaymentMock(t)
+		svc.EXPECT().
+			CreatePayment(gomock.Any(), userID, gomock.Any(), int64(1500), "eur").
+			Return(nil, apperrs.ErrInternal("db", nil))
+
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodPost, "/payments", `{"amount_cents":1500,"currency":"eur","parking_id":"`+parkingID.String()+`"}`)
+		withAuth(c, userID, string(entity.UserRoleRegular))
+
+		require.NoError(t, h.CreatePayment(c))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	})
+}
+
+func TestPaymentHandler_GetPayment_ServiceError(t *testing.T) {
+	t.Parallel()
+
+	t.Run("service error returns 500", func(t *testing.T) {
+		t.Parallel()
+		e := newTestEcho(t)
+		paymentID := uuid.New()
+
+		svc := newPaymentMock(t)
+		svc.EXPECT().
+			GetPayment(gomock.Any(), paymentID).
+			Return(nil, apperrs.ErrInternal("db", nil))
+
+		h := handler.NewPaymentHandler(svc, zap.NewNop())
+		c, rec := jsonCtx(e, http.MethodGet, "/payments/"+paymentID.String(), "")
+		c.SetParamNames("id")
+		c.SetParamValues(paymentID.String())
+
+		require.NoError(t, h.GetPayment(c))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	})
+}
+
+
+
+
+// ---------------------------------------------------------------------------
+// PAYMENT – bind error paths
+// ---------------------------------------------------------------------------
+
+func TestPaymentHandler_GetPayment_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc := newPaymentMock(t)
+	h := handler.NewPaymentHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodGet, "/payments/"+uuid.New().String(), "")
+	require.NoError(t, h.GetPayment(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestPaymentHandler_CreatePayment_BindError(t *testing.T) {
+	t.Parallel()
+	e := echoWithFailingBinder()
+	svc := newPaymentMock(t)
+	h := handler.NewPaymentHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/payments", `{broken`)
+	withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+	require.NoError(t, h.CreatePayment(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// payment.go HandleWebhook – io.ReadAll error path
+func TestPaymentHandler_HandleWebhook_ReadBodyError(t *testing.T) {
+	t.Parallel()
+	e := echoNoValidator()
+	svc := newPaymentMock(t)
+	h := handler.NewPaymentHandler(svc, zap.NewNop())
+
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/stripe", &errorReader{})
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	rec := httptest.NewRecorder()
+	c := e.NewContext(req, rec)
+	c.Request().Header.Set("Stripe-Signature", "sig_123")
+
+	require.NoError(t, h.HandleWebhook(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// ---------------------------------------------------------------------------
+// Payment – CreatePayment uuid.Parse path via noopValidator
+// ---------------------------------------------------------------------------
+
+func TestPaymentHandler_CreatePayment_InvalidParkingID_NoopValidator(t *testing.T) {
+	t.Parallel()
+	e := echoWithNoopValidator()
+	svc := newPaymentMock(t)
+	h := handler.NewPaymentHandler(svc, zap.NewNop())
+	c, rec := jsonCtxWithEcho(e, http.MethodPost, "/payments", `{"amount_cents":1500,"currency":"eur","parking_id":"bad"}`)
+	withAuth(c, uuid.New(), string(entity.UserRoleRegular))
+	require.NoError(t, h.CreatePayment(c))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+
