@@ -13,7 +13,9 @@ export class HttpProfileRepository implements ProfileRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
   async getProfile(userId: string): Promise<ProfileUser> {
-    const result = await this.dispatch(profileApi.endpoints.getProfile.initiate(userId));
+    const result = await this.dispatch(
+      profileApi.endpoints.getProfile.initiate(userId, { subscribe: false }),
+    );
 
     return unwrapApiData(result, 'Profile fetch failed');
   }
