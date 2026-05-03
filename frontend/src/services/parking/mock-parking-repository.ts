@@ -9,6 +9,8 @@ import {
 import type {
   CreateParkingListingInput,
   CreateParkingListingResult,
+  CreateReviewInput,
+  CreateReviewResult,
   ExploreParkingItem,
   ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
@@ -144,6 +146,12 @@ export class MockParkingRepository implements ParkingRepository {
     await delay(MOCK_DELAY_MS);
 
     return MOCK_PARKING_REVIEWS.filter((review) => review.parkingId === parkingId);
+  }
+
+  async createReview(_input: CreateReviewInput): Promise<CreateReviewResult> {
+    await delay(MOCK_DELAY_MS);
+
+    return { reviewId: `mock-review-${Date.now()}` };
   }
 
   async getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails> {

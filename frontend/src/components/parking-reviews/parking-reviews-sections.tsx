@@ -20,7 +20,17 @@ import { formatReviewCount, getAvatarColor, getInitials } from '@/utils/parking-
 
 import type { ParkingReviewSummary, RatingDistributionItem, SortMode } from './types';
 
-export function ReviewsTopBar({ onBack, topInset }: { onBack: () => void; topInset: number }) {
+export function ReviewsTopBar({
+  onBack,
+  onLeaveReview,
+  hasOwnReview,
+  topInset,
+}: {
+  onBack: () => void;
+  onLeaveReview?: () => void;
+  hasOwnReview?: boolean;
+  topInset: number;
+}) {
   return (
     <View
       className="border-b px-4"
@@ -40,6 +50,32 @@ export function ReviewsTopBar({ onBack, topInset }: { onBack: () => void; topIns
           <Feather name="arrow-left" size={22} color="#ffffff" />
         </Pressable>
         <Text className="text-[18px] font-bold text-white">Reviews</Text>
+        {onLeaveReview && (
+          <Pressable
+            testID="parking-reviews-leave-review-button"
+            accessibilityRole="button"
+            className="absolute right-0 flex-row items-center rounded-full px-3 py-1.5"
+            style={({ pressed }) => ({
+              backgroundColor: hasOwnReview ? 'transparent' : ParklyTheme.accent,
+              borderWidth: hasOwnReview ? 1 : 0,
+              borderColor: ParklyTheme.textSecondary,
+              opacity: pressed ? 0.72 : 1,
+            })}
+            onPress={onLeaveReview}
+          >
+            <Feather
+              name={hasOwnReview ? 'edit-2' : 'edit-2'}
+              size={13}
+              color={hasOwnReview ? ParklyTheme.textSecondary : ParklyTheme.accentText}
+            />
+            <Text
+              className="ml-1.5 text-[13px] font-semibold"
+              style={{ color: hasOwnReview ? ParklyTheme.textSecondary : ParklyTheme.accentText }}
+            >
+              {hasOwnReview ? 'Edit review' : 'Leave review'}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );

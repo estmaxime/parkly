@@ -16,7 +16,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatConnectionWarning } from '@/components/chat/chat-connection-warning';
-import { ParklyTheme } from '@/constants/theme';
 import { MOCK_USER } from '@/services/auth/constants';
 import { type ChatMessage, type ChatThread, getChatRepository } from '@/services/chat';
 import { useAppSelector } from '@/store/hooks';

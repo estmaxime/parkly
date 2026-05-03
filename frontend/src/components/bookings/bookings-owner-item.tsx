@@ -2,19 +2,8 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, Text, View } from 'react-native';
 
-import {
-  CARD_BACKGROUND,
-  CARD_BORDER,
-  DARK_BUTTON_BACKGROUND,
-  OWNER_PENDING_BADGE_BG,
-  OWNER_PENDING_BADGE_BORDER,
-  OWNER_PENDING_BADGE_TEXT,
-  OWNER_REJECT_BG,
-  OWNER_REJECT_TEXT,
-  PRIMARY_ACTION,
-} from '@/constants/bookings';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
-import { OwnerBooking } from '@/services/bookings/types';
+import type { OwnerBooking } from '@/services/bookings/types';
 import { formatOwnerBookingDateTime } from '@/utils/bookings';
 
 type Props = {
@@ -50,8 +39,8 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
   return (
     <View
       style={{
-        backgroundColor: CARD_BACKGROUND,
-        borderColor: CARD_BORDER,
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
         borderRadius: 16,
         borderWidth: 1,
         elevation: 2,

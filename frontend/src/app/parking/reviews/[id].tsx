@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo } from 'react';
 import type { ListRenderItemInfo } from 'react-native';
@@ -18,6 +18,7 @@ import { REVIEWS_BACKGROUND } from '@/constants/parking-reviews';
 import { useDevice } from '@/hooks/use-device';
 import { useParkingReviews } from '@/hooks/use-parking-reviews';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { useAppSelector } from '@/store/hooks';
 import { readDetailRouteStringParam } from '@/utils/parking-detail';
 import { buildFallbackSummary, buildSummary } from '@/utils/parking-reviews';
 
@@ -29,6 +30,7 @@ export default function ParkingReviewsRoute() {
   const parkingId = readDetailRouteStringParam(params.id);
   const fallbackTitle = readDetailRouteStringParam(params.title);
   const { detail, isLoading: isDetailLoading } = useParkingSpotDetail(parkingId);
+  const currentUserId = useAppSelector((state) => state.auth.user?.id ?? null);
   const {
     listData,
     visibleReviews,
@@ -43,7 +45,8 @@ export default function ParkingReviewsRoute() {
     errorMessage: reviewsErrorMessage,
     loadMore,
     retry: retryReviews,
-  } = useParkingReviews(parkingId);
+    ownReview,
+  } = useParkingReviews(parkingId, currentUserId);
 
   const fallbackSummary = useMemo(
     () => (parkingId ? buildFallbackSummary(parkingId, fallbackTitle) : null),
@@ -55,6 +58,18 @@ export default function ParkingReviewsRoute() {
   );
   const averageRating = reviewsAverageRating ?? summary?.ratingAvg ?? 0;
   const reviewCount = Math.max(summary?.ratingCount ?? 0, loadedReviewCount);
+
+  const handleLeaveReview = useCallback(() => {
+    if (!parkingId) return;
+    router.push({
+      pathname: '/parking/reviews/leave/[id]',
+      params: {
+        id: parkingId,
+        title: summary?.title ?? '',
+        photoUrl: summary?.photoUrl ?? '',
+      },
+    } as unknown as Href);
+  }, [parkingId, router, summary]);
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<ReviewsListItem>) => {
@@ -94,7 +109,12 @@ export default function ParkingReviewsRoute() {
     >
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style="light" />
-      <ReviewsTopBar topInset={insets.top} onBack={() => router.back()} />
+      <ReviewsTopBar
+        topInset={insets.top}
+        onBack={() => router.back()}
+        onLeaveReview={handleLeaveReview}
+        hasOwnReview={ownReview != null}
+      />
 
       <FlatList
         testID="parking-reviews-list"

@@ -14,14 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DIVIDER, FALLBACK_THUMBNAIL, MUTED_TEXT } from '@/constants/booking-details';
-import {
-  CARD_BACKGROUND,
-  CARD_BORDER,
-  DARK_BUTTON_BACKGROUND,
-  PRIMARY_ACTION,
-  PRIMARY_ACTION_TEXT,
-} from '@/constants/bookings';
+import { FALLBACK_THUMBNAIL } from '@/constants/booking-details';
 import { useBookingDetails } from '@/hooks/use-booking-details';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { type BookingDetails } from '@/services/bookings';
@@ -150,7 +143,7 @@ export default function BookingDetailsScreen() {
     if (isLoading) {
       return (
         <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={PRIMARY_ACTION} />
+          <ActivityIndicator size="large" color={theme.accent} />
           <Text style={styles.centerStateText}>Loading booking...</Text>
         </View>
       );
@@ -223,7 +216,7 @@ export default function BookingDetailsScreen() {
               {detail.addressFull || detail.addressShort || 'Parking address'}
             </Text>
             <View style={styles.distanceRow}>
-              <Feather name="navigation" size={13} color={PRIMARY_ACTION} />
+              <Feather name="navigation" size={13} color={theme.accent} />
               <Text numberOfLines={1} style={styles.distanceText}>
                 {formatDistanceLabel(detail.distanceMeters)}
               </Text>
@@ -244,7 +237,7 @@ export default function BookingDetailsScreen() {
               onPress={handleNavigate}
             >
               <View style={styles.navigateButton}>
-                <Feather name="navigation" size={20} color={PRIMARY_ACTION_TEXT} />
+                <Feather name="navigation" size={20} color={theme.accentText} />
                 <Text style={styles.navigateButtonText}>Navigate</Text>
               </View>
             </Pressable>
@@ -265,9 +258,9 @@ export default function BookingDetailsScreen() {
             >
               <View style={styles.chatButton}>
                 {isChatLoading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={theme.textPrimary} />
                 ) : (
-                  <Feather name="message-square" size={19} color="#ffffff" />
+                  <Feather name="message-square" size={19} color={theme.textPrimary} />
                 )}
                 <Text style={styles.chatButtonText}>Chat Owner</Text>
               </View>
@@ -283,14 +276,14 @@ export default function BookingDetailsScreen() {
               <Text style={styles.fieldLabel}>Gate Code</Text>
               <View style={styles.gateCodeBox}>
                 <Text style={styles.gateCodeText}>{accessCopy?.code}</Text>
-                <Feather name="copy" size={20} color={MUTED_TEXT} />
+                <Feather name="copy" size={20} color={theme.textSecondary} />
               </View>
             </View>
 
             <View style={styles.divider} />
 
             <View style={styles.instructionRow}>
-              <Feather name="info" size={22} color={PRIMARY_ACTION} />
+              <Feather name="info" size={22} color={theme.accent} />
               <View style={styles.instructionCopy}>
                 <Text style={styles.instructionTitle}>{accessCopy?.title}</Text>
                 <Text numberOfLines={3} style={styles.instructionDescription}>
@@ -320,7 +313,7 @@ export default function BookingDetailsScreen() {
               <View
                 style={[
                   styles.presenceDot,
-                  { backgroundColor: detail.hostIsOnline ? PRIMARY_ACTION : MUTED_TEXT },
+                  { backgroundColor: detail.hostIsOnline ? theme.accent : theme.textSecondary },
                 ]}
               />
             </View>
@@ -333,7 +326,7 @@ export default function BookingDetailsScreen() {
                 numberOfLines={1}
                 style={[
                   styles.hostStatus,
-                  { color: detail.hostIsOnline ? PRIMARY_ACTION : MUTED_TEXT },
+                  { color: detail.hostIsOnline ? theme.accent : theme.textSecondary },
                 ]}
               >
                 {hostStatusLabel}
@@ -369,7 +362,7 @@ export default function BookingDetailsScreen() {
           onPress={() => router.back()}
         >
           <View style={styles.headerButton}>
-            <Feather name="arrow-left" size={21} color="#ffffff" />
+            <Feather name="arrow-left" size={21} color={theme.textPrimary} />
           </View>
         </Pressable>
 
@@ -402,7 +395,7 @@ export default function BookingDetailsScreen() {
           >
             <View style={styles.destructiveButton}>
               {isMutating ? (
-                <ActivityIndicator size="small" color="#FF3030" />
+                <ActivityIndicator size="small" color={theme.dangerText} />
               ) : (
                 <Text style={styles.destructiveButtonText}>{primaryAction.label}</Text>
               )}
@@ -424,7 +417,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   avatar: {
-    borderColor: CARD_BORDER,
+    borderColor: '#244733',
     borderRadius: 999,
     borderWidth: 1,
     height: 40,
@@ -433,7 +426,7 @@ const styles = StyleSheet.create({
   avatarFallback: {
     alignItems: 'center',
     backgroundColor: '#426b62',
-    borderColor: CARD_BORDER,
+    borderColor: '#244733',
     borderRadius: 999,
     borderWidth: 1,
     height: 40,

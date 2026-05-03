@@ -17,8 +17,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
-import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { trackSignup } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
@@ -53,6 +53,7 @@ function splitFullName(value: string): { firstName: string; lastName: string } {
 }
 
 export default function RegisterScreen() {
+  const { theme } = useParklyTheme();
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { status } = useAppSelector((state) => state.auth);
@@ -208,7 +209,7 @@ export default function RegisterScreen() {
                       className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.fullName ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
                       style={{ height: ts.inputHeight }}
                     >
-                      <Feather name="user" size={16} color={ParklyTheme.textSecondary} />
+                      <Feather name="user" size={16} color={theme.textSecondary} />
                       <TextInput
                         testID="auth-register-full-name-input"
                         className="ml-3 h-full flex-1 font-medium text-white"
@@ -217,7 +218,7 @@ export default function RegisterScreen() {
                         onBlur={onBlur}
                         onChangeText={onChange}
                         placeholder="Enter your full name"
-                        placeholderTextColor={ParklyTheme.textSecondary}
+                        placeholderTextColor={theme.textSecondary}
                         autoCapitalize="words"
                       />
                     </View>
@@ -243,7 +244,7 @@ export default function RegisterScreen() {
                       className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.email ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
                       style={{ height: ts.inputHeight }}
                     >
-                      <Feather name="mail" size={16} color={ParklyTheme.textSecondary} />
+                      <Feather name="mail" size={16} color={theme.textSecondary} />
                       <TextInput
                         testID="auth-register-email-input"
                         className="ml-3 h-full flex-1 font-medium text-white"
@@ -252,7 +253,7 @@ export default function RegisterScreen() {
                         onBlur={onBlur}
                         onChangeText={onChange}
                         placeholder="name@example.com"
-                        placeholderTextColor={ParklyTheme.textSecondary}
+                        placeholderTextColor={theme.textSecondary}
                         keyboardType="email-address"
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -281,7 +282,7 @@ export default function RegisterScreen() {
                       className={`flex-row items-center rounded-lg border bg-[#051606] pl-4 pr-3 ${errors.password ? 'border-parkly-error' : 'border-[#0f5c1a]'}`}
                       style={{ height: ts.inputHeight }}
                     >
-                      <Feather name="lock" size={16} color={ParklyTheme.textSecondary} />
+                      <Feather name="lock" size={16} color={theme.textSecondary} />
                       <TextInput
                         testID="auth-register-password-input"
                         className="ml-3 h-full flex-1 font-medium text-white"
@@ -290,7 +291,7 @@ export default function RegisterScreen() {
                         onBlur={onBlur}
                         onChangeText={onChange}
                         placeholder="Create a password"
-                        placeholderTextColor={ParklyTheme.textSecondary}
+                        placeholderTextColor={theme.textSecondary}
                         autoCapitalize="none"
                         secureTextEntry={!showPassword}
                         autoComplete="new-password"
@@ -303,7 +304,7 @@ export default function RegisterScreen() {
                         <Feather
                           name={showPassword ? 'eye' : 'eye-off'}
                           size={18}
-                          color={ParklyTheme.textSecondary}
+                          color={theme.textSecondary}
                         />
                       </TouchableOpacity>
                     </View>
@@ -332,7 +333,7 @@ export default function RegisterScreen() {
                       <MaterialCommunityIcons
                         name="lock-check-outline"
                         size={18}
-                        color={ParklyTheme.textSecondary}
+                        color={theme.textSecondary}
                       />
                       <TextInput
                         testID="auth-register-confirm-password-input"
@@ -342,7 +343,7 @@ export default function RegisterScreen() {
                         onBlur={onBlur}
                         onChangeText={onChange}
                         placeholder="Confirm your password"
-                        placeholderTextColor={ParklyTheme.textSecondary}
+                        placeholderTextColor={theme.textSecondary}
                         autoCapitalize="none"
                         secureTextEntry={!showConfirmPassword}
                         autoComplete="new-password"
@@ -355,7 +356,7 @@ export default function RegisterScreen() {
                         <Feather
                           name={showConfirmPassword ? 'eye' : 'eye-off'}
                           size={18}
-                          color={ParklyTheme.textSecondary}
+                          color={theme.textSecondary}
                         />
                       </TouchableOpacity>
                     </View>
@@ -384,7 +385,7 @@ export default function RegisterScreen() {
                 }}
               >
                 {isLoading ? (
-                  <ActivityIndicator color={ParklyTheme.accentText} />
+                  <ActivityIndicator color={theme.accentText} />
                 ) : (
                   <Text
                     className="font-bold text-parkly-accent-text"

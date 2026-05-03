@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdminDeleteParkingModal } from '@/components/admin/admin-delete-parking-modal';
 import { AdminParkingCard } from '@/components/admin/admin-parking-card';
 import { AdminParkingEmptyState } from '@/components/admin/admin-parking-empty-state';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
   type AdminParkingListing,
   deleteAdminParkingListing,
@@ -22,6 +22,7 @@ import { isNearScrollEnd } from '@/utils/scroll';
 const PARKINGS_PAGE_LIMIT = 50;
 
 export default function AdminManageParkingsScreen() {
+  const { theme } = useParklyTheme();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
   const router = useRouter();
   const [parkings, setParkings] = useState<AdminParkingListing[]>([]);
@@ -178,7 +179,7 @@ export default function AdminManageParkingsScreen() {
     <SafeAreaView
       testID="admin-manage-parkings-screen"
       className="flex-1"
-      style={{ backgroundColor: ParklyTheme.exploreBackground }}
+      style={{ backgroundColor: theme.background }}
       edges={['top']}
     >
       <StatusBar style="light" />
@@ -193,7 +194,7 @@ export default function AdminManageParkingsScreen() {
             hitSlop={8}
             onPress={handleBack}
           >
-            <Feather name="arrow-left" size={22} color={ParklyTheme.textPrimary} />
+            <Feather name="arrow-left" size={22} color={theme.textPrimary} />
           </Pressable>
 
           <Text className="text-center text-[18px] font-bold text-parkly-text-primary">
@@ -208,7 +209,7 @@ export default function AdminManageParkingsScreen() {
             hitSlop={8}
             onPress={() => setIsSearchVisible((value) => !value)}
           >
-            <Feather name="search" size={22} color={ParklyTheme.textPrimary} />
+            <Feather name="search" size={22} color={theme.textPrimary} />
           </Pressable>
         </View>
 
@@ -218,13 +219,13 @@ export default function AdminManageParkingsScreen() {
             autoCapitalize="none"
             className="mt-4 h-12 rounded-full border px-4 text-[14px] text-parkly-text-primary"
             placeholder="Search parking spots"
-            placeholderTextColor={ParklyTheme.textSecondary}
+            placeholderTextColor={theme.textSecondary}
             returnKeyType="search"
             value={searchQuery}
             onChangeText={setSearchQuery}
             style={{
-              backgroundColor: ParklyTheme.inputBackground,
-              borderColor: ParklyTheme.inputBorder,
+              backgroundColor: theme.inputBackground,
+              borderColor: theme.surfaceBorder,
             }}
           />
         ) : null}
@@ -232,7 +233,7 @@ export default function AdminManageParkingsScreen() {
 
       {isLoading ? (
         <View testID="admin-parkings-loading" className="flex-1 items-center justify-center pb-24">
-          <ActivityIndicator color={ParklyTheme.accent} />
+          <ActivityIndicator color={theme.accent} />
         </View>
       ) : loadError ? (
         <View
@@ -246,9 +247,9 @@ export default function AdminManageParkingsScreen() {
             accessibilityRole="button"
             className="mt-5 h-12 items-center justify-center rounded-xl px-8"
             onPress={loadParkings}
-            style={{ backgroundColor: '#10480F' }}
+            style={{ backgroundColor: theme.surface }}
           >
-            <Text className="text-[14px] font-bold" style={{ color: ParklyTheme.accent }}>
+            <Text className="text-[14px] font-bold" style={{ color: theme.accent }}>
               Retry
             </Text>
           </Pressable>
@@ -283,7 +284,7 @@ export default function AdminManageParkingsScreen() {
               testID="admin-parkings-loading-more"
               className="mt-1 flex-row items-center justify-center"
             >
-              <ActivityIndicator size="small" color={ParklyTheme.accent} />
+              <ActivityIndicator size="small" color={theme.accent} />
               <Text className="ml-2 text-[13px] font-medium text-parkly-text-secondary">
                 Loading more parkings...
               </Text>

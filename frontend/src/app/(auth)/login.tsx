@@ -17,8 +17,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
-import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { trackLogin } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
@@ -37,6 +37,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginScreen() {
+  const { theme } = useParklyTheme();
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { status } = useAppSelector((s) => s.auth);
@@ -203,14 +204,14 @@ export default function LoginScreen() {
                       style={{ height: ts.inputHeight }}
                     >
                       <View className="mr-[10px] w-6 items-center">
-                        <Feather name="mail" size={16} color={ParklyTheme.textSecondary} />
+                        <Feather name="mail" size={16} color={theme.textSecondary} />
                       </View>
                       <TextInput
                         testID="auth-email-input"
                         className="h-full flex-1 text-white"
                         style={{ fontSize: ts.inputFontSize }}
                         placeholder="name@example.com"
-                        placeholderTextColor="#5a6a5c"
+                        placeholderTextColor={theme.textMuted}
                         value={value}
                         onChangeText={onChange}
                         onBlur={onBlur}
@@ -244,14 +245,14 @@ export default function LoginScreen() {
                       style={{ height: ts.inputHeight }}
                     >
                       <View className="mr-[10px] w-6 items-center">
-                        <Feather name="lock" size={16} color={ParklyTheme.textSecondary} />
+                        <Feather name="lock" size={16} color={theme.textSecondary} />
                       </View>
                       <TextInput
                         testID="auth-password-input"
                         className="h-full flex-1 text-white"
                         style={{ fontSize: ts.inputFontSize }}
                         placeholder="••••••••"
-                        placeholderTextColor="#5a6a5c"
+                        placeholderTextColor={theme.textMuted}
                         value={value}
                         onChangeText={onChange}
                         onBlur={onBlur}
@@ -265,7 +266,7 @@ export default function LoginScreen() {
                         <Feather
                           name={showPassword ? 'eye' : 'eye-off'}
                           size={18}
-                          color={ParklyTheme.textSecondary}
+                          color={theme.textSecondary}
                         />
                       </TouchableOpacity>
                     </View>
@@ -301,7 +302,7 @@ export default function LoginScreen() {
                 activeOpacity={0.85}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#0a0f0a" />
+                  <ActivityIndicator color={theme.accentText} />
                 ) : (
                   <Text
                     className="font-bold text-parkly-accent-text"

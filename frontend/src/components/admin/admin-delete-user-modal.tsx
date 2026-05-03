@@ -1,8 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 
-import { DANGER_RED, type DeleteMode } from '@/constants/admin-users';
-import { ParklyTheme } from '@/constants/theme';
+import { type DeleteMode } from '@/constants/admin-users';
 import type { AdminUser } from '@/services/admin';
 import { getDisplayName, getRoleLabel } from '@/utils/admin-users';
 
