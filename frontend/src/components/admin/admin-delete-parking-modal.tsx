@@ -2,7 +2,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { AdminParkingListing } from '@/services/admin';
 
 type AdminDeleteParkingModalProps = {
@@ -32,6 +32,7 @@ export function AdminDeleteParkingModal({
   parking,
   removeRelatedReservations,
 }: AdminDeleteParkingModalProps) {
+  const { theme } = useParklyTheme();
   const { width } = useWindowDimensions();
 
   return (
@@ -44,15 +45,15 @@ export function AdminDeleteParkingModal({
       <View
         testID="admin-delete-parking-modal"
         className="flex-1 items-center justify-center px-4"
-        style={{ backgroundColor: 'rgba(2, 23, 8, 0.96)' }}
+        style={{ backgroundColor: theme.overlayScrim }}
       >
         {parking ? (
           <View
             className="items-center rounded-[24px] border px-5 pb-5 pt-8"
             style={{
               width: Math.min(width - 32, 340),
-              backgroundColor: ParklyTheme.exploreBackground,
-              borderColor: ParklyTheme.surfaceBorder,
+              backgroundColor: theme.exploreBackground,
+              borderColor: theme.surfaceBorder,
               shadowColor: '#000000',
               shadowOffset: { width: 0, height: 25 },
               shadowOpacity: 0.5,
@@ -63,11 +64,11 @@ export function AdminDeleteParkingModal({
             <View
               className="size-16 items-center justify-center rounded-full border"
               style={{
-                borderColor: ParklyTheme.surfaceBorder,
-                backgroundColor: 'rgba(255, 16, 16, 0.04)',
+                borderColor: theme.surfaceBorder,
+                backgroundColor: theme.dangerBackground,
               }}
             >
-              <Feather name="alert-triangle" size={27} color="#FF1010" />
+              <Feather name="alert-triangle" size={27} color={theme.dangerText} />
             </View>
 
             <Text className="mt-8 text-center text-[20px] font-bold text-parkly-text-primary">
@@ -83,21 +84,26 @@ export function AdminDeleteParkingModal({
             <View
               className="mt-7 w-full flex-row items-center rounded-2xl border p-[13px]"
               style={{
-                backgroundColor: ParklyTheme.exploreBackground,
-                borderColor: ParklyTheme.surfaceBorder,
+                backgroundColor: theme.exploreBackground,
+                borderColor: theme.surfaceBorder,
               }}
             >
               <Image
                 source={getImageSource(parking)}
                 contentFit="cover"
-                style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: '#122417' }}
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 12,
+                  backgroundColor: theme.floatingSurface,
+                }}
               />
               <View className="ml-3 flex-1">
                 <View className="flex-row items-center">
-                  <MaterialCommunityIcons name="parking" size={11} color={ParklyTheme.accent} />
+                  <MaterialCommunityIcons name="parking" size={11} color={theme.accent} />
                   <Text
                     className="ml-2 text-[10px] font-bold uppercase"
-                    style={{ color: ParklyTheme.accent, letterSpacing: 0.5 }}
+                    style={{ color: theme.accent, letterSpacing: 0.5 }}
                   >
                     Listing
                   </Text>
@@ -122,12 +128,12 @@ export function AdminDeleteParkingModal({
               <View
                 className="mt-0.5 size-5 items-center justify-center rounded border"
                 style={{
-                  borderColor: removeRelatedReservations ? ParklyTheme.accent : '#8FA890',
-                  backgroundColor: removeRelatedReservations ? ParklyTheme.accent : 'transparent',
+                  borderColor: removeRelatedReservations ? theme.accent : theme.textSecondary,
+                  backgroundColor: removeRelatedReservations ? theme.accent : 'transparent',
                 }}
               >
                 {removeRelatedReservations ? (
-                  <Feather name="check" size={14} color={ParklyTheme.accentText} />
+                  <Feather name="check" size={14} color={theme.accentText} />
                 ) : null}
               </View>
               <Text className="ml-3 flex-1 text-[12px] font-medium text-parkly-text-secondary">
@@ -151,9 +157,9 @@ export function AdminDeleteParkingModal({
                 className="h-12 flex-1 items-center justify-center rounded-xl"
                 disabled={isDeleting}
                 onPress={onCancel}
-                style={{ backgroundColor: '#10480F', opacity: isDeleting ? 0.65 : 1 }}
+                style={{ backgroundColor: theme.surface, opacity: isDeleting ? 0.65 : 1 }}
               >
-                <Text className="text-[14px] font-bold" style={{ color: ParklyTheme.accent }}>
+                <Text className="text-[14px] font-bold" style={{ color: theme.accent }}>
                   Cancel
                 </Text>
               </Pressable>
@@ -165,9 +171,9 @@ export function AdminDeleteParkingModal({
                 disabled={isDeleting}
                 onPress={onConfirm}
                 style={{
-                  backgroundColor: '#FF1010',
+                  backgroundColor: theme.dangerText,
                   opacity: isDeleting ? 0.65 : 1,
-                  shadowColor: '#FF1010',
+                  shadowColor: theme.dangerText,
                   shadowOffset: { width: 0, height: 10 },
                   shadowOpacity: 0.22,
                   shadowRadius: 15,

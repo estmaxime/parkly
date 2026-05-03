@@ -6,7 +6,7 @@ import { getParkingReviews, type ParkingReview } from '@/services/parking';
 import { normalizeError } from '@/utils/error';
 import { getRatingDistribution, getSortedReviews } from '@/utils/parking-reviews';
 
-export function useParkingReviews(parkingId: string | null) {
+export function useParkingReviews(parkingId: string | null, currentUserId?: string | null) {
   const [reviews, setReviews] = useState<ParkingReview[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -50,10 +50,14 @@ export function useParkingReviews(parkingId: string | null) {
     };
   }, [parkingId, requestKey]);
 
-  const sortedReviews = useMemo(
-    () => getSortedReviews(reviews, sortMode, selectedRating),
-    [reviews, selectedRating, sortMode],
-  );
+  const sortedReviews = useMemo(() => {
+    const sorted = getSortedReviews(reviews, sortMode, selectedRating);
+    if (!currentUserId) return sorted;
+    const ownIndex = sorted.findIndex((r) => r.author.id === currentUserId);
+    if (ownIndex <= 0) return sorted;
+    const own = sorted[ownIndex];
+    return [own, ...sorted.slice(0, ownIndex), ...sorted.slice(ownIndex + 1)];
+  }, [reviews, selectedRating, sortMode, currentUserId]);
   const visibleReviews = useMemo(
     () => sortedReviews.slice(0, visibleCount),
     [sortedReviews, visibleCount],
@@ -94,9 +98,18 @@ export function useParkingReviews(parkingId: string | null) {
     setRequestKey((current) => current + 1);
   }, []);
 
+  const refresh = useCallback(() => {
+    setRequestKey((current) => current + 1);
+  }, []);
+
   const toggleSort = useCallback(() => {
     setSortMode((current) => (current === 'recent' ? 'rating' : 'recent'));
   }, []);
+
+  const ownReview = useMemo(
+    () => (currentUserId ? (reviews.find((r) => r.author.id === currentUserId) ?? null) : null),
+    [reviews, currentUserId],
+  );
 
   return {
     reviews,
@@ -113,5 +126,7 @@ export function useParkingReviews(parkingId: string | null) {
     errorMessage,
     loadMore,
     retry,
+    refresh,
+    ownReview,
   };
 }

@@ -6,6 +6,8 @@ import { MockParkingRepository } from './mock-parking-repository';
 import type {
   CreateParkingListingInput,
   CreateParkingListingResult,
+  CreateReviewInput,
+  CreateReviewResult,
   ExploreParkingItem,
   ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
@@ -24,6 +26,8 @@ import type {
 export type {
   CreateParkingListingInput,
   CreateParkingListingResult,
+  CreateReviewInput,
+  CreateReviewResult,
   ExploreParkingItem,
   GetParkingSpotsParams,
   ListOwnerParkingSpotsParams,
@@ -151,6 +155,12 @@ export async function getParkingSpotDetail(parkingId: string): Promise<ParkingSp
 export async function getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
   return withReportedServiceError('parking/getParkingReviews', () =>
     getParkingRepository().getParkingReviews(parkingId),
+  );
+}
+
+export async function createReview(input: CreateReviewInput): Promise<CreateReviewResult> {
+  return withReportedServiceError('parking/createReview', () =>
+    getParkingRepository().createReview(input),
   );
 }
 
