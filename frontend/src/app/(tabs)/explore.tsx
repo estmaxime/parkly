@@ -46,6 +46,8 @@ import {
   type PriceSort,
   regionFromCoordinate,
   regionFromParking,
+  regionFromParkingItems,
+  toParkingVehicleSize,
   VEHICLE_TYPES,
   type VehicleType,
 } from '@/utils/explore';
@@ -96,14 +98,19 @@ export default function ExploreScreen() {
   const [mode, setMode] = useState<ExploreMode>('map');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPriceSort, setSelectedPriceSort] = useState<PriceSort>('none');
-  const [selectedVehicleTypes, setSelectedVehicleTypes] = useState<VehicleType[]>([]);
+  const [selectedVehicleType, setSelectedVehicleType] = useState<VehicleType | null>(null);
   const [isVehicleTypeMenuOpen, setIsVehicleTypeMenuOpen] = useState(false);
   const [hasInteractedWithMap, setHasInteractedWithMap] = useState(false);
   const activeSearchQueryRef = useRef<string | null>(null);
+  const selectedVehicleSizes = useMemo(
+    () => (selectedVehicleType ? [toParkingVehicleSize(selectedVehicleType)] : []),
+    [selectedVehicleType],
+  );
 
   const {
     mapRef,
     parkingSpots,
+    currentRegion,
     selectedParking,
     selectedParkingId,
     setSelectedParkingId,
@@ -114,6 +121,7 @@ export default function ExploreScreen() {
     loadMoreParkingSpots,
     markerPoints,
     userPoint,
+    focusRegion,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
@@ -124,6 +132,7 @@ export default function ExploreScreen() {
     initialRegion: initialMapRegion,
     mapRegionDelta,
     searchRadiusMeters,
+    vehicleTypes: selectedVehicleSizes,
   });
 
   const listItems = useMemo(
@@ -132,7 +141,7 @@ export default function ExploreScreen() {
     [location, parkingSpots, searchQuery, selectedPriceSort],
   );
 
-  const vehicleTypeLabel = getVehicleTypeButtonLabel(selectedVehicleTypes);
+  const vehicleTypeLabel = getVehicleTypeButtonLabel(selectedVehicleType);
   const priceButtonLabel = getPriceButtonLabel(selectedPriceSort);
   const priceSortIconName =
     selectedPriceSort === 'lowToHigh'
@@ -144,11 +153,6 @@ export default function ExploreScreen() {
   const switchToListMode = () => {
     setIsVehicleTypeMenuOpen(false);
     setMode('list');
-  };
-
-  const switchToMapMode = () => {
-    setIsVehicleTypeMenuOpen(false);
-    setMode('map');
   };
 
   const handleSearchFocus = useCallback(() => {
@@ -179,9 +183,7 @@ export default function ExploreScreen() {
         }
 
         const targetRegion = regionFromCoordinate(targetCoordinate, mapRegionDelta);
-        setSelectedParkingId(null);
-        mapRef.current?.animateToRegion(targetRegion, 350);
-        handleRegionChangeComplete(targetRegion);
+        focusRegion(targetRegion);
       } catch {
         // A failed geocode should not block the search filter or keyboard dismissal.
       } finally {
@@ -189,7 +191,7 @@ export default function ExploreScreen() {
         Keyboard.dismiss();
       }
     },
-    [handleRegionChangeComplete, mapRef, mapRegionDelta, searchQuery, setSelectedParkingId],
+    [focusRegion, mapRegionDelta, searchQuery],
   );
 
   const handleSearchInputSubmit = (
@@ -197,6 +199,24 @@ export default function ExploreScreen() {
   ) => {
     void handleSearchSubmit(event.nativeEvent.text);
   };
+
+  const switchToMapMode = useCallback(async () => {
+    setIsVehicleTypeMenuOpen(false);
+
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery) {
+      const matchingSpots = listItems.map((item) => item.spot);
+      const targetRegion = regionFromParkingItems(matchingSpots, mapRegionDelta);
+
+      if (targetRegion) {
+        focusRegion(targetRegion, false);
+      } else {
+        await handleSearchSubmit(trimmedQuery);
+      }
+    }
+
+    setMode('map');
+  }, [focusRegion, handleSearchSubmit, listItems, mapRegionDelta, searchQuery]);
 
   const handleMarkerPress = (spot: ExploreParkingItem) => {
     setSelectedParkingId(spot.id);
@@ -212,13 +232,7 @@ export default function ExploreScreen() {
   };
 
   const toggleVehicleType = (vehicleType: VehicleType) => {
-    setSelectedVehicleTypes((prev) => {
-      if (prev.includes(vehicleType)) {
-        return prev.filter((type) => type !== vehicleType);
-      }
-
-      return [...prev, vehicleType];
-    });
+    setSelectedVehicleType((prev) => (prev === vehicleType ? null : vehicleType));
   };
 
   const toggleVehicleTypeMenu = () => {
@@ -290,7 +304,7 @@ export default function ExploreScreen() {
               ref={mapRef}
               testID="explore-map-view"
               style={{ flex: 1 }}
-              initialRegion={initialMapRegion}
+              initialRegion={currentRegion}
               showsCompass={false}
               toolbarEnabled={false}
               rotateEnabled={false}
@@ -391,7 +405,7 @@ export default function ExploreScreen() {
                 onSearchQueryChange={setSearchQuery}
                 onSearchSubmit={handleSearchSubmit}
                 isVehicleTypeMenuOpen={isVehicleTypeMenuOpen}
-                selectedVehicleTypes={selectedVehicleTypes}
+                selectedVehicleType={selectedVehicleType}
                 onToggleVehicleTypeMenu={toggleVehicleTypeMenu}
                 onToggleVehicleType={toggleVehicleType}
               />
@@ -620,9 +634,10 @@ export default function ExploreScreen() {
                       className="justify-center px-4"
                       onPress={() => toggleVehicleType(vehicleType)}
                       style={{
-                        backgroundColor: selectedVehicleTypes.includes(vehicleType)
-                          ? theme.menuSelectedBackground
-                          : 'transparent',
+                        backgroundColor:
+                          selectedVehicleType === vehicleType
+                            ? theme.menuSelectedBackground
+                            : 'transparent',
                         borderBottomColor: theme.floatingSurfaceBorder,
                         borderBottomWidth: index === VEHICLE_TYPES.length - 1 ? 0 : 1,
                         minHeight: isTablet ? 48 : 44,

@@ -345,6 +345,7 @@ export default function ParkingDetailRoute() {
             <View className="mr-4 flex-1 flex-row items-center">
               <ParkingDetailOwnerAvatar
                 avatarUrl={resolvedDetail.owner.avatarUrl}
+                photoId={resolvedDetail.owner.photoId}
                 initials={getOwnerInitials(resolvedDetail.owner.name)}
               />
               <View className="ml-3 flex-1">

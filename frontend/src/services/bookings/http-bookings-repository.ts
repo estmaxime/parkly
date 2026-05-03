@@ -56,7 +56,11 @@ export function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'up
 function classifyOwnerBooking(b: RawBackendBooking, now: Date): OwnerBookingStatus {
   const status = b.status.toLowerCase();
 
-  if (status === 'cancelled' || status === 'canceled' || status === 'rejected') {
+  if (status === 'rejected') {
+    return 'rejected';
+  }
+
+  if (status === 'cancelled' || status === 'canceled') {
     return 'canceled';
   }
 
@@ -201,7 +205,10 @@ export class HttpBookingRepository implements BookingRepository {
   private async fetchRenterName(userId: string): Promise<string> {
     try {
       const result = await this.dispatch(
-        profileApi.endpoints.getProfile.initiate(userId, { subscribe: false }),
+        profileApi.endpoints.getProfileNamePreview.initiate(userId, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
       );
       if ('data' in result && result.data) {
         const full = `${result.data.firstname ?? ''} ${result.data.lastname ?? ''}`.trim();
@@ -282,11 +289,13 @@ export class HttpBookingRepository implements BookingRepository {
       .sort((a, b) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime())
       .map((b) => {
         const parking = parkingMap[b.parking_id];
-        const status: PastBookingStatus = ['cancelled', 'canceled', 'rejected'].includes(
-          b.status.toLowerCase(),
-        )
-          ? 'canceled'
-          : 'completed';
+        const rawStatus = b.status.toLowerCase();
+        const status: PastBookingStatus =
+          rawStatus === 'rejected'
+            ? 'rejected'
+            : rawStatus === 'cancelled' || rawStatus === 'canceled'
+              ? 'canceled'
+              : 'completed';
         return {
           id: b.id,
           parkingId: b.parking_id,
@@ -326,7 +335,13 @@ export class HttpBookingRepository implements BookingRepository {
     if (allRaw.length === 0) return [];
 
     // Fetch renter display names in parallel (one request per unique user).
-    const uniqueUserIds = [...new Set(allRaw.map((b) => b.user_id))];
+    const uniqueUserIds = [
+      ...new Set(
+        allRaw
+          .filter((b) => !b.renter_name || b.renter_name.trim().length === 0)
+          .map((b) => b.user_id),
+      ),
+    ];
     const renterNames: Record<string, string> = {};
     await Promise.all(
       uniqueUserIds.map(async (userId) => {
@@ -341,8 +356,9 @@ export class HttpBookingRepository implements BookingRepository {
         id: b.id,
         parkingId: b._parkingId,
         parkingTitle: parking?.title ?? 'Parking spot',
+        renterId: b.user_id,
         thumbnailUrl: parking?.photoUrls[0] ?? null,
-        renterName: renterNames[b.user_id] ?? 'Unknown',
+        renterName: b.renter_name?.trim() || renterNames[b.user_id] || 'Unknown',
         startTime: b.start_time,
         endTime: b.end_time,
         price: b.total_price,

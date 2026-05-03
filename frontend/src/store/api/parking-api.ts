@@ -316,15 +316,23 @@ export function buildParkingSearchRequestParams(
   params?: SearchParkingSpotsParams | void,
 ): Record<string, string> | undefined {
   const paginationParams = buildPaginationParams(params);
+  const vehicleTypeParams =
+    params?.vehicleTypes && params.vehicleTypes.length > 0
+      ? { vehicle_type: params.vehicleTypes.join(',') }
+      : {};
 
   if (params?.latitude == null || params.longitude == null) {
-    return emptyToUndefined(paginationParams);
+    return emptyToUndefined({
+      ...vehicleTypeParams,
+      ...paginationParams,
+    });
   }
 
   return {
     latitude: String(params.latitude),
     longitude: String(params.longitude),
     radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
+    ...vehicleTypeParams,
     ...paginationParams,
   };
 }

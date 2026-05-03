@@ -12,6 +12,7 @@ export type BackendBookingStatus =
 export interface RawBackendBooking {
   id: string;
   parking_id: string;
+  renter_name?: string | null;
   user_id: string;
   status: BackendBookingStatus;
   start_time: string;

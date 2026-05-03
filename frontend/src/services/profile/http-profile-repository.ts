@@ -13,12 +13,41 @@ import type {
 export class HttpProfileRepository implements ProfileRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
-  async getProfile(userId: string): Promise<ProfileUser> {
+  async getProfile(userId: string, forceRefetch = false): Promise<ProfileUser> {
     const result = await this.dispatch(
-      profileApi.endpoints.getProfile.initiate(userId, { subscribe: false }),
+      profileApi.endpoints.getProfile.initiate(userId, {
+        subscribe: false,
+        forceRefetch,
+      }),
     );
 
-    return unwrapApiData(result, 'Profile fetch failed');
+    const profile = unwrapApiData(result, 'Profile fetch failed');
+
+    if (!profile.photoId) {
+      return {
+        ...profile,
+        avatarUrl: null,
+      };
+    }
+
+    const avatarResult = await this.dispatch(
+      profileApi.endpoints.getAvatarDownloadUrl.initiate(userId, {
+        subscribe: false,
+        forceRefetch,
+      }),
+    );
+
+    if ('data' in avatarResult && avatarResult.data) {
+      return {
+        ...profile,
+        avatarUrl: `${avatarResult.data}`,
+      };
+    }
+
+    return {
+      ...profile,
+      avatarUrl: null,
+    };
   }
 
   async updateName(
@@ -48,7 +77,7 @@ export class HttpProfileRepository implements ProfileRepository {
 
     assertApiSuccess(result, 'Avatar update failed');
 
-    return this.getProfile(userId);
+    return this.getProfile(userId, true);
   }
 
   async updateRole(

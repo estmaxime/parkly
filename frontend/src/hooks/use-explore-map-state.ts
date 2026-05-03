@@ -7,7 +7,7 @@ import {
   INITIAL_REGION,
   REFETCH_DISTANCE_METERS,
 } from '@/constants/explore';
-import type { ExploreParkingItem } from '@/services/parking';
+import type { ExploreParkingItem, ParkingListingVehicleSize } from '@/services/parking';
 import { searchParkingSpots } from '@/services/parking';
 import type { MapRegion } from '@/types/map';
 import { normalizeError } from '@/utils/error';
@@ -30,6 +30,7 @@ interface UseExploreMapStateOptions {
   initialRegion?: MapRegion;
   mapRegionDelta?: number;
   searchRadiusMeters?: number;
+  vehicleTypes?: ParkingListingVehicleSize[];
 }
 
 export function useExploreMapState(
@@ -40,10 +41,12 @@ export function useExploreMapState(
     initialRegion = INITIAL_REGION,
     mapRegionDelta = DEFAULT_EXPLORE_REGION_DELTA,
     searchRadiusMeters = DEFAULT_SEARCH_RADIUS_METERS,
+    vehicleTypes = [],
   }: UseExploreMapStateOptions = {},
 ) {
   const mapRef = useRef<ExploreMapViewHandle | null>(null);
   const [parkingSpots, setParkingSpots] = useState<ExploreParkingItem[]>([]);
+  const [currentRegion, setCurrentRegion] = useState<MapRegion>(initialRegion);
   const [selectedParkingId, setSelectedParkingId] = useState<string | null>(null);
   const [isLoadingSpots, setIsLoadingSpots] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export function useExploreMapState(
   const projectionFrameRef = useRef<number | null>(null);
   const hasAutoCenteredRef = useRef(false);
   const hasLoadedInitialSpotsRef = useRef(false);
+  const vehicleTypesKey = vehicleTypes.join(',');
 
   const selectedParking = parkingSpots.find((spot) => spot.id === selectedParkingId) ?? null;
 
@@ -118,6 +122,7 @@ export function useExploreMapState(
       const requestId = ++activeRequestRef.current;
       const isAppending = mode === 'append';
       currentRegionRef.current = region;
+      setCurrentRegion(region);
 
       lastFetchCenterRef.current = {
         latitude: region.latitude,
@@ -140,6 +145,7 @@ export function useExploreMapState(
           limit: EXPLORE_PAGE_LIMIT,
           offset,
           radiusMeters: searchRadiusMeters,
+          vehicleTypes,
         });
 
         if (requestId !== activeRequestRef.current) {
@@ -180,7 +186,7 @@ export function useExploreMapState(
         }
       }
     },
-    [searchRadiusMeters],
+    [searchRadiusMeters, vehicleTypes],
   );
 
   const retryLoadParkingSpots = useCallback(() => {
@@ -219,6 +225,14 @@ export function useExploreMapState(
     hasLoadedInitialSpotsRef.current = true;
     void loadParkingSpots(initialRegion);
   }, [hasResolvedInitialLocation, initialRegion, loadParkingSpots, userCoordinate]);
+
+  useEffect(() => {
+    if (!hasLoadedInitialSpotsRef.current) {
+      return;
+    }
+
+    void loadParkingSpots(currentRegionRef.current);
+  }, [loadParkingSpots, vehicleTypesKey]);
 
   useEffect(
     () => () => {
@@ -263,9 +277,26 @@ export function useExploreMapState(
     userCoordinate,
   ]);
 
+  const focusRegion = useCallback(
+    (region: MapRegion, animate = true) => {
+      currentRegionRef.current = region;
+      setCurrentRegion(region);
+      setSelectedParkingId(null);
+
+      if (animate) {
+        mapRef.current?.animateToRegion(region, 350);
+        setTimeout(scheduleProjectedPointsUpdate, 380);
+      }
+
+      void loadParkingSpots(region);
+    },
+    [loadParkingSpots, scheduleProjectedPointsUpdate],
+  );
+
   const handleRegionChangeComplete = useCallback(
     (region: MapRegion) => {
       currentRegionRef.current = region;
+      setCurrentRegion(region);
       scheduleProjectedPointsUpdate();
 
       const last = lastFetchCenterRef.current;
@@ -291,17 +322,13 @@ export function useExploreMapState(
       return;
     }
 
-    const targetRegion = regionFromCoordinate(userCoordinate, mapRegionDelta);
-
-    setSelectedParkingId(null);
-    mapRef.current?.animateToRegion(targetRegion, 350);
-    void loadParkingSpots(targetRegion, true);
-    setTimeout(scheduleProjectedPointsUpdate, 380);
-  }, [loadParkingSpots, mapRegionDelta, scheduleProjectedPointsUpdate, userCoordinate]);
+    focusRegion(regionFromCoordinate(userCoordinate, mapRegionDelta));
+  }, [focusRegion, mapRegionDelta, userCoordinate]);
 
   return {
     mapRef,
     parkingSpots,
+    currentRegion,
     selectedParking,
     selectedParkingId,
     setSelectedParkingId,
@@ -312,6 +339,7 @@ export function useExploreMapState(
     loadMoreParkingSpots,
     markerPoints,
     userPoint,
+    focusRegion,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,

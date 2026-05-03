@@ -7,6 +7,8 @@ export interface ChatParticipant {
   shortName: string;
   initials: string;
   avatarColor: string;
+  avatarUrl: string | null;
+  photoId: string | null;
   isOnline: boolean;
 }
 

@@ -92,6 +92,10 @@ type HttpUser = {
   presenceStatus?: boolean | number | string | null;
   status?: boolean | number | string | null;
   email?: string;
+
+  photo_id?: string | null;
+  photoId?: string | null;
+  photoID?: string | null;
 };
 
 type HttpEnvelope<T> = {
@@ -278,6 +282,20 @@ function getLatestActivityTimestamp(thread: ChatThread, operations: PendingChatO
     }
     return latest;
   });
+}
+
+export function extractUserPhotoId(user: HttpUser | null): string | null {
+  if (!user) {
+    return null;
+  }
+
+  return (
+    extractStringField(user as unknown as Record<string, unknown>, [
+      'photo_id',
+      'photoId',
+      'photoID',
+    ]) ?? null
+  );
 }
 
 export class HttpChatRepository implements ChatRepository {
@@ -787,12 +805,17 @@ export class HttpChatRepository implements ChatRepository {
       ? buildParticipantName(remoteUser, participantId)
       : `User ${participantId.slice(0, 6)}`;
 
+    const photoId = extractUserPhotoId(remoteUser);
+    const avatarUrl = photoId ? await this.fetchUserAvatarUrl(participantId) : null;
+
     return {
       id: participantId,
       name,
       shortName: getShortDisplayName(name),
       initials: getInitials(name),
       avatarColor: getChatAvatarColor(participantId),
+      avatarUrl,
+      photoId,
       isOnline:
         this.presenceByUserId.get(participantId) ??
         (remoteUser
@@ -1831,6 +1854,32 @@ export class HttpChatRepository implements ChatRepository {
 
     if (shouldRefreshThreadsForSocketEvent(eventType)) {
       this.emit({ type: 'threads_changed', conversationId });
+    }
+  }
+
+  private async fetchUserAvatarUrl(userId: string): Promise<string | null> {
+    try {
+      const url = await this.requestAttached<
+        string | { download_url?: string; downloadUrl?: string; url?: string }
+      >(
+        `/api/users/${userId}/avatar/url`,
+        {
+          method: 'GET',
+        },
+        'Avatar URL fetch failed',
+      );
+
+      if (typeof url === 'string') {
+        return url;
+      }
+
+      if (url && typeof url === 'object') {
+        return url.download_url ?? url.downloadUrl ?? url.url ?? null;
+      }
+
+      return null;
+    } catch {
+      return null;
     }
   }
 }

@@ -124,10 +124,14 @@ describe('OwnerParkingSpotsScreen', () => {
       expect(screen.getByTestId('owner-parking-card-owner-2')).toBeTruthy();
     });
 
-    expect(mockListOwnerParkingSpots).toHaveBeenCalledWith('mock-user-1', {
-      limit: 10,
-      offset: 0,
-    });
+    expect(mockListOwnerParkingSpots).toHaveBeenCalledWith(
+      'mock-user-1',
+      {
+        limit: 10,
+        offset: 0,
+      },
+      true,
+    );
     expect(screen.getByText('My Parking Spots')).toBeTruthy();
   });
 

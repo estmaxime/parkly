@@ -11,6 +11,7 @@ export interface ExploreParkingItem {
   ratingCount: number;
   distanceMeters: number;
   coverPhotoId: string | null;
+  maxVehicleSize?: ParkingListingVehicleSize | null;
 }
 
 export type ParkingFeatureKind =
@@ -33,6 +34,7 @@ export interface ParkingSpotOwner {
   id: string | null;
   name: string;
   avatarUrl: string | null;
+  photoId: string | null;
   isOnline: boolean;
   statusLabel: string;
 }
@@ -171,6 +173,7 @@ export interface SearchParkingSpotsParams extends PaginationParams {
   latitude?: number;
   longitude?: number;
   radiusMeters?: number;
+  vehicleTypes?: ParkingListingVehicleSize[];
 }
 
 export type GetParkingSpotsParams = SearchParkingSpotsParams;
@@ -189,6 +192,7 @@ export interface ParkingRepository {
   listOwnerParkingSpots(
     ownerId: string,
     params?: ListOwnerParkingSpotsParams,
+    forceRefetch?: boolean,
   ): Promise<OwnerParkingSpot[]>;
   updateOwnerParkingPricing(
     parkingId: string,
