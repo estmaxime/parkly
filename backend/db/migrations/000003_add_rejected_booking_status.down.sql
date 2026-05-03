@@ -10,7 +10,7 @@ alter table bookings
         tstzrange(start_time, end_time, '[)') with &&
     ) where (deleted_at is null and status != 'cancelled');
 
-create index index_bookings_parking on bookings (parking_id, start_time, end_time)
+create index if not exists index_bookings_parking on bookings (parking_id, start_time, end_time)
     where deleted_at is null and status != 'cancelled';
 
 -- PostgreSQL does not support removing enum values; a full enum recreation is required.

@@ -1,10 +1,12 @@
 -- triggers & functions
+drop trigger if exists trigger_reject_overlapping_bookings on bookings;
 drop trigger if exists trigger_cleanup_conversations on conversations;
 drop trigger if exists trigger_bookings_updated_at on bookings;
 drop trigger if exists trigger_reviews_updated_at on reviews;
 drop trigger if exists trigger_parkings_updated_at on parkings;
 drop trigger if exists trigger_users_updated_at on users;
 
+drop function if exists reject_overlapping_pending_bookings();
 drop function if exists delete_conversation_if_both_deleted();
 drop function if exists set_updated_at();
 

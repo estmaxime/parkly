@@ -372,6 +372,9 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 		entryCode,
 		overnightRemovalTime,
 	)
+	if err != nil {
+		return errs.ErrValidationFailed("invalid access rules: " + err.Error())
+	}
 
 	p.Parking.Rules = newRules
 	p.Parking.UpdatedAt = time.Now()
