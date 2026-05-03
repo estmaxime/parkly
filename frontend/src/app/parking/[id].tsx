@@ -14,6 +14,7 @@ import { ParkingDetailFeatureChip } from '@/components/parking-detail/parking-de
 import { ParkingDetailLoadingState } from '@/components/parking-detail/parking-detail-loading-state';
 import { ParkingDetailMap } from '@/components/parking-detail/parking-detail-map';
 import { ParkingDetailOwnerAvatar } from '@/components/parking-detail/parking-detail-owner-avatar';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import {
   DETAIL_BACKGROUND,
   DETAIL_DIVIDER,
@@ -329,10 +330,12 @@ export default function ParkingDetailRoute() {
             </View>
 
             {errorMessage && (
-              <Text className="mt-3 text-[13px] leading-5 text-parkly-text-secondary">
-                Full details are temporarily unavailable. Showing preview information where
-                possible.
-              </Text>
+              <View className="mt-3">
+                <InlineErrorBanner
+                  title="Details temporarily unavailable"
+                  message="Showing preview information where possible."
+                />
+              </View>
             )}
           </View>
 

@@ -18,6 +18,7 @@ import {
 import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { config } from '@/config/env';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
@@ -852,14 +853,12 @@ export default function CreateListingScreen() {
             </View>
 
             {formError ? (
-              <View
-                testID="create-listing-error"
-                className="rounded-[12px] border px-4 py-3"
-                style={{ backgroundColor: theme.dangerBackground, borderColor: theme.dangerBorder }}
-              >
-                <Text style={{ color: theme.dangerText, fontSize: 13, lineHeight: 18 }}>
-                  {formError}
-                </Text>
+              <View testID="create-listing-error">
+                <InlineErrorBanner
+                  title="Listing incomplete"
+                  message={formError}
+                  isTablet={isTablet}
+                />
               </View>
             ) : null}
           </View>

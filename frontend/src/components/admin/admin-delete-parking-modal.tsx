@@ -2,6 +2,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ParklyTheme } from '@/constants/theme';
 import type { AdminParkingListing } from '@/services/admin';
 
@@ -136,12 +137,13 @@ export function AdminDeleteParkingModal({
             </Pressable>
 
             {errorMessage ? (
-              <Text
-                testID="admin-delete-error"
-                className="mt-4 text-center text-[12px] font-medium text-parkly-error"
-              >
-                {errorMessage}
-              </Text>
+              <View className="mt-4 w-full">
+                <InlineErrorBanner
+                  testID="admin-delete-error"
+                  title="Delete failed"
+                  message={errorMessage}
+                />
+              </View>
             ) : null}
 
             <View className="mt-6 w-full flex-row gap-3">

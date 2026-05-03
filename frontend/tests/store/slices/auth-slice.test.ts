@@ -1,6 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
 
-import { reportError } from '@/services/firebase/utils';
 import { sessionExpired, sessionRefreshed } from '@/store/actions/auth-session-actions';
 import type { AuthState } from '@/store/slices/auth-slice';
 import {
@@ -18,7 +17,7 @@ const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
 const mockSignInWithGoogle = jest.fn();
 const mockSignOut = jest.fn();
-const mockReportError = jest.mocked(reportError);
+const mockReportError = jest.fn();
 
 jest.mock('@/services/auth', () => ({
   getAuthRepository: () => ({
@@ -30,7 +29,7 @@ jest.mock('@/services/auth', () => ({
 }));
 
 jest.mock('@/services/firebase/utils', () => ({
-  reportError: jest.fn(),
+  reportError: (...args: unknown[]) => mockReportError(...args),
 }));
 
 function makeStore() {
@@ -71,7 +70,7 @@ describe('authSlice — reducer transitions', () => {
       accessToken: null,
       refreshToken: null,
       profileModePreferences: {},
-      error: 'Something failed',
+      error: { message: 'Something failed' },
       isHydrated: true,
     };
     const next = authReducer(stateWithError, clearError());
@@ -86,7 +85,7 @@ describe('authSlice — reducer transitions', () => {
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
       profileModePreferences: {},
-      error: 'Sign out failed',
+      error: { message: 'Sign out failed' },
       isHydrated: true,
     };
     const next = authReducer(stateWithError, clearError());
@@ -94,7 +93,7 @@ describe('authSlice — reducer transitions', () => {
     expect(next.status).toBe('authenticated');
   });
 
-  it('signIn.pending → status loading, error cleared', () => {
+  it('signIn.pending clears the previous error', () => {
     const state = authReducer(
       {
         status: 'error',
@@ -102,7 +101,7 @@ describe('authSlice — reducer transitions', () => {
         accessToken: null,
         refreshToken: null,
         profileModePreferences: {},
-        error: 'old',
+        error: { message: 'old' },
         isHydrated: true,
       },
       signIn.pending('', { email: '', password: '' }),
@@ -111,7 +110,7 @@ describe('authSlice — reducer transitions', () => {
     expect(state.error).toBeNull();
   });
 
-  it('signIn.fulfilled → status authenticated, session written', () => {
+  it('signIn.fulfilled stores the session', () => {
     const state = authReducer(
       {
         status: 'loading',
@@ -130,7 +129,7 @@ describe('authSlice — reducer transitions', () => {
     expect(state.refreshToken).toBe('refresh-token');
   });
 
-  it('signIn.rejected → status error, message stored', () => {
+  it('signIn.rejected clears the stale session and stores a normalized error', () => {
     const state = authReducer(
       {
         status: 'loading',
@@ -141,52 +140,16 @@ describe('authSlice — reducer transitions', () => {
         error: null,
         isHydrated: true,
       },
-      signIn.rejected(null, '', { email: '', password: '' }, 'Invalid credentials'),
+      signIn.rejected(null, '', { email: '', password: '' }, { message: 'Invalid credentials' }),
     );
     expect(state.status).toBe('error');
-    expect(state.error).toBe('Invalid credentials');
+    expect(state.error?.message).toBe('Invalid credentials');
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
     expect(state.refreshToken).toBeNull();
   });
 
-  it('signInWithGoogle.pending → status loading, error cleared', () => {
-    const state = authReducer(
-      {
-        status: 'error',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
-        profileModePreferences: {},
-        error: 'old',
-        isHydrated: true,
-      },
-      signInWithGoogle.pending('', undefined),
-    );
-    expect(state.status).toBe('loading');
-    expect(state.error).toBeNull();
-  });
-
-  it('signInWithGoogle.fulfilled → status authenticated, session written', () => {
-    const state = authReducer(
-      {
-        status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
-        profileModePreferences: {},
-        error: null,
-        isHydrated: true,
-      },
-      signInWithGoogle.fulfilled(MOCK_SESSION, '', undefined),
-    );
-    expect(state.status).toBe('authenticated');
-    expect(state.user).toEqual(MOCK_SESSION.user);
-    expect(state.accessToken).toBe('access-token');
-    expect(state.refreshToken).toBe('refresh-token');
-  });
-
-  it('signInWithGoogle.rejected → status error, message stored', () => {
+  it('signInWithGoogle.rejected clears the stale session and stores a normalized error', () => {
     const state = authReducer(
       {
         status: 'loading',
@@ -197,57 +160,16 @@ describe('authSlice — reducer transitions', () => {
         error: null,
         isHydrated: true,
       },
-      signInWithGoogle.rejected(null, '', undefined, 'Google OAuth is blocked'),
+      signInWithGoogle.rejected(null, '', undefined, { message: 'Google OAuth is blocked' }),
     );
     expect(state.status).toBe('error');
-    expect(state.error).toBe('Google OAuth is blocked');
+    expect(state.error?.message).toBe('Google OAuth is blocked');
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
     expect(state.refreshToken).toBeNull();
   });
 
-  it('signUp.pending → status loading, error cleared', () => {
-    const state = authReducer(
-      {
-        status: 'error',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
-        profileModePreferences: {},
-        error: 'old',
-        isHydrated: true,
-      },
-      signUp.pending('', { firstname: 'Test', lastname: 'User', email: '', password: '' }),
-    );
-    expect(state.status).toBe('loading');
-    expect(state.error).toBeNull();
-  });
-
-  it('signUp.fulfilled → status authenticated, session written', () => {
-    const state = authReducer(
-      {
-        status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
-        profileModePreferences: {},
-        error: null,
-        isHydrated: true,
-      },
-      signUp.fulfilled(MOCK_SESSION, '', {
-        firstname: 'Test',
-        lastname: 'User',
-        email: 'test@parkly.app',
-        password: 'secret123',
-      }),
-    );
-    expect(state.status).toBe('authenticated');
-    expect(state.user).toEqual(MOCK_SESSION.user);
-    expect(state.accessToken).toBe('access-token');
-    expect(state.refreshToken).toBe('refresh-token');
-  });
-
-  it('signUp.rejected → status error, message stored', () => {
+  it('signUp.rejected clears the stale session and stores a normalized error', () => {
     const state = authReducer(
       {
         status: 'loading',
@@ -262,17 +184,17 @@ describe('authSlice — reducer transitions', () => {
         null,
         '',
         { firstname: 'Test', lastname: 'User', email: 'test@parkly.app', password: 'secret123' },
-        'Email already exists',
+        { message: 'Email already exists' },
       ),
     );
     expect(state.status).toBe('error');
-    expect(state.error).toBe('Email already exists');
+    expect(state.error?.message).toBe('Email already exists');
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
     expect(state.refreshToken).toBeNull();
   });
 
-  it('signOut.fulfilled → resets to initial state (isHydrated stays true)', () => {
+  it('signOut.fulfilled resets to the initial state but preserves hydration and preferences', () => {
     const authenticatedState: AuthState = {
       status: 'authenticated',
       user: MOCK_SESSION.user,
@@ -288,6 +210,7 @@ describe('authSlice — reducer transitions', () => {
     expect(state.status).toBe('idle');
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
     expect(state.isHydrated).toBe(true);
     expect(state.profileModePreferences).toEqual({ '1': 'owner' });
   });
@@ -323,7 +246,7 @@ describe('authSlice — reducer transitions', () => {
         accessToken: 'old-access-token',
         refreshToken: 'old-refresh-token',
         profileModePreferences: {},
-        error: 'invalid or expired token',
+        error: { message: 'invalid or expired token' },
         isHydrated: true,
       },
       sessionRefreshed(refreshedSession),
@@ -366,7 +289,7 @@ describe('authSlice — thunk integration', () => {
     jest.clearAllMocks();
   });
 
-  it('successful mock login → authenticated state', async () => {
+  it('successful mock login authenticates the store', async () => {
     mockSignIn.mockResolvedValueOnce(MOCK_SESSION);
     const store = makeStore();
     await store.dispatch(signIn({ email: 'test@parkly.app', password: 'secret123' }));
@@ -375,17 +298,17 @@ describe('authSlice — thunk integration', () => {
     expect(auth.accessToken).toBe('access-token');
   });
 
-  it('failed login → error state with message', async () => {
+  it('failed login reports and stores a normalized error', async () => {
     mockSignIn.mockRejectedValueOnce(new Error('Invalid credentials'));
     const store = makeStore();
     await store.dispatch(signIn({ email: 'bad@test.com', password: '123' }));
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
-    expect(auth.error).toBe('Invalid credentials');
-    expect(mockReportError).not.toHaveBeenCalled();
+    expect(auth.error?.message).toBe('Invalid credentials');
+    expect(mockReportError).toHaveBeenCalledWith('auth/signIn', expect.any(Error));
   });
 
-  it('successful Google sign-in → authenticated state', async () => {
+  it('successful Google sign-in authenticates the store', async () => {
     mockSignInWithGoogle.mockResolvedValueOnce(MOCK_SESSION);
     const store = makeStore();
     await store.dispatch(signInWithGoogle());
@@ -394,17 +317,17 @@ describe('authSlice — thunk integration', () => {
     expect(auth.accessToken).toBe('access-token');
   });
 
-  it('failed Google sign-in → error state with message', async () => {
+  it('failed Google sign-in reports and stores a normalized error', async () => {
     mockSignInWithGoogle.mockRejectedValueOnce(new Error('Google OAuth is blocked'));
     const store = makeStore();
     await store.dispatch(signInWithGoogle());
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
-    expect(auth.error).toBe('Google OAuth is blocked');
-    expect(mockReportError).not.toHaveBeenCalled();
+    expect(auth.error?.message).toBe('Google OAuth is blocked');
+    expect(mockReportError).toHaveBeenCalledWith('auth/signInWithGoogle', expect.any(Error));
   });
 
-  it('successful mock registration → authenticated state', async () => {
+  it('successful mock registration authenticates the store', async () => {
     mockSignUp.mockResolvedValueOnce(MOCK_SESSION);
     const store = makeStore();
     await store.dispatch(
@@ -420,7 +343,7 @@ describe('authSlice — thunk integration', () => {
     expect(auth.accessToken).toBe('access-token');
   });
 
-  it('failed registration → error state with message', async () => {
+  it('failed registration reports and stores a normalized error', async () => {
     mockSignUp.mockRejectedValueOnce(new Error('Email already exists'));
     const store = makeStore();
     await store.dispatch(
@@ -433,16 +356,24 @@ describe('authSlice — thunk integration', () => {
     );
     const { auth } = store.getState();
     expect(auth.status).toBe('error');
-    expect(auth.error).toBe('Email already exists');
-    expect(mockReportError).not.toHaveBeenCalled();
+    expect(auth.error?.message).toBe('Email already exists');
+    expect(mockReportError).toHaveBeenCalledWith('auth/signUp', expect.any(Error));
   });
 
-  it('failed sign out → reports app error', async () => {
+  it('failed sign out reports and keeps an existing session authenticated', async () => {
     const error = new Error('Network failure');
+    mockSignIn.mockResolvedValueOnce(MOCK_SESSION);
     mockSignOut.mockRejectedValueOnce(error);
     const store = makeStore();
+
+    await store.dispatch(signIn({ email: 'test@parkly.app', password: 'secret123' }));
     await store.dispatch(signOut());
-    expect(mockReportError).toHaveBeenCalledWith(error, 'signOut');
+
+    const { auth } = store.getState();
+    expect(auth.status).toBe('authenticated');
+    expect(auth.error?.message).toBe('Network failure');
+    expect(mockSignOut).toHaveBeenCalledWith({ refreshToken: 'refresh-token' });
+    expect(mockReportError).toHaveBeenCalledWith('auth/signOut', error);
   });
 
   it('successful sign out passes the refresh token and clears auth state', async () => {

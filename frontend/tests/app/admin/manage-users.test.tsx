@@ -5,7 +5,9 @@ import { Provider } from 'react-redux';
 
 import AdminManageUsersScreen from '@/app/admin/manage-users';
 import { type AdminUser, deleteAdminUser, getAdminUsers } from '@/services/admin';
+import { ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE } from '@/services/admin/constants';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
+import { AppError } from '@/utils/error';
 
 const mockBack = jest.fn();
 
@@ -204,6 +206,32 @@ describe('AdminManageUsersScreen', () => {
       expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
       expect(screen.queryByText('Alice Johnson')).toBeNull();
     });
+  });
+
+  it('keeps the user visible and shows a clear message when admin deletion is blocked', async () => {
+    (deleteAdminUser as jest.Mock).mockRejectedValueOnce(
+      new AppError({
+        message: ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
+        status: 403,
+      }),
+    );
+
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-delete-user-user-alice'));
+    fireEvent.press(screen.getByTestId('admin-delete-confirm'));
+
+    await waitFor(() => {
+      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
+      expect(screen.getByTestId('admin-delete-user-error')).toBeTruthy();
+      expect(screen.getByText(ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE)).toBeTruthy();
+    });
+
+    expect(screen.getAllByText('Alice Johnson').length).toBeGreaterThan(0);
   });
 
   it('navigates back from the header button', async () => {

@@ -51,7 +51,7 @@ const AUTH_ERROR_STATE: AuthState = {
   accessToken: null,
   refreshToken: null,
   profileModePreferences: {},
-  error: 'Email already exists',
+  error: { message: 'Email already exists' },
   isHydrated: true,
 };
 

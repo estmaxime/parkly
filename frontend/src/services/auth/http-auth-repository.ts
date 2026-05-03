@@ -17,6 +17,7 @@ import {
 } from '@/store/api/auth-api';
 import { prefixApiUrl } from '@/store/api/base-api';
 import type { AppDispatch, RootState } from '@/store/store';
+import { toAppError } from '@/utils/error';
 
 import { getAuthDeviceId } from './device-id';
 import type {
@@ -197,16 +198,27 @@ export class HttpAuthRepository implements AuthRepository {
     const googleOAuthUrl = buildBackendApiUrl(GOOGLE_OAUTH_BACKEND_PATH);
     const deviceId = await getAuthDeviceId();
 
-    const response = await fetch(googleOAuthUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildGoogleOAuthLoginRequestBody(idToken, deviceId)),
-    });
+    let response: Response;
+    try {
+      response = await fetch(googleOAuthUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildGoogleOAuthLoginRequestBody(idToken, deviceId)),
+      });
+    } catch (error) {
+      throw toAppError(
+        {
+          error: error instanceof Error ? error.message : String(error),
+          status: 'FETCH_ERROR',
+        },
+        'Google sign in failed',
+      );
+    }
 
     const payload = await parseJsonResponse(response);
 
     if (!response.ok) {
-      throw new Error(extractResponseMessage(payload, 'Google sign in failed'));
+      throw toAppError({ data: payload, status: response.status }, 'Google sign in failed');
     }
 
     return this.resolveAuthSession(payload, 'Google sign in failed: invalid backend response.');

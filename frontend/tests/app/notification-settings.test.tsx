@@ -72,9 +72,8 @@ describe('NotificationSettingsScreen', () => {
     fireEvent.press(screen.getByTestId('notification-settings-open-settings-button'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('notification-settings-error-message').props.children).toBe(
-        'Unable to open device settings right now.',
-      );
+      expect(screen.getByTestId('notification-settings-error-message')).toBeTruthy();
+      expect(screen.getByText('Unable to open device settings right now.')).toBeTruthy();
     });
   });
 });

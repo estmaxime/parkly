@@ -6,6 +6,9 @@ export const MOCK_ADMIN_USERS_COUNT = 1240;
 
 export const MOCK_ADMIN_PARKING_COUNT = 3510;
 
+export const ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE =
+  'This admin action is not available yet. The server currently only allows users to delete their own account.';
+
 export const MOCK_ADMIN_USERS: AdminUser[] = [
   {
     avatarUrl: null,

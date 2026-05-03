@@ -94,7 +94,7 @@ describe('HttpParkingRepository — contract', () => {
     repository = new HttpParkingRepository(mockStoreDispatch as never);
   });
 
-  it('throws a fallback message when dispatch returns an error without body', async () => {
+  it('throws a status-aware message when dispatch returns an error without body', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ error: { status: 500 } });
 
     await expect(repository.searchParkingSpots()).rejects.toThrow(
