@@ -10,10 +10,6 @@ type Props = {
   onPress?: (booking: UpcomingBooking) => void;
 };
 
-const UPCOMING_CARD_BACKGROUND = '#162816';
-const UPCOMING_CARD_BORDER = '#244733';
-const UPCOMING_THUMBNAIL_BACKGROUND = '#082614';
-const CONFIRMED_BADGE_BACKGROUND = '#082614';
 const PENDING_BADGE_BACKGROUND = 'rgba(234, 179, 8, 0.16)';
 
 const FALLBACK_THUMBNAILS = [
@@ -21,11 +17,6 @@ const FALLBACK_THUMBNAILS = [
   require('@/assets/images/parking-spot.png'),
   require('@/assets/images/driveway.png'),
 ];
-
-function selectFallbackThumbnail(id: string) {
-  const hash = [...id].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return FALLBACK_THUMBNAILS[hash % FALLBACK_THUMBNAILS.length];
-}
 
 function formatUpcomingTime(isoString: string): string {
   const date = new Date(isoString);
@@ -39,12 +30,12 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
   const { theme } = useParklyTheme();
 
   const isConfirmed = booking.status === 'confirmed';
-  const statusBackground = isConfirmed ? CONFIRMED_BADGE_BACKGROUND : PENDING_BADGE_BACKGROUND;
+  const statusBackground = isConfirmed ? theme.accentSoft : PENDING_BADGE_BACKGROUND;
   const statusText = isConfirmed ? theme.accent : theme.warningIcon;
   const statusLabel = isConfirmed ? 'Confirmed' : 'Pending';
   const thumbnailSource = booking.thumbnailUrl
     ? { uri: booking.thumbnailUrl }
-    : selectFallbackThumbnail(booking.parkingId);
+    : FALLBACK_THUMBNAILS[0];
 
   return (
     <Pressable
@@ -58,8 +49,8 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
       <View
         className="flex-row items-start rounded-[12px] p-[13px]"
         style={{
-          backgroundColor: UPCOMING_CARD_BACKGROUND,
-          borderColor: UPCOMING_CARD_BORDER,
+          backgroundColor: theme.surface,
+          borderColor: theme.surfaceBorder,
           borderWidth: 1.25,
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: 1 },
@@ -70,10 +61,12 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
         }}
       >
         <Image
+          key={booking.thumbnailUrl ?? 'booking-placeholder'}
           source={thumbnailSource}
           contentFit="cover"
+          cachePolicy="none"
           style={{
-            backgroundColor: UPCOMING_THUMBNAIL_BACKGROUND,
+            backgroundColor: theme.inputBackground,
             borderRadius: 8,
             height: 80,
             width: 80,
@@ -90,7 +83,6 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
             paddingVertical: 4,
           }}
         >
-          {/* Title + status row */}
           <View>
             <View className="mb-0.5 flex-row items-start justify-between">
               <Text
@@ -106,6 +98,7 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
               >
                 {booking.parkingTitle}
               </Text>
+
               <View
                 className="rounded-full px-2 py-0.5"
                 style={{ backgroundColor: statusBackground, flexShrink: 0 }}
@@ -119,7 +112,6 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
               </View>
             </View>
 
-            {/* Address */}
             <Text
               numberOfLines={1}
               style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
@@ -128,7 +120,6 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
             </Text>
           </View>
 
-          {/* Date + price row */}
           <View
             style={{
               alignItems: 'flex-end',
@@ -146,9 +137,10 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
                 {formatUpcomingTime(booking.startTime)}
               </Text>
             </View>
+
             <Text
               className="font-bold"
-              style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+              style={{ color: theme.accent, fontSize: 14, lineHeight: 20 }}
             >
               ${booking.price.toFixed(2)}
             </Text>

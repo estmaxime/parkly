@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 export default function NotificationSettingsScreen() {
@@ -118,13 +119,13 @@ export default function NotificationSettingsScreen() {
           </Pressable>
 
           {error ? (
-            <Text
-              testID="notification-settings-error-message"
-              className="mt-3 text-[13px]"
-              style={{ color: theme.error }}
-            >
-              {error}
-            </Text>
+            <View className="mt-4">
+              <InlineErrorBanner
+                testID="notification-settings-error-message"
+                title="Settings unavailable"
+                message={error}
+              />
+            </View>
           ) : null}
         </View>
       </ScrollView>

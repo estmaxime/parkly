@@ -19,6 +19,7 @@ import {
   ManagePrimaryButton,
   ManageSpotHeader,
 } from '@/components/parking/manage-spot-controls';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { getOwnerParkingSpotDetails, updateOwnerParkingPricing } from '@/services/parking';
@@ -187,6 +188,8 @@ export default function EditPricingScreen() {
             className="items-center justify-center rounded-full"
             style={{
               backgroundColor: isSelected ? theme.accent : theme.surface,
+              borderColor: isSelected ? theme.accent : theme.surfaceBorder,
+              borderWidth: 1,
               height: 40,
             }}
           >
@@ -237,8 +240,11 @@ export default function EditPricingScreen() {
             >
               <View style={{ maxWidth: contentMaxWidth, width: '100%' }}>
                 <View
-                  className="flex-row rounded-full p-1"
-                  style={{ backgroundColor: theme.surface }}
+                  className="flex-row rounded-full border p-1"
+                  style={{
+                    backgroundColor: theme.surface,
+                    borderColor: theme.surfaceBorder,
+                  }}
                 >
                   {renderModeButton('per_hour', 'Per hour')}
                   {renderModeButton('per_day', 'Per day')}
@@ -343,12 +349,16 @@ export default function EditPricingScreen() {
                 </View>
 
                 {error ? (
-                  <Text
-                    className="mt-5"
-                    style={{ color: theme.error, fontSize: 13, lineHeight: 18 }}
-                  >
-                    {error}
-                  </Text>
+                  <View className="mt-5">
+                    <InlineErrorBanner
+                      testID="edit-pricing-error"
+                      title="Pricing unavailable"
+                      message={error}
+                      actionLabel={isLoading ? undefined : 'Try again'}
+                      isTablet={isTablet}
+                      onAction={isLoading ? undefined : () => void loadPricing()}
+                    />
+                  </View>
                 ) : null}
               </View>
             </ScrollView>

@@ -16,6 +16,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatConnectionWarning } from '@/components/chat/chat-connection-warning';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { MOCK_USER } from '@/services/auth/constants';
 import { type ChatMessage, type ChatThread, getChatRepository } from '@/services/chat';
 import { useAppSelector } from '@/store/hooks';
@@ -23,6 +26,7 @@ import { formatDateSeparator, formatMessageTimestamp } from '@/utils/chat';
 import { normalizeError } from '@/utils/error';
 
 export default function ChatScreen() {
+  const { theme } = useParklyTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ conversationId?: string }>();
   const currentUserId = useAppSelector((state) => state.auth.user?.id) ?? MOCK_USER.id;
@@ -259,64 +263,64 @@ export default function ChatScreen() {
   }, [scrollToBottom]);
 
   if (!thread) {
-    const isDisconnected = connectionState === 'disconnected';
-
     return (
-      <SafeAreaView className="flex-1 bg-parkly-bg" edges={['top']}>
+      <SafeAreaView
+        className="flex-1"
+        style={{ backgroundColor: theme.background }}
+        edges={['top']}
+      >
         <Stack.Screen options={{ headerShown: false }} />
-        <StatusBar style="light" />
-        <View className="flex-1 items-center justify-center gap-3 px-6">
-          {isDisconnected ? (
-            <View className="w-full max-w-[320px]">
-              <ChatConnectionWarning connectionState={connectionState} />
-            </View>
-          ) : null}
-          <Text className="text-[20px] font-semibold leading-7 text-parkly-text-primary">
-            {isDisconnected ? 'No connection' : 'Conversation unavailable'}
-          </Text>
-          <Text className="max-w-[280px] text-center text-[14px] leading-5 text-parkly-text-secondary">
-            {isDisconnected
+        <StatusBar style={theme.statusBarStyle} />
+        <ScreenErrorState
+          testID="chat-unavailable-state"
+          title={connectionState === 'disconnected' ? 'No connection' : 'Conversation unavailable'}
+          message={
+            connectionState === 'disconnected'
               ? 'This chat needs to be opened online once before it can be used offline.'
-              : (errorMessage ?? 'The selected conversation could not be loaded.')}
-          </Text>
-          <Pressable
-            onPress={() => router.replace('/inbox')}
-            className="rounded-full bg-parkly-accent px-[18px] py-[10px] active:opacity-85"
-          >
-            <Text
-              className="text-[14px] font-bold leading-5"
-              style={{ color: ParklyTheme.accentText }}
-            >
-              Back to Inbox
-            </Text>
-          </Pressable>
-        </View>
+              : (errorMessage ?? 'The selected conversation could not be loaded.')
+          }
+          actionLabel="Try again"
+          actionTestID="chat-retry-button"
+          backgroundColor={theme.background}
+          onAction={() => void loadThread()}
+          secondaryActionLabel="Back to Inbox"
+          secondaryActionTestID="chat-back-to-inbox-button"
+          onSecondaryAction={() => router.replace('/inbox')}
+        />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-parkly-bg" edges={['top']}>
+    <SafeAreaView className="flex-1" style={{ backgroundColor: theme.background }} edges={['top']}>
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
       <KeyboardAvoidingView
         behavior={Platform.select({ ios: 'padding', default: undefined })}
         keyboardVerticalOffset={Platform.select({ ios: 12, default: 0 })}
         className="flex-1"
       >
-        <View className="flex-1 bg-parkly-bg">
-          <View className="flex-row items-center justify-between border-b border-white/5 bg-parkly-surface px-4 pb-[17px] pt-4">
+        <View className="flex-1" style={{ backgroundColor: theme.background }}>
+          <View
+            className="flex-row items-center justify-between px-4 pb-[17px] pt-4"
+            style={{
+              backgroundColor: theme.surface,
+              borderBottomColor: theme.surfaceBorder,
+              borderBottomWidth: 1,
+            }}
+          >
             <View className="flex-row items-center gap-2">
               <Pressable
                 onPress={() => router.replace('/inbox')}
                 className="h-8 w-8 items-center justify-center rounded-full active:opacity-85"
               >
-                <MaterialCommunityIcons name="chevron-left" size={28} color="#ffffff" />
+                <MaterialCommunityIcons name="chevron-left" size={28} color={theme.textPrimary} />
               </Pressable>
 
               <View className="flex-row items-center gap-3">
                 <View className="relative">
                   <ChatAvatar
+                    avatarUrl={thread.participant.avatarUrl}
                     backgroundColor={thread.participant.avatarColor}
                     initials={thread.participant.initials}
                     size={40}
@@ -327,10 +331,18 @@ export default function ChatScreen() {
                 </View>
 
                 <View>
-                  <Text className="text-[16px] font-bold leading-5 text-parkly-text-primary">
+                  <Text
+                    className="text-[16px] font-bold leading-5"
+                    style={{ color: theme.textPrimary }}
+                  >
                     {thread.participant.shortName}
                   </Text>
-                  <Text className="text-[12px] font-semibold leading-4 text-parkly-accent">
+                  <Text
+                    className="text-[12px] font-semibold leading-4"
+                    style={{
+                      color: thread.participant.isOnline ? theme.accent : theme.textSecondary,
+                    }}
+                  >
                     {thread.participant.isOnline ? 'Online' : 'Offline'}
                   </Text>
                 </View>
@@ -341,11 +353,7 @@ export default function ChatScreen() {
               onPress={() => router.push(`/call/${thread.conversation.id}` as Href)}
               className="h-8 w-8 items-center justify-center rounded-full active:opacity-85"
             >
-              <MaterialCommunityIcons
-                name="phone-outline"
-                size={20}
-                color={ParklyTheme.tabBarInactive}
-              />
+              <MaterialCommunityIcons name="phone-outline" size={20} color={theme.textSecondary} />
             </Pressable>
           </View>
 
@@ -360,10 +368,16 @@ export default function ChatScreen() {
               paddingBottom: 24,
             }}
           >
-            <View className="mb-8 self-center rounded-full bg-parkly-surface px-4 py-[10px]">
+            <View
+              className="mb-8 self-center rounded-full px-4 py-[10px]"
+              style={{ backgroundColor: theme.surface }}
+            >
               <View className="flex-row items-center gap-2">
                 <MaterialCommunityIcons name="shield-outline" size={14} color="#d0a209" />
-                <Text className="max-w-[250px] text-center text-[11px] leading-4 text-parkly-text-secondary">
+                <Text
+                  className="max-w-[250px] text-center text-[11px] leading-4"
+                  style={{ color: theme.textSecondary }}
+                >
                   Keep communication inside ParkingRent for your safety.
                 </Text>
               </View>
@@ -376,14 +390,23 @@ export default function ChatScreen() {
                 className="mb-6 self-center rounded-full bg-parkly-surface px-4 py-[9px] active:opacity-85"
                 style={{ opacity: isLoadingOlderMessages ? 0.6 : 1 }}
               >
-                <Text className="text-[12px] font-semibold leading-4 text-parkly-text-primary">
+                <Text
+                  className="text-[12px] font-semibold leading-4"
+                  style={{ color: theme.textPrimary }}
+                >
                   {isLoadingOlderMessages ? 'Loading earlier messages...' : 'Load earlier messages'}
                 </Text>
               </Pressable>
             ) : null}
 
-            <View className="mb-6 self-center rounded-full bg-parkly-surface px-3 py-1">
-              <Text className="text-[12px] leading-4 tracking-[0.6px] text-parkly-text-secondary">
+            <View
+              className="mb-6 self-center rounded-full px-3 py-1"
+              style={{ backgroundColor: theme.surface }}
+            >
+              <Text
+                className="text-[12px] leading-4 tracking-[0.6px]"
+                style={{ color: theme.textSecondary }}
+              >
                 {formatDateSeparator(lastMessageTimestamp)}
               </Text>
             </View>
@@ -398,6 +421,7 @@ export default function ChatScreen() {
                     {!isOwnMessage ? (
                       <View className="pb-5">
                         <ChatAvatar
+                          avatarUrl={thread.participant.avatarUrl}
                           backgroundColor={thread.participant.avatarColor}
                           initials={thread.participant.initials}
                           size={24}
@@ -422,14 +446,19 @@ export default function ChatScreen() {
                         }}
                         className={
                           isOwnMessage
-                            ? 'max-w-[214px] rounded-bl-[16px] rounded-br-[16px] rounded-tl-[16px] rounded-tr-[2px] bg-parkly-accent px-4 py-3'
-                            : 'rounded-bl-[16px] rounded-br-[16px] rounded-tl-[2px] rounded-tr-[16px] bg-parkly-surface px-[17px] py-[13px]'
+                            ? 'max-w-[214px] rounded-bl-[16px] rounded-br-[16px] rounded-tl-[16px] rounded-tr-[2px] px-4 py-3'
+                            : 'rounded-bl-[16px] rounded-br-[16px] rounded-tl-[2px] rounded-tr-[16px] px-[17px] py-[13px]'
                         }
+                        style={{
+                          backgroundColor: isOwnMessage ? theme.accent : theme.surface,
+                          borderColor: isOwnMessage ? theme.accent : theme.surfaceBorder,
+                          borderWidth: 1,
+                        }}
                       >
                         <Text
                           className="text-[15px] leading-6"
                           style={{
-                            color: isOwnMessage ? ParklyTheme.accentText : ParklyTheme.textPrimary,
+                            color: isOwnMessage ? theme.accentText : theme.textPrimary,
                           }}
                         >
                           {message.content}
@@ -437,17 +466,27 @@ export default function ChatScreen() {
                       </Pressable>
 
                       {isOwnMessage && isSelected ? (
-                        <View className="mt-2 w-40 overflow-hidden rounded-xl bg-parkly-surface">
+                        <View
+                          className="mt-2 w-40 overflow-hidden rounded-xl"
+                          style={{ backgroundColor: theme.surface }}
+                        >
                           <Pressable
                             onPress={() => handleEditMessage(message)}
-                            className="flex-row items-center gap-3 border-b border-white/5 px-4 py-3 active:opacity-85"
+                            className="mb-6 self-center rounded-full px-4 py-[9px] active:opacity-85"
+                            style={{
+                              backgroundColor: theme.surface,
+                              opacity: isLoadingOlderMessages ? 0.6 : 1,
+                            }}
                           >
                             <MaterialCommunityIcons
                               name="pencil-outline"
                               size={14}
-                              color={ParklyTheme.textSecondary}
+                              color={theme.textSecondary}
                             />
-                            <Text className="text-[14px] leading-5 text-parkly-text-primary">
+                            <Text
+                              className="text-[14px] leading-5"
+                              style={{ color: theme.textPrimary }}
+                            >
                               Edit
                             </Text>
                           </Pressable>
@@ -455,6 +494,7 @@ export default function ChatScreen() {
                           <Pressable
                             onPress={() => void handleDeleteMessage(message.id)}
                             className="flex-row items-center gap-3 px-4 py-3 active:opacity-85"
+                            style={{ borderBottomColor: theme.surfaceBorder, borderBottomWidth: 1 }}
                           >
                             <MaterialCommunityIcons
                               name="delete-outline"
@@ -473,7 +513,10 @@ export default function ChatScreen() {
                             : 'mt-1 flex-row items-center gap-1 pl-1'
                         }
                       >
-                        <Text className="text-[10px] leading-[15px] text-parkly-text-secondary">
+                        <Text
+                          className="text-[10px] leading-[15px]"
+                          style={{ color: theme.textSecondary }}
+                        >
                           {formatMessageTimestamp(message.sentAt)}
                         </Text>
                         {isOwnMessage ? (
@@ -481,15 +524,13 @@ export default function ChatScreen() {
                             <MaterialCommunityIcons
                               name="clock-outline"
                               size={14}
-                              color={ParklyTheme.textSecondary}
+                              color={theme.textSecondary}
                             />
                           ) : (
                             <MaterialCommunityIcons
                               name="check-all"
                               size={14}
-                              color={
-                                message.status === 'read' ? '#34B7F1' : ParklyTheme.textSecondary
-                              }
+                              color={message.status === 'read' ? '#34B7F1' : theme.textSecondary}
                             />
                           )
                         ) : null}
@@ -501,7 +542,14 @@ export default function ChatScreen() {
             })}
           </ScrollView>
 
-          <View className="border-t border-white/5 bg-parkly-bg px-4 pb-6 pt-[17px]">
+          <View
+            className="px-4 pb-6 pt-[17px]"
+            style={{
+              backgroundColor: theme.background,
+              borderTopColor: theme.surfaceBorder,
+              borderTopWidth: 1,
+            }}
+          >
             {connectionState !== 'connected' || hasPendingMessages ? (
               <View className="mb-3">
                 <ChatConnectionWarning
@@ -511,12 +559,22 @@ export default function ChatScreen() {
               </View>
             ) : null}
 
-            {!!errorMessage ? (
-              <Text className="mb-3 text-[12px] leading-4 text-[#f20c0e]">{errorMessage}</Text>
+            {errorMessage ? (
+              <View className="mb-3">
+                <InlineErrorBanner
+                  testID="chat-inline-error"
+                  title="Message unavailable"
+                  message={errorMessage}
+                  onDismiss={() => setErrorMessage(null)}
+                />
+              </View>
             ) : null}
 
             <View className="flex-row items-end gap-3">
-              <View className="min-h-12 flex-1 rounded-2xl bg-[#0b1b0d]">
+              <View
+                className="min-h-12 flex-1 rounded-2xl"
+                style={{ backgroundColor: theme.inputBackground }}
+              >
                 <TextInput
                   ref={inputRef}
                   multiline
@@ -524,25 +582,27 @@ export default function ChatScreen() {
                   value={draft}
                   onChangeText={setDraft}
                   placeholder="Type a message..."
-                  placeholderTextColor={ParklyTheme.textSecondary}
-                  selectionColor={ParklyTheme.accent}
-                  className="max-h-24 min-h-12 px-4 py-3 text-[16px] leading-6 text-parkly-text-primary"
+                  placeholderTextColor={theme.textSecondary}
+                  selectionColor={theme.accent}
+                  className="max-h-24 min-h-12 px-4 py-3 text-[16px] leading-6"
+                  style={{ color: theme.textPrimary }}
                 />
               </View>
 
               <Pressable
                 disabled={draft.trim().length === 0 || isSubmitting}
                 onPress={() => void submitMessage()}
-                className="h-12 w-12 items-center justify-center rounded-full bg-parkly-accent active:opacity-85"
+                className="h-12 w-12 items-center justify-center rounded-full active:opacity-85"
                 style={{
+                  backgroundColor: theme.accent,
                   opacity: draft.trim().length === 0 || isSubmitting ? 0.45 : 1,
-                  shadowColor: '#19E66F',
+                  shadowColor: theme.accent,
                   shadowOpacity: 0.2,
                   shadowOffset: { width: 0, height: 10 },
                   shadowRadius: 15,
                 }}
               >
-                <MaterialCommunityIcons name="send" size={18} color={ParklyTheme.accentText} />
+                <MaterialCommunityIcons name="send" size={18} color={theme.accentText} />
               </Pressable>
             </View>
           </View>

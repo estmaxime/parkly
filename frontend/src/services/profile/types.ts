@@ -6,6 +6,7 @@ export interface ProfileUser {
   firstname: string;
   lastname: string;
   role: ProfileRole;
+  photoId: string | null;
   avatarUrl: string | null;
   createdAt: string | null;
 }

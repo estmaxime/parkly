@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AdminManagementRow } from '@/components/admin/admin-management-row';
 import { AdminStatCard } from '@/components/admin/admin-stat-card';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { type AdminDashboardSummary, getAdminDashboardSummary } from '@/services/admin';
 import { useAppSelector } from '@/store/hooks';
 
@@ -23,6 +25,7 @@ function formatMetricValue(value: number | undefined, isLoading: boolean): strin
 
 export default function AdminScreen() {
   const router = useRouter();
+  const { theme } = useParklyTheme();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -71,13 +74,27 @@ export default function AdminScreen() {
     <SafeAreaView
       testID="admin-screen"
       className="flex-1"
-      style={{ backgroundColor: '#06280D' }}
+      style={{ backgroundColor: theme.background }}
       edges={['top']}
     >
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
-      <View className="border-b border-white/5 px-6 pb-5 pt-3">
-        <Text className="text-center text-[30px] font-semibold text-parkly-text-primary">
+      <View
+        className="px-6 pb-5 pt-3"
+        style={{
+          backgroundColor: theme.background,
+          borderBottomColor: theme.surfaceBorder,
+          borderBottomWidth: 1,
+        }}
+      >
+        <Text
+          className="text-center font-semibold"
+          style={{
+            color: theme.textPrimary,
+            fontSize: 30,
+            lineHeight: 38,
+          }}
+        >
           Admin Dashboard
         </Text>
       </View>
@@ -96,20 +113,32 @@ export default function AdminScreen() {
             testID="admin-stat-users"
             label="Total Users"
             value={usersValue}
-            icon={<Feather name="users" size={18} color="#38FF14" />}
+            icon={<Feather name="users" size={18} color={theme.accent} />}
           />
           <AdminStatCard
             testID="admin-stat-spots"
             label="Total Spots"
             value={parkingValue}
-            icon={<Text className="text-[28px] font-extrabold text-parkly-accent">P</Text>}
+            icon={
+              <Text
+                className="font-extrabold"
+                style={{ color: theme.accent, fontSize: 28, lineHeight: 34 }}
+              >
+                P
+              </Text>
+            }
           />
         </View>
 
         <View className="mt-10">
           <Text
-            className="mb-5 text-[13px] font-bold uppercase text-parkly-text-secondary"
-            style={{ letterSpacing: 1.4 }}
+            className="mb-5 font-bold uppercase"
+            style={{
+              color: theme.textSecondary,
+              fontSize: 13,
+              letterSpacing: 1.4,
+              lineHeight: 18,
+            }}
           >
             Management
           </Text>
@@ -119,7 +148,7 @@ export default function AdminScreen() {
               testID="admin-manage-parkings"
               title="Manage Parkings"
               subtitle="View and delete listings"
-              icon={<MaterialCommunityIcons name="map-outline" size={20} color="#38FF14" />}
+              icon={<MaterialCommunityIcons name="map-outline" size={20} color={theme.accent} />}
               onPress={() => router.push(MANAGE_PARKINGS_ROUTE)}
             />
             <AdminManagementRow
@@ -127,16 +156,24 @@ export default function AdminScreen() {
               title="Manage Users"
               subtitle="View and delete accounts"
               icon={
-                <MaterialCommunityIcons name="account-search-outline" size={20} color="#38FF14" />
+                <MaterialCommunityIcons
+                  name="account-search-outline"
+                  size={20}
+                  color={theme.accent}
+                />
               }
               onPress={() => router.push(MANAGE_USERS_ROUTE)}
             />
           </View>
 
           {hasMetricError ? (
-            <Text testID="admin-metrics-error" className="mt-5 text-[13px] text-parkly-text-muted">
-              Metrics could not be refreshed from the admin endpoints.
-            </Text>
+            <View className="mt-5">
+              <InlineErrorBanner
+                testID="admin-metrics-error"
+                title="Metrics unavailable"
+                message="Metrics could not be refreshed from the admin endpoints."
+              />
+            </View>
           ) : null}
         </View>
       </ScrollView>

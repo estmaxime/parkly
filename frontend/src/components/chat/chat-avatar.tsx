@@ -1,32 +1,50 @@
+import { Image } from 'expo-image';
 import { Text, View } from 'react-native';
 
 import { ParklyTheme } from '@/constants/theme';
 
 type ChatAvatarProps = {
+  avatarUrl?: string | null;
   backgroundColor: string;
   initials: string;
   size: number;
 };
 
-export function ChatAvatar({ backgroundColor, initials, size }: ChatAvatarProps) {
+export function ChatAvatar({ avatarUrl, backgroundColor, initials, size }: ChatAvatarProps) {
   return (
     <View
-      className="items-center justify-center rounded-full"
+      className="items-center justify-center overflow-hidden rounded-full"
       style={{
-        backgroundColor,
-        height: size,
         width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor,
       }}
     >
-      <Text
-        className="font-bold tracking-[0.2px]"
-        style={{
-          color: ParklyTheme.accentText,
-          fontSize: Math.max(12, size * 0.32),
-        }}
-      >
-        {initials}
-      </Text>
+      {avatarUrl ? (
+        <Image
+          key={avatarUrl}
+          source={{ uri: avatarUrl }}
+          contentFit="cover"
+          cachePolicy="none"
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+          }}
+        />
+      ) : (
+        <Text
+          className="font-bold"
+          style={{
+            color: ParklyTheme.accentText,
+            fontSize: Math.max(10, Math.round(size * 0.38)),
+            lineHeight: Math.max(12, Math.round(size * 0.44)),
+          }}
+        >
+          {initials}
+        </Text>
+      )}
     </View>
   );
 }

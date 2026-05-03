@@ -45,6 +45,7 @@ const MOCK_CURRENT_PROFILE = {
   firstname: 'Alex',
   lastname: 'Rivera',
   role: 'parking_owner' as const,
+  photoId: null,
   avatarUrl: null,
   createdAt: '2023-04-21T08:30:00Z',
 };
@@ -119,13 +120,19 @@ describe('HttpProfileRepository', () => {
       firstname: 'Alex',
       lastname: 'Rivera',
       role: 'parking_owner' as const,
-      avatarUrl: 'https://cdn.parkly.test/avatar.png',
+      photoId: 'avatar-photo-1',
+      avatarUrl: null,
       createdAt: '2023-04-21T08:30:00Z',
+    };
+    const refreshedProfileWithAvatar = {
+      ...refreshedProfile,
+      avatarUrl: 'https://cdn.parkly.test/avatar.png',
     };
     const mockDispatch = jest
       .fn()
       .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ data: refreshedProfile });
+      .mockResolvedValueOnce({ data: refreshedProfile })
+      .mockResolvedValueOnce({ data: 'https://cdn.parkly.test/avatar.png' });
 
     const repository = new HttpProfileRepository(mockDispatch as never);
 
@@ -135,9 +142,9 @@ describe('HttpProfileRepository', () => {
         name: 'avatar.png',
         type: 'image/png',
       }),
-    ).resolves.toEqual(refreshedProfile);
+    ).resolves.toEqual(refreshedProfileWithAvatar);
 
-    expect(mockDispatch).toHaveBeenCalledTimes(2);
+    expect(mockDispatch).toHaveBeenCalledTimes(3);
   });
 });
 

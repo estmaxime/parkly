@@ -251,7 +251,7 @@ describe('HttpAuthRepository — contract', () => {
 
     const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
-      'Sign in failed',
+      'Network request failed. Check your connection and try again.',
     );
   });
 
@@ -307,7 +307,7 @@ describe('HttpAuthRepository — contract', () => {
 
     const repo = new HttpAuthRepository(mockDispatch as never);
     await expect(repo.refresh({ refreshToken: 'refresh-token' })).rejects.toThrow(
-      'Token refresh failed',
+      'Network request failed. Check your connection and try again.',
     );
     expect(initiateSpy).toHaveBeenCalledWith({
       refresh_token: 'refresh-token',
@@ -341,6 +341,21 @@ describe('HttpAuthRepository — contract', () => {
     const repo = new HttpAuthRepository(mockDispatch as never);
     await repo.signOut({ refreshToken: null });
     expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  it('normalizes fetch failures during Google OAuth exchange', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValueOnce({
+      idToken: 'google-id-token',
+    });
+    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).rejects.toThrow(
+      'Network request failed. Check your connection and try again.',
+    );
   });
 });
 

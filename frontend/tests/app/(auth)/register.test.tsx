@@ -52,7 +52,7 @@ const AUTH_ERROR_STATE: AuthState = {
   accessToken: null,
   refreshToken: null,
   profileModePreferences: {},
-  error: 'Invalid credentials',
+  error: { message: 'Invalid credentials' },
   isHydrated: true,
 };
 

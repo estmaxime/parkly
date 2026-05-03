@@ -17,12 +17,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
+import { AuthErrorBanner } from '@/components/auth/auth-error-banner';
+import { AuthFieldError } from '@/components/auth/auth-field-error';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { trackLogin } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
-import { normalizeError } from '@/utils/error';
+import { applyAuthFieldErrors, getAuthErrorDetails } from '@/utils/auth-error';
+import { type NormalizedError, normalizeError } from '@/utils/error';
 
 const ORB_LARGE_RIGHT_OFFSET_RATIO = 0.22;
 const ORB_LARGE_TOP_OFFSET_RATIO = 0.29;
@@ -43,7 +46,7 @@ export default function LoginScreen() {
   const { status } = useAppSelector((s) => s.auth);
   const isLoading = status === 'loading';
   const [showPassword, setShowPassword] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<NormalizedError | null>(null);
   const { isTablet, screenWidth } = useDevice();
 
   const orbLargeSize = Math.round(screenWidth * 0.9);
@@ -66,6 +69,7 @@ export default function LoginScreen() {
     control,
     handleSubmit,
     formState: { errors },
+    setError,
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
@@ -82,7 +86,16 @@ export default function LoginScreen() {
       await dispatch(signIn(values)).unwrap();
       trackLogin();
     } catch (error) {
-      setSubmitError(normalizeError(error).message);
+      const nextError = normalizeError(error, 'Authentication failed');
+      applyAuthFieldErrors(
+        nextError,
+        {
+          email: ['email', 'Email', 'user_email', 'userEmail'],
+          password: ['password', 'Password'],
+        },
+        setError,
+      );
+      setSubmitError(nextError);
     }
   };
 
@@ -92,7 +105,7 @@ export default function LoginScreen() {
     try {
       await dispatch(signInWithGoogle()).unwrap();
     } catch (error) {
-      setSubmitError(normalizeError(error).message);
+      setSubmitError(normalizeError(error, 'Google sign in failed'));
     }
   };
 
@@ -223,9 +236,7 @@ export default function LoginScreen() {
                     </View>
                   )}
                 />
-                {!!errors.email && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.email.message}</Text>
-                )}
+                <AuthFieldError message={errors.email?.message} />
               </View>
 
               {/* Password */}
@@ -272,18 +283,28 @@ export default function LoginScreen() {
                     </View>
                   )}
                 />
-                {!!errors.password && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.password.message}</Text>
-                )}
+                <AuthFieldError message={errors.password?.message} />
               </View>
 
               {!!submitError && (
-                <Text
-                  testID="auth-error-message"
-                  className="mb-4 text-center text-[13px] text-parkly-error"
-                >
-                  {submitError}
-                </Text>
+                <View className="mb-4">
+                  <AuthErrorBanner
+                    testID="auth-error-message"
+                    fallbackTitle="Login failed"
+                    error={submitError}
+                    details={getAuthErrorDetails(submitError, {
+                      email: ['email', 'Email', 'user_email', 'userEmail'],
+                      password: ['password', 'Password'],
+                    })}
+                    actionLabel="Try again"
+                    onAction={handleSubmit(onSubmit)}
+                    isTablet={isTablet}
+                    onDismiss={() => {
+                      setSubmitError(null);
+                      dispatch(clearError());
+                    }}
+                  />
+                </View>
               )}
 
               <TouchableOpacity

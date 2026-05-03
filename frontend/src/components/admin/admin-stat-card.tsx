@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
+
 type AdminStatCardProps = {
   icon: ReactNode;
   label: string;
@@ -9,11 +11,15 @@ type AdminStatCardProps = {
 };
 
 export function AdminStatCard({ icon, label, testID, value }: AdminStatCardProps) {
+  const { theme } = useParklyTheme();
+
   return (
     <View
       testID={testID}
-      className="flex-1 rounded-[28px] border border-white/5 bg-parkly-surface px-5 py-[21px]"
+      className="flex-1 rounded-[28px] border px-5 py-[21px]"
       style={{
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 10 },
         shadowOpacity: 0.16,
@@ -23,10 +29,23 @@ export function AdminStatCard({ icon, label, testID, value }: AdminStatCardProps
     >
       <View className="flex-row items-center">
         {icon}
-        <Text className="ml-3 text-[14px] font-medium text-parkly-text-secondary">{label}</Text>
+        <Text
+          className="ml-3 font-medium"
+          style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20 }}
+        >
+          {label}
+        </Text>
       </View>
 
-      <Text className="mt-6 text-[30px] font-extrabold tracking-[-0.75px] text-parkly-text-primary">
+      <Text
+        className="mt-6 font-extrabold"
+        style={{
+          color: theme.textPrimary,
+          fontSize: 30,
+          letterSpacing: -0.75,
+          lineHeight: 38,
+        }}
+      >
         {value}
       </Text>
     </View>

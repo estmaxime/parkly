@@ -11,13 +11,9 @@ type Props = {
   onViewDetailsPress?: (booking: PastBooking) => void;
 };
 
-const PAST_CARD_BACKGROUND = '#162816';
-const PAST_CARD_BORDER = '#244733';
-const PAST_THUMBNAIL_BACKGROUND = '#082614';
-const PAST_ACTION_BACKGROUND = '#082614';
-const PAST_STATUS_BACKGROUND = '#20361c';
-const PAST_ACTION_HEIGHT = 56;
-const PAST_ACTION_RADIUS = 10;
+const REJECTED_TEXT = '#FF453A';
+const ACTION_HEIGHT = 56;
+const ACTION_RADIUS = 10;
 
 const FALLBACK_THUMBNAILS = [
   require('@/assets/images/parking-spot.png'),
@@ -46,8 +42,9 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
   const { theme } = useParklyTheme();
 
   const isCompleted = booking.status === 'completed';
-  const statusText = isCompleted ? theme.accent : theme.textSecondary;
-  const statusLabel = isCompleted ? 'COMPLETED' : 'CANCELED';
+  const isRejected = booking.status === 'rejected';
+  const statusText = isCompleted ? theme.accent : isRejected ? REJECTED_TEXT : theme.textSecondary;
+  const statusLabel = isCompleted ? 'COMPLETED' : isRejected ? 'REJECTED' : 'CANCELED';
   const thumbnailSource = booking.thumbnailUrl
     ? { uri: booking.thumbnailUrl }
     : selectFallbackThumbnail(booking.parkingId);
@@ -56,10 +53,10 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
     <View
       className="rounded-[16px]"
       style={{
-        backgroundColor: PAST_CARD_BACKGROUND,
-        borderColor: PAST_CARD_BORDER,
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
         borderWidth: 1,
-        opacity: booking.status === 'canceled' ? 0.8 : 1,
+        opacity: isCompleted ? 1 : 0.8,
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.05,
@@ -69,13 +66,15 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
     >
       <View className="flex-row items-start gap-3 p-3">
         <Image
+          key={booking.thumbnailUrl ?? 'booking-placeholder'}
           source={thumbnailSource}
           contentFit="cover"
+          cachePolicy="none"
           style={{
-            backgroundColor: PAST_THUMBNAIL_BACKGROUND,
+            backgroundColor: theme.inputBackground,
             borderRadius: 12,
             height: 80,
-            opacity: booking.status === 'canceled' ? 0.7 : 1,
+            opacity: isCompleted ? 1 : 0.7,
             width: 80,
           }}
         />
@@ -95,9 +94,10 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
             >
               {booking.parkingTitle}
             </Text>
+
             <View
               className="rounded-[4px] px-2 py-0.5"
-              style={{ backgroundColor: PAST_STATUS_BACKGROUND, flexShrink: 0 }}
+              style={{ backgroundColor: theme.inputBackground, flexShrink: 0 }}
             >
               <Text
                 className="font-bold"
@@ -116,10 +116,10 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
           </Text>
 
           <View className="flex-row items-center gap-1">
-            <Feather name="clock" size={13} color={theme.textPrimary} />
+            <Feather name="clock" size={13} color={theme.textSecondary} />
             <Text
               className="font-medium"
-              style={{ color: theme.textPrimary, fontSize: 12, lineHeight: 16 }}
+              style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
             >
               {formatPastTimeRange(booking.startTime, booking.endTime)}
             </Text>
@@ -129,7 +129,7 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
 
       <View
         className="flex-row gap-3 px-3 pb-3 pt-3"
-        style={{ borderColor: PAST_CARD_BORDER, borderTopWidth: 1 }}
+        style={{ borderColor: theme.surfaceBorder, borderTopWidth: 1 }}
       >
         <View style={{ flex: 1, minWidth: 0 }}>
           <Pressable
@@ -144,9 +144,9 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
             <View
               style={{
                 alignItems: 'center',
-                backgroundColor: PAST_ACTION_BACKGROUND,
-                borderRadius: PAST_ACTION_RADIUS,
-                height: PAST_ACTION_HEIGHT,
+                backgroundColor: theme.inputBackground,
+                borderRadius: ACTION_RADIUS,
+                height: ACTION_HEIGHT,
                 justifyContent: 'center',
                 width: '100%',
               }}
@@ -175,9 +175,9 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: PAST_ACTION_BACKGROUND,
-                  borderRadius: PAST_ACTION_RADIUS,
-                  height: PAST_ACTION_HEIGHT,
+                  backgroundColor: theme.inputBackground,
+                  borderRadius: ACTION_RADIUS,
+                  height: ACTION_HEIGHT,
                   justifyContent: 'center',
                   width: '100%',
                 }}

@@ -22,6 +22,7 @@ export function getEffectiveStatus(booking: BookingDetails, nowMs: number): Effe
   const startMs = new Date(booking.startTime).getTime();
   const endMs = new Date(booking.endTime).getTime();
 
+  if (status === 'rejected') return 'rejected';
   if (CANCELLED_STATUSES.has(status)) return 'cancelled';
   if (status === 'completed') return 'completed';
   if (status === 'pending') return 'pending';
@@ -83,6 +84,16 @@ export function getStatusMeta(booking: BookingDetails, effectiveStatus: Effectiv
       color: '#FF3030',
       icon: 'x-circle' as const,
       label: 'Canceled',
+    };
+  }
+
+  if (effectiveStatus === 'rejected') {
+    return {
+      backgroundColor: 'rgba(255, 69, 58, 0.12)',
+      borderColor: 'rgba(255, 69, 58, 0.34)',
+      color: '#FF453A',
+      icon: 'x-circle' as const,
+      label: 'Rejected',
     };
   }
 
@@ -170,6 +181,14 @@ export function getTimerDisplay(
     };
   }
 
+  if (effectiveStatus === 'rejected') {
+    return {
+      isCountdown: false,
+      label: 'Rejected Booking',
+      value: formatBookingDateTime(booking.startTime),
+    };
+  }
+
   return {
     isCountdown: false,
     label: 'Booking Window',
@@ -222,6 +241,14 @@ export function getAccessCopy(booking: BookingDetails, effectiveStatus: Effectiv
       code: '----',
       description: 'This booking was canceled, so access details are unavailable.',
       title: 'Booking canceled',
+    };
+  }
+
+  if (effectiveStatus === 'rejected') {
+    return {
+      code: '----',
+      description: 'This booking was rejected by the owner, so access details are unavailable.',
+      title: 'Booking rejected',
     };
   }
 

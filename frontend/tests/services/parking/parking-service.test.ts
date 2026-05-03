@@ -94,7 +94,7 @@ describe('HttpParkingRepository — contract', () => {
     repository = new HttpParkingRepository(mockStoreDispatch as never);
   });
 
-  it('throws a fallback message when dispatch returns an error without body', async () => {
+  it('throws a status-aware message when dispatch returns an error without body', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ error: { status: 500 } });
 
     await expect(repository.searchParkingSpots()).rejects.toThrow(
@@ -152,6 +152,7 @@ describe('HttpParkingRepository — contract', () => {
         id: 'owner-1',
         name: 'Owner',
         avatarUrl: null,
+        photoId: null,
         isOnline: false,
         statusLabel: 'Parking host',
       },
@@ -309,6 +310,22 @@ describe('parking API request mapping', () => {
     });
   });
 
+  it('serializes multiple vehicle filters into the shared explore query param', () => {
+    expect(
+      buildParkingSearchRequestParams({
+        latitude: 48.1486,
+        longitude: 17.1077,
+        radiusMeters: 600,
+        vehicleTypes: ['compact', 'suv'],
+      }),
+    ).toEqual({
+      latitude: '48.1486',
+      longitude: '17.1077',
+      radius_m: '600',
+      vehicle_type: 'compact,suv',
+    });
+  });
+
   it('omits search params when no coordinate center is available', () => {
     expect(buildParkingSearchRequestParams()).toBeUndefined();
   });
@@ -442,6 +459,7 @@ describe('parking response parsing', () => {
       expect.objectContaining({
         addressShort: 'Kyiv',
         id: 'parking-1',
+        maxVehicleSize: 'van',
         priceFrom: 5.6,
         title: 'Simon New Parking',
       }),
@@ -471,6 +489,45 @@ describe('parking response parsing', () => {
         title: 'Simon New Parking',
       }),
     ]);
+  });
+
+  it('parses explore cover photos from IDs, URLs, and photo collections', () => {
+    expect(
+      parseParkingItems({
+        attached: [
+          {
+            id: 'parking-cover-id',
+            title: 'Cover ID Parking',
+            address_short: 'Kyiv',
+            lat: 50.4500336,
+            lng: 30.5241361,
+            hourly: 5.6,
+            cover_photo_id: 'parking-photo-1',
+          },
+          {
+            id: 'parking-direct-url',
+            title: 'Direct URL Parking',
+            address_short: 'Kyiv',
+            lat: 50.4500336,
+            lng: 30.5241361,
+            hourly: 5.6,
+            photo_url: 'https://cdn.parkly.test/direct.jpg',
+          },
+          {
+            id: 'parking-photo-list',
+            title: 'Photo List Parking',
+            address_short: 'Kyiv',
+            lat: 50.4500336,
+            lng: 30.5241361,
+            hourly: 5.6,
+            photos: [
+              { id: 'parking-photo-2', is_cover: false, sort_order: 2 },
+              { id: 'parking-photo-3', is_cover: true, sort_order: 1 },
+            ],
+          },
+        ],
+      }).map((item) => item.coverPhotoId),
+    ).toEqual(['parking-photo-1', 'https://cdn.parkly.test/direct.jpg', 'parking-photo-3']);
   });
 
   it('falls back to daily rates when an hourly rate is missing', () => {
@@ -516,6 +573,34 @@ describe('parking response parsing', () => {
       }),
     );
   });
+
+  it('parses nested owner details from parking details', () => {
+    expect(
+      parseParkingSpotDetail({
+        attached: {
+          id: 'parking-1',
+          title: 'Old Town Garage',
+          address: 'Main Square 1',
+          latitude: '48.1486',
+          longitude: '17.1077',
+          hourly_rate: '4.5',
+          owner: {
+            id: 'owner-1',
+            firstname: 'Dimon',
+            lastname: 'Owner',
+            avatar_url: 'https://cdn.parkly.test/owner.jpg',
+          },
+        },
+      })?.owner,
+    ).toEqual({
+      id: 'owner-1',
+      name: 'Dimon Owner',
+      avatarUrl: 'https://cdn.parkly.test/owner.jpg',
+      photoId: null,
+      isOnline: false,
+      statusLabel: 'Parking host',
+    });
+  });
 });
 
 describe('MockParkingRepository', () => {
@@ -549,6 +634,20 @@ describe('MockParkingRepository', () => {
     const spots = await promise;
     expect(spots.length).toBeGreaterThan(0);
     expect(spots.length).toBeLessThanOrEqual(8);
+  });
+
+  it('filters mock explore items by selected vehicle sizes', async () => {
+    const promise = repository.searchParkingSpots({
+      vehicleTypes: ['compact', 'suv'],
+    });
+    await jest.runAllTimersAsync();
+
+    await expect(promise).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: '2', maxVehicleSize: 'compact' }),
+        expect.objectContaining({ id: '3', maxVehicleSize: 'suv' }),
+      ]),
+    );
   });
 
   it('resolves parking details from the mock dataset', async () => {
