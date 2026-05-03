@@ -4,7 +4,7 @@ export interface RawBackendBooking {
   id: string;
   parking_id: string;
   user_id: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled';
+  status: 'pending' | 'active' | 'completed' | 'cancelled' | 'rejected';
   start_time: string;
   end_time: string;
   total_price: number;
@@ -24,7 +24,7 @@ export interface CreateBookingInput {
 
 export interface ChangeBookingStatusInput {
   bookingId: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled';
+  status: 'pending' | 'active' | 'completed' | 'cancelled' | 'rejected';
 }
 
 export interface GetBookingsByUserParams {
