@@ -3,22 +3,29 @@ package response
 import (
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 )
 
+// Booking is the HTTP response DTO for a booking entity.
+//
+//	@Description	Booking details including parking location and entry access data.
 type Booking struct {
-	ID         string  `json:"id"`
-	ParkingID  string  `json:"parking_id"`
-	UserID     string  `json:"user_id"`
-	Status     string  `json:"status"`
-	StartTime  string  `json:"start_time"`
-	EndTime    string  `json:"end_time"`
-	TotalPrice float64 `json:"total_price"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
+	ID         string   `json:"id"`
+	ParkingID  string   `json:"parking_id"`
+	UserID     string   `json:"user_id"`
+	Status     string   `json:"status"`
+	StartTime  string   `json:"start_time"`
+	EndTime    string   `json:"end_time"`
+	TotalPrice float64  `json:"total_price"`
+	CreatedAt  string   `json:"created_at"`
+	UpdatedAt  string   `json:"updated_at"`
+	EntryCode  *string  `json:"entry_code"`
+	Latitude   float64  `json:"latitude"`
+	Longitude  float64  `json:"longitude"`
 }
 
-func BookingFromEntity(b *aggregate.Booking) Booking {
+func BookingFromInfo(info *appdto.BookingInfo) Booking {
+	b := info.Booking
 	return Booking{
 		ID:         b.ID.String(),
 		ParkingID:  b.ParkingID.String(),
@@ -29,13 +36,16 @@ func BookingFromEntity(b *aggregate.Booking) Booking {
 		TotalPrice: b.TotalPrice,
 		CreatedAt:  b.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:  b.UpdatedAt.Format(time.RFC3339),
+		EntryCode:  info.EntryCode,
+		Latitude:   info.Latitude,
+		Longitude:  info.Longitude,
 	}
 }
 
-func BookingsFromEntities(bookings []*aggregate.Booking) []Booking {
-	out := make([]Booking, 0, len(bookings))
-	for _, booking := range bookings {
-		out = append(out, BookingFromEntity(booking))
+func BookingsFromInfos(infos []*appdto.BookingInfo) []Booking {
+	out := make([]Booking, 0, len(infos))
+	for _, info := range infos {
+		out = append(out, BookingFromInfo(info))
 	}
 	return out
 }

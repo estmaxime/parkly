@@ -29,6 +29,7 @@ type ParkingResponse struct {
 	CallBeforeArrivalMinutes    *int64   `json:"call_before_arrival_minutes,omitempty"`
 	RequiresEntryCode           bool     `json:"requires_entry_code"`
 	EntryCode                   *string  `json:"entry_code,omitempty"`
+	PhotoIDs                    []string `json:"photo_ids"`
 	CreatedAt                   string   `json:"created_at"`
 	UpdatedAt                   string   `json:"updated_at"`
 }
@@ -44,6 +45,7 @@ func ParkingFromEntity(p *aggregate.Parking) ParkingResponse {
 		HourlyRate:                  p.Rate.HourlyRate,
 		DailyRate:                   p.Rate.DailyRate,
 		MinimumBookingDurationHours: p.Rate.MinimumBookingDurationHours,
+		PhotoIDs:                    []string{},
 		CreatedAt:                   p.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:                   p.UpdatedAt.Format(time.RFC3339),
 	}
@@ -83,6 +85,11 @@ func ParkingFromApplication(p *dto.Parking) ParkingResponse {
 		pr.Rating = &p.Stats.RatingAvg
 		pr.RatingCount = &p.Stats.RatingCount
 		pr.TotalBookings = p.Stats.TotalBookings
+	}
+
+	pr.PhotoIDs = make([]string, 0, len(p.PhotoIDs))
+	for _, id := range p.PhotoIDs {
+		pr.PhotoIDs = append(pr.PhotoIDs, id.String())
 	}
 
 	return pr
