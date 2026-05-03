@@ -19,6 +19,7 @@ type BookingRepository interface {
 	GetAll(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
 	Delete(ctx context.Context, bookingID entity.BookingID) error
 	ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error
+	GetPendingOverlappingBookings(ctx context.Context, parkingID entity.ParkingID, start, end time.Time, excludeID entity.BookingID) ([]*aggregate.Booking, error)
 }
 
 type BookingCache interface {
@@ -113,7 +114,17 @@ func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UU
 	return s.enrichBookings(ctx, bookings), nil
 }
 
-func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, limit, offset uint64) ([]*dto.BookingInfo, error) {
+func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, callerID uuid.UUID, callerRole string, limit, offset uint64) ([]*dto.BookingInfo, error) {
+	if callerRole != string(entity.AdminRole) {
+		parking, err := s.parkingRepo.GetParkingByID(ctx, parkingID)
+		if err != nil {
+			return nil, errs.MapRepoError(err)
+		}
+		if parking.Parking.OwnerID.UUID() != callerID {
+			return nil, errs.ErrNotOwner("only the parking owner or admin can list bookings for a parking")
+		}
+	}
+
 	bookings, err := s.repo.GetByParkingID(ctx, entity.ParkingID(parkingID), limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
@@ -129,12 +140,16 @@ func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.Booking
 	return s.enrichBookings(ctx, bookings), nil
 }
 
-func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID) error {
+func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID, callerID uuid.UUID, callerRole string) error {
 	info, err := s.GetBookingByID(ctx, bookingID)
 	if err != nil {
 		return err
 	}
 	booking := info.Booking
+
+	if callerRole != string(entity.AdminRole) && booking.UserID.UUID() != callerID {
+		return errs.ErrNotOwner("only the booking owner or admin can delete a booking")
+	}
 
 	if err = s.repo.Delete(ctx, entity.BookingID(bookingID)); err != nil {
 		return errs.MapRepoError(err)
@@ -145,7 +160,7 @@ func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID)
 	return nil
 }
 
-func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string) error {
+func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid.UUID, status string, callerID uuid.UUID, callerRole string) error {
 	bookingStatus, err := entity.NewBookingStatusFromString(status)
 	if err != nil {
 		return errs.NewAppError("invalid booking status", errs.ErrorValidationFailed, err)
@@ -156,8 +171,41 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		return err
 	}
 	booking := info.Booking
+
+	isAdmin := callerRole == string(entity.AdminRole)
+
+	switch bookingStatus {
+	case entity.BookingStatusCancelled:
+		if !isAdmin && booking.UserID.UUID() != callerID {
+			return errs.ErrNotOwner("only the booking owner or admin can cancel a booking")
+		}
+	case entity.BookingStatusActive, entity.BookingStatusRejected:
+		if !isAdmin {
+			parking, pErr := s.parkingRepo.GetParkingByID(ctx, booking.ParkingID.UUID())
+			if pErr != nil || parking == nil || parking.Parking == nil || parking.Parking.OwnerID.UUID() != callerID {
+				return errs.ErrNotOwner("only the parking owner or admin can confirm or reject bookings")
+			}
+		}
+	case entity.BookingStatusCompleted:
+		if !isAdmin {
+			return errs.ErrNotOwner("only admin can mark bookings as completed")
+		}
+	}
+
 	if !booking.Status.CanTransitionTo(bookingStatus) {
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
+	}
+
+	// Pre-fetch pending bookings that the DB trigger will reject when confirming.
+	var toInvalidate []*aggregate.Booking
+	if bookingStatus == entity.BookingStatusActive {
+		toInvalidate, _ = s.repo.GetPendingOverlappingBookings(
+			ctx,
+			booking.ParkingID,
+			booking.StartTime,
+			booking.EndTime,
+			entity.BookingID(bookingID),
+		)
 	}
 
 	if err = s.repo.ChangeStatus(ctx, entity.BookingID(bookingID), bookingStatus); err != nil {
@@ -167,6 +215,12 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	booking.Status = bookingStatus
 	_ = s.cache.SetBooking(ctx, booking)
 	_ = s.cache.DeleteBookingsByUserID(ctx, booking.UserID.UUID())
+
+	// Evict caches for bookings the trigger just rejected.
+	for _, b := range toInvalidate {
+		_ = s.cache.InvalidateBooking(ctx, b.ID.UUID(), b.UserID.UUID())
+	}
+
 	return nil
 }
 

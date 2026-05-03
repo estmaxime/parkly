@@ -9,7 +9,7 @@ create type user_role as enum ('admin', 'parking_owner', 'normal_user');
 create type message_status as enum ('sent', 'delivered', 'read');
 create type spot_type as enum ('driveway', 'garage', 'street', 'electric_vehicle');
 create type vehicle_size as enum ('compact', 'suv', 'van');
-create type booking_status as enum ('pending', 'active', 'completed', 'cancelled');
+create type booking_status as enum ('pending', 'active', 'completed', 'cancelled', 'rejected');
 
 -- trigger for updated_at
 create or replace function set_updated_at() returns trigger as
@@ -227,15 +227,16 @@ create table bookings
     updated_at           timestamp with time zone not null default now(),
     deleted_at           timestamp with time zone,
     constraint booking_end_after_start check (end_time > start_time),
-    -- Prevents double-booking: no two non-cancelled, non-deleted bookings for the same parking can have
-    -- overlapping time ranges. '[)' = start-inclusive, end-exclusive, so back-to-back bookings are allowed.
+    -- Only one active booking may occupy a parking slot at a time.
+    -- Multiple pending bookings are allowed; the owner confirms one and the
+    -- trigger below rejects the rest.  '[)' = start-inclusive, end-exclusive.
     constraint booking_no_overlap exclude using gist (
         parking_id with =,
         tstzrange(start_time, end_time, '[)') with &&
-        ) where (deleted_at is null and status != 'cancelled')
+        ) where (deleted_at is null and status = 'active')
 );
 create index index_bookings_parking on bookings (parking_id, start_time, end_time)
-    where deleted_at is null and status != 'cancelled';
+    where deleted_at is null and status = 'active';
 create index index_bookings_user on bookings (user_id, created_at desc)
     where deleted_at is null;
 create trigger trigger_bookings_updated_at
@@ -243,6 +244,28 @@ create trigger trigger_bookings_updated_at
     on bookings
     for each row
 execute function set_updated_at();
+
+-- When a booking is confirmed (pending -> active), automatically reject every
+-- other pending booking for the same parking whose time window overlaps.
+create or replace function reject_overlapping_pending_bookings()
+returns trigger as $$
+begin
+    update bookings
+       set status = 'rejected'
+     where parking_id = new.parking_id
+       and id         != new.id
+       and status     = 'pending'
+       and deleted_at is null
+       and tstzrange(start_time, end_time, '[)') && tstzrange(new.start_time, new.end_time, '[)');
+    return null;
+end;
+$$ language plpgsql;
+
+create trigger trigger_reject_overlapping_bookings
+    after update on bookings
+    for each row
+    when (new.status = 'active' and old.status = 'pending')
+    execute function reject_overlapping_pending_bookings();
 
 -- sessions (refresh tokens)
 create table sessions
