@@ -5,7 +5,7 @@ import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ParkingDetailErrorState } from '@/components/parking-detail/parking-detail-error-state';
@@ -24,6 +24,7 @@ import {
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { getChatRepository } from '@/services/chat';
 import { formatPrice } from '@/utils/explore';
 import {
   buildFallbackDetailFromParams,
@@ -42,6 +43,7 @@ export default function ParkingDetailRoute() {
   const { screenWidth } = useDevice();
   const params = useLocalSearchParams<DetailRouteParams>();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [isChatLoading, setIsChatLoading] = useState(false);
 
   const routeFallback = buildFallbackDetailFromParams(params);
   const parkingId = readDetailRouteStringParam(params.id);
@@ -76,6 +78,20 @@ export default function ParkingDetailRoute() {
 
     previousDetailIdRef.current = nextDetailId;
   }, [isDescriptionExpanded, resolvedDetail?.id]);
+
+  const handleChatOwner = async () => {
+    const ownerId = resolvedDetail?.owner.id;
+    if (!ownerId || isChatLoading) return;
+    setIsChatLoading(true);
+    try {
+      const conversation = await getChatRepository().getOrCreateConversation(ownerId);
+      router.push(`/chat/${conversation.id}` as Href);
+    } catch {
+      Alert.alert('Unable to open chat', 'Please try again in a moment.');
+    } finally {
+      setIsChatLoading(false);
+    }
+  };
 
   const handleHeroScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(event.nativeEvent.contentOffset.x / screenWidth);
@@ -325,10 +341,20 @@ export default function ParkingDetailRoute() {
             <Pressable
               testID="parking-detail-message-button"
               className="size-11 items-center justify-center rounded-full"
-              style={{ backgroundColor: DETAIL_SURFACE }}
-              onPress={() => router.push('/(tabs)/inbox')}
+              disabled={isChatLoading || !resolvedDetail?.owner.id}
+              style={{
+                backgroundColor: DETAIL_SURFACE,
+                opacity: isChatLoading || !resolvedDetail?.owner.id ? 0.45 : 1,
+              }}
+              onPress={() => {
+                void handleChatOwner();
+              }}
             >
-              <Feather name="message-square" size={18} color="#ffffff" />
+              {isChatLoading ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Feather name="message-square" size={18} color="#ffffff" />
+              )}
             </Pressable>
           </View>
 
