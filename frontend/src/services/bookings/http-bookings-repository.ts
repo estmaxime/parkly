@@ -46,7 +46,7 @@ function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming'
 }
 
 function classifyOwnerBooking(b: RawBackendBooking, now: Date): OwnerBookingStatus {
-  if (b.status === 'cancelled') return 'canceled';
+  if (b.status === 'cancelled' || b.status === 'rejected') return 'canceled';
   if (b.status === 'completed') return 'completed';
   if (new Date(b.end_time) < now) return 'completed';
   if (b.status === 'pending') return 'pending';
@@ -252,7 +252,7 @@ export class HttpBookingRepository implements BookingRepository {
 
   async rejectBooking(bookingId: string): Promise<void> {
     const result = await this.dispatch(
-      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'cancelled' }),
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'rejected' }),
     );
     if ('error' in result) {
       throw new Error(extractApiErrorMessage(result.error, 'Failed to reject booking'));
