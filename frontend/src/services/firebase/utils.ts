@@ -1,8 +1,13 @@
 import { trackAppError } from '@/services/firebase/analytics';
 import { normalizeError } from '@/utils/error';
 
-// Report handled app errors through the analytics event stream.
-export function reportError(context: string, error: unknown): void {
+export function reportError(context: string, error: unknown): void;
+export function reportError(error: unknown, context?: string): void;
+export function reportError(first: string | unknown, second?: unknown): void {
+  const context =
+    typeof first === 'string' ? first : typeof second === 'string' ? second : undefined;
+  const error = typeof first === 'string' ? second : first;
+
   try {
     const normalizedError = normalizeError(error);
     trackAppError(context, {

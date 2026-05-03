@@ -1,13 +1,17 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { Provider } from 'react-redux';
 
 import ParkingDetailScreen from '@/app/parking/[id]';
+import { baseApi } from '@/store/api/base-api';
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
 const mockCanOpenURL = jest.fn();
 const mockOpenURL = jest.fn();
 const mockGetParkingSpotDetail = jest.fn();
+const mockGetOrCreateConversation = jest.fn();
 
 jest.mock('expo-router', () => ({
   Stack: {
@@ -66,10 +70,32 @@ jest.mock('@/services/parking', () => ({
   getParkingSpotDetail: (...args: unknown[]) => mockGetParkingSpotDetail(...args),
 }));
 
+jest.mock('@/services/chat', () => ({
+  getChatRepository: () => ({
+    getOrCreateConversation: (...args: unknown[]) => mockGetOrCreateConversation(...args),
+  }),
+}));
+
+function renderParkingDetailScreen() {
+  const store = configureStore({
+    reducer: {
+      [baseApi.reducerPath]: baseApi.reducer,
+    },
+    middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(baseApi.middleware),
+  });
+
+  return render(
+    <Provider store={store}>
+      <ParkingDetailScreen />
+    </Provider>,
+  );
+}
+
 describe('ParkingDetailScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanOpenURL.mockResolvedValue(true);
+    mockGetOrCreateConversation.mockResolvedValue({ id: 'conv-1' });
     mockGetParkingSpotDetail.mockResolvedValue({
       id: '1',
       title: 'Secure Driveway near Stadium',
@@ -88,6 +114,7 @@ describe('ParkingDetailScreen', () => {
       owner: {
         id: 'owner-1',
         name: 'Sarah M.',
+        photoId: null,
         avatarUrl: null,
         isOnline: true,
         statusLabel: 'Online now',
@@ -101,7 +128,7 @@ describe('ParkingDetailScreen', () => {
   });
 
   it('renders fetched parking details', async () => {
-    render(<ParkingDetailScreen />);
+    renderParkingDetailScreen();
 
     await waitFor(() => {
       expect(screen.getByText('Secure Driveway near Stadium')).toBeTruthy();
@@ -114,28 +141,44 @@ describe('ParkingDetailScreen', () => {
     expect(screen.getByTestId('parking-detail-open-maps-button')).toBeTruthy();
   });
 
-  it('routes message and booking actions to existing placeholder tabs', async () => {
-    render(<ParkingDetailScreen />);
+  it('routes message and booking actions to the appropriate screens', async () => {
+    renderParkingDetailScreen();
 
     await waitFor(() => {
       expect(screen.getByText('Sarah M.')).toBeTruthy();
     });
 
     fireEvent.press(screen.getByTestId('parking-detail-message-button'));
-    fireEvent.press(screen.getByTestId('parking-detail-book-button'));
-
-    expect(mockPush).toHaveBeenNthCalledWith(1, '/(tabs)/inbox');
-    expect(mockPush).toHaveBeenNthCalledWith(2, '/(tabs)/bookings');
-  });
-
-  it('navigates to the parking reviews placeholder when Read more is pressed', async () => {
-    render(<ParkingDetailScreen />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('parking-detail-read-more-button')).toBeTruthy();
+      expect(mockPush).toHaveBeenCalledWith('/chat/conv-1');
     });
 
-    fireEvent.press(screen.getByTestId('parking-detail-read-more-button'));
+    fireEvent.press(screen.getByTestId('parking-detail-book-button'));
+
+    expect(mockPush).toHaveBeenNthCalledWith(2, {
+      pathname: '/booking/book-now',
+      params: {
+        addressShort: '123 Main St, Downtown',
+        id: '1',
+        latitude: '37.7761',
+        longitude: '-122.4189',
+        parkingId: '1',
+        photoUrl: '',
+        priceFrom: '5',
+        title: 'Secure Driveway near Stadium',
+      },
+    });
+  });
+
+  it('navigates to the parking reviews placeholder when the reviews link is pressed', async () => {
+    renderParkingDetailScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('parking-detail-reviews-link')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('parking-detail-reviews-link'));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/parking/reviews/[id]',
@@ -164,6 +207,7 @@ describe('ParkingDetailScreen', () => {
       owner: {
         id: 'owner-4',
         name: 'Jordan K.',
+        photoId: null,
         avatarUrl: null,
         isOnline: false,
         statusLabel: 'Usually responds within 30 min',
@@ -172,7 +216,7 @@ describe('ParkingDetailScreen', () => {
       availabilityLabel: 'Available Today',
     });
 
-    render(<ParkingDetailScreen />);
+    renderParkingDetailScreen();
 
     await waitFor(() => {
       expect(screen.getByTestId('parking-detail-owner-presence')).toBeTruthy();
@@ -183,7 +227,7 @@ describe('ParkingDetailScreen', () => {
   });
 
   it('opens the map app when requested', async () => {
-    render(<ParkingDetailScreen />);
+    renderParkingDetailScreen();
 
     await waitFor(() => {
       expect(screen.getByTestId('parking-detail-open-maps-button')).toBeTruthy();

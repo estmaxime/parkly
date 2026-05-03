@@ -6,8 +6,9 @@ import { Provider } from 'react-redux';
 import LoginScreen from '@/app/(auth)/login';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
+  useRouter: () => ({ replace: jest.fn(), push: mockPush }),
   useSegments: () => ['(auth)'],
 }));
 
@@ -164,5 +165,25 @@ describe('LoginScreen — form validation', () => {
       expect(screen.getByTestId('auth-error-message')).toBeTruthy();
       expect(screen.getByText('Google OAuth is blocked')).toBeTruthy();
     });
+  });
+
+  it('clears the visible auth error before navigating to registration', async () => {
+    mockSignIn.mockRejectedValueOnce(new Error('Invalid credentials'));
+    const { store } = renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), 'wrongpassword');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Invalid credentials')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('auth-sign-up'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('auth-error-message')).toBeNull();
+    });
+    expect(store.getState().auth.error).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/(auth)/register');
   });
 });

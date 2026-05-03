@@ -1,5 +1,12 @@
 {
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "e2e-test": {
       "withoutCredentials": true,
       "ios": {

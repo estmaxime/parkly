@@ -1,9 +1,15 @@
 import { PROFILE_PATH } from '@/services/profile/constants';
-import { parseProfileUserPayload } from '@/services/profile/parsers';
+import {
+  parseDownloadUrl,
+  parseProfileNamePreviewPayload,
+  parseProfileUserPayload,
+  type ProfileNamePreview,
+} from '@/services/profile/parsers';
 import type {
   ProfileUser,
   UpdateProfileAvatarInput,
   UpdateProfileNameInput,
+  UpdateProfileRoleInput,
 } from '@/services/profile/types';
 import { inferImageName, inferImageType } from '@/utils/avatar-image';
 
@@ -28,6 +34,13 @@ export const profileApi = baseApi.injectEndpoints({
       }),
       transformResponse: (payload: unknown) => parseProfileUserPayload(payload),
     }),
+    getProfileNamePreview: build.query<ProfileNamePreview, string>({
+      query: (userId) => ({
+        url: `${PROFILE_PATH}/${userId}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => parseProfileNamePreviewPayload(payload),
+    }),
     updateName: build.mutation<void, { userId: string } & UpdateProfileNameInput>({
       query: ({ userId, ...body }) => ({
         url: `${PROFILE_PATH}/${userId}/name`,
@@ -43,6 +56,21 @@ export const profileApi = baseApi.injectEndpoints({
         body: buildAvatarFormData(image),
       }),
       transformResponse: () => undefined,
+    }),
+    updateRole: build.mutation<void, { userId: string } & UpdateProfileRoleInput>({
+      query: ({ userId, ...body }) => ({
+        url: `${PROFILE_PATH}/${userId}/role`,
+        method: 'PATCH',
+        body,
+      }),
+      transformResponse: () => undefined,
+    }),
+    getAvatarDownloadUrl: build.query<string, string>({
+      query: (userId) => ({
+        url: `${PROFILE_PATH}/${userId}/avatar/url`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => parseDownloadUrl(payload),
     }),
   }),
 });

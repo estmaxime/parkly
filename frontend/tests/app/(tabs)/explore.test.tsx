@@ -116,15 +116,27 @@ function makeExploreMapState(overrides?: Partial<ExploreMapState>): ExploreMapSt
   return {
     mapRef: { current: null },
     parkingSpots: BASE_ITEMS,
+    currentRegion: {
+      latitude: 37.7749,
+      longitude: -122.4194,
+      latitudeDelta: 0.012,
+      longitudeDelta: 0.012,
+    },
     selectedParking: null,
     selectedParkingId: null,
     setSelectedParkingId: jest.fn(),
     isLoadingSpots: false,
+    errorMessage: null,
+    isLoadingMoreSpots: false,
+    hasMoreParkingSpots: false,
+    loadMoreParkingSpots: jest.fn(),
     markerPoints: {},
     userPoint: null,
+    focusRegion: jest.fn(),
     scheduleProjectedPointsUpdate: jest.fn(),
     handleRegionChangeComplete: jest.fn(),
     recenterMap: jest.fn(),
+    retryLoadParkingSpots: jest.fn(),
     ...overrides,
   };
 }
@@ -163,7 +175,11 @@ describe('ExploreScreenRoute', () => {
       error: null,
       requestPermission: jest.fn(),
     });
-    mockUseExploreMapState.mockReturnValue(makeExploreMapState());
+    mockUseExploreMapState.mockImplementation((_location, options) =>
+      makeExploreMapState({
+        currentRegion: options?.initialRegion,
+      }),
+    );
   });
 
   it('starts in map mode by default', () => {
@@ -260,11 +276,29 @@ describe('ExploreScreenRoute', () => {
     expect(screen.queryByTestId('explore-list-mode')).toBeNull();
   });
 
+  it('keeps only one selected vehicle filter at a time', () => {
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-vehicle-type-button'));
+    fireEvent.press(screen.getByTestId('explore-vehicle-type-option-suv'));
+    fireEvent.press(screen.getByTestId('explore-vehicle-type-option-compact'));
+
+    expect(mockUseExploreMapState).toHaveBeenLastCalledWith(
+      null,
+      expect.objectContaining({
+        vehicleTypes: ['compact'],
+      }),
+    );
+  });
+
   it('renders list cards from fetched parking data', () => {
     renderExplore();
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
 
+    expect(StyleSheet.flatten(screen.getByTestId('explore-list-content').props.style)?.flex).toBe(
+      1,
+    );
     expect(screen.getByTestId('explore-list-card-1')).toBeTruthy();
     expect(screen.getByTestId('explore-list-card-2')).toBeTruthy();
     expect(screen.getByTestId('explore-list-card-3')).toBeTruthy();
@@ -341,11 +375,9 @@ describe('ExploreScreenRoute', () => {
   });
 
   it('recenters the map when a city search is submitted', async () => {
-    const animateToRegion = jest.fn();
-    const handleRegionChangeComplete = jest.fn();
+    const focusRegion = jest.fn();
     const exploreMapState = makeExploreMapState({
-      mapRef: { current: { animateToRegion } as never },
-      handleRegionChangeComplete,
+      focusRegion,
     });
 
     mockResolveSearchCoordinate.mockResolvedValueOnce({ latitude: 48.1486, longitude: 17.1077 });
@@ -361,22 +393,41 @@ describe('ExploreScreenRoute', () => {
 
     await waitFor(() => {
       expect(mockResolveSearchCoordinate).toHaveBeenCalledWith('Bratislava');
-      expect(animateToRegion).toHaveBeenCalledWith(
+      expect(focusRegion).toHaveBeenCalledWith(
         expect.objectContaining({
           latitude: 48.1486,
           longitude: 17.1077,
           latitudeDelta: 0.012,
           longitudeDelta: 0.012,
         }),
-        350,
       );
-      expect(handleRegionChangeComplete).toHaveBeenCalledWith(
+    });
+  });
+
+  it('keeps the searched area when switching from list mode back to map mode', async () => {
+    const focusRegion = jest.fn();
+    mockUseExploreMapState.mockImplementation((_location, options) =>
+      makeExploreMapState({
+        currentRegion: options?.initialRegion,
+        focusRegion,
+      }),
+    );
+
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+    fireEvent.changeText(screen.getByTestId('explore-search-input'), 'mission');
+    fireEvent.press(screen.getByTestId('explore-map-mode-button'));
+
+    await waitFor(() => {
+      expect(focusRegion).toHaveBeenCalledWith(
         expect.objectContaining({
-          latitude: 48.1486,
-          longitude: 17.1077,
+          latitude: 37.7732,
+          longitude: -122.4177,
           latitudeDelta: 0.012,
           longitudeDelta: 0.012,
         }),
+        false,
       );
     });
   });
@@ -422,6 +473,25 @@ describe('ExploreScreenRoute', () => {
     expect(within(listVehicleTypeButton).getByText('SUV')).toBeTruthy();
   });
 
+  it('clears the vehicle filter when the selected type is pressed again', () => {
+    renderExplore();
+
+    const vehicleTypeButton = screen.getByTestId('explore-vehicle-type-button');
+    fireEvent.press(vehicleTypeButton);
+    fireEvent.press(screen.getByTestId('explore-vehicle-type-option-suv'));
+    expect(within(vehicleTypeButton).getByText('SUV')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('explore-vehicle-type-option-suv'));
+
+    expect(within(vehicleTypeButton).getByText('Vehicle Type')).toBeTruthy();
+    expect(mockUseExploreMapState).toHaveBeenLastCalledWith(
+      null,
+      expect.objectContaining({
+        vehicleTypes: [],
+      }),
+    );
+  });
+
   it('shows loading indicator while parking data is being fetched', () => {
     mockUseExploreMapState.mockReturnValueOnce(makeExploreMapState({ isLoadingSpots: true }));
 
@@ -450,5 +520,44 @@ describe('ExploreScreenRoute', () => {
     fireEvent.changeText(screen.getByTestId('explore-search-input'), 'zzznomatch');
 
     expect(screen.getByTestId('explore-empty-state')).toBeTruthy();
+  });
+
+  it('loads the next parking page when the list scroll reaches the bottom', () => {
+    const loadMoreParkingSpots = jest.fn();
+    mockUseExploreMapState.mockReturnValue(
+      makeExploreMapState({
+        hasMoreParkingSpots: true,
+        loadMoreParkingSpots,
+      }),
+    );
+
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+    fireEvent.scroll(screen.getByTestId('explore-list-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    expect(loadMoreParkingSpots).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the next parking page from map mode', () => {
+    const loadMoreParkingSpots = jest.fn();
+    mockUseExploreMapState.mockReturnValue(
+      makeExploreMapState({
+        hasMoreParkingSpots: true,
+        loadMoreParkingSpots,
+      }),
+    );
+
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-map-load-more-button'));
+
+    expect(loadMoreParkingSpots).toHaveBeenCalledTimes(1);
   });
 });

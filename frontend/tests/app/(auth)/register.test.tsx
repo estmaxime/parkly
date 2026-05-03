@@ -177,4 +177,30 @@ describe('RegisterScreen — form validation', () => {
     });
     expect(mockSignInWithGoogle).toHaveBeenCalledTimes(1);
   });
+
+  it('clears the visible auth error before navigating to login', async () => {
+    mockSignUp.mockRejectedValueOnce(new Error('Email already exists'));
+    const { store } = renderRegister();
+
+    fireEvent.changeText(screen.getByTestId('auth-register-full-name-input'), 'Test User');
+    fireEvent.changeText(screen.getByTestId('auth-register-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-register-password-input'), 'validpassword');
+    fireEvent.changeText(
+      screen.getByTestId('auth-register-confirm-password-input'),
+      'validpassword',
+    );
+    fireEvent.press(screen.getByTestId('auth-register-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Email already exists')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('auth-go-login'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('auth-register-error-message')).toBeNull();
+    });
+    expect(store.getState().auth.error).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/(auth)/login');
+  });
 });

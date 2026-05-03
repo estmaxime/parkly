@@ -21,9 +21,9 @@ import {
 import type { AppearancePreference } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
-import { getUserProfile, type ProfileUser } from '@/services/profile';
+import { getUserProfile, type ProfileUser, updateUserProfileRole } from '@/services/profile';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { setProfileModePreference, signOut } from '@/store/slices/auth-slice';
+import { setProfileModePreference, signOut, updateCurrentUser } from '@/store/slices/auth-slice';
 import { setAppearancePreference } from '@/store/slices/theme-slice';
 import { normalizeError } from '@/utils/error';
 
@@ -43,13 +43,14 @@ export default function ProfileScreen() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isOwnerModeModalVisible, setIsOwnerModeModalVisible] = useState(false);
+  const [isUpdatingOwnerMode, setIsUpdatingOwnerMode] = useState(false);
   const [isAppearanceModalVisible, setIsAppearanceModalVisible] = useState(false);
   const retryCounterRef = useRef(0);
 
   const fallbackProfile = authUser ? buildFallbackProfile(authUser) : null;
   const resolvedProfile = profile ?? fallbackProfile;
   const isAdminProfile = authUser?.role === 'admin';
-  const canUseOwnerMode = !isAdminProfile && resolvedProfile?.role === 'parking_owner';
+  const canUseOwnerMode = !isAdminProfile;
   const isOwnerModeEnabled = canUseOwnerMode && profileModePreference === 'owner';
   const memberSinceLabel = resolvedProfile
     ? getProfileMemberSinceLabel(resolvedProfile.createdAt)
@@ -82,6 +83,15 @@ export default function ProfileScreen() {
         }
 
         setProfile(nextProfile);
+        dispatch(
+          updateCurrentUser({
+            avatarUrl: nextProfile.avatarUrl,
+            email: nextProfile.email,
+            firstname: nextProfile.firstname,
+            lastname: nextProfile.lastname,
+            role: nextProfile.role,
+          }),
+        );
       } catch (error) {
         if (!cancelled) {
           setProfileError(normalizeError(error).message);
@@ -98,7 +108,7 @@ export default function ProfileScreen() {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.id]);
+  }, [authUser?.id, dispatch]);
 
   useEffect(() => {
     if (!authUser?.id) {
@@ -113,7 +123,8 @@ export default function ProfileScreen() {
       if (
         currentProfile.firstname === authUser.firstname &&
         currentProfile.lastname === authUser.lastname &&
-        currentProfile.avatarUrl === (authUser.avatarUrl ?? currentProfile.avatarUrl)
+        currentProfile.avatarUrl === (authUser.avatarUrl ?? currentProfile.avatarUrl) &&
+        currentProfile.role === authUser.role
       ) {
         return currentProfile;
       }
@@ -123,9 +134,10 @@ export default function ProfileScreen() {
         avatarUrl: authUser.avatarUrl ?? currentProfile.avatarUrl,
         firstname: authUser.firstname,
         lastname: authUser.lastname,
+        role: authUser.role,
       };
     });
-  }, [authUser?.avatarUrl, authUser?.firstname, authUser?.id, authUser?.lastname]);
+  }, [authUser?.avatarUrl, authUser?.firstname, authUser?.id, authUser?.lastname, authUser?.role]);
 
   const handleRetryProfileLoad = async (): Promise<void> => {
     if (!authUser?.id) {
@@ -143,6 +155,15 @@ export default function ProfileScreen() {
         return;
       }
       setProfile(nextProfile);
+      dispatch(
+        updateCurrentUser({
+          avatarUrl: nextProfile.avatarUrl,
+          email: nextProfile.email,
+          firstname: nextProfile.firstname,
+          lastname: nextProfile.lastname,
+          role: nextProfile.role,
+        }),
+      );
     } catch (error) {
       if (requestId !== retryCounterRef.current) {
         return;
@@ -175,8 +196,46 @@ export default function ProfileScreen() {
     await dispatch(signOut());
   };
 
+  const applyProfileMode = async (mode: 'driver' | 'owner'): Promise<void> => {
+    if (!authUser?.id || !resolvedProfile || isUpdatingOwnerMode) {
+      return;
+    }
+
+    setIsUpdatingOwnerMode(true);
+    setProfileError(null);
+
+    try {
+      const updatedProfile = await updateUserProfileRole(
+        authUser.id,
+        { role: mode === 'owner' ? 'parking_owner' : 'normal_user' },
+        resolvedProfile,
+      );
+
+      setProfile(updatedProfile);
+      dispatch(
+        updateCurrentUser({
+          avatarUrl: updatedProfile.avatarUrl,
+          email: updatedProfile.email,
+          firstname: updatedProfile.firstname,
+          lastname: updatedProfile.lastname,
+          role: updatedProfile.role,
+        }),
+      );
+      dispatch(
+        setProfileModePreference({
+          userId: authUser.id,
+          mode,
+        }),
+      );
+    } catch (error) {
+      setProfileError(normalizeError(error).message);
+    } finally {
+      setIsUpdatingOwnerMode(false);
+    }
+  };
+
   const handleOwnerModeChange = (nextValue: boolean) => {
-    if (!authUser?.id || !canUseOwnerMode) {
+    if (!authUser?.id || !canUseOwnerMode || isUpdatingOwnerMode) {
       return;
     }
 
@@ -185,27 +244,17 @@ export default function ProfileScreen() {
       return;
     }
 
-    dispatch(
-      setProfileModePreference({
-        userId: authUser.id,
-        mode: 'driver',
-      }),
-    );
+    void applyProfileMode('driver');
   };
 
   const handleEnableOwnerMode = () => {
-    if (!authUser?.id || !canUseOwnerMode) {
+    if (!authUser?.id || !canUseOwnerMode || isUpdatingOwnerMode) {
       setIsOwnerModeModalVisible(false);
       return;
     }
 
-    dispatch(
-      setProfileModePreference({
-        userId: authUser.id,
-        mode: 'owner',
-      }),
-    );
     setIsOwnerModeModalVisible(false);
+    void applyProfileMode('owner');
   };
 
   const handleApplyAppearancePreference = (nextPreference: AppearancePreference) => {
@@ -516,6 +565,7 @@ export default function ProfileScreen() {
                   canUseOwnerMode={canUseOwnerMode}
                   isTablet={isTablet}
                   isOwnerModeEnabled={isOwnerModeEnabled}
+                  isUpdating={isUpdatingOwnerMode}
                   onValueChange={handleOwnerModeChange}
                 />
 
