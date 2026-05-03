@@ -1,8 +1,9 @@
 import { Feather } from '@expo/vector-icons';
 import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -26,6 +27,7 @@ import {
   type GetAdminUsersParams,
 } from '@/services/admin';
 import { useAppSelector } from '@/store/hooks';
+import { isNearScrollEnd } from '@/utils/scroll';
 
 export default function AdminManageUsersScreen() {
   const router = useRouter();
@@ -34,21 +36,24 @@ export default function AdminManageUsersScreen() {
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMoreUsers, setHasMoreUsers] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
   const [deleteMode, setDeleteMode] = useState<DeleteMode>('userOnly');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const isLoadingMoreRef = useRef(false);
+  const loadUsersRequestIdRef = useRef(0);
 
   const activeRole = useMemo(
     () => USER_FILTERS.find((filter) => filter.key === activeFilter)?.role,
     [activeFilter],
   );
 
-  const requestParams = useMemo<GetAdminUsersParams>(
+  const baseRequestParams = useMemo<GetAdminUsersParams>(
     () => ({
-      limit: PAGE_LIMIT,
-      offset: 0,
       ...(activeRole ? { role: activeRole } : {}),
       ...(search.trim() ? { search: search.trim() } : {}),
     }),
@@ -60,52 +65,74 @@ export default function AdminManageUsersScreen() {
       return;
     }
 
+    const requestId = ++loadUsersRequestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
+    setLoadMoreError(null);
 
     try {
-      const nextUsers = await getAdminUsers(requestParams);
-      setUsers(nextUsers);
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error, 'Users could not be loaded.'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [isAdmin, requestParams]);
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    async function run() {
-      if (!isAdmin) {
+      const nextUsers = await getAdminUsers({
+        ...baseRequestParams,
+        limit: PAGE_LIMIT,
+        offset: 0,
+      });
+      if (requestId !== loadUsersRequestIdRef.current) {
         return;
       }
-
-      setIsLoading(true);
-      setErrorMessage(null);
-
-      try {
-        const nextUsers = await getAdminUsers(requestParams);
-        if (!isCancelled) {
-          setUsers(nextUsers);
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          setErrorMessage(getErrorMessage(error, 'Users could not be loaded.'));
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
+      setUsers(nextUsers);
+      setHasMoreUsers(nextUsers.length === PAGE_LIMIT);
+    } catch (error) {
+      if (requestId === loadUsersRequestIdRef.current) {
+        setErrorMessage(getErrorMessage(error, 'Users could not be loaded.'));
+      }
+    } finally {
+      if (requestId === loadUsersRequestIdRef.current) {
+        setIsLoading(false);
       }
     }
+  }, [baseRequestParams, isAdmin]);
 
-    void run();
+  const loadMoreUsers = useCallback(async () => {
+    if (!isAdmin || isLoadingMore || isLoadingMoreRef.current || !hasMoreUsers) {
+      return;
+    }
 
-    return () => {
-      isCancelled = true;
-    };
-  }, [isAdmin, requestParams]);
+    isLoadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const nextUsers = await getAdminUsers({
+        ...baseRequestParams,
+        limit: PAGE_LIMIT,
+        offset: users.length,
+      });
+      setUsers((currentUsers) => {
+        const currentIds = new Set(currentUsers.map((user) => user.id));
+        const newUsers = nextUsers.filter((user) => !currentIds.has(user.id));
+        return [...currentUsers, ...newUsers];
+      });
+      setHasMoreUsers(nextUsers.length === PAGE_LIMIT);
+    } catch (error) {
+      setLoadMoreError(getErrorMessage(error, 'Users could not be loaded.'));
+    } finally {
+      isLoadingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [baseRequestParams, hasMoreUsers, isAdmin, isLoadingMore, users.length]);
+
+  const handleUsersScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isNearScrollEnd(event.nativeEvent)) {
+        void loadMoreUsers();
+      }
+    },
+    [loadMoreUsers],
+  );
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
 
   const openDeleteModal = (user: AdminUser) => {
     setDeleteTarget(user);
@@ -175,9 +202,12 @@ export default function AdminManageUsersScreen() {
       </View>
 
       <ScrollView
+        testID="admin-users-scroll"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 56 }}
+        scrollEventThrottle={16}
+        onScroll={handleUsersScroll}
       >
         <View className="px-4 pt-4">
           <View className="h-[46px] flex-row items-center rounded-[12px] border border-parkly-input-border bg-parkly-input-bg px-3">
@@ -222,6 +252,25 @@ export default function AdminManageUsersScreen() {
             {users.map((user) => (
               <AdminUserRow key={user.id} onDeletePress={openDeleteModal} user={user} />
             ))}
+            {isLoadingMore ? (
+              <View
+                testID="admin-users-loading-more"
+                className="mb-4 mt-3 flex-row items-center justify-center"
+              >
+                <ActivityIndicator size="small" color="#21C45D" />
+                <Text className="ml-2 text-[13px] font-medium text-parkly-text-secondary">
+                  Loading more users...
+                </Text>
+              </View>
+            ) : null}
+            {loadMoreError ? (
+              <Text
+                testID="admin-users-load-more-error"
+                className="mb-4 text-center text-[12px] text-parkly-text-secondary"
+              >
+                {loadMoreError}
+              </Text>
+            ) : null}
           </View>
         ) : (
           <EmptyUsersState />

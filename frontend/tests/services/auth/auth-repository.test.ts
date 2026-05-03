@@ -8,6 +8,7 @@ import {
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
 import { parseAuthSession } from '@/services/auth/parsers';
 import {
+  authApi,
   buildLoginRequestBody,
   buildLogoutRequestBody,
   buildRefreshRequestBody,
@@ -159,6 +160,7 @@ describe('HttpAuthRepository — contract', () => {
   });
 
   beforeEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllMocks();
     mockSecureStore.clear();
     mockFetch.mockReset();
@@ -173,6 +175,7 @@ describe('HttpAuthRepository — contract', () => {
       '@/services/auth/http-auth-repository',
     ) as typeof import('@/services/auth/http-auth-repository');
 
+    const initiateSpy = jest.spyOn(authApi.endpoints.signUp, 'initiate');
     const mockDispatch = jest.fn().mockResolvedValue({
       error: { status: 409, data: { message: 'Email already exists' } },
     });
@@ -186,6 +189,13 @@ describe('HttpAuthRepository — contract', () => {
         password: 'pass123',
       }),
     ).rejects.toThrow('Email already exists');
+    expect(initiateSpy).toHaveBeenCalledWith({
+      firstname: 'Test',
+      lastname: 'User',
+      email: 'a@b.com',
+      password: 'pass123',
+      device_id: 'parkly-test-device-uuid',
+    });
   });
 
   it('throws with server message when RTK returns an HTTP error', async () => {
@@ -193,6 +203,7 @@ describe('HttpAuthRepository — contract', () => {
       '@/services/auth/http-auth-repository',
     ) as typeof import('@/services/auth/http-auth-repository');
 
+    const initiateSpy = jest.spyOn(authApi.endpoints.signIn, 'initiate');
     const mockDispatch = jest.fn().mockResolvedValue({
       error: { status: 401, data: { message: 'Invalid credentials' } },
     });
@@ -201,6 +212,11 @@ describe('HttpAuthRepository — contract', () => {
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Invalid credentials',
     );
+    expect(initiateSpy).toHaveBeenCalledWith({
+      email: 'a@b.com',
+      password: 'pass',
+      device_id: 'parkly-test-device-uuid',
+    });
   });
 
   it('throws a fallback message when RTK error has no body', async () => {
@@ -253,6 +269,54 @@ describe('HttpAuthRepository — contract', () => {
       device_id: 'parkly-test-device-uuid',
       id_token: 'google-id-token',
     });
+  });
+
+  it('refresh sends the backend token and device fields', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const initiateSpy = jest.spyOn(authApi.endpoints.refresh, 'initiate');
+    const mockDispatch = jest.fn().mockResolvedValue({
+      error: { status: 'FETCH_ERROR', error: 'Network error' },
+    });
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await expect(repo.refresh({ refreshToken: 'refresh-token' })).rejects.toThrow(
+      'Token refresh failed',
+    );
+    expect(initiateSpy).toHaveBeenCalledWith({
+      refresh_token: 'refresh-token',
+      device_id: 'parkly-test-device-uuid',
+    });
+  });
+
+  it('signOut sends the backend token and device fields', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const initiateSpy = jest.spyOn(authApi.endpoints.signOut, 'initiate');
+    const mockDispatch = jest.fn().mockResolvedValue({});
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await repo.signOut({ refreshToken: 'refresh-token' });
+    expect(initiateSpy).toHaveBeenCalledWith({
+      refresh_token: 'refresh-token',
+      device_id: 'parkly-test-device-uuid',
+    });
+  });
+
+  it('signOut skips the backend call when no refresh token is available', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const mockDispatch = jest.fn().mockResolvedValue({});
+
+    const repo = new HttpAuthRepository(mockDispatch as never);
+    await repo.signOut({ refreshToken: null });
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 });
 

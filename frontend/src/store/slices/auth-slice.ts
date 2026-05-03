@@ -60,14 +60,18 @@ export const signUp = createAsyncThunk(
   },
 );
 
-export const signOut = createAsyncThunk('auth/signOut', async (_, { rejectWithValue }) => {
-  try {
-    await getAuthRepository().signOut();
-  } catch (error) {
-    reportError(error, 'signOut');
-    return rejectWithValue(normalizeError(error).message);
-  }
-});
+export const signOut = createAsyncThunk(
+  'auth/signOut',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const state = getState() as { auth?: Pick<AuthState, 'refreshToken'> };
+      await getAuthRepository().signOut({ refreshToken: state.auth?.refreshToken });
+    } catch (error) {
+      reportError(error, 'signOut');
+      return rejectWithValue(normalizeError(error).message);
+    }
+  },
+);
 
 const authSlice = createSlice({
   name: 'auth',

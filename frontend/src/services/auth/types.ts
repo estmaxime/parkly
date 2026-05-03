@@ -37,6 +37,10 @@ export interface GoogleOAuthLoginRequest {
   id_token: string;
 }
 
+export interface SignOutInput {
+  refreshToken?: string | null;
+}
+
 export const AUTH_USER_ROLES = ['normal_user', 'parking_owner', 'admin'] as const;
 
 export type AuthUserRole = (typeof AUTH_USER_ROLES)[number];
@@ -60,6 +64,13 @@ export interface AuthSession {
   refreshToken: string;
 }
 
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  role: AuthUserRole;
+}
+
 export interface ApiError {
   message: string;
   code?: string;
@@ -71,5 +82,5 @@ export interface AuthRepository {
   signIn(input: LoginInput): Promise<AuthSession>;
   signInWithGoogle(): Promise<AuthSession>;
   refresh(input: RefreshInput): Promise<AuthSession>;
-  signOut(refreshToken?: string): Promise<void>;
+  signOut(input?: SignOutInput): Promise<void>;
 }
