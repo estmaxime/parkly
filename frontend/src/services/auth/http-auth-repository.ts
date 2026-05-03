@@ -19,6 +19,7 @@ import type {
   LoginInput,
   RefreshInput,
   RegisterInput,
+  SignOutInput,
 } from './types';
 
 const GOOGLE_OAUTH_BACKEND_PATH = '/oauth/google';
@@ -115,14 +116,14 @@ export class HttpAuthRepository implements AuthRepository {
     return unwrapApiData(result, 'Token refresh failed');
   }
 
-  async signOut(refreshToken?: string): Promise<void> {
-    if (!refreshToken) {
+  async signOut(input?: SignOutInput): Promise<void> {
+    if (!input?.refreshToken) {
       return;
     }
 
     const result = await this.dispatch(
       authApi.endpoints.signOut.initiate(
-        buildLogoutRequestBody(refreshToken, await getAuthDeviceId()),
+        buildLogoutRequestBody(input.refreshToken, await getAuthDeviceId()),
       ),
     );
     assertApiSuccess(result, 'Sign out failed');

@@ -1,10 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   ScrollView,
   Text,
@@ -20,8 +22,11 @@ import { listOwnerParkingSpots, type OwnerParkingSpot } from '@/services/parking
 import { getUserProfile } from '@/services/profile';
 import { useAppSelector } from '@/store/hooks';
 import { normalizeError } from '@/utils/error';
+import { isNearScrollEnd } from '@/utils/scroll';
 
 type OwnerAccessStatus = 'checking' | 'allowed' | 'denied';
+
+const OWNER_PARKINGS_PAGE_LIMIT = 10;
 
 function matchesSearchQuery(spot: OwnerParkingSpot, query: string): boolean {
   const normalizedQuery = query.trim().toLowerCase();
@@ -41,7 +46,12 @@ export default function OwnerParkingSpotsTab() {
   const [spots, setSpots] = useState<OwnerParkingSpot[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMoreSpots, setHasMoreSpots] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const isLoadingMoreRef = useRef(false);
+  const loadOwnerRequestIdRef = useRef(0);
 
   const layout = useMemo(() => {
     const horizontalInset = isTablet ? 24 : 20;
@@ -69,29 +79,84 @@ export default function OwnerParkingSpotsTab() {
     if (!authUser?.id) {
       setAccessStatus('denied');
       setSpots([]);
+      setHasMoreSpots(false);
       setIsLoading(false);
       return;
     }
 
+    const requestId = ++loadOwnerRequestIdRef.current;
     setIsLoading(true);
     setError(null);
+    setLoadMoreError(null);
 
     try {
       const profile = await getUserProfile(authUser.id);
+      if (requestId !== loadOwnerRequestIdRef.current) {
+        return;
+      }
       if (profile.role !== 'parking_owner') {
         setAccessStatus('denied');
         setSpots([]);
+        setHasMoreSpots(false);
         return;
       }
       setAccessStatus('allowed');
-      const nextSpots = await listOwnerParkingSpots(authUser.id);
+      const nextSpots = await listOwnerParkingSpots(authUser.id, {
+        limit: OWNER_PARKINGS_PAGE_LIMIT,
+        offset: 0,
+      });
+      if (requestId !== loadOwnerRequestIdRef.current) {
+        return;
+      }
       setSpots(nextSpots);
+      setHasMoreSpots(nextSpots.length === OWNER_PARKINGS_PAGE_LIMIT);
     } catch (loadError) {
-      setError(normalizeError(loadError).message);
+      if (requestId === loadOwnerRequestIdRef.current) {
+        setError(normalizeError(loadError).message);
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === loadOwnerRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [authUser?.id]);
+
+  const loadMoreOwnerParkingSpots = useCallback(async () => {
+    if (!authUser?.id || isLoadingMore || isLoadingMoreRef.current || !hasMoreSpots) {
+      return;
+    }
+
+    isLoadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const nextSpots = await listOwnerParkingSpots(authUser.id, {
+        limit: OWNER_PARKINGS_PAGE_LIMIT,
+        offset: spots.length,
+      });
+      setSpots((currentSpots) => {
+        const currentIds = new Set(currentSpots.map((spot) => spot.id));
+        const newSpots = nextSpots.filter((spot) => !currentIds.has(spot.id));
+        return [...currentSpots, ...newSpots];
+      });
+      setHasMoreSpots(nextSpots.length === OWNER_PARKINGS_PAGE_LIMIT);
+    } catch (loadError) {
+      setLoadMoreError(normalizeError(loadError).message);
+    } finally {
+      isLoadingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [authUser?.id, hasMoreSpots, isLoadingMore, spots.length]);
+
+  const handleOwnerParkingScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isNearScrollEnd(event.nativeEvent)) {
+        void loadMoreOwnerParkingSpots();
+      }
+    },
+    [loadMoreOwnerParkingSpots],
+  );
 
   useEffect(() => {
     void loadOwnerParkingSpots();
@@ -215,6 +280,7 @@ export default function OwnerParkingSpotsTab() {
 
       {/* Scrollable content */}
       <ScrollView
+        testID="owner-parking-scroll"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
@@ -223,6 +289,8 @@ export default function OwnerParkingSpotsTab() {
           paddingHorizontal: layout.horizontalInset,
           paddingTop: isTablet ? 20 : 16,
         }}
+        scrollEventThrottle={16}
+        onScroll={handleOwnerParkingScroll}
       >
         {isLoading ? (
           <View testID="owner-parking-loading" className="flex-1 items-center justify-center">
@@ -348,6 +416,30 @@ export default function OwnerParkingSpotsTab() {
                 onManagePress={handleManageSpotPress}
               />
             ))}
+            {isLoadingMore ? (
+              <View
+                testID="owner-parking-loading-more"
+                className="mb-4 mt-1 flex-row items-center justify-center"
+                style={{ width: '100%' }}
+              >
+                <ActivityIndicator size="small" color={theme.accent} />
+                <Text
+                  className="ml-2 font-medium"
+                  style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
+                >
+                  Loading more spots...
+                </Text>
+              </View>
+            ) : null}
+            {loadMoreError ? (
+              <Text
+                testID="owner-parking-load-more-error"
+                className="mb-4 text-center"
+                style={{ color: theme.dangerText, fontSize: isTablet ? 13 : 12, width: '100%' }}
+              >
+                {loadMoreError}
+              </Text>
+            ) : null}
           </View>
         ) : (
           <View

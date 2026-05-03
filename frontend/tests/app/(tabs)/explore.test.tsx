@@ -120,6 +120,9 @@ function makeExploreMapState(overrides?: Partial<ExploreMapState>): ExploreMapSt
     selectedParkingId: null,
     setSelectedParkingId: jest.fn(),
     isLoadingSpots: false,
+    isLoadingMoreSpots: false,
+    hasMoreParkingSpots: false,
+    loadMoreParkingSpots: jest.fn(),
     markerPoints: {},
     userPoint: null,
     scheduleProjectedPointsUpdate: jest.fn(),
@@ -265,6 +268,9 @@ describe('ExploreScreenRoute', () => {
 
     fireEvent.press(screen.getByTestId('explore-list-mode-button'));
 
+    expect(StyleSheet.flatten(screen.getByTestId('explore-list-content').props.style)?.flex).toBe(
+      1,
+    );
     expect(screen.getByTestId('explore-list-card-1')).toBeTruthy();
     expect(screen.getByTestId('explore-list-card-2')).toBeTruthy();
     expect(screen.getByTestId('explore-list-card-3')).toBeTruthy();
@@ -450,5 +456,44 @@ describe('ExploreScreenRoute', () => {
     fireEvent.changeText(screen.getByTestId('explore-search-input'), 'zzznomatch');
 
     expect(screen.getByTestId('explore-empty-state')).toBeTruthy();
+  });
+
+  it('loads the next parking page when the list scroll reaches the bottom', () => {
+    const loadMoreParkingSpots = jest.fn();
+    mockUseExploreMapState.mockReturnValue(
+      makeExploreMapState({
+        hasMoreParkingSpots: true,
+        loadMoreParkingSpots,
+      }),
+    );
+
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-list-mode-button'));
+    fireEvent.scroll(screen.getByTestId('explore-list-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    expect(loadMoreParkingSpots).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the next parking page from map mode', () => {
+    const loadMoreParkingSpots = jest.fn();
+    mockUseExploreMapState.mockReturnValue(
+      makeExploreMapState({
+        hasMoreParkingSpots: true,
+        loadMoreParkingSpots,
+      }),
+    );
+
+    renderExplore();
+
+    fireEvent.press(screen.getByTestId('explore-map-load-more-button'));
+
+    expect(loadMoreParkingSpots).toHaveBeenCalledTimes(1);
   });
 });

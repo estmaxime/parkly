@@ -4,6 +4,7 @@ import type { AppDispatch } from '@/store/store';
 
 import type {
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   ParkingRepository,
   ParkingReview,
@@ -55,9 +56,12 @@ export class HttpParkingRepository implements ParkingRepository {
     return unwrapApiData(result, 'Parking reviews fetch failed');
   }
 
-  async listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]> {
+  async listOwnerParkingSpots(
+    ownerId: string,
+    params?: ListOwnerParkingSpotsParams,
+  ): Promise<OwnerParkingSpot[]> {
     const result = await this.dispatch(
-      parkingApi.endpoints.listOwnerParkingSpots.initiate(ownerId),
+      parkingApi.endpoints.listOwnerParkingSpots.initiate({ ownerId, params }),
     );
     return unwrapApiData(result, 'Owner parking fetch failed');
   }
