@@ -2,10 +2,9 @@ package request
 
 type CreateBooking struct {
 	ParkingID  string  `json:"parking_id"  validate:"required,uuid"`
-	UserID     string  `json:"user_id"     validate:"required,uuid"`
-	StartTime  string  `json:"start_time"  validate:"required,datetime=2006-01-02 15:04:05"`
-	EndTime    string  `json:"end_time"    validate:"required,datetime=2006-01-02 15:04:05"`
-	TotalPrice float64 `json:"total_price" validate:"required,gte=0"`
+	StartTime  string  `json:"start_time"  validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	EndTime    string  `json:"end_time"    validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	TotalPrice float64 `json:"total_price" validate:"required,gt=0"`
 }
 
 type GetBooking struct {
@@ -39,5 +38,5 @@ type CancelBooking struct {
 
 type ChangeBookingStatus struct {
 	ID     string `param:"id"    validate:"required,uuid"`
-	Status string `json:"status" validate:"required,oneof=pending active completed cancelled"`
+	Status string `json:"status" validate:"required,oneof=pending active completed cancelled rejected"`
 }
