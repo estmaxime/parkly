@@ -72,6 +72,7 @@ type diContainer struct {
 	convService         *application.ConversationService
 	notificationService *application.NotificationService
 	expoPushClient      *expo.Client
+	bookingReminderJob  *application.BookingReminderJob
 
 	// API
 	userHandler         *handler.UserHandler
@@ -390,8 +391,6 @@ func (d *diContainer) ReviewService(ctx context.Context) *application.ReviewServ
 			d.ReviewRepo(ctx),
 			d.ReviewCache(),
 			d.ParkingCache(),
-			d.ParkingRepo(ctx),
-			d.NotificationService(ctx),
 		)
 	}
 
@@ -466,6 +465,20 @@ func (d *diContainer) NotificationService(ctx context.Context) *application.Noti
 	}
 
 	return d.notificationService
+}
+
+func (d *diContainer) BookingReminderJob(ctx context.Context) *application.BookingReminderJob {
+	if d.bookingReminderJob == nil {
+		d.bookingReminderJob = application.NewBookingReminderJob(
+			d.BookingRepo(ctx),
+			d.BookingCache(),
+			d.NotificationService(ctx),
+			d.cfg.BookingReminder.NotifyBefore,
+			d.cfg.BookingReminder.CheckInterval,
+			d.Logger(),
+		)
+	}
+	return d.bookingReminderJob
 }
 
 func (d *diContainer) UserHandler(ctx context.Context) *handler.UserHandler {

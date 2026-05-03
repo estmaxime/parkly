@@ -38,6 +38,13 @@ type Config struct {
 	TLSManager           tls.ManagerConfig        `yaml:"tls_manager"           validate:"required"`
 	TURN                 TURNConfig               `yaml:"turn"`
 	Notifications        expo.Config              `yaml:"notifications"`
+	BookingReminder      BookingReminderConfig    `yaml:"booking_reminder"`
+}
+
+type BookingReminderConfig struct {
+	Enabled       bool          `yaml:"enabled"         env:"BOOKING_REMINDER_ENABLED"         env-default:"true"`
+	NotifyBefore  time.Duration `yaml:"notify_before"   env:"BOOKING_REMINDER_NOTIFY_BEFORE"   env-default:"15m"  validate:"omitempty,gt=0"`
+	CheckInterval time.Duration `yaml:"check_interval"  env:"BOOKING_REMINDER_CHECK_INTERVAL"  env-default:"1m"   validate:"omitempty,gt=0"`
 }
 
 type AdminCreds struct {

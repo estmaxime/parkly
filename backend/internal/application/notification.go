@@ -21,14 +21,14 @@ const (
 	PlatformIOS      = "ios"
 	PlatformAndroid  = "android"
 
-	chatNotificationType   = "chat_message"
-	chatPushTitle          = "New message"
-	reviewNotificationType = "new_review"
-	reviewPushTitle        = "New review on your parking"
-	chatPushTimeout        = 15 * time.Second
-	reviewPushTimeout      = 15 * time.Second
-	pushResultTimeout      = 5 * time.Second
-	maxPushBodyRunes       = 180
+	chatNotificationType    = "chat_message"
+	chatPushTitle           = "New message"
+	bookingEndingType       = "booking_ending"
+	bookingEndingPushTitle  = "Your parking session is ending soon"
+	chatPushTimeout         = 15 * time.Second
+	bookingEndingPushTimout = 15 * time.Second
+	pushResultTimeout       = 5 * time.Second
+	maxPushBodyRunes        = 180
 )
 
 var expoPushTokenPattern = regexp.MustCompile(`^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$`)
@@ -235,31 +235,24 @@ func isExpoPushToken(token string) bool {
 	return expoPushTokenPattern.MatchString(strings.TrimSpace(token))
 }
 
-func truncatePushBody(body string) string {
-	if utf8.RuneCountInString(body) <= maxPushBodyRunes {
-		return body
-	}
-
-	runes := []rune(body)
-	return string(runes[:maxPushBodyRunes-3]) + "..."
-}
-
-func (s *NotificationService) NotifyNewReview(ctx context.Context, ownerID, reviewerID, parkingID uuid.UUID, rating int, comment string) {
+// NotifyBookingEnding fires an asynchronous push notification to the booking owner
+// telling them their session is about to end.
+func (s *NotificationService) NotifyBookingEnding(ctx context.Context, userID, bookingID, parkingID uuid.UUID, endTime time.Time) {
 	if s == nil || s.tokenRepo == nil || s.sender == nil {
 		return
 	}
-
 	pushCtx := context.WithoutCancel(ctx)
-	go s.sendReviewNotification(pushCtx, ownerID, reviewerID, parkingID, rating, comment)
+	go s.sendBookingEndingNotification(pushCtx, userID, bookingID, parkingID, endTime)
 }
 
-func (s *NotificationService) sendReviewNotification(ctx context.Context, ownerID, reviewerID, parkingID uuid.UUID, rating int, comment string) {
-	sendCtx, cancel := context.WithTimeout(ctx, reviewPushTimeout)
+func (s *NotificationService) sendBookingEndingNotification(ctx context.Context, userID, bookingID, parkingID uuid.UUID, endTime time.Time) {
+	sendCtx, cancel := context.WithTimeout(ctx, bookingEndingPushTimout)
 
-	tokens, err := s.tokenRepo.ListEnabledByUser(sendCtx, ownerID, PushProviderExpo)
+	tokens, err := s.tokenRepo.ListEnabledByUser(sendCtx, userID, PushProviderExpo)
 	if err != nil {
 		cancel()
-		s.l.Warn("failed to load push tokens for review notification", zap.Error(err), zap.String("owner_id", ownerID.String()))
+		s.l.Warn("booking ending notification: failed to load push tokens",
+			zap.Error(err), zap.String("user_id", userID.String()))
 		return
 	}
 	if len(tokens) == 0 {
@@ -267,25 +260,24 @@ func (s *NotificationService) sendReviewNotification(ctx context.Context, ownerI
 		return
 	}
 
-	stars := strings.Repeat("★", rating) + strings.Repeat("☆", 5-rating)
-	body := stars
-	if trimmed := strings.TrimSpace(comment); trimmed != "" {
-		body = stars + " — " + truncatePushBody(trimmed)
+	minutesLeft := int(time.Until(endTime).Minutes())
+	if minutesLeft < 1 {
+		minutesLeft = 1
 	}
+	body := fmt.Sprintf("Your booking ends in about %d minutes. Please vacate the spot on time.", minutesLeft)
 
 	messages := make([]appdto.PushMessage, 0, len(tokens))
-	for _, pushToken := range tokens {
+	for _, t := range tokens {
 		messages = append(messages, appdto.PushMessage{
-			To:       pushToken.Token,
+			To:       t.Token,
 			Sound:    "default",
-			Title:    reviewPushTitle,
+			Title:    bookingEndingPushTitle,
 			Body:     body,
-			Priority: "normal",
+			Priority: "high",
 			Data: map[string]string{
-				"type":       reviewNotificationType,
-				"parkingId":  parkingID.String(),
-				"reviewerId": reviewerID.String(),
-				"rating":     fmt.Sprintf("%d", rating),
+				"type":      bookingEndingType,
+				"bookingId": bookingID.String(),
+				"parkingId": parkingID.String(),
 			},
 		})
 	}
@@ -296,4 +288,13 @@ func (s *NotificationService) sendReviewNotification(ctx context.Context, ownerI
 	resultCtx, resultCancel := context.WithTimeout(ctx, pushResultTimeout)
 	defer resultCancel()
 	s.recordPushResults(resultCtx, tokens, tickets, sendErr)
+}
+
+func truncatePushBody(body string) string {
+	if utf8.RuneCountInString(body) <= maxPushBodyRunes {
+		return body
+	}
+
+	runes := []rune(body)
+	return string(runes[:maxPushBodyRunes-3]) + "..."
 }
