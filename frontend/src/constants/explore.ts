@@ -1,6 +1,5 @@
-import type { Region } from 'react-native-maps';
-
 import { config } from '@/config/env';
+import type { MapRegion } from '@/types/map';
 import type { Coordinate } from '@/utils/geo';
 
 export type ExploreMode = 'map' | 'list';
@@ -10,7 +9,7 @@ export const TABLET_EXPLORE_REGION_DELTA = 0.02;
 export const DEFAULT_SEARCH_RADIUS_METERS = 1200;
 export const TABLET_SEARCH_RADIUS_METERS = 2000;
 
-export const INITIAL_REGION: Region = {
+export const INITIAL_REGION: MapRegion = {
   latitude: 37.7749,
   longitude: -122.4194,
   latitudeDelta: DEFAULT_EXPLORE_REGION_DELTA,
