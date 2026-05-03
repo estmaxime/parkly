@@ -90,7 +90,7 @@ export function BookingsActiveHeroCard({
               className="items-center justify-center rounded-full"
               style={{
                 backgroundColor: theme.accent,
-                borderColor: theme.textPrimary,
+                borderColor: theme.markerActiveBorder,
                 borderWidth: 2,
                 height: 32,
                 shadowColor: theme.accent,
@@ -118,7 +118,7 @@ export function BookingsActiveHeroCard({
         <View
           className="absolute left-4 top-4 rounded-[8px] border px-3 py-1.5"
           style={{
-            backgroundColor: theme.surfaceBorder,
+            backgroundColor: theme.surface,
             borderColor: theme.surfaceBorder,
           }}
         >
@@ -141,7 +141,7 @@ export function BookingsActiveHeroCard({
         </Text>
         <Text
           numberOfLines={1}
-          style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 2 }}
+          style={{ color: '#E5E7EB', fontSize: 14, lineHeight: 20, marginTop: 2 }}
         >
           {booking.addressShort}
           {booking.addressDetail ? ` • ${booking.addressDetail}` : ''}
@@ -158,7 +158,7 @@ export function BookingsActiveHeroCard({
         borderColor: theme.surfaceBorder,
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.18,
+        shadowOpacity: 0.12,
         shadowRadius: 2,
         elevation: 2,
       }}

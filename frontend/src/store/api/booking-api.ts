@@ -1,10 +1,18 @@
 import { baseApi } from './base-api';
 
-export type BackendBookingStatus = 'pending' | 'active' | 'completed' | 'cancelled' | (string & {});
+export type BackendBookingStatus =
+  | 'pending'
+  | 'active'
+  | 'completed'
+  | 'cancelled'
+  | 'canceled'
+  | 'rejected'
+  | (string & {});
 
 export interface RawBackendBooking {
   id: string;
   parking_id: string;
+  renter_name?: string | null;
   user_id: string;
   status: BackendBookingStatus;
   start_time: string;
@@ -29,7 +37,7 @@ export interface CreateBookingInput {
 
 export interface ChangeBookingStatusInput {
   bookingId: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled';
+  status: BackendBookingStatus;
 }
 
 export interface GetBookingsByUserParams {

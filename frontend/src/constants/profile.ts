@@ -8,6 +8,7 @@ export function buildFallbackProfile(user: AuthUser): ProfileUser {
     firstname: user.firstname,
     lastname: user.lastname,
     role: user.role,
+    photoId: null,
     avatarUrl: user.avatarUrl ?? null,
     createdAt: null,
   };

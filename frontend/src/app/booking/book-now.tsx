@@ -15,12 +15,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { type BookingTimeSlot, SelectTimeModal } from '@/components/bookings/select-time-modal';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
-import { useAppSelector } from '@/store/hooks';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   addDays,
   BOOKING_DAY_END_MINUTES,
@@ -129,7 +132,7 @@ function resolveParkingFromRoute(
       minimumBookingDurationHours: normalizeMinimumBookingDurationHours(
         detail.minimumBookingDurationHours,
       ),
-      photoUrl: detail.photoUrls[0] ?? null,
+      photoUrl: detail.coverPhotoId ?? detail.photoUrls[0] ?? null,
       priceFrom: detail.priceFrom,
       title: detail.title,
     };
@@ -159,13 +162,19 @@ export default function BookNowScreen() {
   const { theme } = useParklyTheme();
   const userId = useAppSelector((state) => state.auth.user?.id);
   const parkingId = readRouteStringParam(params.parkingId) ?? readRouteStringParam(params.id);
-  const { detail, isLoading } = useParkingSpotDetail(parkingId ?? null);
+  const {
+    detail,
+    errorMessage: parkingErrorMessage,
+    isLoading,
+    retry: retryParkingDetail,
+  } = useParkingSpotDetail(parkingId ?? null);
   const [createBooking, { isLoading: isSubmitting }] = bookingApi.useCreateBookingMutation();
   const { data: bookedWindows = [] } = bookingApi.useGetBookingsByParkingIdQuery(
     parkingId ? { limit: 200, parkingId } : skipToken,
   );
 
   const parking = resolveParkingFromRoute(detail, params, parkingId);
+
   const today = useMemo(() => new Date(), []);
   const [dateWindowStart, setDateWindowStart] = useState(today);
   const [selectedDate, setSelectedDate] = useState(today);
@@ -173,6 +182,49 @@ export default function BookNowScreen() {
   const [endMinutes, setEndMinutes] = useState(DEFAULT_BOOKING_END_MINUTES);
   const [timeMode, setTimeMode] = useState<TimeSelectionMode | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const dispatch = useAppDispatch();
+  const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolvePhotoUrl() {
+      setResolvedPhotoUrl(null);
+
+      const candidate = parking?.photoUrl;
+
+      if (!candidate) {
+        return;
+      }
+
+      if (candidate.startsWith('http://') || candidate.startsWith('https://')) {
+        if (isActive) {
+          setResolvedPhotoUrl(candidate);
+        }
+        return;
+      }
+
+      const result = await dispatch(
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedPhotoUrl(result.data);
+      }
+    }
+
+    void resolvePhotoUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [dispatch, parking?.photoUrl]);
 
   const dateOptions = useMemo(
     () => buildBookingDateOptions(dateWindowStart, today),
@@ -310,23 +362,26 @@ export default function BookNowScreen() {
 
   if (!parking) {
     return (
-      <SafeAreaView style={[styles.screen, styles.centered]} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <Stack.Screen options={{ headerShown: false }} />
         <StatusBar style="light" />
-        <Text style={styles.errorTitle}>Unable to open booking</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          activeOpacity={0.82}
-          onPress={() => router.back()}
-          style={styles.errorButton}
-        >
-          <Text style={styles.errorButtonText}>Go back</Text>
-        </TouchableOpacity>
+        <ScreenErrorState
+          testID="book-now-error"
+          title="Unable to open booking"
+          message={parkingErrorMessage ?? 'Parking details are unavailable.'}
+          actionLabel={parkingId ? 'Try again' : undefined}
+          actionTestID="book-now-retry-button"
+          backgroundColor="#112118"
+          onAction={parkingId ? retryParkingDetail : undefined}
+          secondaryActionLabel="Go back"
+          secondaryActionTestID="book-now-back-fallback-button"
+          onSecondaryAction={() => router.back()}
+        />
       </SafeAreaView>
     );
   }
 
-  const thumbnailSource = parking.photoUrl ? { uri: parking.photoUrl } : FALLBACK_PARKING_IMAGE;
+  const thumbnailSource = resolvedPhotoUrl ? { uri: resolvedPhotoUrl } : FALLBACK_PARKING_IMAGE;
 
   return (
     <SafeAreaView testID="book-now-screen" style={styles.screen} edges={['top', 'bottom']}>
@@ -352,7 +407,13 @@ export default function BookNowScreen() {
         style={styles.main}
       >
         <View style={styles.spotCard}>
-          <Image source={thumbnailSource} contentFit="cover" style={styles.spotImage} />
+          <Image
+            key={resolvedPhotoUrl ?? 'fallback-parking-image'}
+            source={thumbnailSource}
+            contentFit="cover"
+            cachePolicy="none"
+            style={styles.spotImage}
+          />
           <View style={styles.spotCopy}>
             <Text numberOfLines={1} style={styles.spotTitle}>
               {parking.title}
@@ -461,7 +522,13 @@ export default function BookNowScreen() {
           </View>
         </View>
 
-        {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
+        {errorMessage ? (
+          <InlineErrorBanner
+            testID="book-now-form-error"
+            title="Booking unavailable"
+            message={errorMessage}
+          />
+        ) : null}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -564,29 +631,6 @@ const styles = StyleSheet.create({
   dateChips: {
     gap: 8,
     paddingRight: 16,
-  },
-  errorButton: {
-    backgroundColor: '#38FF14',
-    borderRadius: 12,
-    marginTop: 20,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  errorButtonText: {
-    color: '#0a0f0a',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  errorText: {
-    color: '#e05252',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  errorTitle: {
-    color: '#ffffff',
-    fontSize: 20,
-    fontWeight: '800',
-    textAlign: 'center',
   },
   footer: {
     backgroundColor: '#0d1f0d',

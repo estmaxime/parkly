@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OwnerParkingSpotCard } from '@/components/parking/owner-parking-spot-card';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { listOwnerParkingSpots, type OwnerParkingSpot } from '@/services/parking';
@@ -191,10 +192,14 @@ export default function OwnerParkingSpotsTab() {
 
     try {
       setAccessStatus('allowed');
-      const nextSpots = await listOwnerParkingSpots(authUser.id, {
-        limit: OWNER_PARKINGS_PAGE_LIMIT,
-        offset: 0,
-      });
+      const nextSpots = await listOwnerParkingSpots(
+        authUser.id,
+        {
+          limit: OWNER_PARKINGS_PAGE_LIMIT,
+          offset: 0,
+        },
+        true,
+      );
       if (requestId !== loadOwnerRequestIdRef.current) return;
 
       const uniquePhotoIds = [
@@ -442,56 +447,16 @@ export default function OwnerParkingSpotsTab() {
             ))}
           </View>
         ) : error ? (
-          <View
-            testID="owner-parking-error"
-            className="rounded-[12px] border px-5 py-6"
-            style={{ backgroundColor: theme.surface, borderColor: theme.surfaceBorder }}
-          >
-            <Text
-              className="text-center font-bold"
-              style={{ color: theme.textPrimary, fontSize: isTablet ? 17 : 16 }}
-            >
-              Parking spots unavailable
-            </Text>
-            <Text
-              className="mt-2 text-center"
-              style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
-            >
-              {error}
-            </Text>
-            <Pressable
-              testID="owner-parking-retry-button"
-              accessibilityRole="button"
-              className="mt-5"
-              style={({ pressed }) => ({
-                alignSelf: 'center',
-                opacity: pressed ? 0.72 : 1,
-              })}
-              onPress={() => void loadOwnerParkingSpots()}
-            >
-              <View
-                className="items-center justify-center rounded-[8px] border"
-                style={{
-                  backgroundColor: theme.surface,
-                  borderColor: theme.accent,
-                  minHeight: isTablet ? 38 : 34,
-                  minWidth: isTablet ? 156 : 132,
-                  paddingHorizontal: isTablet ? 20 : 18,
-                  paddingVertical: isTablet ? 8 : 7,
-                }}
-              >
-                <Text
-                  className="font-bold"
-                  style={{
-                    color: theme.accent,
-                    fontSize: isTablet ? 14 : 13,
-                    lineHeight: isTablet ? 20 : 18,
-                  }}
-                >
-                  Try Again
-                </Text>
-              </View>
-            </Pressable>
+          <View>
+            <InlineErrorBanner
+              testID="owner-parking-error"
+              title="Parking spots unavailable"
+              message={error}
+              actionLabel="Try Again"
+              actionTestID="owner-parking-retry-button"
+              isTablet={isTablet}
+              onAction={() => void loadOwnerParkingSpots()}
+            />
           </View>
         ) : !hasOwnerSpots ? (
           <View
@@ -592,13 +557,19 @@ export default function OwnerParkingSpotsTab() {
               </View>
             ) : null}
             {loadMoreError ? (
-              <Text
+              <View
                 testID="owner-parking-load-more-error"
-                className="mb-4 text-center"
-                style={{ color: theme.dangerText, fontSize: isTablet ? 13 : 12, width: '100%' }}
+                className="mb-4"
+                style={{ width: '100%' }}
               >
-                {loadMoreError}
-              </Text>
+                <InlineErrorBanner
+                  title="More spots unavailable"
+                  message={loadMoreError}
+                  actionLabel="Try again"
+                  isTablet={isTablet}
+                  onAction={() => void loadMoreOwnerParkingSpots()}
+                />
+              </View>
             ) : null}
           </View>
         ) : (

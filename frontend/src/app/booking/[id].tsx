@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { FALLBACK_THUMBNAIL } from '@/constants/booking-details';
 import { useBookingDetails } from '@/hooks/use-booking-details';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
@@ -21,6 +22,9 @@ import { type BookingDetails } from '@/services/bookings';
 import { getChatRepository } from '@/services/chat';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
+import { parkingApi } from '@/store/api/parking-api';
+import { profileApi } from '@/store/api/profile-api';
+import { useAppDispatch } from '@/store/hooks';
 import { type BookingDetailsRouteParams } from '@/types/booking-details';
 import {
   formatBookingWindow,
@@ -35,9 +39,14 @@ import { readRouteStringParam } from '@/utils/booking-flow';
 import { openParkingDirections } from '@/utils/bookings';
 import { formatDistanceLabel, getOwnerInitials } from '@/utils/parking-detail';
 
+function isRemoteUrl(value: string): boolean {
+  return value.startsWith('http://') || value.startsWith('https://');
+}
+
 export default function BookingDetailsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const params = useLocalSearchParams<BookingDetailsRouteParams>();
   const bookingId =
     readRouteStringParam(params.id) ?? readRouteStringParam(params.bookingId) ?? null;
@@ -47,6 +56,8 @@ export default function BookingDetailsScreen() {
   const [changeBookingStatus, changeStatusState] = bookingApi.useChangeBookingStatusMutation();
   const [nowMs, setNowMs] = useState(Date.now());
   const [isChatLoading, setIsChatLoading] = useState(false);
+  const [resolvedThumbnailUrl, setResolvedThumbnailUrl] = useState<string | null>(null);
+  const [resolvedHostAvatarUrl, setResolvedHostAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!detail) {
@@ -74,13 +85,93 @@ export default function BookingDetailsScreen() {
   const primaryAction = getPrimaryAction(effectiveStatus);
   const isMutating = cancelState.isLoading || changeStatusState.isLoading;
 
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolveThumbnailUrl() {
+      setResolvedThumbnailUrl(null);
+
+      const candidate = detail?.thumbnailUrl;
+      if (!candidate) {
+        return;
+      }
+
+      if (isRemoteUrl(candidate)) {
+        if (isActive) {
+          setResolvedThumbnailUrl(candidate);
+        }
+        return;
+      }
+
+      const result = await dispatch(
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedThumbnailUrl(result.data);
+      }
+    }
+
+    void resolveThumbnailUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [detail?.thumbnailUrl, dispatch]);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolveHostAvatarUrl() {
+      setResolvedHostAvatarUrl(null);
+
+      const directUrl = detail?.hostAvatarUrl;
+      if (directUrl && isRemoteUrl(directUrl)) {
+        if (isActive) {
+          setResolvedHostAvatarUrl(directUrl);
+        }
+        return;
+      }
+
+      if (!detail?.hostId) {
+        return;
+      }
+
+      const result = await dispatch(
+        profileApi.endpoints.getAvatarDownloadUrl.initiate(detail.hostId, {
+          forceRefetch: true,
+        }),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedHostAvatarUrl(result.data);
+      }
+    }
+
+    void resolveHostAvatarUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [detail?.hostAvatarUrl, detail?.hostId, dispatch]);
+
   const thumbnailSource = useMemo(() => {
-    if (!detail?.thumbnailUrl) {
+    if (!resolvedThumbnailUrl) {
       return FALLBACK_THUMBNAIL;
     }
 
-    return { uri: detail.thumbnailUrl };
-  }, [detail?.thumbnailUrl]);
+    return { uri: resolvedThumbnailUrl };
+  }, [resolvedThumbnailUrl]);
 
   const canNavigate = detail ? hasParkingCoordinate(detail) : false;
 
@@ -144,28 +235,26 @@ export default function BookingDetailsScreen() {
       return (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={theme.accent} />
-          <Text style={styles.centerStateText}>Loading booking...</Text>
+          <Text style={[styles.centerStateText, { color: theme.textSecondary }]}>
+            Loading booking...
+          </Text>
         </View>
       );
     }
 
     if (!detail) {
       return (
-        <View style={styles.centerState}>
-          <Text style={styles.errorTitle}>Unable to load booking</Text>
-          <Text style={styles.errorMessage}>
-            {errorMessage ?? 'Booking details are unavailable.'}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
-            onPress={retry}
-          >
-            <View style={styles.retryButton}>
-              <Text style={styles.retryButtonText}>Try Again</Text>
-            </View>
-          </Pressable>
-        </View>
+        <ScreenErrorState
+          testID="booking-details-error"
+          title="Unable to load booking"
+          message={errorMessage ?? 'Booking details are unavailable.'}
+          actionLabel="Try again"
+          actionTestID="booking-details-retry-button"
+          onAction={retry}
+          secondaryActionLabel="Go back"
+          secondaryActionTestID="booking-details-back-button"
+          onSecondaryAction={() => router.back()}
+        />
       );
     }
 
@@ -198,26 +287,49 @@ export default function BookingDetailsScreen() {
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.72}
-            style={[styles.timerValue, !timerDisplay.isCountdown && styles.timerValueCompact]}
+            style={[
+              styles.timerValue,
+              !timerDisplay.isCountdown && styles.timerValueCompact,
+              { color: theme.textPrimary },
+            ]}
           >
             {timerDisplay.value}
           </Text>
-          <Text style={styles.timerLabel}>{timerDisplay.label}</Text>
+          <Text style={[styles.timerLabel, { color: theme.textSecondary }]}>
+            {timerDisplay.label}
+          </Text>
         </View>
 
-        <View style={styles.locationCard}>
-          <Image source={thumbnailSource} contentFit="cover" style={styles.locationImage} />
+        <View
+          style={[
+            styles.locationCard,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.surfaceBorder,
+            },
+          ]}
+        >
+          <Image
+            key={resolvedThumbnailUrl ?? 'fallback-thumbnail'}
+            source={thumbnailSource}
+            contentFit="cover"
+            cachePolicy="none"
+            style={[styles.locationImage, { backgroundColor: theme.inputBackground }]}
+          />
 
           <View style={styles.locationCopy}>
-            <Text numberOfLines={1} style={styles.locationTitle}>
+            <Text numberOfLines={1} style={[styles.locationTitle, { color: theme.textPrimary }]}>
               {detail.parkingTitle}
             </Text>
-            <Text numberOfLines={1} style={styles.locationAddress}>
+            <Text
+              numberOfLines={1}
+              style={[styles.locationAddress, { color: theme.textSecondary }]}
+            >
               {detail.addressFull || detail.addressShort || 'Parking address'}
             </Text>
             <View style={styles.distanceRow}>
               <Feather name="navigation" size={13} color={theme.accent} />
-              <Text numberOfLines={1} style={styles.distanceText}>
+              <Text numberOfLines={1} style={[styles.distanceText, { color: theme.accent }]}>
                 {formatDistanceLabel(detail.distanceMeters)}
               </Text>
             </View>
@@ -236,9 +348,11 @@ export default function BookingDetailsScreen() {
               })}
               onPress={handleNavigate}
             >
-              <View style={styles.navigateButton}>
+              <View style={[styles.navigateButton, { backgroundColor: theme.accent }]}>
                 <Feather name="navigation" size={20} color={theme.accentText} />
-                <Text style={styles.navigateButtonText}>Navigate</Text>
+                <Text style={[styles.navigateButtonText, { color: theme.accentText }]}>
+                  Navigate
+                </Text>
               </View>
             </Pressable>
           </View>
@@ -256,37 +370,54 @@ export default function BookingDetailsScreen() {
                 void handleChatOwner();
               }}
             >
-              <View style={styles.chatButton}>
+              <View
+                style={[
+                  styles.chatButton,
+                  {
+                    backgroundColor: theme.inputBackground,
+                    borderColor: theme.surfaceBorder,
+                  },
+                ]}
+              >
                 {isChatLoading ? (
                   <ActivityIndicator size="small" color={theme.textPrimary} />
                 ) : (
                   <Feather name="message-square" size={19} color={theme.textPrimary} />
                 )}
-                <Text style={styles.chatButtonText}>Chat Owner</Text>
+                <Text style={[styles.chatButtonText, { color: theme.textPrimary }]}>
+                  Chat Owner
+                </Text>
               </View>
             </Pressable>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Access Details</Text>
+          <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>Access Details</Text>
 
-          <View style={styles.accessCard}>
+          <View style={[styles.accessCard, { borderColor: theme.surfaceBorder }]}>
             <View style={styles.gateCodeGroup}>
-              <Text style={styles.fieldLabel}>Gate Code</Text>
-              <View style={styles.gateCodeBox}>
-                <Text style={styles.gateCodeText}>{accessCopy?.code}</Text>
+              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Gate Code</Text>
+              <View style={[styles.gateCodeBox, { backgroundColor: theme.inputBackground }]}>
+                <Text style={[styles.gateCodeText, { color: theme.textPrimary }]}>
+                  {accessCopy?.code}
+                </Text>
                 <Feather name="copy" size={20} color={theme.textSecondary} />
               </View>
             </View>
 
-            <View style={styles.divider} />
+            <View style={[styles.divider, { backgroundColor: theme.surfaceBorder }]} />
 
             <View style={styles.instructionRow}>
               <Feather name="info" size={22} color={theme.accent} />
               <View style={styles.instructionCopy}>
-                <Text style={styles.instructionTitle}>{accessCopy?.title}</Text>
-                <Text numberOfLines={3} style={styles.instructionDescription}>
+                <Text style={[styles.instructionTitle, { color: theme.textPrimary }]}>
+                  {accessCopy?.title}
+                </Text>
+                <Text
+                  numberOfLines={3}
+                  style={[styles.instructionDescription, { color: theme.textSecondary }]}
+                >
                   {accessCopy?.description}
                 </Text>
               </View>
@@ -295,31 +426,46 @@ export default function BookingDetailsScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Host</Text>
+          <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>Host</Text>
 
           <View style={styles.hostCard}>
             <View style={styles.avatarWrap}>
-              {detail.hostAvatarUrl ? (
+              {resolvedHostAvatarUrl ? (
                 <Image
-                  source={{ uri: detail.hostAvatarUrl }}
+                  key={resolvedHostAvatarUrl}
+                  source={{ uri: resolvedHostAvatarUrl }}
                   contentFit="cover"
-                  style={styles.avatar}
+                  cachePolicy="none"
+                  style={[styles.avatar, { borderColor: theme.surfaceBorder }]}
                 />
               ) : (
-                <View style={styles.avatarFallback}>
-                  <Text style={styles.avatarInitials}>{hostInitials}</Text>
+                <View
+                  style={[
+                    styles.avatarFallback,
+                    {
+                      backgroundColor: theme.inputBackground,
+                      borderColor: theme.surfaceBorder,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.avatarInitials, { color: theme.textPrimary }]}>
+                    {hostInitials}
+                  </Text>
                 </View>
               )}
               <View
                 style={[
                   styles.presenceDot,
-                  { backgroundColor: detail.hostIsOnline ? theme.accent : theme.textSecondary },
+                  {
+                    backgroundColor: detail.hostIsOnline ? theme.accent : theme.textSecondary,
+                    borderColor: theme.background,
+                  },
                 ]}
               />
             </View>
 
             <View style={styles.hostCopy}>
-              <Text numberOfLines={1} style={styles.hostName}>
+              <Text numberOfLines={1} style={[styles.hostName, { color: theme.textPrimary }]}>
                 {detail.hostName}
               </Text>
               <Text
@@ -335,12 +481,14 @@ export default function BookingDetailsScreen() {
           </View>
         </View>
 
-        <View style={styles.windowCard}>
-          <Text style={styles.windowLabel}>Booking Window</Text>
-          <Text style={styles.windowValue}>
+        <View style={[styles.windowCard, { borderColor: theme.surfaceBorder }]}>
+          <Text style={[styles.windowLabel, { color: theme.textSecondary }]}>Booking Window</Text>
+          <Text style={[styles.windowValue, { color: theme.textPrimary }]}>
             {formatBookingWindow(detail.startTime, detail.endTime)}
           </Text>
-          <Text style={styles.windowPrice}>${detail.totalPrice.toFixed(2)}</Text>
+          <Text style={[styles.windowPrice, { color: theme.textPrimary }]}>
+            ${detail.totalPrice.toFixed(2)}
+          </Text>
         </View>
       </ScrollView>
     );
@@ -367,7 +515,7 @@ export default function BookingDetailsScreen() {
         </Pressable>
 
         <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Booking Details</Text>
+          <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Booking Details</Text>
         </View>
 
         <View style={styles.headerSpacer} />
@@ -380,6 +528,8 @@ export default function BookingDetailsScreen() {
           style={[
             styles.bottomBar,
             {
+              backgroundColor: theme.surface,
+              borderTopColor: theme.surfaceBorder,
               paddingBottom: Math.max(insets.bottom, 16),
             },
           ]}
@@ -393,11 +543,22 @@ export default function BookingDetailsScreen() {
             })}
             onPress={handlePrimaryAction}
           >
-            <View style={styles.destructiveButton}>
+            <View
+              style={[
+                styles.destructiveButton,
+                {
+                  backgroundColor: theme.dangerBackground,
+                  borderColor: theme.dangerBorder,
+                  borderWidth: 1,
+                },
+              ]}
+            >
               {isMutating ? (
                 <ActivityIndicator size="small" color={theme.dangerText} />
               ) : (
-                <Text style={styles.destructiveButtonText}>{primaryAction.label}</Text>
+                <Text style={[styles.destructiveButtonText, { color: theme.dangerText }]}>
+                  {primaryAction.label}
+                </Text>
               )}
             </View>
           </Pressable>
@@ -410,14 +571,12 @@ export default function BookingDetailsScreen() {
 const styles = StyleSheet.create({
   accessCard: {
     backgroundColor: 'transparent',
-    borderColor: '#ffffff',
     borderRadius: 12,
     borderWidth: 1,
     gap: 16,
     padding: 20,
   },
   avatar: {
-    borderColor: '#244733',
     borderRadius: 999,
     borderWidth: 1,
     height: 40,
@@ -425,8 +584,6 @@ const styles = StyleSheet.create({
   },
   avatarFallback: {
     alignItems: 'center',
-    backgroundColor: '#426b62',
-    borderColor: '#244733',
     borderRadius: 999,
     borderWidth: 1,
     height: 40,
@@ -434,7 +591,6 @@ const styles = StyleSheet.create({
     width: 40,
   },
   avatarInitials: {
-    color: '#ffffff',
     fontSize: 13,
     fontWeight: '800',
     lineHeight: 18,
@@ -445,8 +601,6 @@ const styles = StyleSheet.create({
     width: 42,
   },
   bottomBar: {
-    backgroundColor: 'rgba(13, 31, 13, 0.92)',
-    borderTopColor: DIVIDER,
     borderTopWidth: 1,
     bottom: 0,
     left: 0,
@@ -462,14 +616,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   centerStateText: {
-    color: MUTED_TEXT,
     fontSize: 14,
     lineHeight: 20,
     marginTop: 14,
   },
   chatButton: {
     alignItems: 'center',
-    borderColor: MUTED_TEXT,
     borderRadius: 8,
     borderWidth: 1,
     flexDirection: 'row',
@@ -480,21 +632,18 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   chatButtonText: {
-    color: '#ffffff',
     fontSize: 16,
     fontWeight: '800',
     lineHeight: 24,
   },
   destructiveButton: {
     alignItems: 'center',
-    backgroundColor: '#2B1012',
     borderRadius: 8,
     height: 48,
     justifyContent: 'center',
     width: '100%',
   },
   destructiveButtonText: {
-    color: '#FF3030',
     fontSize: 14,
     fontWeight: '800',
     lineHeight: 20,
@@ -506,33 +655,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   distanceText: {
-    color: PRIMARY_ACTION,
     flex: 1,
     fontSize: 12,
     fontWeight: '800',
     lineHeight: 16,
   },
   divider: {
-    backgroundColor: DIVIDER,
     height: 1,
     width: '100%',
   },
-  errorMessage: {
-    color: MUTED_TEXT,
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  errorTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-    lineHeight: 24,
-    textAlign: 'center',
-  },
   fieldLabel: {
-    color: MUTED_TEXT,
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.7,
@@ -541,7 +673,6 @@ const styles = StyleSheet.create({
   },
   gateCodeBox: {
     alignItems: 'center',
-    backgroundColor: DARK_BUTTON_BACKGROUND,
     borderRadius: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -553,7 +684,6 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   gateCodeText: {
-    color: '#ffffff',
     fontFamily: 'monospace',
     fontSize: 30,
     fontWeight: '800',
@@ -579,7 +709,6 @@ const styles = StyleSheet.create({
     width: 40,
   },
   headerTitle: {
-    color: '#ffffff',
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: 0.45,
@@ -603,7 +732,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   hostName: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '800',
     lineHeight: 20,
@@ -618,7 +746,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   instructionDescription: {
-    color: MUTED_TEXT,
     fontSize: 12,
     lineHeight: 19,
     marginTop: 4,
@@ -629,20 +756,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   instructionTitle: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '800',
     lineHeight: 20,
   },
   locationAddress: {
-    color: MUTED_TEXT,
     fontSize: 14,
     lineHeight: 20,
   },
   locationCard: {
     alignSelf: 'center',
-    backgroundColor: CARD_BACKGROUND,
-    borderColor: DIVIDER,
     borderRadius: 12,
     borderWidth: 1,
     elevation: 8,
@@ -662,13 +785,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   locationImage: {
-    backgroundColor: DARK_BUTTON_BACKGROUND,
     borderRadius: 8,
     height: 96,
     width: 96,
   },
   locationTitle: {
-    color: '#ffffff',
     fontSize: 18,
     fontWeight: '800',
     lineHeight: 23,
@@ -676,7 +797,6 @@ const styles = StyleSheet.create({
   },
   navigateButton: {
     alignItems: 'center',
-    backgroundColor: PRIMARY_ACTION,
     borderRadius: 8,
     flexDirection: 'row',
     gap: 8,
@@ -686,13 +806,11 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   navigateButtonText: {
-    color: PRIMARY_ACTION_TEXT,
     fontSize: 16,
     fontWeight: '800',
     lineHeight: 24,
   },
   presenceDot: {
-    borderColor: '#244733',
     borderRadius: 999,
     borderWidth: 2,
     bottom: 1,
@@ -714,22 +832,6 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     width: '100%',
   },
-  retryButton: {
-    alignItems: 'center',
-    borderColor: PRIMARY_ACTION,
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: 'center',
-    marginTop: 20,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  retryButtonText: {
-    color: PRIMARY_ACTION,
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 20,
-  },
   screen: {
     flex: 1,
   },
@@ -742,12 +844,10 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   sectionTitle: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 0.7,
     lineHeight: 20,
-    opacity: 0.8,
     textTransform: 'uppercase',
   },
   statusBadge: {
@@ -767,7 +867,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   timerLabel: {
-    color: MUTED_TEXT,
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 0.35,
@@ -783,7 +882,6 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   timerValue: {
-    color: '#ffffff',
     fontFamily: 'monospace',
     fontSize: 48,
     fontWeight: '800',
@@ -800,7 +898,6 @@ const styles = StyleSheet.create({
   },
   windowCard: {
     alignSelf: 'center',
-    borderColor: DIVIDER,
     borderTopWidth: 1,
     gap: 4,
     marginTop: 20,
@@ -810,7 +907,6 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   windowLabel: {
-    color: MUTED_TEXT,
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.7,
@@ -818,14 +914,12 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   windowPrice: {
-    color: '#ffffff',
     fontSize: 16,
     fontWeight: '800',
     lineHeight: 24,
     marginTop: 4,
   },
   windowValue: {
-    color: '#ffffff',
     fontSize: 14,
     fontWeight: '600',
     lineHeight: 20,

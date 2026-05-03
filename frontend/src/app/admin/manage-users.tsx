@@ -19,6 +19,7 @@ import {
   USER_FILTERS,
   type UserFilter,
 } from '@/components/admin/admin-users';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
   type AdminUser,
@@ -33,6 +34,7 @@ export default function AdminManageUsersScreen() {
   const { theme } = useParklyTheme();
   const router = useRouter();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
+
   const [activeFilter, setActiveFilter] = useState<UserFilter>('all');
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -77,9 +79,11 @@ export default function AdminManageUsersScreen() {
         limit: PAGE_LIMIT,
         offset: 0,
       });
+
       if (requestId !== loadUsersRequestIdRef.current) {
         return;
       }
+
       setUsers(nextUsers);
       setHasMoreUsers(nextUsers.length === PAGE_LIMIT);
     } catch (error) {
@@ -108,6 +112,7 @@ export default function AdminManageUsersScreen() {
         limit: PAGE_LIMIT,
         offset: users.length,
       });
+
       setUsers((currentUsers) => {
         const currentIds = new Set(currentUsers.map((user) => user.id));
         const newUsers = nextUsers.filter((user) => !currentIds.has(user.id));
@@ -182,21 +187,36 @@ export default function AdminManageUsersScreen() {
       edges={['top']}
       style={{ backgroundColor: theme.background }}
     >
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
-      <View className="h-[73px] justify-center border-b border-parkly-surface-border px-4">
+      <View
+        className="h-[73px] justify-center px-4"
+        style={{
+          backgroundColor: theme.background,
+          borderBottomColor: theme.surfaceBorder,
+          borderBottomWidth: 1,
+        }}
+      >
         <Pressable
           testID="admin-manage-users-back"
           accessibilityLabel="Go back"
           accessibilityRole="button"
           className="z-10 size-12 items-center justify-center rounded-full"
           onPress={() => router.back()}
+          style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
         >
           <Feather name="arrow-left" size={22} color={theme.textPrimary} />
         </Pressable>
+
         <Text
-          className="absolute left-16 right-16 text-center text-[18px] font-bold leading-[23px] tracking-[-0.45px] text-parkly-text-primary"
+          className="absolute left-16 right-16 text-center font-bold"
           pointerEvents="none"
+          style={{
+            color: theme.textPrimary,
+            fontSize: 18,
+            letterSpacing: -0.45,
+            lineHeight: 23,
+          }}
         >
           Users
         </Text>
@@ -211,18 +231,25 @@ export default function AdminManageUsersScreen() {
         onScroll={handleUsersScroll}
       >
         <View className="px-4 pt-4">
-          <View className="h-[46px] flex-row items-center rounded-[12px] border border-parkly-input-border bg-parkly-input-bg px-3">
+          <View
+            className="h-[46px] flex-row items-center rounded-[12px] border px-3"
+            style={{
+              backgroundColor: theme.inputBackground,
+              borderColor: theme.inputBorder,
+            }}
+          >
             <Feather name="search" size={18} color={theme.textSecondary} />
             <TextInput
               testID="admin-users-search"
               autoCapitalize="none"
               autoCorrect={false}
-              className="ml-3 min-w-0 flex-1 p-0 text-[14px] text-parkly-text-primary"
+              className="ml-3 min-w-0 flex-1 p-0 text-[14px]"
               onChangeText={setSearch}
               placeholder="Search users..."
               placeholderTextColor={theme.textSecondary}
               returnKeyType="search"
               value={search}
+              style={{ color: theme.textPrimary }}
             />
           </View>
 
@@ -253,24 +280,31 @@ export default function AdminManageUsersScreen() {
             {users.map((user) => (
               <AdminUserRow key={user.id} onDeletePress={openDeleteModal} user={user} />
             ))}
+
             {isLoadingMore ? (
               <View
                 testID="admin-users-loading-more"
                 className="mb-4 mt-3 flex-row items-center justify-center"
               >
-                <ActivityIndicator size="small" color="#21C45D" />
-                <Text className="ml-2 text-[13px] font-medium text-parkly-text-secondary">
+                <ActivityIndicator size="small" color={theme.accent} />
+                <Text
+                  className="ml-2 font-medium"
+                  style={{ color: theme.textSecondary, fontSize: 13, lineHeight: 18 }}
+                >
                   Loading more users...
                 </Text>
               </View>
             ) : null}
+
             {loadMoreError ? (
-              <Text
-                testID="admin-users-load-more-error"
-                className="mb-4 text-center text-[12px] text-parkly-text-secondary"
-              >
-                {loadMoreError}
-              </Text>
+              <View testID="admin-users-load-more-error" className="mb-4">
+                <InlineErrorBanner
+                  title="More users unavailable"
+                  message={loadMoreError}
+                  actionLabel="Try again"
+                  onAction={() => void loadMoreUsers()}
+                />
+              </View>
             ) : null}
           </View>
         ) : (

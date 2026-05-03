@@ -17,12 +17,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
+import { AuthErrorBanner } from '@/components/auth/auth-error-banner';
+import { AuthFieldError } from '@/components/auth/auth-field-error';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { trackSignup } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
-import { normalizeError } from '@/utils/error';
+import { applyAuthFieldErrors, getAuthErrorDetails } from '@/utils/auth-error';
+import { type NormalizedError, normalizeError } from '@/utils/error';
 
 const registerSchema = z
   .object({
@@ -60,7 +63,7 @@ export default function RegisterScreen() {
   const isLoading = status === 'loading';
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<NormalizedError | null>(null);
   const { isTablet, screenWidth } = useDevice();
 
   const orbTopSize = Math.round(screenWidth * 0.38);
@@ -80,6 +83,7 @@ export default function RegisterScreen() {
     control,
     handleSubmit,
     formState: { errors },
+    setError,
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
@@ -109,7 +113,26 @@ export default function RegisterScreen() {
       ).unwrap();
       trackSignup();
     } catch (error) {
-      setSubmitError(normalizeError(error).message);
+      const nextError = normalizeError(error, 'Registration failed');
+      applyAuthFieldErrors(
+        nextError,
+        {
+          fullName: [
+            'fullName',
+            'full_name',
+            'name',
+            'firstname',
+            'first_name',
+            'lastname',
+            'last_name',
+          ],
+          email: ['email', 'Email', 'user_email', 'userEmail'],
+          password: ['password', 'Password'],
+          confirmPassword: ['confirmPassword', 'confirm_password', 'password_confirmation'],
+        },
+        setError,
+      );
+      setSubmitError(nextError);
     }
   };
 
@@ -119,7 +142,7 @@ export default function RegisterScreen() {
     try {
       await dispatch(signInWithGoogle()).unwrap();
     } catch (error) {
-      setSubmitError(normalizeError(error).message);
+      setSubmitError(normalizeError(error, 'Google sign in failed'));
     }
   };
 
@@ -224,9 +247,7 @@ export default function RegisterScreen() {
                     </View>
                   )}
                 />
-                {!!errors.fullName && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.fullName.message}</Text>
-                )}
+                <AuthFieldError message={errors.fullName?.message} />
               </View>
 
               <View className="mb-5">
@@ -262,9 +283,7 @@ export default function RegisterScreen() {
                     </View>
                   )}
                 />
-                {!!errors.email && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.email.message}</Text>
-                )}
+                <AuthFieldError message={errors.email?.message} />
               </View>
 
               <View className="mb-5">
@@ -310,9 +329,7 @@ export default function RegisterScreen() {
                     </View>
                   )}
                 />
-                {!!errors.password && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.password.message}</Text>
-                )}
+                <AuthFieldError message={errors.password?.message} />
               </View>
 
               <View className="mb-5">
@@ -362,11 +379,7 @@ export default function RegisterScreen() {
                     </View>
                   )}
                 />
-                {!!errors.confirmPassword && (
-                  <Text className="mt-1 text-xs text-parkly-error">
-                    {errors.confirmPassword.message}
-                  </Text>
-                )}
+                <AuthFieldError message={errors.confirmPassword?.message} />
               </View>
 
               <TouchableOpacity
@@ -397,12 +410,38 @@ export default function RegisterScreen() {
               </TouchableOpacity>
 
               {!!submitError && (
-                <Text
-                  testID="auth-register-error-message"
-                  className="mt-3 text-center text-[13px] text-parkly-error"
-                >
-                  {submitError}
-                </Text>
+                <View className="mt-3">
+                  <AuthErrorBanner
+                    testID="auth-register-error-message"
+                    fallbackTitle="Registration failed"
+                    error={submitError}
+                    details={getAuthErrorDetails(submitError, {
+                      fullName: [
+                        'fullName',
+                        'full_name',
+                        'name',
+                        'firstname',
+                        'first_name',
+                        'lastname',
+                        'last_name',
+                      ],
+                      email: ['email', 'Email', 'user_email', 'userEmail'],
+                      password: ['password', 'Password'],
+                      confirmPassword: [
+                        'confirmPassword',
+                        'confirm_password',
+                        'password_confirmation',
+                      ],
+                    })}
+                    actionLabel="Try again"
+                    onAction={handleSubmit(onSubmit)}
+                    isTablet={isTablet}
+                    onDismiss={() => {
+                      setSubmitError(null);
+                      dispatch(clearError());
+                    }}
+                  />
+                </View>
               )}
 
               <View className="my-6 flex-row items-center">

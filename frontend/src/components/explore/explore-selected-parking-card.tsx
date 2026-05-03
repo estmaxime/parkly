@@ -3,8 +3,9 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { Pressable, Text, View } from 'react-native';
 
 import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
-import { ParklyTheme } from '@/constants/theme';
-import type { ExploreParkingItem } from '@/services/parking';
+import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import type { ExploreParkingItem, ParkingSpotDetail } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 
 type ExploreSelectedParkingCardProps = {
@@ -16,6 +17,14 @@ type ExploreSelectedParkingCardProps = {
   testID?: string;
 };
 
+function getDetailCoverPhotoId(detail: ParkingSpotDetail | null): string | null {
+  if (!detail) {
+    return null;
+  }
+
+  return detail.photoUrls[0] ?? detail.coverPhotoId ?? null;
+}
+
 export function ExploreSelectedParkingCard({
   containerStyle,
   isTablet = false,
@@ -24,98 +33,128 @@ export function ExploreSelectedParkingCard({
   width,
   testID,
 }: ExploreSelectedParkingCardProps) {
+  const { theme } = useParklyTheme();
+  const { detail } = useParkingSpotDetail(spot.coverPhotoId ? null : spot.id);
+  const coverPhotoId = spot.coverPhotoId ?? getDetailCoverPhotoId(detail);
+
   return (
-    <Pressable
-      testID={testID}
-      disabled={!onPress}
-      onPress={onPress}
-      className="absolute flex-row rounded-[14px] border"
+    <View
+      pointerEvents="box-none"
       style={[
         {
-          backgroundColor: ParklyTheme.previewCardBackground,
-          borderColor: ParklyTheme.previewCardBorder,
+          position: 'absolute',
           width,
-          padding: isTablet ? 16 : 13,
-          shadowColor: '#000000',
-          shadowOffset: { width: 0, height: 12 },
-          shadowOpacity: 0.26,
-          shadowRadius: 24,
-          elevation: 8,
         },
         containerStyle,
       ]}
     >
-      <ParkingCoverPhotoImage
-        photoId={spot.coverPhotoId}
-        contentFit="cover"
-        style={{
-          width: isTablet ? 82 : 64,
-          height: isTablet ? 82 : 64,
-          borderRadius: isTablet ? 10 : 8,
-        }}
-      />
-      <View className="ml-3 flex-1 justify-center">
-        <Text
-          className="font-bold"
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        disabled={!onPress}
+        onPress={onPress}
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.88 : 1,
+          width: '100%',
+        })}
+      >
+        <View
           style={{
-            color: ParklyTheme.textPrimary,
-            fontSize: isTablet ? 16 : 14,
-            lineHeight: isTablet ? 22 : 20,
+            backgroundColor: theme.previewCardBackground,
+            borderColor: theme.previewCardBorder,
+            borderRadius: 14,
+            borderWidth: 1,
+            elevation: 8,
+            flexDirection: 'row',
+            padding: isTablet ? 16 : 13,
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 12 },
+            shadowOpacity: 0.26,
+            shadowRadius: 24,
+            width: '100%',
           }}
         >
-          {spot.title}
-        </Text>
-        <Text
-          className="mt-0.5"
-          style={{
-            color: ParklyTheme.textSecondary,
-            fontSize: isTablet ? 13 : 12,
-            lineHeight: isTablet ? 18 : 16,
-          }}
-        >
-          {spot.addressShort}
-        </Text>
-        <View className="mt-2 flex-row items-center">
-          <Feather name="star" size={isTablet ? 13 : 12} color="#FDBA06" />
-          <Text
-            className="ml-1.5 font-semibold"
+          <ParkingCoverPhotoImage
+            photoId={coverPhotoId}
+            contentFit="cover"
             style={{
-              color: ParklyTheme.textPrimary,
-              fontSize: isTablet ? 13 : 12,
+              borderRadius: isTablet ? 10 : 8,
+              height: isTablet ? 82 : 64,
+              width: isTablet ? 82 : 64,
             }}
-          >
-            {spot.ratingAvg.toFixed(1)}
-          </Text>
-          <Text
-            className="ml-1"
-            style={{
-              color: ParklyTheme.textSecondary,
-              fontSize: isTablet ? 13 : 12,
-            }}
-          >
-            ({spot.ratingCount})
-          </Text>
+          />
+
+          <View style={{ flex: 1, justifyContent: 'center', marginLeft: 12, minWidth: 0 }}>
+            <Text
+              numberOfLines={2}
+              style={{
+                color: theme.textPrimary,
+                fontSize: isTablet ? 16 : 14,
+                fontWeight: '800',
+                lineHeight: isTablet ? 22 : 20,
+              }}
+            >
+              {spot.title}
+            </Text>
+
+            <Text
+              numberOfLines={2}
+              style={{
+                color: theme.textSecondary,
+                fontSize: isTablet ? 13 : 12,
+                lineHeight: isTablet ? 18 : 16,
+                marginTop: 2,
+              }}
+            >
+              {spot.addressShort}
+            </Text>
+
+            <View style={{ alignItems: 'center', flexDirection: 'row', marginTop: 8 }}>
+              <Feather name="star" size={isTablet ? 13 : 12} color={theme.warningIcon} />
+              <Text
+                style={{
+                  color: theme.textPrimary,
+                  fontSize: isTablet ? 13 : 12,
+                  fontWeight: '700',
+                  marginLeft: 6,
+                }}
+              >
+                {spot.ratingAvg.toFixed(1)}
+              </Text>
+              <Text
+                style={{
+                  color: theme.textSecondary,
+                  fontSize: isTablet ? 13 : 12,
+                  marginLeft: 4,
+                }}
+              >
+                ({spot.ratingCount})
+              </Text>
+            </View>
+
+            <Text
+              style={{
+                color: theme.textPrimary,
+                fontSize: isTablet ? 15 : 13,
+                fontWeight: '700',
+                lineHeight: isTablet ? 20 : 18,
+                marginTop: 4,
+              }}
+            >
+              {formatPrice(spot.priceFrom)}
+              <Text
+                style={{
+                  color: theme.textSecondary,
+                  fontSize: isTablet ? 12 : 11,
+                  fontWeight: '400',
+                }}
+              >
+                /hr
+              </Text>
+            </Text>
+          </View>
         </View>
-        <Text
-          className="mt-1 font-semibold"
-          style={{
-            color: ParklyTheme.textPrimary,
-            fontSize: isTablet ? 15 : 13,
-            lineHeight: isTablet ? 20 : 18,
-          }}
-        >
-          {formatPrice(spot.priceFrom)}
-          <Text
-            className="font-normal"
-            style={{
-              color: ParklyTheme.textSecondary,
-              fontSize: isTablet ? 12 : 11,
-            }}
-          >
-            /hr
-          </Text>
-        </Text>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }

@@ -53,6 +53,18 @@ function filterIfCenterProvided(
   );
 }
 
+function filterIfVehicleTypesProvided(
+  spots: ExploreParkingItem[],
+  params?: SearchParkingSpotsParams,
+): ExploreParkingItem[] {
+  if (!params?.vehicleTypes?.length) {
+    return spots;
+  }
+
+  const vehicleTypes = new Set(params.vehicleTypes);
+  return spots.filter((spot) => spot.maxVehicleSize && vehicleTypes.has(spot.maxVehicleSize));
+}
+
 function applyPagination<T>(items: T[], params?: ListOwnerParkingSpotsParams): T[] {
   const offset = params?.offset ?? 0;
   const limit = params?.limit ?? items.length;
@@ -128,7 +140,10 @@ export class MockParkingRepository implements ParkingRepository {
 
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     await delay(MOCK_DELAY_MS);
-    return applyPagination(filterIfCenterProvided(MOCK_EXPLORE_ITEMS, params), params);
+    return applyPagination(
+      filterIfCenterProvided(filterIfVehicleTypesProvided(MOCK_EXPLORE_ITEMS, params), params),
+      params,
+    );
   }
 
   async getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {

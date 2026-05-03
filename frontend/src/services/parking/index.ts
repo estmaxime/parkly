@@ -167,9 +167,10 @@ export async function createReview(input: CreateReviewInput): Promise<CreateRevi
 export async function listOwnerParkingSpots(
   ownerId: string,
   params?: ListOwnerParkingSpotsParams,
+  forceRefetch?: boolean,
 ): Promise<OwnerParkingSpot[]> {
   return withReportedServiceError('parking/listOwnerParkingSpots', () =>
-    getParkingRepository().listOwnerParkingSpots(ownerId, params),
+    getParkingRepository().listOwnerParkingSpots(ownerId, params, forceRefetch),
   );
 }
 

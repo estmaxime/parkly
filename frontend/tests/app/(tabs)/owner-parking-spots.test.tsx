@@ -100,7 +100,11 @@ function renderOwnerScreen(role?: AuthUserRole) {
 
 describe('OwnerParkingSpotsScreen', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mockReplace.mockReset();
+    mockPush.mockReset();
+    mockUseFocusEffect.mockReset();
+    mockListOwnerParkingSpots.mockReset();
+    mockUseDevice.mockReset();
     mockUseFocusEffect.mockImplementation((effect: () => void | (() => void)) => {
       React.useEffect(effect, [effect]);
     });
@@ -124,10 +128,14 @@ describe('OwnerParkingSpotsScreen', () => {
       expect(screen.getByTestId('owner-parking-card-owner-2')).toBeTruthy();
     });
 
-    expect(mockListOwnerParkingSpots).toHaveBeenCalledWith('mock-user-1', {
-      limit: 10,
-      offset: 0,
-    });
+    expect(mockListOwnerParkingSpots).toHaveBeenCalledWith(
+      'mock-user-1',
+      {
+        limit: 10,
+        offset: 0,
+      },
+      true,
+    );
     expect(screen.getByText('My Parking Spots')).toBeTruthy();
   });
 

@@ -74,6 +74,7 @@ export function buildFallbackDetailFromParams(params: DetailRouteParams): Parkin
       id: null,
       name: DEFAULT_OWNER_NAME,
       avatarUrl: null,
+      photoId: null,
       isOnline: false,
       statusLabel: DEFAULT_OWNER_NAME,
     },
@@ -115,6 +116,7 @@ export function mergeWithFallback(
       ...detail.owner,
       name: detail.owner.name === DEFAULT_OWNER_NAME ? fallback.owner.name : detail.owner.name,
       avatarUrl: detail.owner.avatarUrl ?? fallback.owner.avatarUrl,
+      photoId: detail.owner.photoId ?? fallback.owner.photoId,
       isOnline: detail.owner.isOnline || fallback.owner.isOnline,
       statusLabel:
         detail.owner.statusLabel === DEFAULT_OWNER_NAME

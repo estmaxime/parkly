@@ -1,6 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
-
-import { ParklyTheme } from '@/constants/theme';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 export function ParkingDetailErrorState({
   message,
@@ -9,24 +8,17 @@ export function ParkingDetailErrorState({
   message: string;
   onRetry: () => void;
 }) {
+  const { theme } = useParklyTheme();
+
   return (
-    <View
+    <ScreenErrorState
       testID="parking-detail-error"
-      className="flex-1 items-center justify-center px-6"
-      style={{ backgroundColor: '#112118' }}
-    >
-      <Text className="text-center text-[24px] font-bold text-white">Unable to load this spot</Text>
-      <Text className="mt-3 text-center text-[15px] leading-6 text-parkly-text-secondary">
-        {message}
-      </Text>
-      <Pressable
-        testID="parking-detail-retry-button"
-        className="mt-6 rounded-xl px-5 py-3"
-        style={{ backgroundColor: ParklyTheme.accent }}
-        onPress={onRetry}
-      >
-        <Text className="text-[15px] font-bold text-parkly-accent-text">Try again</Text>
-      </Pressable>
-    </View>
+      title="Unable to load this spot"
+      message={message}
+      actionLabel="Try again"
+      actionTestID="parking-detail-retry-button"
+      backgroundColor={theme.background}
+      onAction={onRetry}
+    />
   );
 }

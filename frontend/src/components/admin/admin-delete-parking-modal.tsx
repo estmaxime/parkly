@@ -2,6 +2,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { AdminParkingListing } from '@/services/admin';
 
@@ -52,7 +53,7 @@ export function AdminDeleteParkingModal({
             className="items-center rounded-[24px] border px-5 pb-5 pt-8"
             style={{
               width: Math.min(width - 32, 340),
-              backgroundColor: theme.exploreBackground,
+              backgroundColor: theme.surface,
               borderColor: theme.surfaceBorder,
               shadowColor: '#000000',
               shadowOffset: { width: 0, height: 25 },
@@ -64,19 +65,22 @@ export function AdminDeleteParkingModal({
             <View
               className="size-16 items-center justify-center rounded-full border"
               style={{
-                borderColor: theme.surfaceBorder,
+                borderColor: theme.dangerBorder,
                 backgroundColor: theme.dangerBackground,
               }}
             >
               <Feather name="alert-triangle" size={27} color={theme.dangerText} />
             </View>
 
-            <Text className="mt-8 text-center text-[20px] font-bold text-parkly-text-primary">
+            <Text
+              className="mt-8 text-center font-bold"
+              style={{ color: theme.textPrimary, fontSize: 20, lineHeight: 28 }}
+            >
               Delete Listing?
             </Text>
             <Text
-              className="mt-3 text-center text-[14px] font-medium text-parkly-text-secondary"
-              style={{ lineHeight: 22.75 }}
+              className="mt-3 text-center font-medium"
+              style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 22.75 }}
             >
               This action cannot be undone. Are you sure you want to remove this spot?
             </Text>
@@ -84,7 +88,7 @@ export function AdminDeleteParkingModal({
             <View
               className="mt-7 w-full flex-row items-center rounded-2xl border p-[13px]"
               style={{
-                backgroundColor: theme.exploreBackground,
+                backgroundColor: theme.background,
                 borderColor: theme.surfaceBorder,
               }}
             >
@@ -95,7 +99,7 @@ export function AdminDeleteParkingModal({
                   width: 48,
                   height: 48,
                   borderRadius: 12,
-                  backgroundColor: theme.floatingSurface,
+                  backgroundColor: theme.inputBackground,
                 }}
               />
               <View className="ml-3 flex-1">
@@ -109,8 +113,9 @@ export function AdminDeleteParkingModal({
                   </Text>
                 </View>
                 <Text
-                  className="mt-1 text-[14px] font-bold text-parkly-text-primary"
+                  className="mt-1 font-bold"
                   numberOfLines={1}
+                  style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
                 >
                   {parking.title}
                 </Text>
@@ -124,6 +129,7 @@ export function AdminDeleteParkingModal({
               className="mt-4 w-full flex-row items-start"
               disabled={isDeleting}
               onPress={onToggleRemoveRelated}
+              style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
             >
               <View
                 className="mt-0.5 size-5 items-center justify-center rounded border"
@@ -136,30 +142,41 @@ export function AdminDeleteParkingModal({
                   <Feather name="check" size={14} color={theme.accentText} />
                 ) : null}
               </View>
-              <Text className="ml-3 flex-1 text-[12px] font-medium text-parkly-text-secondary">
+              <Text
+                className="ml-3 flex-1 font-medium"
+                style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
+              >
                 Also remove related reservations associated with this listing
               </Text>
             </Pressable>
 
             {errorMessage ? (
-              <Text
-                testID="admin-delete-error"
-                className="mt-4 text-center text-[12px] font-medium text-parkly-error"
-              >
-                {errorMessage}
-              </Text>
+              <View className="mt-4 w-full">
+                <InlineErrorBanner
+                  testID="admin-delete-error"
+                  title="Delete failed"
+                  message={errorMessage}
+                />
+              </View>
             ) : null}
 
             <View className="mt-6 w-full flex-row gap-3">
               <Pressable
                 testID="admin-delete-cancel"
                 accessibilityRole="button"
-                className="h-12 flex-1 items-center justify-center rounded-xl"
+                className="h-12 flex-1 items-center justify-center rounded-xl border"
                 disabled={isDeleting}
                 onPress={onCancel}
-                style={{ backgroundColor: theme.surface, opacity: isDeleting ? 0.65 : 1 }}
+                style={({ pressed }) => ({
+                  backgroundColor: theme.inputBackground,
+                  borderColor: theme.surfaceBorder,
+                  opacity: isDeleting ? 0.65 : pressed ? 0.78 : 1,
+                })}
               >
-                <Text className="text-[14px] font-bold" style={{ color: theme.accent }}>
+                <Text
+                  className="font-bold"
+                  style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+                >
                   Cancel
                 </Text>
               </Pressable>
@@ -180,7 +197,7 @@ export function AdminDeleteParkingModal({
                   elevation: 7,
                 }}
               >
-                <Text className="text-[14px] font-bold text-parkly-text-primary">
+                <Text className="text-[14px] font-bold" style={{ color: '#FFFFFF' }}>
                   {isDeleting ? 'Deleting' : 'Delete'}
                 </Text>
               </Pressable>

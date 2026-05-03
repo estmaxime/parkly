@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
+import { NativeModules } from 'react-native';
 
 import {
   registerDevicePushTokenAsync,
@@ -8,6 +9,7 @@ import {
 import { logger } from '@/utils/logger';
 
 const mockGetAuthDeviceId = jest.fn().mockResolvedValue('test-device-id');
+const nativeModules = NativeModules as Record<string, unknown>;
 
 jest.mock('@/config/env', () => ({
   config: {
@@ -38,6 +40,8 @@ describe('notification push token backend sync', () => {
     jest.clearAllMocks();
     global.fetch = jest.fn(async () => mockJsonResponse());
     (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(null);
+    nativeModules.ExpoDevice = {};
+    nativeModules.ExpoPushTokenManager = {};
   });
 
   it('registers the Expo push token with the backend', async () => {

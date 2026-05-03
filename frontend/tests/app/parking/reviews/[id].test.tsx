@@ -1,7 +1,10 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { Provider } from 'react-redux';
 
 import ParkingReviewsScreen from '@/app/parking/reviews/[id]';
 import type { ParkingReview, ParkingSpotDetail } from '@/services/parking';
+import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 
 const mockBack = jest.fn();
 const mockGetParkingSpotDetail = jest.fn();
@@ -52,6 +55,7 @@ const detail: ParkingSpotDetail = {
     id: 'owner-1',
     name: 'Owner',
     avatarUrl: null,
+    photoId: null,
     isOnline: true,
     statusLabel: 'Online now',
   },
@@ -152,6 +156,37 @@ const reviews: ParkingReview[] = [
   },
 ];
 
+function renderParkingReviewsScreen(currentUserId = 'user-current') {
+  const preloadedState: { auth: AuthState } = {
+    auth: {
+      status: 'authenticated',
+      user: {
+        id: currentUserId,
+        email: 'user@parkly.app',
+        firstname: 'Test',
+        lastname: 'User',
+        role: 'normal_user',
+      },
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      profileModePreferences: {},
+      error: null,
+      isHydrated: true,
+    },
+  };
+
+  const store = configureStore({
+    reducer: { auth: authReducer },
+    preloadedState,
+  });
+
+  return render(
+    <Provider store={store}>
+      <ParkingReviewsScreen />
+    </Provider>,
+  );
+}
+
 describe('ParkingReviewsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -160,7 +195,7 @@ describe('ParkingReviewsScreen', () => {
   });
 
   it('loads the parking summary and first review batch', async () => {
-    render(<ParkingReviewsScreen />);
+    renderParkingReviewsScreen();
 
     await waitFor(() => {
       expect(screen.getByText('Downtown Secure Garage #42')).toBeTruthy();
@@ -174,7 +209,7 @@ describe('ParkingReviewsScreen', () => {
   });
 
   it('reveals the next review batch when the list reaches the bottom', async () => {
-    render(<ParkingReviewsScreen />);
+    renderParkingReviewsScreen();
 
     await waitFor(() => {
       expect(screen.getByText('Jessica T.')).toBeTruthy();

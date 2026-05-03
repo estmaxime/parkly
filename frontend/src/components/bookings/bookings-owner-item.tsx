@@ -2,6 +2,13 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, Text, View } from 'react-native';
 
+import {
+  OWNER_PENDING_BADGE_BG,
+  OWNER_PENDING_BADGE_BORDER,
+  OWNER_PENDING_BADGE_TEXT,
+  OWNER_REJECT_BG,
+  OWNER_REJECT_TEXT,
+} from '@/constants/bookings';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { OwnerBooking } from '@/services/bookings/types';
 import { formatOwnerBookingDateTime } from '@/utils/bookings';
@@ -9,6 +16,7 @@ import { formatOwnerBookingDateTime } from '@/utils/bookings';
 type Props = {
   booking: OwnerBooking;
   onConfirm: (id: string) => void;
+  onMessageDriver: (booking: OwnerBooking) => void;
   onReject: (id: string) => void;
 };
 
@@ -23,15 +31,15 @@ function selectFallbackThumbnail(id: string) {
   return FALLBACK_THUMBNAILS[hash % FALLBACK_THUMBNAILS.length];
 }
 
-export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
+export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onReject }: Props) {
   const { theme } = useParklyTheme();
 
   const isPending = booking.status === 'pending';
   const isConfirmed = booking.status === 'confirmed';
-  const isPast = booking.status === 'completed' || booking.status === 'canceled';
+  const isRejected = booking.status === 'rejected';
+  const isPast = booking.status === 'completed' || booking.status === 'canceled' || isRejected;
 
   const formattedTime = formatOwnerBookingDateTime(booking.startTime, booking.endTime);
-
   const thumbnailSource = booking.thumbnailUrl
     ? { uri: booking.thumbnailUrl }
     : selectFallbackThumbnail(booking.parkingId);
@@ -51,25 +59,22 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
         shadowRadius: 2,
       }}
     >
-      {/* ── Card body ── */}
       <View style={{ flexDirection: 'row', gap: 16, padding: 16 }}>
-        {/* Thumbnail */}
         <Image
+          key={booking.thumbnailUrl ?? 'booking-placeholder'}
           source={thumbnailSource}
           contentFit="cover"
+          cachePolicy="none"
           style={{
-            backgroundColor: DARK_BUTTON_BACKGROUND,
+            backgroundColor: theme.inputBackground,
             borderRadius: 12,
             height: 96,
             width: 96,
           }}
         />
 
-        {/* Right column */}
         <View style={{ flex: 1, justifyContent: 'space-between', minWidth: 0, paddingVertical: 2 }}>
-          {/* Top group: title + badge + renter + time */}
           <View style={{ gap: 6 }}>
-            {/* Title */}
             <Text
               numberOfLines={1}
               style={{
@@ -82,7 +87,6 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
               {booking.parkingTitle}
             </Text>
 
-            {/* Status badge */}
             {isPending && (
               <View
                 style={{
@@ -114,8 +118,8 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
               <View
                 style={{
                   alignSelf: 'flex-start',
-                  backgroundColor: DARK_BUTTON_BACKGROUND,
-                  borderColor: PRIMARY_ACTION,
+                  backgroundColor: theme.accentSoft,
+                  borderColor: theme.accent,
                   borderRadius: 6,
                   borderWidth: 1,
                   paddingHorizontal: 11,
@@ -124,7 +128,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
               >
                 <Text
                   style={{
-                    color: PRIMARY_ACTION,
+                    color: theme.accent,
                     fontSize: 11,
                     fontWeight: '700',
                     letterSpacing: 0.275,
@@ -141,7 +145,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
               <View
                 style={{
                   alignSelf: 'flex-start',
-                  backgroundColor: DARK_BUTTON_BACKGROUND,
+                  backgroundColor: theme.inputBackground,
                   borderRadius: 6,
                   paddingHorizontal: 11,
                   paddingVertical: 5,
@@ -149,7 +153,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
               >
                 <Text
                   style={{
-                    color: theme.textSecondary,
+                    color: isRejected ? OWNER_REJECT_TEXT : theme.textSecondary,
                     fontSize: 11,
                     fontWeight: '700',
                     letterSpacing: 0.275,
@@ -157,32 +161,39 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
                     textTransform: 'uppercase',
                   }}
                 >
-                  {booking.status === 'canceled' ? 'Canceled' : 'Completed'}
+                  {isRejected
+                    ? 'Rejected'
+                    : booking.status === 'canceled'
+                      ? 'Canceled'
+                      : 'Completed'}
                 </Text>
               </View>
             )}
 
-            {/* Renter name */}
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 2 }}>
-              <Feather name="user" size={12} color={theme.textPrimary} />
-              <Text style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}>
+              <Feather name="user" size={12} color={theme.textSecondary} />
+              <Text
+                numberOfLines={1}
+                style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+              >
                 {booking.renterName}
               </Text>
             </View>
 
-            {/* Date / time */}
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
               <Feather name="clock" size={13} color={theme.textSecondary} />
-              <Text style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}>
+              <Text
+                numberOfLines={1}
+                style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
+              >
                 {formattedTime}
               </Text>
             </View>
           </View>
 
-          {/* Price — right-aligned, pushed to bottom */}
           <Text
             style={{
-              color: PRIMARY_ACTION,
+              color: theme.accent,
               fontSize: 18,
               fontWeight: '700',
               lineHeight: 28,
@@ -195,100 +206,147 @@ export function BookingsOwnerItem({ booking, onConfirm, onReject }: Props) {
         </View>
       </View>
 
-      {/* ── Footer: pending → Reject | Confirm ── */}
       {isPending && (
-        <>
-          {/* 1-px divider matching card bg */}
-          <View style={{ backgroundColor: CARD_BACKGROUND, height: 1 }} />
-
-          <View style={{ flexDirection: 'row' }}>
-            {/* Reject */}
+        <View
+          style={{
+            borderTopColor: theme.surfaceBorder,
+            borderTopWidth: 1,
+            flexDirection: 'row',
+            height: 60,
+            overflow: 'hidden',
+            width: '100%',
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Reject booking"
-              style={({ pressed }) => ({
-                alignItems: 'center',
-                backgroundColor: OWNER_REJECT_BG,
-                flex: 1,
-                flexDirection: 'row',
-                gap: 8,
-                justifyContent: 'center',
-                opacity: pressed ? 0.7 : 1,
-                paddingVertical: 14,
-              })}
               onPress={() => onReject(booking.id)}
+              style={({ pressed }) => ({
+                height: '100%',
+                opacity: pressed ? 0.72 : 1,
+                width: '100%',
+              })}
             >
-              <Feather name="x" size={12} color={OWNER_REJECT_TEXT} />
-              <Text
+              <View
                 style={{
-                  color: OWNER_REJECT_TEXT,
-                  fontSize: 14,
-                  fontWeight: '700',
-                  lineHeight: 20,
+                  alignItems: 'center',
+                  backgroundColor: theme.dangerBackground || OWNER_REJECT_BG,
+                  flexDirection: 'row',
+                  height: '100%',
+                  justifyContent: 'center',
+                  paddingHorizontal: 8,
+                  width: '100%',
                 }}
               >
-                Reject
-              </Text>
+                <Feather name="x" size={18} color={theme.dangerText || OWNER_REJECT_TEXT} />
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    color: theme.dangerText || OWNER_REJECT_TEXT,
+                    flexShrink: 1,
+                    fontSize: 16,
+                    fontWeight: '800',
+                    lineHeight: 22,
+                    marginLeft: 8,
+                  }}
+                >
+                  Reject
+                </Text>
+              </View>
             </Pressable>
+          </View>
 
-            {/* Vertical divider */}
-            <View style={{ backgroundColor: CARD_BACKGROUND, width: 1 }} />
+          <View style={{ backgroundColor: theme.surfaceBorder, width: 1 }} />
 
-            {/* Confirm */}
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Confirm booking"
-              style={({ pressed }) => ({
-                alignItems: 'center',
-                backgroundColor: DARK_BUTTON_BACKGROUND,
-                flex: 1,
-                flexDirection: 'row',
-                gap: 8,
-                justifyContent: 'center',
-                opacity: pressed ? 0.7 : 1,
-                paddingVertical: 14,
-              })}
               onPress={() => onConfirm(booking.id)}
+              style={({ pressed }) => ({
+                height: '100%',
+                opacity: pressed ? 0.72 : 1,
+                width: '100%',
+              })}
             >
-              <Feather name="check" size={14} color={PRIMARY_ACTION} />
-              <Text
-                style={{ color: PRIMARY_ACTION, fontSize: 14, fontWeight: '700', lineHeight: 20 }}
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.inputBackground,
+                  flexDirection: 'row',
+                  height: '100%',
+                  justifyContent: 'center',
+                  paddingHorizontal: 8,
+                  width: '100%',
+                }}
               >
-                Confirm
-              </Text>
+                <Feather name="check" size={18} color={theme.accent} />
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    color: theme.accent,
+                    flexShrink: 1,
+                    fontSize: 16,
+                    fontWeight: '800',
+                    lineHeight: 22,
+                    marginLeft: 8,
+                  }}
+                >
+                  Confirm
+                </Text>
+              </View>
             </Pressable>
           </View>
-        </>
+        </View>
       )}
 
-      {/* ── Footer: confirmed → Message Driver ── */}
       {isConfirmed && (
-        <>
-          <View style={{ backgroundColor: CARD_BACKGROUND, height: 1 }} />
+        <View
+          style={{
+            borderTopColor: theme.surfaceBorder,
+            borderTopWidth: 1,
+            height: 64,
+            width: '100%',
+          }}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Message driver"
+            onPress={() => onMessageDriver(booking)}
             style={({ pressed }) => ({
-              alignItems: 'center',
-              backgroundColor: DARK_BUTTON_BACKGROUND,
-              flexDirection: 'row',
-              gap: 8,
-              justifyContent: 'center',
-              opacity: pressed ? 0.7 : 1,
-              paddingVertical: 14,
+              height: '100%',
+              opacity: pressed ? 0.72 : 1,
+              width: '100%',
             })}
           >
-            <Feather name="message-square" size={17} color={theme.textPrimary} />
-            <Text
-              style={{ color: theme.textPrimary, fontSize: 14, fontWeight: '700', lineHeight: 20 }}
+            <View
+              style={{
+                alignItems: 'center',
+                backgroundColor: theme.inputBackground,
+                flexDirection: 'row',
+                height: '100%',
+                justifyContent: 'center',
+                paddingHorizontal: 8,
+                width: '100%',
+              }}
             >
-              Message Driver
-            </Text>
+              <Feather name="message-square" size={18} color={theme.textPrimary} />
+              <Text
+                style={{
+                  color: theme.textPrimary,
+                  fontSize: 15,
+                  fontWeight: '800',
+                  lineHeight: 22,
+                  marginLeft: 8,
+                }}
+              >
+                Message Driver
+              </Text>
+            </View>
           </Pressable>
-        </>
+        </View>
       )}
-
-      {/* Past cards have no footer */}
     </View>
   );
 }
