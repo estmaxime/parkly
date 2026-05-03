@@ -107,9 +107,7 @@ export function buildLocalDateTime(date: Date, minutesFromMidnight: number): Dat
 }
 
 export function formatBackendTimestamp(value: Date): string {
-  return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())} ${pad2(
-    value.getHours(),
-  )}:${pad2(value.getMinutes())}:00`;
+  return value.toISOString();
 }
 
 export function parseBackendTimestamp(value: string): Date {
