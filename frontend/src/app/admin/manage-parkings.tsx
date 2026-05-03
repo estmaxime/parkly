@@ -10,7 +10,7 @@ import { AdminDeleteParkingModal } from '@/components/admin/admin-delete-parking
 import { AdminParkingCard } from '@/components/admin/admin-parking-card';
 import { AdminParkingEmptyState } from '@/components/admin/admin-parking-empty-state';
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
   type AdminParkingListing,
   deleteAdminParkingListing,
@@ -25,6 +25,8 @@ const PARKINGS_PAGE_LIMIT = 50;
 export default function AdminManageParkingsScreen() {
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
   const router = useRouter();
+  const { theme } = useParklyTheme();
+
   const [parkings, setParkings] = useState<AdminParkingListing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -55,9 +57,11 @@ export default function AdminManageParkingsScreen() {
         limit: PARKINGS_PAGE_LIMIT,
         offset: 0,
       });
+
       if (requestId !== loadParkingsRequestIdRef.current) {
         return;
       }
+
       setParkings(nextParkings);
       setHasMoreParkings(nextParkings.length === PARKINGS_PAGE_LIMIT);
     } catch (error) {
@@ -85,6 +89,7 @@ export default function AdminManageParkingsScreen() {
         limit: PARKINGS_PAGE_LIMIT,
         offset: parkings.length,
       });
+
       setParkings((currentParkings) => {
         const currentIds = new Set(currentParkings.map((parking) => parking.id));
         const newParkings = nextParkings.filter((parking) => !currentIds.has(parking.id));
@@ -114,6 +119,7 @@ export default function AdminManageParkingsScreen() {
 
   const filteredParkings = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
+
     if (!normalizedQuery) {
       return parkings;
     }
@@ -179,12 +185,19 @@ export default function AdminManageParkingsScreen() {
     <SafeAreaView
       testID="admin-manage-parkings-screen"
       className="flex-1"
-      style={{ backgroundColor: ParklyTheme.exploreBackground }}
+      style={{ backgroundColor: theme.background }}
       edges={['top']}
     >
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
-      <View className="px-6 py-5">
+      <View
+        className="px-6 py-5"
+        style={{
+          backgroundColor: theme.background,
+          borderBottomColor: theme.surfaceBorder,
+          borderBottomWidth: 1,
+        }}
+      >
         <View className="flex-row items-center justify-between">
           <Pressable
             testID="admin-parkings-back"
@@ -193,11 +206,15 @@ export default function AdminManageParkingsScreen() {
             className="size-10 items-center justify-center rounded-full"
             hitSlop={8}
             onPress={handleBack}
+            style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
           >
-            <Feather name="arrow-left" size={22} color={ParklyTheme.textPrimary} />
+            <Feather name="arrow-left" size={22} color={theme.textPrimary} />
           </Pressable>
 
-          <Text className="text-center text-[18px] font-bold text-parkly-text-primary">
+          <Text
+            className="text-center font-bold"
+            style={{ color: theme.textPrimary, fontSize: 18, lineHeight: 24 }}
+          >
             Manage Parkings
           </Text>
 
@@ -208,8 +225,9 @@ export default function AdminManageParkingsScreen() {
             className="size-10 items-center justify-center rounded-full"
             hitSlop={8}
             onPress={() => setIsSearchVisible((value) => !value)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
           >
-            <Feather name="search" size={22} color={ParklyTheme.textPrimary} />
+            <Feather name="search" size={22} color={theme.textPrimary} />
           </Pressable>
         </View>
 
@@ -217,15 +235,16 @@ export default function AdminManageParkingsScreen() {
           <TextInput
             testID="admin-parkings-search-input"
             autoCapitalize="none"
-            className="mt-4 h-12 rounded-full border px-4 text-[14px] text-parkly-text-primary"
+            className="mt-4 h-12 rounded-full border px-4 text-[14px]"
             placeholder="Search parking spots"
-            placeholderTextColor={ParklyTheme.textSecondary}
+            placeholderTextColor={theme.textSecondary}
             returnKeyType="search"
             value={searchQuery}
             onChangeText={setSearchQuery}
             style={{
-              backgroundColor: ParklyTheme.inputBackground,
-              borderColor: ParklyTheme.inputBorder,
+              backgroundColor: theme.inputBackground,
+              borderColor: theme.inputBorder,
+              color: theme.textPrimary,
             }}
           />
         ) : null}
@@ -233,7 +252,7 @@ export default function AdminManageParkingsScreen() {
 
       {isLoading ? (
         <View testID="admin-parkings-loading" className="flex-1 items-center justify-center pb-24">
-          <ActivityIndicator color={ParklyTheme.accent} />
+          <ActivityIndicator color={theme.accent} />
         </View>
       ) : loadError ? (
         <View className="flex-1 justify-center px-6 pb-24">
@@ -270,17 +289,22 @@ export default function AdminManageParkingsScreen() {
               onDeletePress={handleDeletePress}
             />
           ))}
+
           {isLoadingMore ? (
             <View
               testID="admin-parkings-loading-more"
               className="mt-1 flex-row items-center justify-center"
             >
-              <ActivityIndicator size="small" color={ParklyTheme.accent} />
-              <Text className="ml-2 text-[13px] font-medium text-parkly-text-secondary">
+              <ActivityIndicator size="small" color={theme.accent} />
+              <Text
+                className="ml-2 font-medium"
+                style={{ color: theme.textSecondary, fontSize: 13, lineHeight: 18 }}
+              >
                 Loading more parkings...
               </Text>
             </View>
           ) : null}
+
           {loadMoreError ? (
             <View testID="admin-parkings-load-more-error">
               <InlineErrorBanner

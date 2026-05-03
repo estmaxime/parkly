@@ -14,18 +14,10 @@ import { ParkingDetailFeatureChip } from '@/components/parking-detail/parking-de
 import { ParkingDetailLoadingState } from '@/components/parking-detail/parking-detail-loading-state';
 import { ParkingDetailMap } from '@/components/parking-detail/parking-detail-map';
 import { ParkingDetailOwnerAvatar } from '@/components/parking-detail/parking-detail-owner-avatar';
-import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
-import {
-  DETAIL_BACKGROUND,
-  DETAIL_DIVIDER,
-  DETAIL_MAP_BACKGROUND,
-  DETAIL_OVERLAY,
-  DETAIL_SURFACE,
-  FALLBACK_PARKING_IMAGE,
-} from '@/constants/parking-detail';
-import { ParklyTheme } from '@/constants/theme';
+import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
 import { useDevice } from '@/hooks/use-device';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { getChatRepository } from '@/services/chat';
 import type { ParkingSpotDetail } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
@@ -75,6 +67,7 @@ function getDetailPhotoSources(detail: ParkingSpotDetail | null): DetailPhotoSou
 export default function ParkingDetailRoute() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { theme } = useParklyTheme();
   const { screenWidth } = useDevice();
   const params = useLocalSearchParams<DetailRouteParams>();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
@@ -209,10 +202,10 @@ export default function ParkingDetailRoute() {
     <View
       testID="parking-detail-screen"
       className="flex-1"
-      style={{ backgroundColor: DETAIL_BACKGROUND }}
+      style={{ backgroundColor: theme.background }}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
       <ScrollView
         testID="parking-detail-scroll"
@@ -255,7 +248,7 @@ export default function ParkingDetailRoute() {
             <Pressable
               testID="parking-detail-back-button"
               className="size-10 items-center justify-center rounded-full"
-              style={{ backgroundColor: DETAIL_OVERLAY }}
+              style={{ backgroundColor: theme.overlayScrim }}
               onPress={() => router.back()}
             >
               <Feather name="arrow-left" size={18} color="#ffffff" />
@@ -282,25 +275,30 @@ export default function ParkingDetailRoute() {
 
         <View
           className="rounded-t-[24px] px-5"
-          style={{ marginTop: -16, backgroundColor: DETAIL_BACKGROUND }}
+          style={{ marginTop: -16, backgroundColor: theme.background }}
         >
           <View className="items-center pb-1 pt-3">
-            <View className="h-1 w-12 rounded-full" style={{ backgroundColor: DETAIL_DIVIDER }} />
+            <View
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.sheetHandle }}
+            />
           </View>
 
           <View testID="parking-detail-summary" className="pt-2">
             <Text
               testID="parking-detail-title"
-              className="text-[24px] font-bold leading-[30px] text-white"
+              className="text-[24px] font-bold leading-[30px]"
+              style={{ color: theme.textPrimary }}
             >
               {resolvedDetail.title}
             </Text>
 
             <View className="mt-2 flex-row flex-wrap items-center">
-              <Feather name="star" size={15} color={ParklyTheme.accent} />
+              <Feather name="star" size={15} color={theme.accent} />
               <Text
                 testID="parking-detail-rating"
-                className="ml-2 text-[18px] font-bold text-white"
+                className="ml-2 text-[18px] font-bold"
+                style={{ color: theme.textPrimary }}
               >
                 {resolvedDetail.ratingAvg.toFixed(1)}
               </Text>
@@ -312,34 +310,32 @@ export default function ParkingDetailRoute() {
                 hitSlop={8}
                 onPress={handleOpenReviews}
               >
-                <Text className="text-[14px] text-parkly-text-secondary">
+                <Text className="text-[14px]" style={{ color: theme.textSecondary }}>
                   ({resolvedDetail.ratingCount} reviews)
                 </Text>
               </Pressable>
               <View
                 className="mx-3 size-1 rounded-full"
-                style={{ backgroundColor: DETAIL_DIVIDER }}
+                style={{ backgroundColor: theme.sheetHandle }}
               />
               <Text
                 testID="parking-detail-distance"
                 className="text-[14px] font-medium"
-                style={{ color: ParklyTheme.accent }}
+                style={{ color: theme.accent }}
               >
                 {formatDistanceLabel(resolvedDetail.distanceMeters)}
               </Text>
             </View>
 
             {errorMessage && (
-              <View className="mt-3">
-                <InlineErrorBanner
-                  title="Details temporarily unavailable"
-                  message="Showing preview information where possible."
-                />
-              </View>
+              <Text className="mt-3 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                Full details are temporarily unavailable. Showing preview information where
+                possible.
+              </Text>
             )}
           </View>
 
-          <View className="my-6 h-px w-full" style={{ backgroundColor: DETAIL_DIVIDER }} />
+          <View className="my-6 h-px w-full" style={{ backgroundColor: theme.sheetHandle }} />
 
           <View
             testID="parking-detail-owner-section"
@@ -355,7 +351,8 @@ export default function ParkingDetailRoute() {
                 <Text
                   testID="parking-detail-owner-name"
                   numberOfLines={1}
-                  className="text-[16px] font-bold text-white"
+                  className="text-[16px] font-bold"
+                  style={{ color: theme.textPrimary }}
                 >
                   {resolvedDetail.owner.name}
                 </Text>
@@ -364,17 +361,15 @@ export default function ParkingDetailRoute() {
                     className="mr-2 size-[9px] rounded-full"
                     style={{
                       backgroundColor: resolvedDetail.owner.isOnline
-                        ? ParklyTheme.accent
-                        : ParklyTheme.textMuted,
+                        ? theme.accent
+                        : theme.textMuted,
                     }}
                   />
                   <Text
                     testID="parking-detail-owner-presence"
                     className="text-[12px] font-medium"
                     style={{
-                      color: resolvedDetail.owner.isOnline
-                        ? ParklyTheme.accent
-                        : ParklyTheme.textSecondary,
+                      color: resolvedDetail.owner.isOnline ? theme.accent : theme.textSecondary,
                     }}
                   >
                     {getOwnerPresenceLabel(resolvedDetail.owner.isOnline)}
@@ -388,7 +383,7 @@ export default function ParkingDetailRoute() {
               className="size-11 items-center justify-center rounded-full"
               disabled={isChatLoading || !resolvedDetail?.owner.id}
               style={{
-                backgroundColor: DETAIL_SURFACE,
+                backgroundColor: theme.surface,
                 opacity: isChatLoading || !resolvedDetail?.owner.id ? 0.45 : 1,
               }}
               onPress={() => {
@@ -396,9 +391,9 @@ export default function ParkingDetailRoute() {
               }}
             >
               {isChatLoading ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={theme.textPrimary} />
               ) : (
-                <Feather name="message-square" size={18} color="#ffffff" />
+                <Feather name="message-square" size={18} color={theme.textPrimary} />
               )}
             </Pressable>
           </View>
@@ -406,7 +401,8 @@ export default function ParkingDetailRoute() {
           <View testID="parking-detail-about-section" className="mt-7">
             <Text
               testID="parking-detail-about-title"
-              className="text-[18px] font-bold leading-[28px] text-white"
+              className="text-[18px] font-bold leading-[28px]"
+              style={{ color: theme.textPrimary }}
             >
               About this spot
             </Text>
@@ -422,7 +418,8 @@ export default function ParkingDetailRoute() {
             <View className="mt-1">
               <Text
                 testID="parking-detail-description"
-                className="text-[14px] leading-[23px] text-parkly-text-secondary"
+                className="text-[14px] leading-[23px]"
+                style={{ color: theme.textSecondary }}
                 numberOfLines={shouldTruncateDescription ? 3 : undefined}
               >
                 {description}
@@ -434,7 +431,7 @@ export default function ParkingDetailRoute() {
                   className="mt-2 self-start"
                   onPress={() => setIsDescriptionExpanded(true)}
                 >
-                  <Text className="text-[14px] font-semibold" style={{ color: ParklyTheme.accent }}>
+                  <Text className="text-[14px] font-semibold" style={{ color: theme.accent }}>
                     Read more
                   </Text>
                 </Pressable>
@@ -445,7 +442,8 @@ export default function ParkingDetailRoute() {
           <View testID="parking-detail-location-section" className="mt-7">
             <Text
               testID="parking-detail-location-title"
-              className="text-[18px] font-bold leading-[28px] text-white"
+              className="text-[18px] font-bold leading-[28px]"
+              style={{ color: theme.textPrimary }}
             >
               Location
             </Text>
@@ -453,7 +451,7 @@ export default function ParkingDetailRoute() {
             <View
               testID="parking-detail-map-card"
               className="mt-4 overflow-hidden rounded-2xl"
-              style={{ backgroundColor: DETAIL_MAP_BACKGROUND, height: 192 }}
+              style={{ backgroundColor: theme.exploreMapBackground, height: 192 }}
             >
               <ParkingDetailMap
                 latitude={resolvedDetail.latitude}
@@ -463,10 +461,12 @@ export default function ParkingDetailRoute() {
               <Pressable
                 testID="parking-detail-open-maps-button"
                 className="absolute bottom-3 right-3 rounded-lg px-3 py-2"
-                style={{ backgroundColor: `${DETAIL_BACKGROUND}EE` }}
+                style={{ backgroundColor: theme.floatingSurface }}
                 onPress={handleOpenMaps}
               >
-                <Text className="text-[12px] font-bold text-white">Open in Maps</Text>
+                <Text className="text-[12px] font-bold" style={{ color: theme.textPrimary }}>
+                  Open in Maps
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -477,8 +477,8 @@ export default function ParkingDetailRoute() {
         testID="parking-detail-bottom-bar"
         className="absolute bottom-0 left-0 right-0 border-t px-5 pt-4"
         style={{
-          backgroundColor: DETAIL_BACKGROUND,
-          borderTopColor: DETAIL_DIVIDER,
+          backgroundColor: theme.background,
+          borderTopColor: theme.surfaceBorder,
           paddingBottom: Math.max(insets.bottom, 20),
           shadowColor: '#000000',
           shadowOffset: { width: 0, height: -6 },
@@ -490,17 +490,24 @@ export default function ParkingDetailRoute() {
         <View className="flex-row items-center justify-between">
           <View className="mr-4 flex-1">
             <View className="flex-row items-end">
-              <Text testID="parking-detail-price" className="text-[24px] font-extrabold text-white">
+              <Text
+                testID="parking-detail-price"
+                className="text-[24px] font-extrabold"
+                style={{ color: theme.textPrimary }}
+              >
                 {formatPrice(resolvedDetail.priceFrom)}
               </Text>
-              <Text className="mb-1 ml-1 text-[14px] font-medium text-parkly-text-secondary">
+              <Text
+                className="mb-1 ml-1 text-[14px] font-medium"
+                style={{ color: theme.textSecondary }}
+              >
                 / hr
               </Text>
             </View>
             <Text
               testID="parking-detail-availability"
               className="mt-1 text-[12px] font-medium"
-              style={{ color: ParklyTheme.accent }}
+              style={{ color: theme.accent }}
             >
               {resolvedDetail.availabilityLabel}
             </Text>
@@ -511,8 +518,8 @@ export default function ParkingDetailRoute() {
             className="h-12 items-center justify-center rounded-xl"
             style={{
               width: bookButtonWidth,
-              backgroundColor: ParklyTheme.accent,
-              shadowColor: ParklyTheme.accent,
+              backgroundColor: theme.accent,
+              shadowColor: theme.accent,
               shadowOffset: { width: 0, height: 10 },
               shadowOpacity: 0.26,
               shadowRadius: 16,
@@ -520,7 +527,9 @@ export default function ParkingDetailRoute() {
             }}
             onPress={handleOpenBooking}
           >
-            <Text className="text-[16px] font-bold text-parkly-accent-text">Book Now</Text>
+            <Text className="text-[16px] font-bold" style={{ color: theme.accentText }}>
+              Book Now
+            </Text>
           </Pressable>
         </View>
       </View>

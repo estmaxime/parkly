@@ -1,4 +1,5 @@
 import { ScreenErrorState } from '@/components/ui/screen-error-state';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 export function ParkingDetailErrorState({
   message,
@@ -7,6 +8,8 @@ export function ParkingDetailErrorState({
   message: string;
   onRetry: () => void;
 }) {
+  const { theme } = useParklyTheme();
+
   return (
     <ScreenErrorState
       testID="parking-detail-error"
@@ -14,7 +17,7 @@ export function ParkingDetailErrorState({
       message={message}
       actionLabel="Try again"
       actionTestID="parking-detail-retry-button"
-      backgroundColor="#112118"
+      backgroundColor={theme.background}
       onAction={onRetry}
     />
   );

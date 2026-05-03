@@ -1,6 +1,6 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 type FilterChipProps = {
   isActive: boolean;
@@ -10,32 +10,40 @@ type FilterChipProps = {
 };
 
 export function FilterChip({ isActive, label, onPress, testID }: FilterChipProps) {
+  const { theme } = useParklyTheme();
+
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityState={{ selected: isActive }}
-      className={`h-9 items-center justify-center rounded-full px-5 ${
-        isActive ? 'bg-parkly-accent' : 'border border-parkly-surface-border bg-parkly-input-bg'
-      }`}
       onPress={onPress}
-      style={
-        isActive
-          ? {
-              shadowColor: ParklyTheme.accent,
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: 0.3,
-              shadowRadius: 10,
-              elevation: 4,
-            }
-          : undefined
-      }
+      style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
     >
-      <Text
-        className={`text-[14px] ${isActive ? 'font-bold text-parkly-accent-text' : 'font-medium text-parkly-text-secondary'}`}
+      <View
+        className="h-9 items-center justify-center rounded-full px-5"
+        style={{
+          backgroundColor: isActive ? theme.accent : theme.inputBackground,
+          borderColor: isActive ? theme.accent : theme.inputBorder,
+          borderWidth: 1.5,
+          shadowColor: theme.accent,
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: isActive ? 0.3 : 0,
+          shadowRadius: isActive ? 10 : 0,
+          elevation: isActive ? 4 : 0,
+        }}
       >
-        {label}
-      </Text>
+        <Text
+          style={{
+            color: isActive ? theme.accentText : theme.textPrimary,
+            fontSize: 14,
+            fontWeight: isActive ? '700' : '600',
+            lineHeight: 20,
+          }}
+        >
+          {label}
+        </Text>
+      </View>
     </Pressable>
   );
 }

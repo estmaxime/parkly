@@ -3,15 +3,11 @@ import { Image } from 'expo-image';
 import { Pressable, Text, View } from 'react-native';
 
 import {
-  CARD_BACKGROUND,
-  CARD_BORDER,
-  DARK_BUTTON_BACKGROUND,
   OWNER_PENDING_BADGE_BG,
   OWNER_PENDING_BADGE_BORDER,
   OWNER_PENDING_BADGE_TEXT,
   OWNER_REJECT_BG,
   OWNER_REJECT_TEXT,
-  PRIMARY_ACTION,
 } from '@/constants/bookings';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { OwnerBooking } from '@/services/bookings';
@@ -51,8 +47,8 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
   return (
     <View
       style={{
-        backgroundColor: CARD_BACKGROUND,
-        borderColor: CARD_BORDER,
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
         borderRadius: 16,
         borderWidth: 1,
         elevation: 2,
@@ -70,7 +66,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
           contentFit="cover"
           cachePolicy="none"
           style={{
-            backgroundColor: DARK_BUTTON_BACKGROUND,
+            backgroundColor: theme.inputBackground,
             borderRadius: 12,
             height: 96,
             width: 96,
@@ -91,7 +87,6 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
               {booking.parkingTitle}
             </Text>
 
-            {/* Status badge */}
             {isPending && (
               <View
                 style={{
@@ -123,8 +118,8 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
               <View
                 style={{
                   alignSelf: 'flex-start',
-                  backgroundColor: DARK_BUTTON_BACKGROUND,
-                  borderColor: PRIMARY_ACTION,
+                  backgroundColor: theme.accentSoft,
+                  borderColor: theme.accent,
                   borderRadius: 6,
                   borderWidth: 1,
                   paddingHorizontal: 11,
@@ -133,7 +128,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
               >
                 <Text
                   style={{
-                    color: PRIMARY_ACTION,
+                    color: theme.accent,
                     fontSize: 11,
                     fontWeight: '700',
                     letterSpacing: 0.275,
@@ -150,7 +145,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
               <View
                 style={{
                   alignSelf: 'flex-start',
-                  backgroundColor: DARK_BUTTON_BACKGROUND,
+                  backgroundColor: theme.inputBackground,
                   borderRadius: 6,
                   paddingHorizontal: 11,
                   paddingVertical: 5,
@@ -176,7 +171,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
             )}
 
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 2 }}>
-              <Feather name="user" size={12} color={theme.textPrimary} />
+              <Feather name="user" size={12} color={theme.textSecondary} />
               <Text
                 numberOfLines={1}
                 style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
@@ -198,7 +193,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
 
           <Text
             style={{
-              color: PRIMARY_ACTION,
+              color: theme.accent,
               fontSize: 18,
               fontWeight: '700',
               lineHeight: 28,
@@ -214,7 +209,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
       {isPending && (
         <View
           style={{
-            borderTopColor: CARD_BORDER,
+            borderTopColor: theme.surfaceBorder,
             borderTopWidth: 1,
             flexDirection: 'row',
             height: 60,
@@ -236,7 +231,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: OWNER_REJECT_BG,
+                  backgroundColor: theme.dangerBackground || OWNER_REJECT_BG,
                   flexDirection: 'row',
                   height: '100%',
                   justifyContent: 'center',
@@ -244,11 +239,11 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
                   width: '100%',
                 }}
               >
-                <Feather name="x" size={18} color={OWNER_REJECT_TEXT} />
+                <Feather name="x" size={18} color={theme.dangerText || OWNER_REJECT_TEXT} />
                 <Text
                   numberOfLines={1}
                   style={{
-                    color: OWNER_REJECT_TEXT,
+                    color: theme.dangerText || OWNER_REJECT_TEXT,
                     flexShrink: 1,
                     fontSize: 16,
                     fontWeight: '800',
@@ -262,7 +257,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
             </Pressable>
           </View>
 
-          <View style={{ backgroundColor: CARD_BORDER, width: 1 }} />
+          <View style={{ backgroundColor: theme.surfaceBorder, width: 1 }} />
 
           <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
@@ -278,7 +273,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: DARK_BUTTON_BACKGROUND,
+                  backgroundColor: theme.inputBackground,
                   flexDirection: 'row',
                   height: '100%',
                   justifyContent: 'center',
@@ -286,11 +281,11 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
                   width: '100%',
                 }}
               >
-                <Feather name="check" size={18} color={PRIMARY_ACTION} />
+                <Feather name="check" size={18} color={theme.accent} />
                 <Text
                   numberOfLines={1}
                   style={{
-                    color: PRIMARY_ACTION,
+                    color: theme.accent,
                     flexShrink: 1,
                     fontSize: 16,
                     fontWeight: '800',
@@ -309,7 +304,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
       {isConfirmed && (
         <View
           style={{
-            borderTopColor: CARD_BORDER,
+            borderTopColor: theme.surfaceBorder,
             borderTopWidth: 1,
             height: 64,
             width: '100%',
@@ -328,7 +323,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
             <View
               style={{
                 alignItems: 'center',
-                backgroundColor: DARK_BUTTON_BACKGROUND,
+                backgroundColor: theme.inputBackground,
                 flexDirection: 'row',
                 height: '100%',
                 justifyContent: 'center',

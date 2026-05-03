@@ -1,10 +1,5 @@
 import { PROFILE_PATH } from '@/services/profile/constants';
-import {
-  parseDownloadUrl,
-  parseProfileNamePreviewPayload,
-  parseProfileUserPayload,
-  type ProfileNamePreview,
-} from '@/services/profile/parsers';
+import { parseProfileUserPayload } from '@/services/profile/parsers';
 import type {
   ProfileUser,
   UpdateProfileAvatarInput,
@@ -14,6 +9,20 @@ import type {
 import { inferImageName, inferImageType } from '@/utils/avatar-image';
 
 import { baseApi } from './base-api';
+
+function parseDownloadUrl(payload: unknown): string {
+  const root = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {};
+  const attached =
+    root.attached && typeof root.attached === 'object'
+      ? (root.attached as Record<string, unknown>)
+      : root;
+
+  return (
+    (typeof attached.download_url === 'string' ? attached.download_url : '') ||
+    (typeof attached.downloadUrl === 'string' ? attached.downloadUrl : '') ||
+    (typeof attached.url === 'string' ? attached.url : '')
+  );
+}
 
 function buildAvatarFormData(input: UpdateProfileAvatarInput): FormData {
   const body = new FormData();
@@ -34,12 +43,12 @@ export const profileApi = baseApi.injectEndpoints({
       }),
       transformResponse: (payload: unknown) => parseProfileUserPayload(payload),
     }),
-    getProfileNamePreview: build.query<ProfileNamePreview, string>({
+    getAvatarDownloadUrl: build.query<string, string>({
       query: (userId) => ({
-        url: `${PROFILE_PATH}/${userId}`,
+        url: `${PROFILE_PATH}/${userId}/avatar/url`,
         method: 'GET',
       }),
-      transformResponse: (payload: unknown) => parseProfileNamePreviewPayload(payload),
+      transformResponse: (payload: unknown) => parseDownloadUrl(payload),
     }),
     updateName: build.mutation<void, { userId: string } & UpdateProfileNameInput>({
       query: ({ userId, ...body }) => ({
@@ -64,13 +73,6 @@ export const profileApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: () => undefined,
-    }),
-    getAvatarDownloadUrl: build.query<string, string>({
-      query: (userId) => ({
-        url: `${PROFILE_PATH}/${userId}/avatar/url`,
-        method: 'GET',
-      }),
-      transformResponse: (payload: unknown) => parseDownloadUrl(payload),
     }),
   }),
 });

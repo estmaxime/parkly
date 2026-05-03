@@ -3,16 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
-import {
-  CARD_BACKGROUND,
-  CARD_BORDER,
-  DARK_BUTTON_BACKGROUND,
-  HERO_BUTTON_GAP,
-  HERO_BUTTON_HEIGHT,
-  HERO_BUTTON_RADIUS,
-  PRIMARY_ACTION,
-  PRIMARY_ACTION_TEXT,
-} from '@/constants/bookings';
+import { HERO_BUTTON_GAP, HERO_BUTTON_HEIGHT, HERO_BUTTON_RADIUS } from '@/constants/bookings';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { ActiveBooking } from '@/services/bookings';
 import {
@@ -98,11 +89,11 @@ export function BookingsActiveHeroCard({
             <View
               className="items-center justify-center rounded-full"
               style={{
-                backgroundColor: PRIMARY_ACTION,
-                borderColor: '#ffffff',
+                backgroundColor: theme.accent,
+                borderColor: theme.markerActiveBorder,
                 borderWidth: 2,
                 height: 32,
-                shadowColor: PRIMARY_ACTION,
+                shadowColor: theme.accent,
                 shadowOffset: { width: 0, height: 0 },
                 shadowOpacity: 0.38,
                 shadowRadius: 12,
@@ -110,7 +101,7 @@ export function BookingsActiveHeroCard({
                 elevation: 6,
               }}
             >
-              <Feather name="map-pin" size={17} color={PRIMARY_ACTION_TEXT} />
+              <Feather name="map-pin" size={17} color={theme.accentText} />
             </View>
           </Marker>
         </MapView>
@@ -127,13 +118,13 @@ export function BookingsActiveHeroCard({
         <View
           className="absolute left-4 top-4 rounded-[8px] border px-3 py-1.5"
           style={{
-            backgroundColor: CARD_BORDER,
-            borderColor: CARD_BORDER,
+            backgroundColor: theme.surface,
+            borderColor: theme.surfaceBorder,
           }}
         >
-          <Text style={{ color: PRIMARY_ACTION, fontSize: 12, lineHeight: 16 }}>
+          <Text style={{ color: theme.accent, fontSize: 12, lineHeight: 16 }}>
             Entry Code:{' '}
-            <Text className="font-bold" style={{ color: '#ffffff', letterSpacing: 1.2 }}>
+            <Text className="font-bold" style={{ color: theme.textPrimary, letterSpacing: 1.2 }}>
               {booking.entryCode}
             </Text>
           </Text>
@@ -150,7 +141,7 @@ export function BookingsActiveHeroCard({
         </Text>
         <Text
           numberOfLines={1}
-          style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 2 }}
+          style={{ color: '#E5E7EB', fontSize: 14, lineHeight: 20, marginTop: 2 }}
         >
           {booking.addressShort}
           {booking.addressDetail ? ` • ${booking.addressDetail}` : ''}
@@ -163,11 +154,11 @@ export function BookingsActiveHeroCard({
     <View
       className="overflow-hidden rounded-[16px] border"
       style={{
-        backgroundColor: CARD_BACKGROUND,
-        borderColor: CARD_BORDER,
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.18,
+        shadowOpacity: 0.12,
         shadowRadius: 2,
         elevation: 2,
       }}
@@ -206,9 +197,9 @@ export function BookingsActiveHeroCard({
           </View>
           <View
             className="items-center justify-center rounded-full"
-            style={{ backgroundColor: DARK_BUTTON_BACKGROUND, height: 40, width: 40 }}
+            style={{ backgroundColor: theme.inputBackground, height: 40, width: 40 }}
           >
-            <Feather name="clock" size={20} color={PRIMARY_ACTION} />
+            <Feather name="clock" size={20} color={theme.accent} />
           </View>
         </View>
 
@@ -234,7 +225,7 @@ export function BookingsActiveHeroCard({
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: PRIMARY_ACTION,
+                  backgroundColor: theme.accent,
                   borderRadius: HERO_BUTTON_RADIUS,
                   flexDirection: 'row',
                   height: HERO_BUTTON_HEIGHT,
@@ -243,11 +234,11 @@ export function BookingsActiveHeroCard({
                   width: '100%',
                 }}
               >
-                <Feather name="navigation" size={22} color={PRIMARY_ACTION_TEXT} />
+                <Feather name="navigation" size={22} color={theme.accentText} />
                 <Text
                   className="font-bold"
                   style={{
-                    color: PRIMARY_ACTION_TEXT,
+                    color: theme.accentText,
                     fontSize: 18,
                     lineHeight: 26,
                     marginLeft: 10,
@@ -272,8 +263,8 @@ export function BookingsActiveHeroCard({
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: DARK_BUTTON_BACKGROUND,
-                  borderColor: CARD_BORDER,
+                  backgroundColor: theme.inputBackground,
+                  borderColor: theme.surfaceBorder,
                   borderRadius: HERO_BUTTON_RADIUS,
                   borderWidth: 1,
                   flexDirection: 'row',

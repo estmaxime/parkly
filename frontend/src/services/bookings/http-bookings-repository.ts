@@ -205,15 +205,17 @@ export class HttpBookingRepository implements BookingRepository {
   private async fetchRenterName(userId: string): Promise<string> {
     try {
       const result = await this.dispatch(
-        profileApi.endpoints.getProfileNamePreview.initiate(userId, {
+        profileApi.endpoints.getProfile.initiate(userId, {
           forceRefetch: true,
-          subscribe: false,
         }),
       );
+
       if ('data' in result && result.data) {
         const full = `${result.data.firstname ?? ''} ${result.data.lastname ?? ''}`.trim();
-        return full || 'Unknown';
+
+        return full || result.data.email || 'Unknown';
       }
+
       return 'Unknown';
     } catch {
       return 'Unknown';

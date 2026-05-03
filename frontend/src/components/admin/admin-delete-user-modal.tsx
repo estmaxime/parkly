@@ -3,7 +3,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { DANGER_RED, type DeleteMode } from '@/constants/admin-users';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { AdminUser } from '@/services/admin';
 import { getDisplayName, getRoleLabel } from '@/utils/admin-users';
 
@@ -34,6 +34,8 @@ function DeleteModeOption({
   testID,
   title,
 }: DeleteModeOptionProps) {
+  const { theme } = useParklyTheme();
+
   return (
     <Pressable
       testID={testID}
@@ -41,25 +43,34 @@ function DeleteModeOption({
       accessibilityState={{ checked: isSelected }}
       className="w-full flex-row items-start rounded-[12px] border p-[13px]"
       onPress={onPress}
-      style={{
-        backgroundColor: ParklyTheme.inputBackground,
-        borderColor: isSelected ? '#A8B4AD' : '#6D7D73',
-      }}
+      style={({ pressed }) => ({
+        backgroundColor: isSelected ? theme.menuSelectedBackground : theme.inputBackground,
+        borderColor: isSelected ? theme.accent : theme.inputBorder,
+        opacity: pressed ? 0.75 : 1,
+      })}
     >
       <View className="h-[22px] justify-center">
         <View
           className="size-[16px] items-center justify-center rounded-full border"
-          style={{ borderColor: isSelected ? ParklyTheme.accent : '#A8B4AD' }}
+          style={{ borderColor: isSelected ? theme.accent : theme.textSecondary }}
         >
-          {isSelected ? <View className="size-[8px] rounded-full bg-parkly-accent" /> : null}
+          {isSelected ? (
+            <View className="size-[8px] rounded-full" style={{ backgroundColor: theme.accent }} />
+          ) : null}
         </View>
       </View>
 
       <View className="ml-3 min-w-0 flex-1">
-        <Text className="text-[14px] font-semibold leading-5 text-parkly-text-primary">
+        <Text
+          className="font-semibold"
+          style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+        >
           {title}
         </Text>
-        <Text className="mt-[3px] text-[11px] leading-[14px] text-parkly-text-secondary">
+        <Text
+          className="mt-[3px]"
+          style={{ color: theme.textSecondary, fontSize: 11, lineHeight: 14 }}
+        >
           {description}
         </Text>
       </View>
@@ -76,18 +87,21 @@ export function DeleteUserModal({
   onModeChange,
   user,
 }: DeleteUserModalProps) {
+  const { theme } = useParklyTheme();
+
   return (
     <Modal animationType="fade" onRequestClose={onCancel} transparent visible={user != null}>
       <View
         testID="admin-delete-user-modal"
         className="flex-1 items-center justify-center px-4"
-        style={{ backgroundColor: 'rgba(6, 40, 13, 0.94)' }}
+        style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
       >
         {user ? (
           <View
-            className="w-full max-w-[384px] rounded-[16px] border bg-[#06280D] p-px"
+            className="w-full max-w-[384px] rounded-[16px] border p-px"
             style={{
-              borderColor: '#A8B4AD',
+              backgroundColor: theme.surface,
+              borderColor: theme.surfaceBorder,
               shadowColor: '#000000',
               shadowOffset: { width: 0, height: 25 },
               shadowOpacity: 0.25,
@@ -102,51 +116,77 @@ export function DeleteUserModal({
               className="absolute right-4 top-4 z-10 size-8 items-center justify-center"
               disabled={isDeleting}
               onPress={onCancel}
+              style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
             >
-              <Feather name="x" size={18} color="#A8B4AD" />
+              <Feather name="x" size={18} color={theme.textSecondary} />
             </Pressable>
 
             <View className="h-6 items-center justify-center pt-3">
-              <View className="h-1 w-10 rounded-full bg-[#A8B4AD]" />
+              <View
+                className="h-1 w-10 rounded-full"
+                style={{ backgroundColor: theme.surfaceBorder }}
+              />
             </View>
 
             <View className="gap-5 px-6 pb-6 pt-2">
               <View className="items-center">
-                <View className="size-14 items-center justify-center rounded-full border-2 border-parkly-accent">
-                  <Feather name="alert-triangle" size={28} color={ParklyTheme.accent} />
+                <View
+                  className="size-14 items-center justify-center rounded-full border-2"
+                  style={{ borderColor: theme.accent }}
+                >
+                  <Feather name="alert-triangle" size={28} color={theme.accent} />
                 </View>
               </View>
 
               <View className="items-center gap-2">
-                <Text className="text-center text-[20px] font-bold leading-7 tracking-[-0.5px] text-parkly-text-primary">
+                <Text
+                  className="text-center font-bold tracking-[-0.5px]"
+                  style={{ color: theme.textPrimary, fontSize: 20, lineHeight: 28 }}
+                >
                   Delete user?
                 </Text>
-                <Text className="max-w-[296px] text-center text-[12px] font-medium leading-[19.5px] text-parkly-text-secondary">
+                <Text
+                  className="max-w-[296px] text-center font-medium"
+                  style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 19.5 }}
+                >
                   This action cannot be undone. This will permanently remove the user account and
                   associated data.
                 </Text>
               </View>
 
-              <View className="w-full flex-row items-center rounded-[12px] border border-white/10 bg-[#08240F] px-[13px] py-[13px]">
+              <View
+                className="w-full flex-row items-center rounded-[12px] border px-[13px] py-[13px]"
+                style={{
+                  backgroundColor: theme.inputBackground,
+                  borderColor: theme.inputBorder,
+                }}
+              >
                 <AdminUserAvatar size={40} user={user} />
 
                 <View className="ml-3 min-w-0 flex-1">
                   <Text
-                    className="text-[14px] font-semibold leading-5 text-parkly-text-primary"
+                    className="font-semibold"
                     numberOfLines={1}
+                    style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
                   >
                     {getDisplayName(user)}
                   </Text>
                   <Text
-                    className="text-[12px] leading-4 text-parkly-text-secondary"
                     numberOfLines={1}
+                    style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
                   >
                     {user.email}
                   </Text>
                 </View>
 
-                <View className="ml-3 rounded border border-[#A8B4AD] px-[9px] py-[2px]">
-                  <Text className="text-[10px] font-bold uppercase tracking-[0.5px] text-parkly-text-secondary">
+                <View
+                  className="ml-3 rounded border px-[9px] py-[2px]"
+                  style={{ borderColor: theme.surfaceBorder }}
+                >
+                  <Text
+                    className="font-bold uppercase tracking-[0.5px]"
+                    style={{ color: theme.textSecondary, fontSize: 10, lineHeight: 14 }}
+                  >
                     {getRoleLabel(user.role)}
                   </Text>
                 </View>
@@ -184,9 +224,18 @@ export function DeleteUserModal({
                   className="h-16 flex-1 items-center justify-center rounded-[12px] border"
                   disabled={isDeleting}
                   onPress={onCancel}
-                  style={{ borderColor: '#A8B4AD', opacity: isDeleting ? 0.55 : 1 }}
+                  style={({ pressed }) => ({
+                    backgroundColor: theme.inputBackground,
+                    borderColor: theme.surfaceBorder,
+                    opacity: isDeleting ? 0.55 : pressed ? 0.78 : 1,
+                  })}
                 >
-                  <Text className="text-[14px] font-semibold text-parkly-accent">Cancel</Text>
+                  <Text
+                    className="font-semibold"
+                    style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+                  >
+                    Cancel
+                  </Text>
                 </Pressable>
 
                 <Pressable
