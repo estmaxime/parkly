@@ -114,7 +114,7 @@ describe('ParkingDetailScreen', () => {
     expect(screen.getByTestId('parking-detail-open-maps-button')).toBeTruthy();
   });
 
-  it('routes message and booking actions to existing placeholder tabs', async () => {
+  it('routes message and booking actions to the appropriate screens', async () => {
     render(<ParkingDetailScreen />);
 
     await waitFor(() => {
@@ -125,7 +125,19 @@ describe('ParkingDetailScreen', () => {
     fireEvent.press(screen.getByTestId('parking-detail-book-button'));
 
     expect(mockPush).toHaveBeenNthCalledWith(1, '/(tabs)/inbox');
-    expect(mockPush).toHaveBeenNthCalledWith(2, '/(tabs)/bookings');
+    expect(mockPush).toHaveBeenNthCalledWith(2, {
+      pathname: '/booking/book-now',
+      params: {
+        addressShort: '123 Main St, Downtown',
+        id: '1',
+        latitude: '37.7761',
+        longitude: '-122.4189',
+        parkingId: '1',
+        photoUrl: '',
+        priceFrom: '5',
+        title: 'Secure Driveway near Stadium',
+      },
+    });
   });
 
   it('navigates to the parking reviews placeholder when the reviews link is pressed', async () => {
