@@ -25,10 +25,12 @@ type ListOwnerParkingSpotsRequest = {
   params?: ListOwnerParkingSpotsParams;
 };
 
-function buildPaginationParams(params?: {
-  limit?: number;
-  offset?: number;
-}): Record<string, string> {
+function buildPaginationParams(
+  params?: {
+    limit?: number;
+    offset?: number;
+  } | void,
+): Record<string, string> {
   return {
     ...(params?.limit != null ? { limit: String(params.limit) } : {}),
     ...(params?.offset != null ? { offset: String(params.offset) } : {}),
