@@ -2,6 +2,7 @@ package dto
 
 import (
 	"database/sql"
+
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 )
@@ -12,6 +13,7 @@ type ExploreParking struct {
 	Address             string
 	Lat                 float64
 	Lng                 float64
+	CoverPhotoID		sql.NullString
 	EasyAccess          sql.NullBool
 	Safe                sql.NullBool
 	AccurateListing     sql.NullBool
@@ -70,6 +72,7 @@ func (ep *ExploreParking) ToApplication() (*appdto.ExploreParking, error) {
 		Address:      ep.Address,
 		Lat:          ep.Lat,
 		Lng:          ep.Lng,
+		CoverPhotoID: nullStringToPtr(ep.CoverPhotoID),
 		Price:        priceRate,
 		DistanceToKM: ep.DistanceM / 1000.0,
 		Stats:        stats,

@@ -3,6 +3,8 @@ package dto
 import (
 	"database/sql"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func stringPtrToNullString(v *string) sql.NullString {
@@ -48,6 +50,14 @@ func nullInt64ToIntPtr(v sql.NullInt64) *int {
 	}
 	i := int(v.Int64)
 	return &i
+}
+
+func nullUUIDToPtr(v sql.Null[uuid.UUID]) *uuid.UUID {
+	if !v.Valid {
+		return nil
+	}
+	id := v.V
+	return &id
 }
 
 func timeToNullTime(v *time.Time) sql.NullTime {

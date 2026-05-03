@@ -3,8 +3,9 @@ package dto
 import (
 	"database/sql"
 	"fmt"
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
+
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -12,30 +13,33 @@ import (
 )
 
 type Parking struct {
-	ID                          uuid.UUID       `db:"id"`
-	OwnerID                     uuid.UUID       `db:"owner_id"`
-	Title                       string          `db:"title"`
-	Description                 sql.NullString  `db:"description"`
-	Address                     sql.NullString  `db:"address"`
-	Latitude                    sql.NullFloat64 `db:"latitude"`
-	Longitude                   sql.NullFloat64 `db:"longitude"`
-	SpotType                    string          `db:"spot_type"`
-	MaxVehicleSize              string          `db:"max_vehicle_size"`
-	HourlyRate                  sql.NullFloat64 `db:"hourly_rate"`
-	DailyRate                   sql.NullFloat64 `db:"daily_rate"`
-	MinimumBookingDurationHours int             `db:"minimum_booking_duration_hours"`
-	TotalBookings               int             `db:"total_bookings"`
-	RatingAvg                   float64         `db:"rating_avg"`
-	RatingCount                 int             `db:"rating_count"`
-	EntryInstructions           sql.NullString  `db:"entry_instructions"`
-	NoOvernightParking          bool            `db:"no_overnight_parking"`
-	OvernightRemovalTime        *time.Time      `db:"overnight_removal_time"`
-	RequiresCallBeforeArrival   bool            `db:"requires_call_before_arrival"`
-	CallBeforeArrivalMinutes    sql.NullInt64   `db:"call_before_arrival_minutes"`
-	RequiresEntryCode           bool            `db:"requires_entry_code"`
-	EntryCode                   sql.NullString  `db:"entry_code"`
-	CreatedAt                   time.Time       `db:"created_at"`
-	UpdatedAt                   time.Time       `db:"updated_at"`
+	ID                          uuid.UUID           `db:"id"`
+	OwnerID                     uuid.UUID           `db:"owner_id"`
+	OwnerFirstName              sql.NullString      `db:"owner_first_name"`
+	OwnerLastName               sql.NullString      `db:"owner_last_name"`
+	OwnerPhotoID                sql.Null[uuid.UUID] `db:"owner_photo_id"`
+	Title                       string              `db:"title"`
+	Description                 sql.NullString      `db:"description"`
+	Address                     sql.NullString      `db:"address"`
+	Latitude                    sql.NullFloat64     `db:"latitude"`
+	Longitude                   sql.NullFloat64     `db:"longitude"`
+	SpotType                    string              `db:"spot_type"`
+	MaxVehicleSize              string              `db:"max_vehicle_size"`
+	HourlyRate                  sql.NullFloat64     `db:"hourly_rate"`
+	DailyRate                   sql.NullFloat64     `db:"daily_rate"`
+	MinimumBookingDurationHours int                 `db:"minimum_booking_duration_hours"`
+	TotalBookings               int                 `db:"total_bookings"`
+	RatingAvg                   float64             `db:"rating_avg"`
+	RatingCount                 int                 `db:"rating_count"`
+	EntryInstructions           sql.NullString      `db:"entry_instructions"`
+	NoOvernightParking          bool                `db:"no_overnight_parking"`
+	OvernightRemovalTime        *time.Time          `db:"overnight_removal_time"`
+	RequiresCallBeforeArrival   bool                `db:"requires_call_before_arrival"`
+	CallBeforeArrivalMinutes    sql.NullInt64       `db:"call_before_arrival_minutes"`
+	RequiresEntryCode           bool                `db:"requires_entry_code"`
+	EntryCode                   sql.NullString      `db:"entry_code"`
+	CreatedAt                   time.Time           `db:"created_at"`
+	UpdatedAt                   time.Time           `db:"updated_at"`
 }
 
 func (p *Parking) Values() []any {
@@ -120,7 +124,7 @@ func ParkingFromEntity(p *aggregate.Parking) *Parking {
 }
 
 func (p *Parking) ToApplication() *appdto.Parking {
-	return &appdto.Parking{
+	parking := &appdto.Parking{
 		Parking: p.ToEntity(),
 		Stats: &appdto.ParkingStats{
 			TotalBookings: p.TotalBookings,
@@ -128,6 +132,17 @@ func (p *Parking) ToApplication() *appdto.Parking {
 			RatingCount:   p.RatingCount,
 		},
 	}
+
+	if p.OwnerFirstName.Valid || p.OwnerLastName.Valid || p.OwnerPhotoID.Valid {
+		parking.Owner = &appdto.ParkingOwner{
+			ID:        p.OwnerID,
+			Firstname: p.OwnerFirstName.String,
+			Lastname:  p.OwnerLastName.String,
+			PhotoID:   nullUUIDToPtr(p.OwnerPhotoID),
+		}
+	}
+
+	return parking
 }
 
 func (p *Parking) ToEntity() *aggregate.Parking {

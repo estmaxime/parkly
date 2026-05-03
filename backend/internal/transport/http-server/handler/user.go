@@ -551,9 +551,6 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 		return validationError(c, logging, err)
 	}
 	id, _ := uuid.Parse(req.ID)
-	if err := requireJWTUser(c, id); err != nil {
-		return handleError(c, err, logging)
-	}
 
 	downloadURL, err := h.service.DownloadAvatarURL(c.Request().Context(), id)
 	if err != nil {

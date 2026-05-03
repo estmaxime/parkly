@@ -12,6 +12,7 @@ import (
 type Booking struct {
 	ID         string   `json:"id"`
 	ParkingID  string   `json:"parking_id"`
+	RenterName *string  `json:"renter_name,omitempty"`
 	UserID     string   `json:"user_id"`
 	Status     string   `json:"status"`
 	StartTime  string   `json:"start_time"`
@@ -29,6 +30,7 @@ func BookingFromInfo(info *appdto.BookingInfo) Booking {
 	return Booking{
 		ID:         b.ID.String(),
 		ParkingID:  b.ParkingID.String(),
+		RenterName: info.RenterName,
 		UserID:     b.UserID.String(),
 		Status:     string(b.Status),
 		StartTime:  b.StartTime.Format(time.RFC3339),
