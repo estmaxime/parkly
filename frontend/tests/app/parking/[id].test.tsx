@@ -8,6 +8,7 @@ const mockPush = jest.fn();
 const mockCanOpenURL = jest.fn();
 const mockOpenURL = jest.fn();
 const mockGetParkingSpotDetail = jest.fn();
+const mockGetOrCreateConversation = jest.fn();
 
 jest.mock('expo-router', () => ({
   Stack: {
@@ -66,10 +67,17 @@ jest.mock('@/services/parking', () => ({
   getParkingSpotDetail: (...args: unknown[]) => mockGetParkingSpotDetail(...args),
 }));
 
+jest.mock('@/services/chat', () => ({
+  getChatRepository: () => ({
+    getOrCreateConversation: (...args: unknown[]) => mockGetOrCreateConversation(...args),
+  }),
+}));
+
 describe('ParkingDetailScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanOpenURL.mockResolvedValue(true);
+    mockGetOrCreateConversation.mockResolvedValue({ id: 'conv-1' });
     mockGetParkingSpotDetail.mockResolvedValue({
       id: '1',
       title: 'Secure Driveway near Stadium',
@@ -122,9 +130,13 @@ describe('ParkingDetailScreen', () => {
     });
 
     fireEvent.press(screen.getByTestId('parking-detail-message-button'));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/chat/conv-1');
+    });
+
     fireEvent.press(screen.getByTestId('parking-detail-book-button'));
 
-    expect(mockPush).toHaveBeenNthCalledWith(1, '/(tabs)/inbox');
     expect(mockPush).toHaveBeenNthCalledWith(2, {
       pathname: '/booking/book-now',
       params: {

@@ -31,6 +31,7 @@ export interface BookingDetails {
   latitude: number | null;
   longitude: number | null;
   thumbnailUrl: string | null;
+  hostId: string | null;
   hostName: string;
   hostAvatarUrl: string | null;
   hostIsOnline: boolean;
