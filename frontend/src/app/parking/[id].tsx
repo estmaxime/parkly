@@ -8,6 +8,7 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
 import { ParkingDetailErrorState } from '@/components/parking-detail/parking-detail-error-state';
 import { ParkingDetailFeatureChip } from '@/components/parking-detail/parking-detail-feature-chip';
 import { ParkingDetailLoadingState } from '@/components/parking-detail/parking-detail-loading-state';
@@ -25,6 +26,7 @@ import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { getChatRepository } from '@/services/chat';
+import type { ParkingSpotDetail } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 import {
   buildFallbackDetailFromParams,
@@ -36,6 +38,38 @@ import {
   mergeWithFallback,
   readDetailRouteStringParam,
 } from '@/utils/parking-detail';
+
+type DetailPhotoSource =
+  | {
+      key: string;
+      kind: 'asset';
+      source: number;
+    }
+  | {
+      key: string;
+      kind: 'photo';
+      photoId: string;
+    };
+
+function getDetailPhotoSources(detail: ParkingSpotDetail | null): DetailPhotoSource[] {
+  if (!detail) {
+    return [{ key: 'fallback', kind: 'asset', source: FALLBACK_PARKING_IMAGE }];
+  }
+
+  if (detail.photoUrls.length > 0) {
+    return detail.photoUrls.map((photoUrl, index) => ({
+      key: `${photoUrl}-${index}`,
+      kind: 'photo',
+      photoId: photoUrl,
+    }));
+  }
+
+  if (detail.coverPhotoId) {
+    return [{ key: detail.coverPhotoId, kind: 'photo', photoId: detail.coverPhotoId }];
+  }
+
+  return [{ key: 'fallback', kind: 'asset', source: FALLBACK_PARKING_IMAGE }];
+}
 
 export default function ParkingDetailRoute() {
   const insets = useSafeAreaInsets();
@@ -51,9 +85,7 @@ export default function ParkingDetailRoute() {
   const resolvedDetail = mergeWithFallback(detail, routeFallback);
   const previousDetailIdRef = useRef<string | undefined>(undefined);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
-  const photoSources = resolvedDetail?.photoUrls.length
-    ? resolvedDetail.photoUrls
-    : [FALLBACK_PARKING_IMAGE];
+  const photoSources = getDetailPhotoSources(resolvedDetail);
   const description = resolvedDetail?.description ?? '';
   const shouldShowDescriptionToggle = description.length > 120;
   const shouldTruncateDescription = shouldShowDescriptionToggle && !isDescriptionExpanded;
@@ -195,14 +227,23 @@ export default function ParkingDetailRoute() {
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={handleHeroScrollEnd}
           >
-            {photoSources.map((source, index) => (
-              <Image
-                key={`${resolvedDetail.id}-${index}`}
-                source={source}
-                contentFit="cover"
-                style={{ width: screenWidth, height: 288 }}
-              />
-            ))}
+            {photoSources.map((source, index) =>
+              source.kind === 'asset' ? (
+                <Image
+                  key={`${resolvedDetail.id}-${source.key}-${index}`}
+                  source={source.source}
+                  contentFit="cover"
+                  style={{ width: screenWidth, height: 288 }}
+                />
+              ) : (
+                <ParkingCoverPhotoImage
+                  key={`${resolvedDetail.id}-${source.key}-${index}`}
+                  photoId={source.photoId}
+                  contentFit="cover"
+                  style={{ width: screenWidth, height: 288 }}
+                />
+              ),
+            )}
           </ScrollView>
 
           <View

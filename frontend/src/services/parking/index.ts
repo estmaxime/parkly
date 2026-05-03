@@ -130,6 +130,12 @@ export async function deleteParkingPhoto(parkingId: string, photoId: string): Pr
   );
 }
 
+export async function reorderParkingPhotos(parkingId: string, photoIds: string[]): Promise<void> {
+  return withReportedServiceError('parking/reorderParkingPhotos', () =>
+    getParkingRepository().reorderParkingPhotos(parkingId, photoIds),
+  );
+}
+
 export async function deleteOwnerParkingListing(parkingId: string): Promise<void> {
   return withReportedServiceError('parking/deleteOwnerParkingListing', () =>
     getParkingRepository().deleteOwnerParkingListing(parkingId),

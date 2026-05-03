@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -19,7 +20,8 @@ import { OwnerParkingSpotCard } from '@/components/parking/owner-parking-spot-ca
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { listOwnerParkingSpots, type OwnerParkingSpot } from '@/services/parking';
-import { useAppSelector } from '@/store/hooks';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { normalizeError } from '@/utils/error';
 import { isNearScrollEnd } from '@/utils/scroll';
 
@@ -36,14 +38,112 @@ function matchesSearchQuery(spot: OwnerParkingSpot, query: string): boolean {
     .some((v) => v.toLowerCase().includes(normalizedQuery));
 }
 
+type SkeletonCardProps = {
+  backgroundColor: string;
+  borderColor: string;
+  isTablet: boolean;
+  placeholderColor: string;
+  width?: number;
+};
+
+function SkeletonCard({
+  backgroundColor,
+  borderColor,
+  isTablet,
+  placeholderColor,
+  width,
+}: SkeletonCardProps) {
+  const opacity = useRef(new Animated.Value(0.5)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.4, duration: 650, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
+
+  const thumbnailSize = isTablet ? 112 : 92;
+  const pad = isTablet ? 14 : 12;
+
+  return (
+    <Animated.View
+      style={{
+        backgroundColor,
+        borderColor,
+        borderRadius: 12,
+        borderWidth: 1,
+        marginBottom: 16,
+        opacity,
+        overflow: 'hidden',
+        width,
+      }}
+    >
+      <View style={{ alignItems: 'flex-start', flexDirection: 'row', padding: pad }}>
+        <View
+          style={{
+            backgroundColor: placeholderColor,
+            borderRadius: 8,
+            height: thumbnailSize,
+            width: thumbnailSize,
+          }}
+        />
+        <View style={{ flex: 1, marginLeft: pad }}>
+          <View
+            style={{
+              backgroundColor: placeholderColor,
+              borderRadius: 4,
+              height: isTablet ? 18 : 16,
+              width: '68%',
+            }}
+          />
+          <View
+            style={{
+              backgroundColor: placeholderColor,
+              borderRadius: 4,
+              height: isTablet ? 13 : 12,
+              marginTop: 6,
+              width: '44%',
+            }}
+          />
+          <View
+            style={{
+              backgroundColor: placeholderColor,
+              borderRadius: 4,
+              height: isTablet ? 15 : 14,
+              marginTop: 10,
+              width: '36%',
+            }}
+          />
+        </View>
+      </View>
+      <View style={{ alignItems: 'flex-end', paddingBottom: 12, paddingHorizontal: 12 }}>
+        <View
+          style={{
+            backgroundColor: placeholderColor,
+            borderRadius: 8,
+            height: isTablet ? 30 : 28,
+            width: 80,
+          }}
+        />
+      </View>
+    </Animated.View>
+  );
+}
+
 export default function OwnerParkingSpotsTab() {
   const router = useRouter();
   const { theme } = useParklyTheme();
   const { isTablet, screenWidth } = useDevice();
   const authUser = useAppSelector((state) => state.auth?.user ?? null);
+  const dispatch = useAppDispatch();
 
   const [accessStatus, setAccessStatus] = useState<OwnerAccessStatus>('checking');
   const [spots, setSpots] = useState<OwnerParkingSpot[]>([]);
+  const [photoUrlMap, setPhotoUrlMap] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -95,11 +195,41 @@ export default function OwnerParkingSpotsTab() {
         limit: OWNER_PARKINGS_PAGE_LIMIT,
         offset: 0,
       });
-      if (requestId !== loadOwnerRequestIdRef.current) {
-        return;
+      if (requestId !== loadOwnerRequestIdRef.current) return;
+
+      const uniquePhotoIds = [
+        ...new Set(
+          nextSpots
+            .map((spot) => spot.coverPhotoId)
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+        ),
+      ];
+
+      const urlMap: Record<string, string> = {};
+      if (uniquePhotoIds.length > 0) {
+        const settled = await Promise.allSettled(
+          uniquePhotoIds.map((photoId) =>
+            dispatch(parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId)),
+          ),
+        );
+        if (requestId !== loadOwnerRequestIdRef.current) return;
+        settled.forEach((result, i) => {
+          const photoId = uniquePhotoIds[i];
+          if (
+            result.status === 'fulfilled' &&
+            'data' in result.value &&
+            typeof result.value.data === 'string' &&
+            result.value.data &&
+            photoId
+          ) {
+            urlMap[photoId] = result.value.data;
+          }
+        });
       }
+
       setSpots(nextSpots);
       setHasMoreSpots(nextSpots.length === OWNER_PARKINGS_PAGE_LIMIT);
+      setPhotoUrlMap(urlMap);
     } catch (loadError) {
       if (requestId === loadOwnerRequestIdRef.current) {
         setError(normalizeError(loadError).message);
@@ -109,7 +239,7 @@ export default function OwnerParkingSpotsTab() {
         setIsLoading(false);
       }
     }
-  }, [authUser?.id, authUser?.role]);
+  }, [authUser?.id, authUser?.role, dispatch]);
 
   const loadMoreOwnerParkingSpots = useCallback(async () => {
     if (!authUser?.id || isLoadingMore || isLoadingMoreRef.current || !hasMoreSpots) {
@@ -292,11 +422,24 @@ export default function OwnerParkingSpotsTab() {
         onScroll={handleOwnerParkingScroll}
       >
         {isLoading ? (
-          <View testID="owner-parking-loading" className="flex-1 items-center justify-center">
-            <ActivityIndicator size="large" color={theme.accent} />
-            <Text className="mt-4 text-center" style={{ color: theme.textSecondary }}>
-              Loading your parking spots...
-            </Text>
+          <View
+            testID="owner-parking-loading"
+            style={
+              layout.isGrid
+                ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }
+                : undefined
+            }
+          >
+            {[1, 2, 3].map((i) => (
+              <SkeletonCard
+                key={i}
+                backgroundColor={theme.surface}
+                borderColor={theme.surfaceBorder}
+                isTablet={isTablet}
+                placeholderColor={theme.inputBackground}
+                width={layout.cardWidth}
+              />
+            ))}
           </View>
         ) : error ? (
           <View
@@ -428,6 +571,7 @@ export default function OwnerParkingSpotsTab() {
                 testID={`owner-parking-card-${spot.id}`}
                 isTablet={isTablet}
                 spot={spot}
+                resolvedPhotoUrl={spot.coverPhotoId ? photoUrlMap[spot.coverPhotoId] : undefined}
                 width={layout.cardWidth}
                 onManagePress={handleManageSpotPress}
               />

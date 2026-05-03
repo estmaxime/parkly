@@ -148,6 +148,13 @@ export class HttpParkingRepository implements ParkingRepository {
     assertApiSuccess(result, 'Parking photo deletion failed');
   }
 
+  async reorderParkingPhotos(parkingId: string, photoIds: string[]): Promise<void> {
+    const result = await this.dispatch(
+      parkingApi.endpoints.reorderParkingPhotos.initiate({ parkingId, photoIds }),
+    );
+    assertApiSuccess(result, 'Parking photo reorder failed');
+  }
+
   async deleteOwnerParkingListing(parkingId: string): Promise<void> {
     const result = await this.dispatch(
       parkingApi.endpoints.deleteOwnerParkingListing.initiate(parkingId),

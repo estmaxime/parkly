@@ -51,6 +51,7 @@ export interface ParkingSpotDetail {
   ratingCount: number;
   distanceMeters: number;
   minimumBookingDurationHours?: number;
+  coverPhotoId?: string | null;
   photoUrls: string[];
   owner: ParkingSpotOwner;
   features: ParkingFeature[];
@@ -181,6 +182,7 @@ export interface ParkingRepository {
   deleteOwnerParkingListing(parkingId: string): Promise<void>;
   deleteParkingPhoto(parkingId: string, photoId: string): Promise<void>;
   getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails>;
+  reorderParkingPhotos(parkingId: string, photoIds: string[]): Promise<void>;
   searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]>;
   getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail>;
   getParkingReviews(parkingId: string): Promise<ParkingReview[]>;
