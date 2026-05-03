@@ -60,13 +60,16 @@ const envSchema = z
     EXPO_PUBLIC_AUTH_MODE: apiModeSchema,
     EXPO_PUBLIC_CHAT_MODE: apiModeSchema,
     EXPO_PUBLIC_PARKING_MODE: apiModeSchema,
+    EXPO_PUBLIC_ALLOW_INSECURE_API_URL: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     EXPO_PUBLIC_APP_ENV: z
       .enum(['development', 'staging', 'production', 'test'])
       .default('development'),
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID: z.string().optional(),
     EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: z.string().optional(),
-    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: z.string().optional(),
     EXPO_PUBLIC_MOCK_USER_ID: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_ID),
     EXPO_PUBLIC_MOCK_USER_EMAIL: envEmail(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_EMAIL),
     EXPO_PUBLIC_MOCK_USER_FIRSTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_USER_FIRSTNAME),
@@ -121,21 +124,23 @@ const envSchema = z
       } else {
         const isHttps = parsedUrl.protocol === 'https:';
         const isLocal = isLocalAddress(parsedUrl.hostname);
-        const isDevelopmentLikeEnv =
-          data.EXPO_PUBLIC_APP_ENV === 'development' || data.EXPO_PUBLIC_APP_ENV === 'test';
-        const allowsInsecureHttp = isLocal || isDevelopmentLikeEnv;
+        const isReleaseEnv =
+          data.EXPO_PUBLIC_APP_ENV === 'production' || data.EXPO_PUBLIC_APP_ENV === 'staging';
+        const isDevelopmentInsecureUrlAllowed =
+          data.EXPO_PUBLIC_APP_ENV === 'development' && data.EXPO_PUBLIC_ALLOW_INSECURE_API_URL;
 
-        if (!isHttps && !(parsedUrl.protocol === 'http:' && allowsInsecureHttp)) {
+        if (
+          !isHttps &&
+          !(parsedUrl.protocol === 'http:' && (isLocal || isDevelopmentInsecureUrlAllowed))
+        ) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             message:
-              'EXPO_PUBLIC_API_URL must use HTTPS unless this is a development/test build or the host is local/private-network.',
+              'EXPO_PUBLIC_API_URL must use HTTPS unless the host is localhost/private-network or EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true is set for development.',
             path: ['EXPO_PUBLIC_API_URL'],
           });
         }
 
-        const isReleaseEnv =
-          data.EXPO_PUBLIC_APP_ENV === 'production' || data.EXPO_PUBLIC_APP_ENV === 'staging';
         if (isReleaseEnv && (!isHttps || isLocal)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -162,21 +167,6 @@ const envSchema = z
         });
       }
     }
-
-    if (data.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH) {
-      const isRelativePath =
-        data.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH.startsWith('/') &&
-        !data.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH.includes('://');
-
-      if (!isRelativePath) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            'EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH must be a relative backend path (for example /auth/google/mobile/exchange).',
-          path: ['EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH'],
-        });
-      }
-    }
   });
 
 const raw = {
@@ -191,12 +181,12 @@ const raw = {
     process.env.EXPO_PUBLIC_PARKING_MODE ||
     process.env.EXPO_PUBLIC_AUTH_MODE ||
     process.env.EXPO_PUBLIC_API_MODE,
+  EXPO_PUBLIC_ALLOW_INSECURE_API_URL: process.env.EXPO_PUBLIC_ALLOW_INSECURE_API_URL,
   EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS,
   EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID:
     process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID,
   EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI,
-  EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH,
   EXPO_PUBLIC_MOCK_USER_ID: process.env.EXPO_PUBLIC_MOCK_USER_ID,
   EXPO_PUBLIC_MOCK_USER_EMAIL: process.env.EXPO_PUBLIC_MOCK_USER_EMAIL,
   EXPO_PUBLIC_MOCK_USER_FIRSTNAME: process.env.EXPO_PUBLIC_MOCK_USER_FIRSTNAME,

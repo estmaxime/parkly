@@ -78,7 +78,12 @@ export interface OwnerParkingSpot extends ExploreParkingItem {
   localImage?: number;
 }
 
-export interface SearchParkingSpotsParams {
+export interface PaginationParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface SearchParkingSpotsParams extends PaginationParams {
   latitude?: number;
   longitude?: number;
   radiusMeters?: number;
@@ -86,9 +91,14 @@ export interface SearchParkingSpotsParams {
 
 export type GetParkingSpotsParams = SearchParkingSpotsParams;
 
+export type ListOwnerParkingSpotsParams = PaginationParams;
+
 export interface ParkingRepository {
   searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]>;
   getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail>;
   getParkingReviews(parkingId: string): Promise<ParkingReview[]>;
-  listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]>;
+  listOwnerParkingSpots(
+    ownerId: string,
+    params?: ListOwnerParkingSpotsParams,
+  ): Promise<OwnerParkingSpot[]>;
 }

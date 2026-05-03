@@ -1,5 +1,12 @@
 import { buildMockSession, MOCK_AUTH_ACCOUNTS, MOCK_DELAY_MS, MOCK_USER } from './constants';
-import type { AuthRepository, AuthSession, LoginInput, RefreshInput, RegisterInput } from './types';
+import type {
+  AuthRepository,
+  AuthSession,
+  LoginInput,
+  RefreshInput,
+  RegisterInput,
+  SignOutInput,
+} from './types';
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,7 +79,7 @@ export class MockAuthRepository implements AuthRepository {
     return refreshedSession;
   }
 
-  async signOut(): Promise<void> {
+  async signOut(_input?: SignOutInput): Promise<void> {
     await delay(300);
     this.currentSession = null;
   }
