@@ -6,12 +6,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ParkingDetailErrorState } from '@/components/parking-detail/parking-detail-error-state';
 import { ParkingDetailFeatureChip } from '@/components/parking-detail/parking-detail-feature-chip';
 import { ParkingDetailLoadingState } from '@/components/parking-detail/parking-detail-loading-state';
+import { ParkingDetailMap } from '@/components/parking-detail/parking-detail-map';
 import { ParkingDetailOwnerAvatar } from '@/components/parking-detail/parking-detail-owner-avatar';
 import {
   DETAIL_BACKGROUND,
@@ -384,45 +384,10 @@ export default function ParkingDetailRoute() {
               className="mt-4 overflow-hidden rounded-2xl"
               style={{ backgroundColor: DETAIL_MAP_BACKGROUND, height: 192 }}
             >
-              <MapView
-                style={{ flex: 1 }}
-                initialRegion={{
-                  latitude: resolvedDetail.latitude,
-                  longitude: resolvedDetail.longitude,
-                  latitudeDelta: 0.01,
-                  longitudeDelta: 0.01,
-                }}
-                scrollEnabled={false}
-                zoomEnabled={false}
-                rotateEnabled={false}
-                pitchEnabled={false}
-                toolbarEnabled={false}
-                pointerEvents="none"
-              >
-                <Marker
-                  coordinate={{
-                    latitude: resolvedDetail.latitude,
-                    longitude: resolvedDetail.longitude,
-                  }}
-                >
-                  <View
-                    className="size-12 items-center justify-center rounded-full"
-                    style={{ backgroundColor: `${DETAIL_BACKGROUND}E6` }}
-                  >
-                    <View
-                      className="size-4 rounded-full"
-                      style={{
-                        backgroundColor: ParklyTheme.accent,
-                        shadowColor: ParklyTheme.accent,
-                        shadowOffset: { width: 0, height: 0 },
-                        shadowOpacity: 0.55,
-                        shadowRadius: 12,
-                        elevation: 6,
-                      }}
-                    />
-                  </View>
-                </Marker>
-              </MapView>
+              <ParkingDetailMap
+                latitude={resolvedDetail.latitude}
+                longitude={resolvedDetail.longitude}
+              />
 
               <Pressable
                 testID="parking-detail-open-maps-button"

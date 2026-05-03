@@ -87,7 +87,9 @@ describe('HttpParkingRepository — contract', () => {
   it('throws a fallback message when dispatch returns an error without body', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ error: { status: 500 } });
 
-    await expect(repository.searchParkingSpots()).rejects.toThrow('Parking fetch failed');
+    await expect(repository.searchParkingSpots()).rejects.toThrow(
+      'Unable to load parking spots right now. Please try again.',
+    );
   });
 
   it('throws with backend message when dispatch returns error.data.message', async () => {
