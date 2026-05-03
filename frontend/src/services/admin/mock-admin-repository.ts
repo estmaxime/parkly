@@ -13,6 +13,7 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -26,9 +27,12 @@ export class MockAdminRepository implements AdminRepository {
 
   private users = [...MOCK_ADMIN_USERS];
 
-  async getParkingListings(): Promise<AdminParkingListing[]> {
+  async getParkingListings(params?: GetAdminParkingListingsParams): Promise<AdminParkingListing[]> {
     await delay(MOCK_DELAY_MS);
-    return this.parkingListings;
+    const offset = params?.offset ?? 0;
+    const limit = params?.limit ?? this.parkingListings.length;
+
+    return this.parkingListings.slice(offset, offset + limit);
   }
 
   async deleteParkingListing(

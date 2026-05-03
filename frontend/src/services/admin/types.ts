@@ -27,6 +27,11 @@ export interface GetAdminUsersParams extends GetAdminUsersSummaryParams {
   offset?: number;
 }
 
+export interface GetAdminParkingListingsParams {
+  limit?: number;
+  offset?: number;
+}
+
 export interface AdminDashboardSummary {
   parkings: AdminCount;
   users: AdminCount;
@@ -37,7 +42,7 @@ export interface AdminRepository {
   deleteUser(userId: string): Promise<void>;
   getDashboardSummary(params?: GetAdminUsersSummaryParams): Promise<AdminDashboardSummary>;
   getParkingCount(): Promise<AdminCount>;
-  getParkingListings(): Promise<AdminParkingListing[]>;
+  getParkingListings(params?: GetAdminParkingListingsParams): Promise<AdminParkingListing[]>;
   getUsers(params?: GetAdminUsersParams): Promise<AdminUser[]>;
   getUsersCount(params?: GetAdminUsersSummaryParams): Promise<AdminCount>;
 }

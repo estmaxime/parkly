@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 
 import { reportError } from '@/services/firebase/utils';
+import { sessionExpired, sessionRefreshed } from '@/store/actions/auth-session-actions';
 import type { AuthState } from '@/store/slices/auth-slice';
 import {
   authReducer,
@@ -133,9 +134,9 @@ describe('authSlice — reducer transitions', () => {
     const state = authReducer(
       {
         status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
+        user: MOCK_SESSION.user,
+        accessToken: 'stale-access-token',
+        refreshToken: 'stale-refresh-token',
         profileModePreferences: {},
         error: null,
         isHydrated: true,
@@ -144,6 +145,9 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Invalid credentials');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
   });
 
   it('signInWithGoogle.pending → status loading, error cleared', () => {
@@ -186,9 +190,9 @@ describe('authSlice — reducer transitions', () => {
     const state = authReducer(
       {
         status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
+        user: MOCK_SESSION.user,
+        accessToken: 'stale-access-token',
+        refreshToken: 'stale-refresh-token',
         profileModePreferences: {},
         error: null,
         isHydrated: true,
@@ -197,6 +201,9 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Google OAuth is blocked');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
   });
 
   it('signUp.pending → status loading, error cleared', () => {
@@ -244,9 +251,9 @@ describe('authSlice — reducer transitions', () => {
     const state = authReducer(
       {
         status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
+        user: MOCK_SESSION.user,
+        accessToken: 'stale-access-token',
+        refreshToken: 'stale-refresh-token',
         profileModePreferences: {},
         error: null,
         isHydrated: true,
@@ -260,6 +267,9 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Email already exists');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
   });
 
   it('signOut.fulfilled → resets to initial state (isHydrated stays true)', () => {
@@ -297,6 +307,57 @@ describe('authSlice — reducer transitions', () => {
     );
 
     expect(state.profileModePreferences).toEqual({ '1': 'owner' });
+  });
+
+  it('sessionRefreshed updates tokens and keeps the user authenticated', () => {
+    const refreshedSession = {
+      ...MOCK_SESSION,
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+    };
+
+    const state = authReducer(
+      {
+        status: 'authenticated',
+        user: MOCK_SESSION.user,
+        accessToken: 'old-access-token',
+        refreshToken: 'old-refresh-token',
+        profileModePreferences: {},
+        error: 'invalid or expired token',
+        isHydrated: true,
+      },
+      sessionRefreshed(refreshedSession),
+    );
+
+    expect(state.status).toBe('authenticated');
+    expect(state.accessToken).toBe('new-access-token');
+    expect(state.refreshToken).toBe('new-refresh-token');
+    expect(state.user).toEqual(MOCK_SESSION.user);
+    expect(state.error).toBeNull();
+  });
+
+  it('sessionExpired clears the session while preserving profile mode preferences', () => {
+    const state = authReducer(
+      {
+        status: 'authenticated',
+        user: MOCK_SESSION.user,
+        accessToken: 'old-access-token',
+        refreshToken: 'old-refresh-token',
+        profileModePreferences: {
+          '1': 'owner',
+        },
+        error: null,
+        isHydrated: true,
+      },
+      sessionExpired(),
+    );
+
+    expect(state.status).toBe('idle');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
+    expect(state.profileModePreferences).toEqual({ '1': 'owner' });
+    expect(state.isHydrated).toBe(true);
   });
 });
 
@@ -382,5 +443,18 @@ describe('authSlice — thunk integration', () => {
     const store = makeStore();
     await store.dispatch(signOut());
     expect(mockReportError).toHaveBeenCalledWith(error, 'signOut');
+  });
+
+  it('successful sign out passes the refresh token and clears auth state', async () => {
+    mockSignIn.mockResolvedValueOnce(MOCK_SESSION);
+    mockSignOut.mockResolvedValueOnce(undefined);
+    const store = makeStore();
+
+    await store.dispatch(signIn({ email: 'test@parkly.app', password: 'secret123' }));
+    await store.dispatch(signOut());
+
+    expect(mockSignOut).toHaveBeenCalledWith({ refreshToken: 'refresh-token' });
+    expect(store.getState().auth.status).toBe('idle');
+    expect(store.getState().auth.refreshToken).toBeNull();
   });
 });

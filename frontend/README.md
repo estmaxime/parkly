@@ -20,7 +20,7 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    - `EXPO_PUBLIC_API_MODE=mock` uses local mock repositories for auth, parking, admin, and profile data.
    - `EXPO_PUBLIC_API_MODE=http` sends API requests to `EXPO_PUBLIC_API_URL`.
 
-   `EXPO_PUBLIC_API_URL` is required in `http` mode. Local development can use `http://localhost:8080`; staging and production builds must use a remote HTTPS URL.
+   `EXPO_PUBLIC_API_URL` is required in `http` mode. Local development can use `http://localhost:8080`; staging and production builds must use a remote HTTPS URL. If you need to test a development backend exposed on a public HTTP IP, set `EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true` in `.env`.
 
 3. Start the app
 

@@ -4,6 +4,7 @@ import type {
   ProfileUser,
   UpdateProfileAvatarInput,
   UpdateProfileNameInput,
+  UpdateProfileRoleInput,
 } from './types';
 
 function delay(ms: number): Promise<void> {
@@ -70,6 +71,22 @@ export class MockProfileRepository implements ProfileRepository {
       ...this.profile,
       id: userId,
       avatarUrl: input.uri,
+    };
+
+    return cloneProfile(this.profile);
+  }
+
+  async updateRole(
+    userId: string,
+    input: UpdateProfileRoleInput,
+    _currentProfile: ProfileUser,
+  ): Promise<ProfileUser> {
+    await delay(MOCK_DELAY_MS);
+
+    this.profile = {
+      ...this.profile,
+      id: userId,
+      role: input.role,
     };
 
     return cloneProfile(this.profile);

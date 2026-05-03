@@ -14,6 +14,36 @@ export function formatCountdown(totalSeconds: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+export function formatOwnerBookingDateTime(startTime: string, endTime: string): string {
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+  const now = new Date();
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+
+  const isSameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  const formatTime = (d: Date) =>
+    d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+  const formatShortDate = (d: Date) =>
+    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  let dayLabel: string;
+  if (isSameDay(start, now)) {
+    dayLabel = 'Today';
+  } else if (isSameDay(start, tomorrow)) {
+    dayLabel = 'Tomorrow';
+  } else {
+    dayLabel = formatShortDate(start);
+  }
+
+  return `${dayLabel}, ${formatTime(start)} – ${formatTime(end)}`;
+}
+
 export async function openParkingDirections(latitude: number, longitude: number) {
   const urls = buildParkingDirectionsUrls(latitude, longitude);
 
@@ -50,36 +80,6 @@ export function hasParkingCoordinate(
     booking.longitude >= -180 &&
     booking.longitude <= 180
   );
-}
-
-export function formatOwnerBookingDateTime(startTime: string, endTime: string): string {
-  const start = new Date(startTime);
-  const end = new Date(endTime);
-  const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-
-  const isSameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
-
-  const formatTime = (d: Date) =>
-    d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-
-  const formatShortDate = (d: Date) =>
-    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-  let dayLabel: string;
-  if (isSameDay(start, now)) {
-    dayLabel = 'Today';
-  } else if (isSameDay(start, tomorrow)) {
-    dayLabel = 'Tomorrow';
-  } else {
-    dayLabel = formatShortDate(start);
-  }
-
-  return `${dayLabel}, ${formatTime(start)} – ${formatTime(end)}`;
 }
 
 export function buildParkingDirectionsUrls(latitude: number, longitude: number): string[] {
