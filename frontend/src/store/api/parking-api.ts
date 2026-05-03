@@ -315,26 +315,23 @@ function emptyToUndefined(params: Record<string, string>): Record<string, string
 export function buildParkingSearchRequestParams(
   params?: SearchParkingSpotsParams | void,
 ): Record<string, string> | undefined {
-  const paginationParams = buildPaginationParams(params);
-  const vehicleTypeParams =
-    params?.vehicleTypes && params.vehicleTypes.length > 0
-      ? { vehicle_type: params.vehicleTypes.join(',') }
-      : {};
+  const searchParams: Record<string, string> = {
+    ...buildPaginationParams(params),
+  };
 
-  if (params?.latitude == null || params.longitude == null) {
-    return emptyToUndefined({
-      ...vehicleTypeParams,
-      ...paginationParams,
-    });
+  if (params?.vehicleTypes && params.vehicleTypes.length > 0) {
+    searchParams.vehicle_type = params.vehicleTypes.join(',');
   }
 
-  return {
-    latitude: String(params.latitude),
-    longitude: String(params.longitude),
-    radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
-    ...vehicleTypeParams,
-    ...paginationParams,
-  };
+  if (params?.latitude == null || params.longitude == null) {
+    return emptyToUndefined(searchParams);
+  }
+
+  searchParams.latitude = String(params.latitude);
+  searchParams.longitude = String(params.longitude);
+  searchParams.radius_m = String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS);
+
+  return searchParams;
 }
 
 export const parkingApi = baseApi.injectEndpoints({
