@@ -133,9 +133,9 @@ describe('authSlice — reducer transitions', () => {
     const state = authReducer(
       {
         status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
+        user: MOCK_SESSION.user,
+        accessToken: 'stale-access-token',
+        refreshToken: 'stale-refresh-token',
         profileModePreferences: {},
         error: null,
         isHydrated: true,
@@ -144,6 +144,9 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Invalid credentials');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
   });
 
   it('signInWithGoogle.pending → status loading, error cleared', () => {
@@ -186,9 +189,9 @@ describe('authSlice — reducer transitions', () => {
     const state = authReducer(
       {
         status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
+        user: MOCK_SESSION.user,
+        accessToken: 'stale-access-token',
+        refreshToken: 'stale-refresh-token',
         profileModePreferences: {},
         error: null,
         isHydrated: true,
@@ -197,6 +200,9 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Google OAuth is blocked');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
   });
 
   it('signUp.pending → status loading, error cleared', () => {
@@ -244,9 +250,9 @@ describe('authSlice — reducer transitions', () => {
     const state = authReducer(
       {
         status: 'loading',
-        user: null,
-        accessToken: null,
-        refreshToken: null,
+        user: MOCK_SESSION.user,
+        accessToken: 'stale-access-token',
+        refreshToken: 'stale-refresh-token',
         profileModePreferences: {},
         error: null,
         isHydrated: true,
@@ -260,6 +266,9 @@ describe('authSlice — reducer transitions', () => {
     );
     expect(state.status).toBe('error');
     expect(state.error).toBe('Email already exists');
+    expect(state.user).toBeNull();
+    expect(state.accessToken).toBeNull();
+    expect(state.refreshToken).toBeNull();
   });
 
   it('signOut.fulfilled → resets to initial state (isHydrated stays true)', () => {
