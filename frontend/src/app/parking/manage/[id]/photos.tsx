@@ -183,10 +183,7 @@ export default function EditPhotosScreen() {
 
           try {
             const result = await dispatch(
-              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId, {
-                subscribe: false,
-                forceRefetch: true,
-              }),
+              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId),
             );
 
             if ('data' in result && typeof result.data === 'string' && result.data.trim()) {
