@@ -1,34 +1,49 @@
 import { config } from '@/config/env';
-import { PROFILE_PATH } from '@/services/profile/constants';
-import { parseProfileUserPayload } from '@/services/profile/parsers';
 import { assertApiSuccess, unwrapApiData } from '@/services/utils';
-import { authApi } from '@/store/api/auth-api';
+import {
+  authApi,
+  buildLoginRequestBody,
+  buildLogoutRequestBody,
+  buildRefreshRequestBody,
+  buildRegisterRequestBody,
+} from '@/store/api/auth-api';
+import { prefixApiUrl } from '@/store/api/base-api';
 import type { AppDispatch } from '@/store/store';
 
 import { getAuthDeviceId } from './device-id';
-import { extractMessageFromResponse, parseAuthTokens } from './parsers';
+import { extractMessageFromResponse, parseAuthSession } from './parsers';
 import type {
   AuthRepository,
   AuthSession,
-  AuthTokens,
-  AuthUser,
+  GoogleOAuthLoginRequest,
   LoginInput,
   RefreshInput,
   RegisterInput,
   SignOutInput,
 } from './types';
 
-function buildGoogleExchangeUrl(): string {
-  if (!config.EXPO_PUBLIC_API_URL || !config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH) {
-    throw new Error(
-      'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
-    );
+const GOOGLE_OAUTH_BACKEND_PATH = '/oauth/google';
+
+function buildBackendApiUrl(path: string): string {
+  const baseUrl = config.EXPO_PUBLIC_API_URL;
+  if (!baseUrl) {
+    throw new Error('Google sign in is blocked: backend API URL is not configured.');
   }
 
-  return new URL(
-    config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH,
-    config.EXPO_PUBLIC_API_URL,
-  ).toString();
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+  const normalizedPath = prefixApiUrl(path, baseUrl).replace(/^\/+/, '');
+
+  return `${normalizedBaseUrl}/${normalizedPath}`;
+}
+
+function buildGoogleOAuthLoginRequestBody(
+  idToken: string,
+  deviceId: string,
+): GoogleOAuthLoginRequest {
+  return {
+    device_id: deviceId,
+    id_token: idToken,
+  };
 }
 
 function loadGoogleOAuthModule(): typeof import('./google-oauth') {
@@ -46,99 +61,33 @@ function loadGoogleOAuthModule(): typeof import('./google-oauth') {
   }
 }
 
-function buildApiUrl(path: string): string {
-  if (!config.EXPO_PUBLIC_API_URL) {
-    throw new Error('Backend API URL is not configured.');
-  }
-
-  const baseUrl = config.EXPO_PUBLIC_API_URL.endsWith('/')
-    ? config.EXPO_PUBLIC_API_URL
-    : `${config.EXPO_PUBLIC_API_URL}/`;
-
-  return new URL(path.replace(/^\/+/, ''), baseUrl).toString();
-}
-
-async function readJsonPayload(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-async function loadAuthUser(tokens: AuthTokens): Promise<AuthUser> {
-  const response = await fetch(
-    buildApiUrl(`${PROFILE_PATH}/${encodeURIComponent(tokens.userId)}`),
-    {
-      headers: {
-        authorization: `Bearer ${tokens.accessToken}`,
-      },
-    },
-  );
-  const payload = await readJsonPayload(response);
-
-  if (!response.ok) {
-    throw new Error(extractMessageFromResponse(payload, 'Profile fetch failed'));
-  }
-
-  const profile = parseProfileUserPayload(payload);
-
-  return {
-    id: profile.id,
-    email: profile.email,
-    firstname: profile.firstname,
-    lastname: profile.lastname,
-    role: profile.role,
-    avatarUrl: profile.avatarUrl,
-  };
-}
-
-async function hydrateAuthSession(tokens: AuthTokens): Promise<AuthSession> {
-  const user = await loadAuthUser(tokens);
-
-  return {
-    user,
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken,
-  };
-}
-
 export class HttpAuthRepository implements AuthRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
   async signUp(input: RegisterInput): Promise<AuthSession> {
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.signUp.initiate({ ...input, device_id: deviceId }),
+      authApi.endpoints.signUp.initiate(buildRegisterRequestBody(input, await getAuthDeviceId())),
     );
-    return hydrateAuthSession(unwrapApiData(result, 'Sign up failed'));
+    return unwrapApiData(result, 'Sign up failed');
   }
 
   async signIn(input: LoginInput): Promise<AuthSession> {
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.signIn.initiate({ ...input, device_id: deviceId }),
+      authApi.endpoints.signIn.initiate(buildLoginRequestBody(input, await getAuthDeviceId())),
     );
-    return hydrateAuthSession(unwrapApiData(result, 'Sign in failed'));
+    return unwrapApiData(result, 'Sign in failed');
   }
 
   async signInWithGoogle(): Promise<AuthSession> {
-    const { startGoogleOAuthAuthorizationCodeFlow } = loadGoogleOAuthModule();
-    const { code, state, codeVerifier, redirectUri } =
-      await startGoogleOAuthAuthorizationCodeFlow();
-    const exchangeUrl = buildGoogleExchangeUrl();
+    const { startGoogleOAuthIdTokenFlow } = loadGoogleOAuthModule();
+    const { idToken } = await startGoogleOAuthIdTokenFlow();
+    const googleOAuthUrl = buildBackendApiUrl(GOOGLE_OAUTH_BACKEND_PATH);
     const deviceId = await getAuthDeviceId();
 
-    const response = await fetch(exchangeUrl, {
+    const response = await fetch(googleOAuthUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        state,
-        code_verifier: codeVerifier,
-        redirect_uri: redirectUri,
-        device_id: deviceId,
-      }),
+      body: JSON.stringify(buildGoogleOAuthLoginRequestBody(idToken, deviceId)),
     });
 
     let payload: unknown = null;
@@ -152,23 +101,19 @@ export class HttpAuthRepository implements AuthRepository {
       throw new Error(extractMessageFromResponse(payload, 'Google sign in failed'));
     }
 
-    const tokens = parseAuthTokens(payload);
-    if (!tokens) {
+    const session = parseAuthSession(payload);
+    if (!session) {
       throw new Error('Google sign in failed: invalid backend response.');
     }
 
-    return hydrateAuthSession(tokens);
+    return session;
   }
 
   async refresh(input: RefreshInput): Promise<AuthSession> {
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.refresh.initiate({
-        refresh_token: input.refreshToken,
-        device_id: deviceId,
-      }),
+      authApi.endpoints.refresh.initiate(buildRefreshRequestBody(input, await getAuthDeviceId())),
     );
-    return hydrateAuthSession(unwrapApiData(result, 'Token refresh failed'));
+    return unwrapApiData(result, 'Token refresh failed');
   }
 
   async signOut(input?: SignOutInput): Promise<void> {
@@ -176,12 +121,10 @@ export class HttpAuthRepository implements AuthRepository {
       return;
     }
 
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.signOut.initiate({
-        refresh_token: input.refreshToken,
-        device_id: deviceId,
-      }),
+      authApi.endpoints.signOut.initiate(
+        buildLogoutRequestBody(input.refreshToken, await getAuthDeviceId()),
+      ),
     );
     assertApiSuccess(result, 'Sign out failed');
   }

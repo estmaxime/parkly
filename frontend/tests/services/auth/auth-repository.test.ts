@@ -1,5 +1,3 @@
-import * as SecureStore from 'expo-secure-store';
-
 import { _resetAuthRepository, getAuthRepository } from '@/services/auth';
 import {
   MOCK_ADMIN_PASSWORD,
@@ -8,15 +6,22 @@ import {
   MOCK_USER_PASSWORD,
 } from '@/services/auth/constants';
 import { MockAuthRepository } from '@/services/auth/mock-auth-repository';
-import { authApi } from '@/store/api/auth-api';
+import { parseAuthSession } from '@/services/auth/parsers';
+import {
+  authApi,
+  buildLoginRequestBody,
+  buildLogoutRequestBody,
+  buildRefreshRequestBody,
+  buildRegisterRequestBody,
+} from '@/store/api/auth-api';
 
-const mockStartGoogleOAuthAuthorizationCodeFlow = jest.fn();
+const mockStartGoogleOAuthIdTokenFlow = jest.fn();
+const mockSecureStore = new Map<string, string>();
 
 jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_MODE: 'mock',
-    EXPO_PUBLIC_API_URL: 'http://localhost:8080/api',
-    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
+    EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
     EXPO_PUBLIC_MOCK_USER_ID: 'mock-user-1',
     EXPO_PUBLIC_MOCK_USER_EMAIL: 'test@parkly.app',
     EXPO_PUBLIC_MOCK_USER_FIRSTNAME: 'Test',
@@ -32,17 +37,95 @@ jest.mock('@/config/env', () => ({
   },
 }));
 
-jest.mock('@/services/auth/google-oauth', () => ({
-  startGoogleOAuthAuthorizationCodeFlow: (...args: unknown[]) =>
-    mockStartGoogleOAuthAuthorizationCodeFlow(...args),
+jest.mock('expo-crypto', () => ({
+  randomUUID: jest.fn(() => 'test-device-uuid'),
 }));
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
-  getItemAsync: jest.fn(),
-  setItemAsync: jest.fn(),
-  deleteItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockSecureStore.delete(key);
+  }),
+  getItemAsync: jest.fn(async (key: string) => mockSecureStore.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    mockSecureStore.set(key, value);
+  }),
 }));
+
+jest.mock('@/services/auth/google-oauth', () => ({
+  startGoogleOAuthIdTokenFlow: (...args: unknown[]) => mockStartGoogleOAuthIdTokenFlow(...args),
+}));
+
+describe('auth API request mapping', () => {
+  it('builds a Swagger-shaped login request body', () => {
+    expect(
+      buildLoginRequestBody({ email: 'test@parkly.app', password: 'password123' }, 'device-1'),
+    ).toEqual({
+      device_id: 'device-1',
+      email: 'test@parkly.app',
+      password: 'password123',
+    });
+  });
+
+  it('builds a Swagger-shaped registration request body', () => {
+    expect(
+      buildRegisterRequestBody(
+        {
+          email: 'new@parkly.app',
+          firstname: 'New',
+          lastname: 'User',
+          password: 'password123',
+        },
+        'device-1',
+      ),
+    ).toEqual({
+      device_id: 'device-1',
+      email: 'new@parkly.app',
+      firstname: 'New',
+      lastname: 'User',
+      password: 'password123',
+    });
+  });
+
+  it('uses refresh_token for refresh and logout payloads', () => {
+    expect(buildRefreshRequestBody({ refreshToken: 'refresh-1' }, 'device-1')).toEqual({
+      device_id: 'device-1',
+      refresh_token: 'refresh-1',
+    });
+    expect(buildLogoutRequestBody('refresh-1', 'device-1')).toEqual({
+      device_id: 'device-1',
+      refresh_token: 'refresh-1',
+    });
+  });
+
+  it('parses the current backend login response shape', () => {
+    const session = parseAuthSession(
+      {
+        message: 'logged in successfully',
+        attached: {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          user_id: 'user-1',
+          role: 'normal_user',
+        },
+      },
+      { email: 'test@parkly.app' },
+    );
+
+    expect(session).toEqual({
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      user: {
+        id: 'user-1',
+        email: 'test@parkly.app',
+        firstname: '',
+        lastname: '',
+        role: 'normal_user',
+        avatarUrl: null,
+      },
+    });
+  });
+});
 
 describe('getAuthRepository — mode selection', () => {
   beforeEach(() => {
@@ -70,14 +153,20 @@ describe('getAuthRepository — mode selection', () => {
 
 describe('HttpAuthRepository — contract', () => {
   const originalFetch = global.fetch;
+  const mockFetch = jest.fn();
+
+  beforeAll(() => {
+    global.fetch = mockFetch as typeof fetch;
+  });
 
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
-    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue('test-device-id');
+    mockSecureStore.clear();
+    mockFetch.mockReset();
   });
 
-  afterEach(() => {
+  afterAll(() => {
     global.fetch = originalFetch;
   });
 
@@ -105,7 +194,7 @@ describe('HttpAuthRepository — contract', () => {
       lastname: 'User',
       email: 'a@b.com',
       password: 'pass123',
-      device_id: 'test-device-id',
+      device_id: 'parkly-test-device-uuid',
     });
   });
 
@@ -126,7 +215,7 @@ describe('HttpAuthRepository — contract', () => {
     expect(initiateSpy).toHaveBeenCalledWith({
       email: 'a@b.com',
       password: 'pass',
-      device_id: 'test-device-id',
+      device_id: 'parkly-test-device-uuid',
     });
   });
 
@@ -145,70 +234,41 @@ describe('HttpAuthRepository — contract', () => {
     );
   });
 
-  it('hydrates signIn session from the token payload and profile endpoint', async () => {
+  it('signInWithGoogle sends the Swagger-shaped Google OAuth payload', async () => {
     const { HttpAuthRepository } = jest.requireActual(
       '@/services/auth/http-auth-repository',
     ) as typeof import('@/services/auth/http-auth-repository');
 
-    const mockDispatch = jest.fn().mockResolvedValue({
-      data: {
-        accessToken: 'access-token',
-        refreshToken: 'refresh-token',
-        userId: 'user-1',
-        role: 'parking_owner',
-      },
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValueOnce({
+      idToken: 'google-id-token',
     });
-    const fetchMock = jest.fn().mockResolvedValue({
+    mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: jest.fn().mockResolvedValue({
-        message: 'user fetched',
+      json: async () => ({
         attached: {
-          id: 'user-1',
-          email: 'a@b.com',
-          firstname: 'Alex',
-          lastname: 'Rivera',
-          role: 'parking_owner',
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          user_id: 'user-1',
+          role: 'normal_user',
         },
       }),
     });
-    global.fetch = fetchMock as typeof fetch;
-
-    const repo = new HttpAuthRepository(mockDispatch as never);
-    await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).resolves.toEqual({
-      user: {
-        id: 'user-1',
-        email: 'a@b.com',
-        firstname: 'Alex',
-        lastname: 'Rivera',
-        role: 'parking_owner',
-        avatarUrl: null,
-      },
-      accessToken: 'access-token',
-      refreshToken: 'refresh-token',
-    });
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/api/users/user-1', {
-      headers: {
-        authorization: 'Bearer access-token',
-      },
-    });
-  });
-
-  it('signInWithGoogle fails fast when exchange endpoint is not configured', async () => {
-    const { HttpAuthRepository } = jest.requireActual(
-      '@/services/auth/http-auth-repository',
-    ) as typeof import('@/services/auth/http-auth-repository');
-
-    mockStartGoogleOAuthAuthorizationCodeFlow.mockResolvedValueOnce({
-      code: 'google-auth-code',
-      state: 'state',
-      codeVerifier: 'code-verifier',
-      redirectUri: 'frontend://oauth/google/callback',
-    });
 
     const repo = new HttpAuthRepository(jest.fn() as never);
-    await expect(repo.signInWithGoogle()).rejects.toThrow(
-      'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
+    const session = await repo.signInWithGoogle();
+
+    expect(session.accessToken).toBe('access-token');
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api.parkly.test/api/oauth/google',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      }),
     );
+    expect(JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      device_id: 'parkly-test-device-uuid',
+      id_token: 'google-id-token',
+    });
   });
 
   it('refresh sends the backend token and device fields', async () => {
@@ -227,7 +287,7 @@ describe('HttpAuthRepository — contract', () => {
     );
     expect(initiateSpy).toHaveBeenCalledWith({
       refresh_token: 'refresh-token',
-      device_id: 'test-device-id',
+      device_id: 'parkly-test-device-uuid',
     });
   });
 
@@ -243,7 +303,7 @@ describe('HttpAuthRepository — contract', () => {
     await repo.signOut({ refreshToken: 'refresh-token' });
     expect(initiateSpy).toHaveBeenCalledWith({
       refresh_token: 'refresh-token',
-      device_id: 'test-device-id',
+      device_id: 'parkly-test-device-uuid',
     });
   });
 

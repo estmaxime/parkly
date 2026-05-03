@@ -13,11 +13,13 @@ import {
 } from '@/services/parking/constants';
 import { HttpParkingRepository } from '@/services/parking/http-parking-repository';
 import { MockParkingRepository } from '@/services/parking/mock-parking-repository';
+import { parseParkingItems } from '@/services/parking/parsers';
 import type {
   ExploreParkingItem,
   ParkingReview,
   ParkingSpotDetail,
 } from '@/services/parking/types';
+import { buildParkingSearchRequestParams } from '@/store/api/parking-api';
 
 const mockStoreDispatch = jest.fn();
 
@@ -31,7 +33,6 @@ jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
     EXPO_PUBLIC_API_MODE: 'mock',
-    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
   },
 }));
 
@@ -229,6 +230,65 @@ describe('HttpParkingRepository — contract', () => {
     });
 
     expect(spots.map((spot) => spot.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('parking API request mapping', () => {
+  it('uses the Swagger explore query names for coordinate search', () => {
+    expect(
+      buildParkingSearchRequestParams({
+        latitude: 48.1486,
+        longitude: 17.1077,
+        radiusMeters: 600,
+      }),
+    ).toEqual({
+      latitude: '48.1486',
+      longitude: '17.1077',
+      radius_m: '600',
+    });
+  });
+
+  it('omits search params when no coordinate center is available', () => {
+    expect(buildParkingSearchRequestParams()).toBeUndefined();
+  });
+});
+
+describe('parking response parsing', () => {
+  it('accepts empty explore responses as a valid empty result', () => {
+    expect(parseParkingItems({ attached: [] })).toEqual([]);
+    expect(parseParkingItems({ attached: { items: [] } })).toEqual([]);
+  });
+
+  it('parses wrapped explore rows with parking records and distance metadata', () => {
+    expect(
+      parseParkingItems({
+        attached: {
+          records: [
+            {
+              distance_m: 128.5,
+              parking: {
+                id: 'parking-1',
+                title: 'Old Town Garage',
+                address: 'Main Square 1',
+                latitude: '48.1486',
+                longitude: '17.1077',
+                hourly_rate: '4.5',
+              },
+            },
+          ],
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        addressShort: 'Main Square 1',
+        distanceMeters: 128.5,
+        id: 'parking-1',
+        latitude: 48.1486,
+        longitude: 17.1077,
+        priceFrom: 4.5,
+        title: 'Old Town Garage',
+      }),
+    ]);
   });
 });
 
