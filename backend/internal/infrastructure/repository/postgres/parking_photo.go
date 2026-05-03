@@ -3,8 +3,9 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application"
 	"time"
+
+	"github.com/PureTeamLead/parkly/internal/application"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -291,39 +292,77 @@ func (r *ParkingPhotoRepo) DeleteByParkingID(ctx context.Context, parkingID uuid
 	return nil
 }
 
-func (r *ParkingPhotoRepo) Delete(ctx context.Context, photoID uuid.UUID) error {
+func (r *ParkingPhotoRepo) Delete(ctx context.Context, parkingPhotoID uuid.UUID) error {
 	const op = "postgres.(ParkingPhotoRepo).Delete"
 
-	var parkingID uuid.UUID
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("%s: begin tx: %w", op, err)
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	var parkingID, storedPhotoID uuid.UUID
 	lookupQuery, lookupArgs, err := r.db.Builder.
-		Select("parking_id").
+		Select("parking_photos.parking_id", "parking_photos.photo_id").
 		From(parkingPhotoTable).
-		Where(sq.Eq{"photo_id": photoID}).
+		InnerJoin("photos ON parking_photos.photo_id = photos.id").
+		Where(sq.Eq{"parking_photos.id": parkingPhotoID}).
+		Where(sq.Eq{"photos.deleted_at": nil}).
 		Limit(1).
 		ToSql()
-	if err == nil {
-		_ = r.db.QueryRow(ctx, lookupQuery, lookupArgs...).Scan(&parkingID)
+	if err != nil {
+		return fmt.Errorf("%s: build lookup parking photo query: %w", op, err)
+	}
+	if err = tx.QueryRow(ctx, lookupQuery, lookupArgs...).Scan(&parkingID, &storedPhotoID); err != nil {
+		if pg.NoRowsFound(err) {
+			return errs.ErrParkingPhotoNotFound
+		}
+		return fmt.Errorf("%s: lookup parking photo: %w", op, err)
 	}
 
 	query, args, err := r.db.Builder.
 		Update(photoTable).
 		Set(deletedAtColumn, time.Now()).
-		Where(sq.Eq{"id": photoID}).
+		Where(sq.Eq{"id": storedPhotoID}).
+		Where(sq.Eq{deletedAtColumn: nil}).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build delete parking photo query: %w", op, err)
 	}
 
-	ct, err := r.db.Exec(ctx, query, args...)
+	ct, err := tx.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%s: executing delete parking photo: %w", op, err)
 	}
 	if ct.RowsAffected() == 0 {
 		return errs.ErrParkingPhotoNotFound
 	}
-	if parkingID != uuid.Nil {
-		_ = r.touchParkingUpdatedAt(ctx, parkingID)
+
+	deleteQuery, deleteArgs, err := r.db.Builder.
+		Delete(parkingPhotoTable).
+		Where(sq.Eq{"id": parkingPhotoID}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build delete parking photo association query: %w", op, err)
 	}
+	ct, err = tx.Exec(ctx, deleteQuery, deleteArgs...)
+	if err != nil {
+		return fmt.Errorf("%s: delete parking photo association: %w", op, err)
+	}
+	if ct.RowsAffected() == 0 {
+		return errs.ErrParkingPhotoNotFound
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit tx: %w", op, err)
+	}
+
+	tx = nil
+	_ = r.touchParkingUpdatedAt(ctx, parkingID)
 	return nil
 }
 
@@ -333,9 +372,20 @@ func (r *ParkingPhotoRepo) UpdateAll(ctx context.Context, photos []*aggregate.Pa
 		return nil
 	}
 
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("%s: begin tx: %w", op, err)
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
 	ids := make([]uuid.UUID, len(photos))
 	isCovers := make([]bool, len(photos))
 	sortOrders := make([]int, len(photos))
+	parkingID := photos[0].ParkingID.UUID()
 
 	for i, p := range photos {
 		d := dto.ParkingPhotoFromEntity(p)
@@ -344,11 +394,35 @@ func (r *ParkingPhotoRepo) UpdateAll(ctx context.Context, photos []*aggregate.Pa
 		sortOrders[i] = d.SortOrder
 	}
 
-	_, err := r.db.Exec(ctx, BulkUpdateParkingPhotosQuery, ids, isCovers, sortOrders)
+	if _, err = tx.Exec(ctx, "SET CONSTRAINTS parking_photos_order_unique DEFERRED"); err != nil {
+		return fmt.Errorf("%s: defer parking photo order constraint: %w", op, err)
+	}
+
+	demoteQuery, demoteArgs, err := r.db.Builder.
+		Update(parkingPhotoTable).
+		Set("is_cover", false).
+		Where(sq.Eq{"parking_id": parkingID}).
+		Where(sq.Eq{"is_cover": true}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build demote covers query: %w", op, err)
+	}
+
+	if _, err = tx.Exec(ctx, demoteQuery, demoteArgs...); err != nil {
+		return fmt.Errorf("%s: demote existing covers: %w", op, err)
+	}
+
+	_, err = tx.Exec(ctx, BulkUpdateParkingPhotosQuery, ids, isCovers, sortOrders)
 	if err != nil {
 		return fmt.Errorf("%s: bulk update parking photos: %w", op, err)
 	}
-	_ = r.touchParkingUpdatedAt(ctx, photos[0].ParkingID.UUID())
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit tx: %w", op, err)
+	}
+
+	tx = nil
+	_ = r.touchParkingUpdatedAt(ctx, parkingID)
 	return nil
 }
 

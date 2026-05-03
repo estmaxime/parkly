@@ -30,7 +30,12 @@ func (d *ParkingPhoto) ToEntity() (*aggregate.ParkingPhoto, error) {
 		return nil, err
 	}
 
-	return aggregate.NewParkingPhoto(entity.ParkingID(d.ParkingID), photoEntity, d.IsCover, d.SortOrder)
+	pp, err := aggregate.NewParkingPhoto(entity.ParkingID(d.ParkingID), photoEntity, d.IsCover, d.SortOrder)
+	if err != nil {
+		return nil, err
+	}
+	pp.ID = d.ID
+	return pp, nil
 }
 
 // ScanPartialDest scans only parking_photos columns (photo metadata fetched separately).
