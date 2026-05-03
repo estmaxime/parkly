@@ -25,6 +25,7 @@ export default function FinishBookingScreen() {
   const addressShort = readRouteStringParam(params.addressShort) ?? 'Parking address';
   const dateLabel = readRouteStringParam(params.dateLabel) ?? '';
   const timeRange = readRouteStringParam(params.timeRange) ?? '';
+  const bookingId = readRouteStringParam(params.bookingId);
   const latitude = readRouteNumberParam(params.latitude);
   const longitude = readRouteNumberParam(params.longitude);
   const canNavigate = latitude != null && longitude != null;
@@ -33,6 +34,20 @@ export default function FinishBookingScreen() {
     if (canNavigate) {
       await openParkingDirections(latitude, longitude);
     }
+  };
+
+  const handleViewDetails = () => {
+    if (!bookingId) {
+      router.push('/(tabs)/bookings' as Href);
+      return;
+    }
+
+    router.push({
+      pathname: '/booking/[id]',
+      params: {
+        id: bookingId,
+      },
+    } as unknown as Href);
   };
 
   return (
@@ -106,7 +121,7 @@ export default function FinishBookingScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             activeOpacity={0.75}
-            onPress={() => router.push('/(tabs)/bookings' as Href)}
+            onPress={handleViewDetails}
             style={styles.secondaryButton}
           >
             <Text style={styles.secondaryButtonText}>View booking details</Text>

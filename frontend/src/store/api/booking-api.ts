@@ -1,13 +1,18 @@
 import { baseApi } from './base-api';
 
+export type BackendBookingStatus = 'pending' | 'active' | 'completed' | 'cancelled' | (string & {});
+
 export interface RawBackendBooking {
   id: string;
   parking_id: string;
   user_id: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled';
+  status: BackendBookingStatus;
   start_time: string;
   end_time: string;
   total_price: number;
+  entry_code?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
   updated_at: string;
 }

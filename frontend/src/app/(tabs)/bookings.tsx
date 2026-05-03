@@ -86,6 +86,18 @@ export default function BookingsScreen() {
     [router],
   );
 
+  const handleOpenBookingDetails = useCallback(
+    (booking: ActiveBooking | UpcomingBooking | PastBooking) => {
+      router.push({
+        pathname: '/booking/[id]',
+        params: {
+          id: booking.id,
+        },
+      } as unknown as Href);
+    },
+    [router],
+  );
+
   const renderSegmentedTabs = (placement: 'header' | 'content') => (
     <View
       className="flex-row rounded-[12px]"
@@ -255,7 +267,10 @@ export default function BookingsScreen() {
                     />
                   </View>
                 </View>
-                <BookingsActiveHeroCard booking={activeBooking} />
+                <BookingsActiveHeroCard
+                  booking={activeBooking}
+                  onDetailsPress={() => handleOpenBookingDetails(activeBooking)}
+                />
               </View>
             )}
 
@@ -274,7 +289,11 @@ export default function BookingsScreen() {
                   Upcoming
                 </Text>
                 {upcomingBookings.map((booking) => (
-                  <BookingsUpcomingItem key={booking.id} booking={booking} />
+                  <BookingsUpcomingItem
+                    key={booking.id}
+                    booking={booking}
+                    onPress={handleOpenBookingDetails}
+                  />
                 ))}
               </View>
             )}
@@ -355,6 +374,7 @@ export default function BookingsScreen() {
                 key={booking.id}
                 booking={booking}
                 onBookAgainPress={handleBookAgain}
+                onViewDetailsPress={handleOpenBookingDetails}
               />
             ))
           )}
