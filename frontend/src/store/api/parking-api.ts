@@ -25,36 +25,45 @@ type ListOwnerParkingSpotsRequest = {
   params?: ListOwnerParkingSpotsParams;
 };
 
+function buildPaginationParams(params?: {
+  limit?: number;
+  offset?: number;
+}): Record<string, string> {
+  return {
+    ...(params?.limit != null ? { limit: String(params.limit) } : {}),
+    ...(params?.offset != null ? { offset: String(params.offset) } : {}),
+  };
+}
+
+function emptyToUndefined(params: Record<string, string>): Record<string, string> | undefined {
+  return Object.keys(params).length > 0 ? params : undefined;
+}
+
+export function buildParkingSearchRequestParams(
+  params?: SearchParkingSpotsParams | void,
+): Record<string, string> | undefined {
+  const paginationParams = buildPaginationParams(params);
+
+  if (params?.latitude == null || params.longitude == null) {
+    return emptyToUndefined(paginationParams);
+  }
+
+  return {
+    latitude: String(params.latitude),
+    longitude: String(params.longitude),
+    radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
+    ...paginationParams,
+  };
+}
+
 export const parkingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
-      query: (params) => {
-        const paginationParams = {
-          ...(params?.limit != null ? { limit: String(params.limit) } : {}),
-          ...(params?.offset != null ? { offset: String(params.offset) } : {}),
-        };
-
-        if (params?.latitude != null && params.longitude != null) {
-          return {
-            url: PARKINGS_PATH,
-            method: 'GET',
-            params: {
-              latitude: String(params.latitude),
-              longitude: String(params.longitude),
-              lat: String(params.latitude),
-              lng: String(params.longitude),
-              radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
-              ...paginationParams,
-            },
-          };
-        }
-
-        return {
-          url: PARKINGS_PATH,
-          method: 'GET',
-          params: paginationParams,
-        };
-      },
+      query: (params) => ({
+        url: PARKINGS_PATH,
+        method: 'GET',
+        params: buildParkingSearchRequestParams(params),
+      }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
     getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
@@ -84,8 +93,7 @@ export const parkingApi = baseApi.injectEndpoints({
         method: 'GET',
         params: {
           owner_id: ownerId,
-          ...(params?.limit != null ? { limit: String(params.limit) } : {}),
-          ...(params?.offset != null ? { offset: String(params.offset) } : {}),
+          ...buildPaginationParams(params),
         },
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),

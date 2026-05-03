@@ -4,7 +4,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 
 import RegisterScreen from '@/app/(auth)/register';
-import { authReducer } from '@/store/slices/auth-slice';
+import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 
 const mockPush = jest.fn();
 const mockSignIn = jest.fn();
@@ -29,12 +29,15 @@ jest.mock('@/services/firebase/utils', () => ({
   reportError: jest.fn(),
 }));
 
-function makeStore() {
-  return configureStore({ reducer: { auth: authReducer } });
+function makeStore(preloadedAuth?: AuthState) {
+  return configureStore({
+    reducer: { auth: authReducer },
+    preloadedState: preloadedAuth ? { auth: preloadedAuth } : undefined,
+  });
 }
 
-function renderRegister() {
-  const store = makeStore();
+function renderRegister(preloadedAuth?: AuthState) {
+  const store = makeStore(preloadedAuth);
   const utils = render(
     <Provider store={store}>
       <RegisterScreen />
@@ -42,6 +45,16 @@ function renderRegister() {
   );
   return { ...utils, store };
 }
+
+const AUTH_ERROR_STATE: AuthState = {
+  status: 'error',
+  user: null,
+  accessToken: null,
+  refreshToken: null,
+  profileModePreferences: {},
+  error: 'Invalid credentials',
+  isHydrated: true,
+};
 
 describe('RegisterScreen — form validation', () => {
   beforeEach(() => {
@@ -52,6 +65,11 @@ describe('RegisterScreen — form validation', () => {
     renderRegister();
     expect(screen.getByTestId('auth-register-screen')).toBeTruthy();
     expect(screen.getByTestId('auth-register-submit-button')).toBeTruthy();
+  });
+
+  it('does not render a stale auth error from another auth screen', () => {
+    renderRegister(AUTH_ERROR_STATE);
+    expect(screen.queryByTestId('auth-register-error-message')).toBeNull();
   });
 
   it('shows validation errors on empty submission', async () => {
@@ -158,5 +176,31 @@ describe('RegisterScreen — form validation', () => {
       expect(store.getState().auth.status).toBe('authenticated');
     });
     expect(mockSignInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the visible auth error before navigating to login', async () => {
+    mockSignUp.mockRejectedValueOnce(new Error('Email already exists'));
+    const { store } = renderRegister();
+
+    fireEvent.changeText(screen.getByTestId('auth-register-full-name-input'), 'Test User');
+    fireEvent.changeText(screen.getByTestId('auth-register-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-register-password-input'), 'validpassword');
+    fireEvent.changeText(
+      screen.getByTestId('auth-register-confirm-password-input'),
+      'validpassword',
+    );
+    fireEvent.press(screen.getByTestId('auth-register-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Email already exists')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('auth-go-login'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('auth-register-error-message')).toBeNull();
+    });
+    expect(store.getState().auth.error).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/(auth)/login');
   });
 });

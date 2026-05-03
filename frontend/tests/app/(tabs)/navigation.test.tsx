@@ -132,7 +132,7 @@ describe('Tabs navigation shell', () => {
 });
 
 describe('Placeholder tab screens', () => {
-  it('renders Bookings and Inbox placeholders', () => {
+  it('renders Bookings and Inbox screens', () => {
     renderWithRole(
       <View>
         <BookingsScreen />
@@ -141,7 +141,6 @@ describe('Placeholder tab screens', () => {
     );
 
     expect(screen.getByTestId('bookings-screen')).toBeTruthy();
-    expect(screen.getByTestId('bookings-placeholder')).toBeTruthy();
     expect(screen.getByTestId('inbox-screen')).toBeTruthy();
     expect(screen.getByTestId('inbox-placeholder')).toBeTruthy();
   });

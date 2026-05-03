@@ -1,43 +1,76 @@
-import { parseAuthTokens } from '@/services/auth/parsers';
-import type { AuthTokens, LoginInput, RegisterInput } from '@/services/auth/types';
+import { parseAuthSession } from '@/services/auth/parsers';
+import type {
+  AuthSession,
+  LoginInput,
+  LoginRequest,
+  LogoutRequest,
+  RefreshInput,
+  RefreshRequest,
+  RegisterInput,
+  RegisterRequest,
+} from '@/services/auth/types';
 
 import { baseApi } from './base-api';
 
-type LoginRequest = LoginInput & { device_id: string };
-type RegisterRequest = RegisterInput & { device_id: string };
-
-interface RefreshRequest {
-  refresh_token: string;
-  device_id: string;
-}
-
-interface LogoutRequest {
-  refresh_token: string;
-  device_id: string;
-}
-
-function transformAuthTokens(payload: unknown): AuthTokens {
-  const tokens = parseAuthTokens(payload);
-  if (!tokens) {
+function transformAuthSession(
+  payload: unknown,
+  fallbackUser: Partial<AuthSession['user']> = {},
+): AuthSession {
+  const session = parseAuthSession(payload, fallbackUser);
+  if (!session) {
     throw new Error('Authentication failed: invalid backend response.');
   }
 
-  return tokens;
+  return session;
+}
+
+export function buildLoginRequestBody(input: LoginInput, deviceId: string): LoginRequest {
+  return {
+    ...input,
+    device_id: deviceId,
+  };
+}
+
+export function buildRegisterRequestBody(input: RegisterInput, deviceId: string): RegisterRequest {
+  return {
+    ...input,
+    device_id: deviceId,
+  };
+}
+
+export function buildRefreshRequestBody(input: RefreshInput, deviceId: string): RefreshRequest {
+  return {
+    device_id: deviceId,
+    refresh_token: input.refreshToken,
+  };
+}
+
+export function buildLogoutRequestBody(refreshToken: string, deviceId: string): LogoutRequest {
+  return {
+    device_id: deviceId,
+    refresh_token: refreshToken,
+  };
 }
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    signUp: build.mutation<AuthTokens, RegisterRequest>({
+    signUp: build.mutation<AuthSession, RegisterRequest>({
       query: (body) => ({ url: '/auth/register', method: 'POST', body }),
-      transformResponse: transformAuthTokens,
+      transformResponse: (payload: unknown, _meta, body) =>
+        transformAuthSession(payload, {
+          email: body.email,
+          firstname: body.firstname,
+          lastname: body.lastname,
+        }),
     }),
-    signIn: build.mutation<AuthTokens, LoginRequest>({
+    signIn: build.mutation<AuthSession, LoginRequest>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
-      transformResponse: transformAuthTokens,
+      transformResponse: (payload: unknown, _meta, body) =>
+        transformAuthSession(payload, { email: body.email }),
     }),
-    refresh: build.mutation<AuthTokens, RefreshRequest>({
+    refresh: build.mutation<AuthSession, RefreshRequest>({
       query: (body) => ({ url: '/auth/refresh', method: 'POST', body }),
-      transformResponse: transformAuthTokens,
+      transformResponse: (payload: unknown) => transformAuthSession(payload),
     }),
     signOut: build.mutation<void, LogoutRequest>({
       query: (body) => ({ url: '/auth/logout', method: 'POST', body }),
