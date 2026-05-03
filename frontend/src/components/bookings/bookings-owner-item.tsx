@@ -14,7 +14,7 @@ import {
   PRIMARY_ACTION,
 } from '@/constants/bookings';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
-import type { OwnerBooking } from '@/services/bookings';
+import type { OwnerBooking } from '@/services/bookings/types';
 import { formatOwnerBookingDateTime } from '@/utils/bookings';
 
 type Props = {
