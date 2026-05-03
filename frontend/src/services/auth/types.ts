@@ -32,6 +32,11 @@ export interface LogoutRequest {
   refresh_token: string;
 }
 
+export interface GoogleOAuthLoginRequest {
+  device_id: string;
+  id_token: string;
+}
+
 export const AUTH_USER_ROLES = ['normal_user', 'parking_owner', 'admin'] as const;
 
 export type AuthUserRole = (typeof AUTH_USER_ROLES)[number];
