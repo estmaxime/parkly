@@ -20,7 +20,8 @@ import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
-import { useAppSelector } from '@/store/hooks';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   addDays,
   BOOKING_DAY_END_MINUTES,
@@ -129,7 +130,7 @@ function resolveParkingFromRoute(
       minimumBookingDurationHours: normalizeMinimumBookingDurationHours(
         detail.minimumBookingDurationHours,
       ),
-      photoUrl: detail.photoUrls[0] ?? null,
+      photoUrl: detail.coverPhotoId ?? detail.photoUrls[0] ?? null,
       priceFrom: detail.priceFrom,
       title: detail.title,
     };
@@ -166,6 +167,7 @@ export default function BookNowScreen() {
   );
 
   const parking = resolveParkingFromRoute(detail, params, parkingId);
+
   const today = useMemo(() => new Date(), []);
   const [dateWindowStart, setDateWindowStart] = useState(today);
   const [selectedDate, setSelectedDate] = useState(today);
@@ -173,6 +175,49 @@ export default function BookNowScreen() {
   const [endMinutes, setEndMinutes] = useState(DEFAULT_BOOKING_END_MINUTES);
   const [timeMode, setTimeMode] = useState<TimeSelectionMode | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const dispatch = useAppDispatch();
+  const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolvePhotoUrl() {
+      setResolvedPhotoUrl(null);
+
+      const candidate = parking?.photoUrl;
+
+      if (!candidate) {
+        return;
+      }
+
+      if (candidate.startsWith('http://') || candidate.startsWith('https://')) {
+        if (isActive) {
+          setResolvedPhotoUrl(candidate);
+        }
+        return;
+      }
+
+      const result = await dispatch(
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedPhotoUrl(result.data);
+      }
+    }
+
+    void resolvePhotoUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [dispatch, parking?.photoUrl]);
 
   const dateOptions = useMemo(
     () => buildBookingDateOptions(dateWindowStart, today),
@@ -326,7 +371,7 @@ export default function BookNowScreen() {
     );
   }
 
-  const thumbnailSource = parking.photoUrl ? { uri: parking.photoUrl } : FALLBACK_PARKING_IMAGE;
+  const thumbnailSource = resolvedPhotoUrl ? { uri: resolvedPhotoUrl } : FALLBACK_PARKING_IMAGE;
 
   return (
     <SafeAreaView testID="book-now-screen" style={styles.screen} edges={['top', 'bottom']}>
@@ -352,7 +397,13 @@ export default function BookNowScreen() {
         style={styles.main}
       >
         <View style={styles.spotCard}>
-          <Image source={thumbnailSource} contentFit="cover" style={styles.spotImage} />
+          <Image
+            key={resolvedPhotoUrl ?? 'fallback-parking-image'}
+            source={thumbnailSource}
+            contentFit="cover"
+            cachePolicy="none"
+            style={styles.spotImage}
+          />
           <View style={styles.spotCopy}>
             <Text numberOfLines={1} style={styles.spotTitle}>
               {parking.title}

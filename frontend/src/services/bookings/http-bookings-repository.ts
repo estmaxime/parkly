@@ -2,12 +2,15 @@ import type { ParkingSpotDetail } from '@/services/parking/types';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi, type RawBackendBooking } from '@/store/api/booking-api';
 import { parkingApi } from '@/store/api/parking-api';
+import { profileApi } from '@/store/api/profile-api';
 import type { AppDispatch } from '@/store/store';
 
 import type {
   ActiveBooking,
   BookingDetails,
   BookingRepository,
+  OwnerBooking,
+  OwnerBookingStatus,
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
@@ -26,7 +29,7 @@ export function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'up
   const end = new Date(b.end_time);
   const status = b.status.toLowerCase();
 
-  if (status === 'cancelled' || status === 'canceled') return 'past';
+  if (status === 'cancelled' || status === 'canceled' || status === 'rejected') return 'past';
   if (status === 'completed') return 'past';
 
   if (status === 'active') {
@@ -50,6 +53,23 @@ export function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'up
   return 'past';
 }
 
+function classifyOwnerBooking(b: RawBackendBooking, now: Date): OwnerBookingStatus {
+  const status = b.status.toLowerCase();
+
+  if (status === 'rejected') {
+    return 'rejected';
+  }
+
+  if (status === 'cancelled' || status === 'canceled') {
+    return 'canceled';
+  }
+
+  if (status === 'completed') return 'completed';
+  if (new Date(b.end_time) < now) return 'completed';
+  if (status === 'pending') return 'pending';
+  return 'confirmed';
+}
+
 export function mapBackendUpcomingStatus(
   status: RawBackendBooking['status'],
 ): UpcomingBookingStatus {
@@ -60,12 +80,20 @@ function resolveCoordinate(
   bookingCoordinate: number | null | undefined,
   parkingCoordinate: number | null | undefined,
 ): number | null {
-  if (typeof bookingCoordinate === 'number' && Number.isFinite(bookingCoordinate)) {
+  if (
+    typeof bookingCoordinate === 'number' &&
+    Number.isFinite(bookingCoordinate) &&
+    bookingCoordinate !== 0
+  ) {
     return bookingCoordinate;
   }
 
   if (typeof parkingCoordinate === 'number' && Number.isFinite(parkingCoordinate)) {
     return parkingCoordinate;
+  }
+
+  if (typeof bookingCoordinate === 'number' && Number.isFinite(bookingCoordinate)) {
+    return bookingCoordinate;
   }
 
   return null;
@@ -101,6 +129,8 @@ function mapBookingDetails(
 
 export class HttpBookingRepository implements BookingRepository {
   constructor(private readonly dispatch: AppDispatch) {}
+
+  // Helpers
 
   private async fetchAllUserBookings(): Promise<RawBackendBooking[]> {
     const userId = loadCurrentUserId();
@@ -139,10 +169,11 @@ export class HttpBookingRepository implements BookingRepository {
     return result.data;
   }
 
+  // Uses { subscribe: false } so RTK Query caches but does not hold a subscription open.
   private async fetchParkingDetails(parkingId: string): Promise<ParkingSpotDetail | null> {
     try {
       const result = await this.dispatch(
-        parkingApi.endpoints.getParkingSpotDetail.initiate(parkingId),
+        parkingApi.endpoints.getParkingSpotDetail.initiate(parkingId, { subscribe: false }),
       );
       return 'data' in result ? (result.data ?? null) : null;
     } catch {
@@ -160,6 +191,37 @@ export class HttpBookingRepository implements BookingRepository {
     return Object.fromEntries(entries);
   }
 
+  private async fetchParkingBookings(parkingId: string): Promise<RawBackendBooking[]> {
+    try {
+      const result = await this.dispatch(
+        bookingApi.endpoints.getBookingsByParkingId.initiate({ parkingId }, { subscribe: false }),
+      );
+      return 'data' in result ? (result.data ?? []) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async fetchRenterName(userId: string): Promise<string> {
+    try {
+      const result = await this.dispatch(
+        profileApi.endpoints.getProfileNamePreview.initiate(userId, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
+      );
+      if ('data' in result && result.data) {
+        const full = `${result.data.firstname ?? ''} ${result.data.lastname ?? ''}`.trim();
+        return full || 'Unknown';
+      }
+      return 'Unknown';
+    } catch {
+      return 'Unknown';
+    }
+  }
+
+  // Public API
+
   async getBookingDetails(bookingId: string): Promise<BookingDetails> {
     const raw = await this.fetchBookingById(bookingId);
     const parking = await this.fetchParkingDetails(raw.parking_id);
@@ -172,6 +234,8 @@ export class HttpBookingRepository implements BookingRepository {
     const raw = bookings.find((b) => classifyBooking(b, now) === 'active') ?? null;
     if (!raw) return null;
 
+    // The booking endpoint already returns entry_code, latitude, longitude.
+    // We still fetch parking details for title, address and thumbnail.
     const parking = await this.fetchParkingDetails(raw.parking_id);
 
     return {
@@ -225,10 +289,13 @@ export class HttpBookingRepository implements BookingRepository {
       .sort((a, b) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime())
       .map((b) => {
         const parking = parkingMap[b.parking_id];
+        const rawStatus = b.status.toLowerCase();
         const status: PastBookingStatus =
-          b.status.toLowerCase() === 'cancelled' || b.status.toLowerCase() === 'canceled'
-            ? 'canceled'
-            : 'completed';
+          rawStatus === 'rejected'
+            ? 'rejected'
+            : rawStatus === 'cancelled' || rawStatus === 'canceled'
+              ? 'canceled'
+              : 'completed';
         return {
           id: b.id,
           parkingId: b.parking_id,
@@ -240,5 +307,81 @@ export class HttpBookingRepository implements BookingRepository {
           thumbnailUrl: parking?.photoUrls[0] ?? null,
         };
       });
+  }
+
+  async getOwnerBookings(): Promise<OwnerBooking[]> {
+    const ownerId = loadCurrentUserId();
+    if (!ownerId) return [];
+
+    const spotsResult = await this.dispatch(
+      parkingApi.endpoints.listOwnerParkingSpots.initiate({ ownerId }, { subscribe: false }),
+    );
+    const spots = 'data' in spotsResult ? (spotsResult.data ?? []) : [];
+    if (spots.length === 0) return [];
+
+    // Fetch all bookings per parking spot and the parking detail map in parallel.
+    const [allBookingsByParking, parkingMap] = await Promise.all([
+      Promise.all(
+        spots.map((s) =>
+          this.fetchParkingBookings(s.id).then((b) => ({ parkingId: s.id, bookings: b })),
+        ),
+      ),
+      this.fetchParkingMap(spots.map((s) => s.id)),
+    ]);
+
+    const allRaw = allBookingsByParking.flatMap(({ parkingId, bookings }) =>
+      bookings.map((b) => ({ ...b, _parkingId: parkingId })),
+    );
+    if (allRaw.length === 0) return [];
+
+    // Fetch renter display names in parallel (one request per unique user).
+    const uniqueUserIds = [
+      ...new Set(
+        allRaw
+          .filter((b) => !b.renter_name || b.renter_name.trim().length === 0)
+          .map((b) => b.user_id),
+      ),
+    ];
+    const renterNames: Record<string, string> = {};
+    await Promise.all(
+      uniqueUserIds.map(async (userId) => {
+        renterNames[userId] = await this.fetchRenterName(userId);
+      }),
+    );
+
+    const now = new Date();
+    return allRaw.map((b) => {
+      const parking = parkingMap[b._parkingId];
+      return {
+        id: b.id,
+        parkingId: b._parkingId,
+        parkingTitle: parking?.title ?? 'Parking spot',
+        renterId: b.user_id,
+        thumbnailUrl: parking?.photoUrls[0] ?? null,
+        renterName: b.renter_name?.trim() || renterNames[b.user_id] || 'Unknown',
+        startTime: b.start_time,
+        endTime: b.end_time,
+        price: b.total_price,
+        status: classifyOwnerBooking(b, now),
+      };
+    });
+  }
+
+  async confirmBooking(bookingId: string): Promise<void> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'active' }),
+    );
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to confirm booking'));
+    }
+  }
+
+  async rejectBooking(bookingId: string): Promise<void> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'rejected' }),
+    );
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to reject booking'));
+    }
   }
 }

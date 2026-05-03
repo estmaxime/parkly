@@ -1,5 +1,5 @@
 import { DEFAULT_EXPLORE_REGION_DELTA, INITIAL_COORDINATE } from '@/constants/explore';
-import type { ExploreParkingItem } from '@/services/parking';
+import type { ExploreParkingItem, ParkingListingVehicleSize } from '@/services/parking';
 import type { MapRegion } from '@/types/map';
 import type { Coordinate } from '@/utils/geo';
 import { distanceMeters } from '@/utils/geo';
@@ -36,6 +36,38 @@ export function regionFromCoordinate(
   };
 }
 
+export function regionFromParkingItems(
+  items: ExploreParkingItem[],
+  regionDelta = DEFAULT_EXPLORE_REGION_DELTA,
+): MapRegion | null {
+  if (items.length === 0) {
+    return null;
+  }
+
+  if (items.length === 1) {
+    return regionFromParking(items[0], regionDelta);
+  }
+
+  let minLatitude = items[0].latitude;
+  let maxLatitude = items[0].latitude;
+  let minLongitude = items[0].longitude;
+  let maxLongitude = items[0].longitude;
+
+  for (const item of items.slice(1)) {
+    minLatitude = Math.min(minLatitude, item.latitude);
+    maxLatitude = Math.max(maxLatitude, item.latitude);
+    minLongitude = Math.min(minLongitude, item.longitude);
+    maxLongitude = Math.max(maxLongitude, item.longitude);
+  }
+
+  return {
+    latitude: (minLatitude + maxLatitude) / 2,
+    longitude: (minLongitude + maxLongitude) / 2,
+    latitudeDelta: Math.max(regionDelta, (maxLatitude - minLatitude) * 1.35),
+    longitudeDelta: Math.max(regionDelta, (maxLongitude - minLongitude) * 1.35),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Vehicle filter
 // ---------------------------------------------------------------------------
@@ -44,16 +76,22 @@ export const VEHICLE_TYPES = ['SUV', 'Compact', 'Van'] as const;
 
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
 
-export function getVehicleTypeButtonLabel(selectedVehicleTypes: VehicleType[]): string {
-  if (selectedVehicleTypes.length === 0) {
+const VEHICLE_TYPE_TO_SIZE: Record<VehicleType, ParkingListingVehicleSize> = {
+  SUV: 'suv',
+  Compact: 'compact',
+  Van: 'van',
+};
+
+export function toParkingVehicleSize(vehicleType: VehicleType): ParkingListingVehicleSize {
+  return VEHICLE_TYPE_TO_SIZE[vehicleType];
+}
+
+export function getVehicleTypeButtonLabel(selectedVehicleType: VehicleType | null): string {
+  if (!selectedVehicleType) {
     return 'Vehicle Type';
   }
 
-  if (selectedVehicleTypes.length === 1) {
-    return selectedVehicleTypes[0];
-  }
-
-  return `${selectedVehicleTypes.length} types`;
+  return selectedVehicleType;
 }
 
 // ---------------------------------------------------------------------------

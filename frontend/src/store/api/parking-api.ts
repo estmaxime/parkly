@@ -316,15 +316,23 @@ export function buildParkingSearchRequestParams(
   params?: SearchParkingSpotsParams | void,
 ): Record<string, string> | undefined {
   const paginationParams = buildPaginationParams(params);
+  const vehicleTypeParams =
+    params?.vehicleTypes && params.vehicleTypes.length > 0
+      ? { vehicle_type: params.vehicleTypes.join(',') }
+      : {};
 
   if (params?.latitude == null || params.longitude == null) {
-    return emptyToUndefined(paginationParams);
+    return emptyToUndefined({
+      ...vehicleTypeParams,
+      ...paginationParams,
+    });
   }
 
   return {
     latitude: String(params.latitude),
     longitude: String(params.longitude),
     radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
+    ...vehicleTypeParams,
     ...paginationParams,
   };
 }
@@ -367,6 +375,8 @@ export const parkingApi = baseApi.injectEndpoints({
         return parsed;
       },
     }),
+
+    // Search is a mutation because it fires on user action with varying params.
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
       query: (params) => ({
         url: PARKINGS_PATH,
@@ -375,7 +385,10 @@ export const parkingApi = baseApi.injectEndpoints({
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
-    getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
+
+    // Parking detail is a query so results are cached by parkingId.
+    // Call with { subscribe: false } for one-shot imperative fetches.
+    getParkingSpotDetail: build.query<ParkingSpotDetail, string>({
       query: (parkingId) => ({
         url: `${PARKINGS_PATH}/${parkingId}`,
         method: 'GET',
@@ -457,7 +470,9 @@ export const parkingApi = baseApi.injectEndpoints({
       }),
       transformResponse: () => undefined,
     }),
-    getParkingReviews: build.mutation<ParkingReview[], string>({
+
+    // Reviews are a query so they cache by parkingId.
+    getParkingReviews: build.query<ParkingReview[], string>({
       query: (parkingId) => ({
         url: `${REVIEWS_PATH}/parking/${parkingId}`,
         method: 'GET',
@@ -465,7 +480,8 @@ export const parkingApi = baseApi.injectEndpoints({
       transformResponse: (payload: unknown, _meta, parkingId) =>
         parseParkingReviews(payload, parkingId),
     }),
-    listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], ListOwnerParkingSpotsRequest>({
+
+    listOwnerParkingSpots: build.query<OwnerParkingSpot[], ListOwnerParkingSpotsRequest>({
       query: ({ ownerId, params }) => ({
         url: OWNER_PARKINGS_PATH,
         method: 'GET',

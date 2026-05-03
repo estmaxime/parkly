@@ -318,6 +318,7 @@ export default function ChatScreen() {
               <View className="flex-row items-center gap-3">
                 <View className="relative">
                   <ChatAvatar
+                    avatarUrl={thread.participant.avatarUrl}
                     backgroundColor={thread.participant.avatarColor}
                     initials={thread.participant.initials}
                     size={40}

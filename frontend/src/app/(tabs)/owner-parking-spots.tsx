@@ -191,10 +191,14 @@ export default function OwnerParkingSpotsTab() {
 
     try {
       setAccessStatus('allowed');
-      const nextSpots = await listOwnerParkingSpots(authUser.id, {
-        limit: OWNER_PARKINGS_PAGE_LIMIT,
-        offset: 0,
-      });
+      const nextSpots = await listOwnerParkingSpots(
+        authUser.id,
+        {
+          limit: OWNER_PARKINGS_PAGE_LIMIT,
+          offset: 0,
+        },
+        true,
+      );
       if (requestId !== loadOwnerRequestIdRef.current) return;
 
       const uniquePhotoIds = [

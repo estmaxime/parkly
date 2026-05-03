@@ -28,6 +28,9 @@ import { type BookingDetails } from '@/services/bookings';
 import { getChatRepository } from '@/services/chat';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
+import { parkingApi } from '@/store/api/parking-api';
+import { profileApi } from '@/store/api/profile-api';
+import { useAppDispatch } from '@/store/hooks';
 import { type BookingDetailsRouteParams } from '@/types/booking-details';
 import {
   formatBookingWindow,
@@ -55,6 +58,10 @@ export default function BookingDetailsScreen() {
   const [nowMs, setNowMs] = useState(Date.now());
   const [isChatLoading, setIsChatLoading] = useState(false);
 
+  const dispatch = useAppDispatch();
+  const [resolvedThumbnailUrl, setResolvedThumbnailUrl] = useState<string | null>(null);
+  const [resolvedHostAvatarUrl, setResolvedHostAvatarUrl] = useState<string | null>(null);
+
   useEffect(() => {
     if (!detail) {
       return;
@@ -81,13 +88,99 @@ export default function BookingDetailsScreen() {
   const primaryAction = getPrimaryAction(effectiveStatus);
   const isMutating = cancelState.isLoading || changeStatusState.isLoading;
 
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolveHostAvatarUrl() {
+      setResolvedHostAvatarUrl(null);
+
+      // If backend already gives a real URL, use it directly.
+      if (
+        detail?.hostAvatarUrl?.startsWith('http://') ||
+        detail?.hostAvatarUrl?.startsWith('https://')
+      ) {
+        if (isActive) {
+          setResolvedHostAvatarUrl(detail.hostAvatarUrl);
+        }
+        return;
+      }
+
+      // Otherwise fetch avatar URL by hostId.
+      if (!detail?.hostId) {
+        return;
+      }
+
+      const result = await dispatch(
+        profileApi.endpoints.getAvatarDownloadUrl.initiate(detail.hostId, {
+          subscribe: false,
+          forceRefetch: true,
+        }),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedHostAvatarUrl(result.data);
+      }
+    }
+
+    void resolveHostAvatarUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [detail?.hostAvatarUrl, detail?.hostId, dispatch]);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolveThumbnailUrl() {
+      setResolvedThumbnailUrl(null);
+
+      const candidate = detail?.thumbnailUrl;
+
+      if (!candidate) {
+        return;
+      }
+
+      if (candidate.startsWith('http://') || candidate.startsWith('https://')) {
+        if (isActive) {
+          setResolvedThumbnailUrl(candidate);
+        }
+        return;
+      }
+
+      const result = await dispatch(
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedThumbnailUrl(result.data);
+      }
+    }
+
+    void resolveThumbnailUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [detail?.thumbnailUrl, dispatch]);
+
   const thumbnailSource = useMemo(() => {
-    if (!detail?.thumbnailUrl) {
+    if (!resolvedThumbnailUrl) {
       return FALLBACK_THUMBNAIL;
     }
 
-    return { uri: detail.thumbnailUrl };
-  }, [detail?.thumbnailUrl]);
+    return { uri: resolvedThumbnailUrl };
+  }, [resolvedThumbnailUrl]);
 
   const canNavigate = detail ? hasParkingCoordinate(detail) : false;
 
@@ -213,7 +306,13 @@ export default function BookingDetailsScreen() {
         </View>
 
         <View style={styles.locationCard}>
-          <Image source={thumbnailSource} contentFit="cover" style={styles.locationImage} />
+          <Image
+            key={resolvedThumbnailUrl ?? 'fallback-thumbnail'}
+            source={thumbnailSource}
+            contentFit="cover"
+            cachePolicy="none"
+            style={styles.locationImage}
+          />
 
           <View style={styles.locationCopy}>
             <Text numberOfLines={1} style={styles.locationTitle}>
@@ -306,10 +405,12 @@ export default function BookingDetailsScreen() {
 
           <View style={styles.hostCard}>
             <View style={styles.avatarWrap}>
-              {detail.hostAvatarUrl ? (
+              {resolvedHostAvatarUrl ? (
                 <Image
-                  source={{ uri: detail.hostAvatarUrl }}
+                  key={resolvedHostAvatarUrl}
+                  source={{ uri: resolvedHostAvatarUrl }}
                   contentFit="cover"
+                  cachePolicy="none"
                   style={styles.avatar}
                 />
               ) : (

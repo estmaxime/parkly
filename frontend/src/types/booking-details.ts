@@ -9,6 +9,7 @@ export type EffectiveStatus =
   | 'pending'
   | 'completed'
   | 'cancelled'
+  | 'rejected'
   | 'unknown';
 
 export type TimerDisplay = {
