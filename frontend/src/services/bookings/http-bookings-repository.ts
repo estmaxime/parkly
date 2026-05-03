@@ -90,6 +90,7 @@ function mapBookingDetails(
     latitude: resolveCoordinate(raw.latitude, parking?.latitude),
     longitude: resolveCoordinate(raw.longitude, parking?.longitude),
     thumbnailUrl: parking?.photoUrls[0] ?? null,
+    hostId: parking?.owner.id ?? null,
     hostName: parking?.owner.name ?? 'Host',
     hostAvatarUrl: parking?.owner.avatarUrl ?? null,
     hostIsOnline: parking?.owner.isOnline ?? false,
@@ -106,7 +107,10 @@ export class HttpBookingRepository implements BookingRepository {
     if (!userId) return [];
 
     const result = await this.dispatch(
-      bookingApi.endpoints.getBookingsByUserId.initiate({ userId }, { subscribe: false }),
+      bookingApi.endpoints.getBookingsByUserId.initiate(
+        { userId },
+        { forceRefetch: true, subscribe: false },
+      ),
     );
 
     if ('error' in result) {

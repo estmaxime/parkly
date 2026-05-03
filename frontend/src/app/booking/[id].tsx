@@ -25,6 +25,7 @@ import {
 import { useBookingDetails } from '@/hooks/use-booking-details';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { type BookingDetails } from '@/services/bookings';
+import { getChatRepository } from '@/services/chat';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
 import { type BookingDetailsRouteParams } from '@/types/booking-details';
@@ -52,6 +53,7 @@ export default function BookingDetailsScreen() {
   const [cancelBooking, cancelState] = bookingApi.useCancelBookingMutation();
   const [changeBookingStatus, changeStatusState] = bookingApi.useChangeBookingStatusMutation();
   const [nowMs, setNowMs] = useState(Date.now());
+  const [isChatLoading, setIsChatLoading] = useState(false);
 
   useEffect(() => {
     if (!detail) {
@@ -97,9 +99,18 @@ export default function BookingDetailsScreen() {
     await openParkingDirections(detail.latitude, detail.longitude);
   }, [detail]);
 
-  const handleChatOwner = useCallback(() => {
-    router.push('/(tabs)/inbox' as Href);
-  }, [router]);
+  const handleChatOwner = useCallback(async () => {
+    if (!detail?.hostId || isChatLoading) return;
+    setIsChatLoading(true);
+    try {
+      const conversation = await getChatRepository().getOrCreateConversation(detail.hostId);
+      router.push(`/chat/${conversation.id}` as Href);
+    } catch {
+      Alert.alert('Unable to open chat', 'Please try again in a moment.');
+    } finally {
+      setIsChatLoading(false);
+    }
+  }, [detail?.hostId, isChatLoading, router]);
 
   const handlePrimaryAction = useCallback(() => {
     if (!detail || !primaryAction || isMutating) {
@@ -243,11 +254,21 @@ export default function BookingDetailsScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Chat with host"
-              style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1, width: '100%' })}
-              onPress={handleChatOwner}
+              disabled={isChatLoading || !detail?.hostId}
+              style={({ pressed }) => ({
+                opacity: isChatLoading || !detail?.hostId ? 0.45 : pressed ? 0.78 : 1,
+                width: '100%',
+              })}
+              onPress={() => {
+                void handleChatOwner();
+              }}
             >
               <View style={styles.chatButton}>
-                <Feather name="message-square" size={19} color="#ffffff" />
+                {isChatLoading ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Feather name="message-square" size={19} color="#ffffff" />
+                )}
                 <Text style={styles.chatButtonText}>Chat Owner</Text>
               </View>
             </Pressable>

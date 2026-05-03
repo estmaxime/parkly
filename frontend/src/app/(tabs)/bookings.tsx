@@ -1,6 +1,7 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -61,9 +62,11 @@ export default function BookingsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadBookings();
-  }, [loadBookings]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadBookings();
+    }, [loadBookings]),
+  );
 
   const filteredPast =
     pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);

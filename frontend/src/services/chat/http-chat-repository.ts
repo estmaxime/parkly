@@ -373,6 +373,18 @@ export class HttpChatRepository implements ChatRepository {
     }
   }
 
+  async getOrCreateConversation(recipientId: string): Promise<ChatConversation> {
+    const raw = await this.requestAttached<HttpConversation>(
+      '/api/chat/conversations',
+      {
+        method: 'POST',
+        body: JSON.stringify({ recipient_id: recipientId }),
+      },
+      'Failed to open conversation',
+    );
+    return this.mapConversation(raw);
+  }
+
   async getThread(conversationId: string): Promise<ChatThread> {
     await this.ensurePersistenceReady();
 
