@@ -154,10 +154,7 @@ export default function BookingDetailsScreen() {
       }
 
       const result = await dispatch(
-        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate, {
-          subscribe: false,
-          forceRefetch: true,
-        }),
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
       );
 
       if (
