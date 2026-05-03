@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/google/uuid"
@@ -29,36 +28,14 @@ type ParkingInvalidatorCache interface {
 	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
 }
 
-type ParkingOwnerReader interface {
-	GetParkingByID(ctx context.Context, id uuid.UUID) (*appdto.Parking, error)
-}
-
-type ReviewNotifier interface {
-	NotifyNewReview(ctx context.Context, ownerID, reviewerID, parkingID uuid.UUID, rating int, comment string)
-}
-
 type ReviewService struct {
 	repo               ReviewRepository
 	cache              ReviewCache
 	parkingInvalidator ParkingInvalidatorCache
-	parkingReader      ParkingOwnerReader
-	notifier           ReviewNotifier
 }
 
-func NewReviewService(
-	repo ReviewRepository,
-	cache ReviewCache,
-	parkingInvalidator ParkingInvalidatorCache,
-	parkingReader ParkingOwnerReader,
-	notifier ReviewNotifier,
-) *ReviewService {
-	return &ReviewService{
-		repo:               repo,
-		cache:              cache,
-		parkingInvalidator: parkingInvalidator,
-		parkingReader:      parkingReader,
-		notifier:           notifier,
-	}
+func NewReviewService(repo ReviewRepository, cache ReviewCache, parkingInvalidator ParkingInvalidatorCache) *ReviewService {
+	return &ReviewService{repo: repo, cache: cache, parkingInvalidator: parkingInvalidator}
 }
 
 func (s *ReviewService) CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
@@ -68,19 +45,6 @@ func (s *ReviewService) CreateReview(ctx context.Context, review *aggregate.Revi
 	}
 	_ = s.cache.DeleteReviewsByParkingID(ctx, review.ParkingID.UUID())
 	_ = s.parkingInvalidator.InvalidateParking(ctx, review.ParkingID.UUID(), review.UserID.UUID())
-
-	if s.notifier != nil && s.parkingReader != nil {
-		parking, lookupErr := s.parkingReader.GetParkingByID(ctx, review.ParkingID.UUID())
-		if lookupErr == nil {
-			ownerID := parking.Parking.OwnerID.UUID()
-			var comment string
-			if review.Description != nil {
-				comment = *review.Description
-			}
-			s.notifier.NotifyNewReview(ctx, ownerID, review.UserID.UUID(), review.ParkingID.UUID(), review.Rating, comment)
-		}
-	}
-
 	return id, nil
 }
 
