@@ -99,6 +99,46 @@ function readStringField(record: ApiRecord, keys: string[]): string | null {
   return null;
 }
 
+function readPhotoDownloadUrl(payload: unknown): string {
+  if (typeof payload === 'string' && payload.trim()) {
+    return payload;
+  }
+
+  const root = isRecord(payload) ? payload : {};
+  const attached = isRecord(root.attached) ? root.attached : root.attached;
+
+  if (typeof attached === 'string' && attached.trim()) {
+    return attached;
+  }
+
+  const records = [
+    isRecord(root.attached) ? root.attached : null,
+    isRecord(root.data) ? root.data : null,
+    isRecord(root.result) ? root.result : null,
+    root,
+  ].filter((record): record is ApiRecord => record !== null);
+
+  for (const record of records) {
+    const url = readStringField(record, [
+      'download_url',
+      'downloadUrl',
+      'url',
+      'signed_url',
+      'signedUrl',
+      'public_url',
+      'publicUrl',
+      'photo_url',
+      'photoUrl',
+    ]);
+
+    if (url) {
+      return url;
+    }
+  }
+
+  return '';
+}
+
 function findParkingId(value: unknown, depth = 0): string | null {
   if (depth > 3) {
     return null;
@@ -494,15 +534,7 @@ export const parkingApi = baseApi.injectEndpoints({
         url: `/parking-photos/${photoId}/url`,
         method: 'GET',
       }),
-      transformResponse: (payload: unknown) => {
-        const root = isRecord(payload) ? payload : {};
-        const attached = isRecord(root.attached) ? root.attached : root;
-        const url =
-          (typeof attached.download_url === 'string' ? attached.download_url : null) ??
-          (typeof attached.downloadUrl === 'string' ? attached.downloadUrl : null) ??
-          '';
-        return url;
-      },
+      transformResponse: (payload: unknown) => readPhotoDownloadUrl(payload),
     }),
   }),
 });

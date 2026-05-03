@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 export type BookingTimeSlot = {
   disabled?: boolean;
@@ -28,6 +28,7 @@ export function SelectTimeModal({
   onCancel,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { theme } = useParklyTheme();
   const [draftMinutes, setDraftMinutes] = useState(selectedMinutes);
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function SelectTimeModal({
 
   return (
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: theme.overlayScrim }]}>
         <TouchableOpacity
           accessibilityRole="button"
           activeOpacity={1}
@@ -55,12 +56,13 @@ export function SelectTimeModal({
           style={[
             styles.card,
             {
+              backgroundColor: theme.surface,
               marginBottom: Math.max(insets.bottom, 20),
               marginTop: Math.max(insets.top, 20),
             },
           ]}
         >
-          <Text style={styles.title}>{title}</Text>
+          <Text style={[styles.title, { color: theme.textPrimary }]}>{title}</Text>
 
           <ScrollView
             showsVerticalScrollIndicator={false}
@@ -81,26 +83,44 @@ export function SelectTimeModal({
                   onPress={() => setDraftMinutes(slot.minutes)}
                   style={[
                     styles.slot,
-                    isSelected && styles.slotSelected,
+                    {
+                      backgroundColor: theme.inputBackground,
+                      borderColor: isSelected ? theme.accent : 'transparent',
+                    },
+                    isSelected && {
+                      borderWidth: 2,
+                      elevation: 4,
+                      shadowColor: theme.accent,
+                      shadowOffset: { width: 0, height: 0 },
+                      shadowOpacity: 0.15,
+                      shadowRadius: 8,
+                    },
                     isDisabled && styles.slotDisabled,
                   ]}
                 >
                   <Text
                     style={[
                       styles.slotTime,
-                      isSelected && styles.slotTimeSelected,
-                      isDisabled && styles.slotTextDisabled,
+                      {
+                        color: isDisabled ? theme.textSecondary : theme.textPrimary,
+                        fontWeight: isSelected ? '800' : '400',
+                      },
                     ]}
                   >
                     {slot.label}
                   </Text>
 
                   {isSelected ? (
-                    <View style={styles.radioOuter}>
-                      <View style={styles.radioInner} />
+                    <View style={[styles.radioOuter, { borderColor: theme.accent }]}>
+                      <View style={[styles.radioInner, { backgroundColor: theme.accent }]} />
                     </View>
                   ) : (
-                    <Text style={[styles.slotStatus, isDisabled && styles.slotTextDisabled]}>
+                    <Text
+                      style={[
+                        styles.slotStatus,
+                        { color: isDisabled ? theme.textSecondary : theme.accent },
+                      ]}
+                    >
                       {isDisabled ? 'BOOKED' : 'AVAILABLE'}
                     </Text>
                   )}
@@ -109,14 +129,14 @@ export function SelectTimeModal({
             })}
           </ScrollView>
 
-          <View style={styles.footer}>
+          <View style={[styles.footer, { backgroundColor: theme.surface }]}>
             <TouchableOpacity
               accessibilityRole="button"
               activeOpacity={0.82}
               onPress={onCancel}
-              style={styles.cancelButton}
+              style={[styles.cancelButton, { backgroundColor: theme.inputBackground }]}
             >
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={[styles.cancelText, { color: theme.textSecondary }]}>Cancel</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -128,9 +148,13 @@ export function SelectTimeModal({
                   onApply(selectedSlot.minutes);
                 }
               }}
-              style={[styles.applyButton, !selectedSlot && styles.applyButtonDisabled]}
+              style={[
+                styles.applyButton,
+                { backgroundColor: theme.accent, shadowColor: theme.accent },
+                !selectedSlot && styles.applyButtonDisabled,
+              ]}
             >
-              <Text style={styles.applyText}>Apply</Text>
+              <Text style={[styles.applyText, { color: theme.accentText }]}>Apply</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -142,13 +166,11 @@ export function SelectTimeModal({
 const styles = StyleSheet.create({
   applyButton: {
     alignItems: 'center',
-    backgroundColor: ParklyTheme.accent,
     borderRadius: 16,
     elevation: 8,
     flex: 1,
     justifyContent: 'center',
     minHeight: 54,
-    shadowColor: ParklyTheme.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 10,
@@ -157,7 +179,6 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   applyText: {
-    color: ParklyTheme.accentText,
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 1.4,
@@ -166,21 +187,18 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
   cancelButton: {
     alignItems: 'center',
-    backgroundColor: '#082614',
     borderRadius: 16,
     flex: 1,
     justifyContent: 'center',
     minHeight: 54,
   },
   cancelText: {
-    color: ParklyTheme.textSecondary,
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 1.4,
@@ -188,7 +206,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   card: {
-    backgroundColor: '#162816',
     borderRadius: 24,
     maxHeight: 796,
     maxWidth: 384,
@@ -202,21 +219,18 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   footer: {
-    backgroundColor: '#162816',
     flexDirection: 'row',
     gap: 16,
     paddingBottom: 32,
     paddingTop: 24,
   },
   radioInner: {
-    backgroundColor: ParklyTheme.accent,
     borderRadius: 999,
     height: 12,
     width: 12,
   },
   radioOuter: {
     alignItems: 'center',
-    borderColor: ParklyTheme.accent,
     borderRadius: 999,
     borderWidth: 2,
     height: 24,
@@ -225,8 +239,6 @@ const styles = StyleSheet.create({
   },
   slot: {
     alignItems: 'center',
-    backgroundColor: '#0d1f0d',
-    borderColor: 'rgba(255, 255, 255, 0)',
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: 'row',
@@ -238,33 +250,15 @@ const styles = StyleSheet.create({
   slotDisabled: {
     opacity: 0.4,
   },
-  slotSelected: {
-    borderColor: ParklyTheme.accent,
-    borderWidth: 2,
-    elevation: 4,
-    shadowColor: ParklyTheme.accent,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-  },
   slotStatus: {
-    color: ParklyTheme.accent,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,
     lineHeight: 15,
   },
-  slotTextDisabled: {
-    color: ParklyTheme.textSecondary,
-  },
   slotTime: {
-    color: ParklyTheme.textPrimary,
     fontSize: 18,
-    fontWeight: '400',
     lineHeight: 28,
-  },
-  slotTimeSelected: {
-    fontWeight: '800',
   },
   slots: {
     maxHeight: 570,
@@ -274,7 +268,6 @@ const styles = StyleSheet.create({
     paddingTop: 24,
   },
   title: {
-    color: ParklyTheme.textPrimary,
     fontSize: 24,
     fontWeight: '800',
     letterSpacing: 2.4,

@@ -1,8 +1,7 @@
 import { View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
-import { DETAIL_BACKGROUND } from '@/constants/parking-detail';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
 type ParkingDetailMapProps = {
   latitude: number;
@@ -10,6 +9,9 @@ type ParkingDetailMapProps = {
 };
 
 export function ParkingDetailMap({ latitude, longitude }: ParkingDetailMapProps) {
+  const { appearancePreference, theme } = useParklyTheme();
+  const isHighContrastDark = appearancePreference === 'highContrastDark';
+
   return (
     <MapView
       testID="detail-map-view"
@@ -30,13 +32,17 @@ export function ParkingDetailMap({ latitude, longitude }: ParkingDetailMapProps)
       <Marker coordinate={{ latitude, longitude }}>
         <View
           className="size-12 items-center justify-center rounded-full"
-          style={{ backgroundColor: `${DETAIL_BACKGROUND}E6` }}
+          style={{
+            backgroundColor: isHighContrastDark ? '#000000' : `${theme.background}E6`,
+            borderColor: isHighContrastDark ? '#FFFFFF' : 'transparent',
+            borderWidth: isHighContrastDark ? 1 : 0,
+          }}
         >
           <View
             className="size-4 rounded-full"
             style={{
-              backgroundColor: ParklyTheme.accent,
-              shadowColor: ParklyTheme.accent,
+              backgroundColor: theme.accent,
+              shadowColor: theme.accent,
               shadowOffset: { width: 0, height: 0 },
               shadowOpacity: 0.55,
               shadowRadius: 12,
