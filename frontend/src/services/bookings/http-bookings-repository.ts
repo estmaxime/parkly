@@ -6,10 +6,12 @@ import type { AppDispatch } from '@/store/store';
 
 import type {
   ActiveBooking,
+  BookingDetails,
   BookingRepository,
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
+  UpcomingBookingStatus,
 } from './types';
 
 function loadCurrentUserId(): string | null {
@@ -19,27 +21,82 @@ function loadCurrentUserId(): string | null {
   return state.auth?.user?.id ?? null;
 }
 
-// A booking is "active" if the backend says so, or if it's pending but the
-// session has started and not yet ended (handles stale backend status).
-function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming' | 'past' {
+export function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming' | 'past' {
   const start = new Date(b.start_time);
   const end = new Date(b.end_time);
+  const status = b.status.toLowerCase();
 
-  if (b.status === 'cancelled') return 'past';
-  if (b.status === 'completed') return 'past';
+  if (status === 'cancelled' || status === 'canceled') return 'past';
+  if (status === 'completed') return 'past';
 
-  if (b.status === 'active') {
-    return end < now ? 'past' : 'active';
-  }
-
-  // pending: determine by time
-  if (b.status === 'pending') {
+  if (status === 'active') {
     if (end < now) return 'past';
     if (start <= now) return 'active';
     return 'upcoming';
   }
 
+  // Pending means awaiting owner approval, not accepted.
+  if (status === 'pending') {
+    if (end < now) return 'past';
+    return 'upcoming';
+  }
+
+  if (Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())) {
+    if (end < now) return 'past';
+    if (start > now) return 'upcoming';
+    return 'active';
+  }
+
   return 'past';
+}
+
+export function mapBackendUpcomingStatus(
+  status: RawBackendBooking['status'],
+): UpcomingBookingStatus {
+  return status.toLowerCase() === 'pending' ? 'pending' : 'confirmed';
+}
+
+function resolveCoordinate(
+  bookingCoordinate: number | null | undefined,
+  parkingCoordinate: number | null | undefined,
+): number | null {
+  if (typeof bookingCoordinate === 'number' && Number.isFinite(bookingCoordinate)) {
+    return bookingCoordinate;
+  }
+
+  if (typeof parkingCoordinate === 'number' && Number.isFinite(parkingCoordinate)) {
+    return parkingCoordinate;
+  }
+
+  return null;
+}
+
+function mapBookingDetails(
+  raw: RawBackendBooking,
+  parking: ParkingSpotDetail | null,
+): BookingDetails {
+  return {
+    id: raw.id,
+    parkingId: raw.parking_id,
+    parkingTitle: parking?.title ?? 'Parking spot',
+    addressShort: parking?.addressShort ?? '',
+    addressFull: parking?.addressFull ?? parking?.addressShort ?? '',
+    accessInstructions: parking?.description || 'Host will share access details after booking.',
+    entryCode: raw.entry_code ?? '',
+    status: raw.status,
+    startTime: raw.start_time,
+    endTime: raw.end_time,
+    totalPrice: raw.total_price,
+    latitude: resolveCoordinate(raw.latitude, parking?.latitude),
+    longitude: resolveCoordinate(raw.longitude, parking?.longitude),
+    thumbnailUrl: parking?.photoUrls[0] ?? null,
+    hostId: parking?.owner.id ?? null,
+    hostName: parking?.owner.name ?? 'Host',
+    hostAvatarUrl: parking?.owner.avatarUrl ?? null,
+    hostIsOnline: parking?.owner.isOnline ?? false,
+    hostStatusLabel: parking?.owner.statusLabel ?? 'Host',
+    distanceMeters: parking?.distanceMeters ?? 0,
+  };
 }
 
 export class HttpBookingRepository implements BookingRepository {
@@ -50,7 +107,10 @@ export class HttpBookingRepository implements BookingRepository {
     if (!userId) return [];
 
     const result = await this.dispatch(
-      bookingApi.endpoints.getBookingsByUserId.initiate({ userId }, { subscribe: false }),
+      bookingApi.endpoints.getBookingsByUserId.initiate(
+        { userId },
+        { forceRefetch: true, subscribe: false },
+      ),
     );
 
     if ('error' in result) {
@@ -58,6 +118,25 @@ export class HttpBookingRepository implements BookingRepository {
     }
 
     return result.data ?? [];
+  }
+
+  private async fetchBookingById(bookingId: string): Promise<RawBackendBooking> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.getBookingById.initiate(bookingId, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
+    );
+
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to fetch booking'));
+    }
+
+    if (!result.data) {
+      throw new Error('Booking details are unavailable.');
+    }
+
+    return result.data;
   }
 
   private async fetchParkingDetails(parkingId: string): Promise<ParkingSpotDetail | null> {
@@ -81,6 +160,12 @@ export class HttpBookingRepository implements BookingRepository {
     return Object.fromEntries(entries);
   }
 
+  async getBookingDetails(bookingId: string): Promise<BookingDetails> {
+    const raw = await this.fetchBookingById(bookingId);
+    const parking = await this.fetchParkingDetails(raw.parking_id);
+    return mapBookingDetails(raw, parking);
+  }
+
   async getActiveBooking(): Promise<ActiveBooking | null> {
     const now = new Date();
     const bookings = await this.fetchAllUserBookings();
@@ -95,10 +180,10 @@ export class HttpBookingRepository implements BookingRepository {
       parkingTitle: parking?.title ?? 'Parking spot',
       addressShort: parking?.addressShort ?? '',
       addressDetail: '',
-      entryCode: '',
+      entryCode: raw.entry_code ?? '',
       endTime: raw.end_time,
-      latitude: parking?.latitude ?? null,
-      longitude: parking?.longitude ?? null,
+      latitude: resolveCoordinate(raw.latitude, parking?.latitude),
+      longitude: resolveCoordinate(raw.longitude, parking?.longitude),
       thumbnailUrl: parking?.photoUrls[0] ?? null,
     };
   }
@@ -120,9 +205,7 @@ export class HttpBookingRepository implements BookingRepository {
           parkingId: b.parking_id,
           parkingTitle: parking?.title ?? 'Parking spot',
           addressShort: parking?.addressShort ?? '',
-          // Backend 'pending' means the booking is confirmed and awaiting start time.
-          // There is no manual owner-approval step, so we surface it as confirmed.
-          status: 'confirmed' as const,
+          status: mapBackendUpcomingStatus(b.status),
           startTime: b.start_time,
           price: b.total_price,
           thumbnailUrl: parking?.photoUrls[0] ?? null,
@@ -142,7 +225,10 @@ export class HttpBookingRepository implements BookingRepository {
       .sort((a, b) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime())
       .map((b) => {
         const parking = parkingMap[b.parking_id];
-        const status: PastBookingStatus = b.status === 'cancelled' ? 'canceled' : 'completed';
+        const status: PastBookingStatus =
+          b.status.toLowerCase() === 'cancelled' || b.status.toLowerCase() === 'canceled'
+            ? 'canceled'
+            : 'completed';
         return {
           id: b.id,
           parkingId: b.parking_id,

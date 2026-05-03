@@ -8,7 +8,7 @@ import type {
   ParkingReviewAuthor,
   ParkingSpotDetail,
   ParkingSpotOwner,
-} from './types';
+} from '../../../src/services/parking/types';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
@@ -263,6 +263,23 @@ function readCoordinates(record: Record<string, unknown>): {
       readNumber(record, ['longitude', 'lng', 'lon']) ??
       (location ? readNumber(location, ['longitude', 'lng', 'lon']) : null),
   };
+}
+
+function readMinimumBookingDurationHours(record: Record<string, unknown>): number | null {
+  const keys = [
+    'minimum_booking_duration_hours',
+    'minimumBookingDurationHours',
+    'min_booking_duration_hours',
+    'minBookingDurationHours',
+    'minimum_duration_hours',
+    'minimumDurationHours',
+  ];
+  const pricing = readNestedRecord(record, ['pricing', 'price', 'rates']);
+  const rules = readNestedRecord(record, ['rules', 'booking_rules', 'bookingRules']);
+
+  return (
+    readNumber(record, keys) ?? readNumber(pricing ?? {}, keys) ?? readNumber(rules ?? {}, keys)
+  );
 }
 
 function resolveParkingDetailRecord(payload: unknown): Record<string, unknown> | null {
@@ -878,6 +895,7 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
   const { latitude, longitude } = readCoordinates(record);
   const priceFrom = readPriceFrom(record);
   const pricingMode = readString(record, ['pricing_mode', 'pricingMode']) ?? 'per_hour';
+  const minimumBookingDurationHours = readMinimumBookingDurationHours(record) ?? undefined;
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
@@ -906,6 +924,7 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     ratingAvg,
     ratingCount,
     distanceMeters,
+    minimumBookingDurationHours,
     photoUrls,
     owner,
     features,

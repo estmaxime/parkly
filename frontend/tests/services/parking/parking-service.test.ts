@@ -15,7 +15,7 @@ import {
 } from '@/services/parking/constants';
 import { HttpParkingRepository } from '@/services/parking/http-parking-repository';
 import { MockParkingRepository } from '@/services/parking/mock-parking-repository';
-import { parseParkingItems } from '@/services/parking/parsers';
+import { parseParkingItems, parseParkingSpotDetail } from '@/services/parking/parsers';
 import type {
   ExploreParkingItem,
   ParkingReview,
@@ -42,7 +42,6 @@ jest.mock('@/config/env', () => ({
   config: {
     EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
     EXPO_PUBLIC_API_MODE: 'mock',
-    EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH: undefined,
   },
 }));
 
@@ -97,7 +96,9 @@ describe('HttpParkingRepository — contract', () => {
   it('throws a fallback message when dispatch returns an error without body', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ error: { status: 500 } });
 
-    await expect(repository.searchParkingSpots()).rejects.toThrow('Parking fetch failed');
+    await expect(repository.searchParkingSpots()).rejects.toThrow(
+      'Unable to load parking spots right now. Please try again.',
+    );
   });
 
   it('throws with backend message when dispatch returns error.data.message', async () => {
@@ -486,6 +487,27 @@ describe('parking response parsing', () => {
         title: 'Daily Only Parking',
       }),
     ]);
+  });
+
+  it('parses minimum booking duration from parking details', () => {
+    expect(
+      parseParkingSpotDetail({
+        attached: {
+          id: 'parking-1',
+          title: 'Old Town Garage',
+          address: 'Main Square 1',
+          latitude: '48.1486',
+          longitude: '17.1077',
+          hourly_rate: '4.5',
+          minimum_booking_duration_hours: 1,
+        },
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        id: 'parking-1',
+        minimumBookingDurationHours: 1,
+      }),
+    );
   });
 });
 

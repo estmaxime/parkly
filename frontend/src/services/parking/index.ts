@@ -7,6 +7,7 @@ import type {
   CreateParkingListingInput,
   CreateParkingListingResult,
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   OwnerParkingSpotDetails,
   ParkingListingPhotoInput,
@@ -25,8 +26,10 @@ export type {
   CreateParkingListingResult,
   ExploreParkingItem,
   GetParkingSpotsParams,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   OwnerParkingSpotDetails,
+  PaginationParams,
   ParkingFeature,
   ParkingFeatureKind,
   ParkingListingPhotoInput,
@@ -145,9 +148,12 @@ export async function getParkingReviews(parkingId: string): Promise<ParkingRevie
   );
 }
 
-export async function listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]> {
+export async function listOwnerParkingSpots(
+  ownerId: string,
+  params?: ListOwnerParkingSpotsParams,
+): Promise<OwnerParkingSpot[]> {
   return withReportedServiceError('parking/listOwnerParkingSpots', () =>
-    getParkingRepository().listOwnerParkingSpots(ownerId),
+    getParkingRepository().listOwnerParkingSpots(ownerId, params),
   );
 }
 

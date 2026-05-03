@@ -8,6 +8,7 @@ const mockPush = jest.fn();
 const mockCanOpenURL = jest.fn();
 const mockOpenURL = jest.fn();
 const mockGetParkingSpotDetail = jest.fn();
+const mockGetOrCreateConversation = jest.fn();
 
 jest.mock('expo-router', () => ({
   Stack: {
@@ -66,10 +67,17 @@ jest.mock('@/services/parking', () => ({
   getParkingSpotDetail: (...args: unknown[]) => mockGetParkingSpotDetail(...args),
 }));
 
+jest.mock('@/services/chat', () => ({
+  getChatRepository: () => ({
+    getOrCreateConversation: (...args: unknown[]) => mockGetOrCreateConversation(...args),
+  }),
+}));
+
 describe('ParkingDetailScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanOpenURL.mockResolvedValue(true);
+    mockGetOrCreateConversation.mockResolvedValue({ id: 'conv-1' });
     mockGetParkingSpotDetail.mockResolvedValue({
       id: '1',
       title: 'Secure Driveway near Stadium',
@@ -114,7 +122,7 @@ describe('ParkingDetailScreen', () => {
     expect(screen.getByTestId('parking-detail-open-maps-button')).toBeTruthy();
   });
 
-  it('routes message and booking actions to existing placeholder tabs', async () => {
+  it('routes message and booking actions to the appropriate screens', async () => {
     render(<ParkingDetailScreen />);
 
     await waitFor(() => {
@@ -122,20 +130,36 @@ describe('ParkingDetailScreen', () => {
     });
 
     fireEvent.press(screen.getByTestId('parking-detail-message-button'));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/chat/conv-1');
+    });
+
     fireEvent.press(screen.getByTestId('parking-detail-book-button'));
 
-    expect(mockPush).toHaveBeenNthCalledWith(1, '/(tabs)/inbox');
-    expect(mockPush).toHaveBeenNthCalledWith(2, '/(tabs)/bookings');
+    expect(mockPush).toHaveBeenNthCalledWith(2, {
+      pathname: '/booking/book-now',
+      params: {
+        addressShort: '123 Main St, Downtown',
+        id: '1',
+        latitude: '37.7761',
+        longitude: '-122.4189',
+        parkingId: '1',
+        photoUrl: '',
+        priceFrom: '5',
+        title: 'Secure Driveway near Stadium',
+      },
+    });
   });
 
-  it('navigates to the parking reviews placeholder when Read more is pressed', async () => {
+  it('navigates to the parking reviews placeholder when the reviews link is pressed', async () => {
     render(<ParkingDetailScreen />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('parking-detail-read-more-button')).toBeTruthy();
+      expect(screen.getByTestId('parking-detail-reviews-link')).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByTestId('parking-detail-read-more-button'));
+    fireEvent.press(screen.getByTestId('parking-detail-reviews-link'));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/parking/reviews/[id]',
