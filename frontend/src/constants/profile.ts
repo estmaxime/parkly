@@ -8,13 +8,20 @@ export function buildFallbackProfile(user: AuthUser): ProfileUser {
     firstname: user.firstname,
     lastname: user.lastname,
     role: user.role,
+    photoId: null,
     avatarUrl: user.avatarUrl ?? null,
     createdAt: null,
   };
 }
 
 export function getProfileDisplayName(profile: ProfileUser): string {
-  return `${profile.firstname} ${profile.lastname}`.trim();
+  const fullName = `${profile.firstname} ${profile.lastname}`.trim();
+
+  if (fullName) {
+    return fullName;
+  }
+
+  return profile.email.trim() || 'Parkly user';
 }
 
 export function getProfileMemberSinceLabel(createdAt: string | null): string {

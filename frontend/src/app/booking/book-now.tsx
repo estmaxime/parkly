@@ -1,0 +1,813 @@
+import { Feather } from '@expo/vector-icons';
+import { skipToken } from '@reduxjs/toolkit/query';
+import { Image } from 'expo-image';
+import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { type BookingTimeSlot, SelectTimeModal } from '@/components/bookings/select-time-modal';
+import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
+import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import { extractApiErrorMessage } from '@/services/utils';
+import { bookingApi } from '@/store/api/booking-api';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import {
+  addDays,
+  BOOKING_DAY_END_MINUTES,
+  BOOKING_DAY_START_MINUTES,
+  bookingDurationMeetsMinimum,
+  bookingWindowIsUnavailable,
+  buildBookingDateOptions,
+  buildLocalDateTime,
+  dateKey,
+  DEFAULT_BOOKING_END_MINUTES,
+  DEFAULT_BOOKING_START_MINUTES,
+  formatBackendTimestamp,
+  formatDurationLabel,
+  formatFullDateLabel,
+  formatTimeRange,
+  getDurationHours,
+  getMinimumBookingDurationMinutes,
+  minutesToTimeLabel,
+  normalizeMinimumBookingDurationHours,
+  readRouteNumberParam,
+  readRouteStringParam,
+} from '@/utils/booking-flow';
+import { formatPrice } from '@/utils/explore';
+
+type BookNowRouteParams = {
+  addressShort?: string | string[];
+  id?: string | string[];
+  latitude?: string | string[];
+  longitude?: string | string[];
+  minimumBookingDurationHours?: string | string[];
+  parkingId?: string | string[];
+  photoUrl?: string | string[];
+  priceFrom?: string | string[];
+  title?: string | string[];
+};
+
+type TimeSelectionMode = 'end' | 'start';
+
+type ResolvedBookableParking = {
+  addressShort: string;
+  id: string;
+  latitude?: number;
+  longitude?: number;
+  minimumBookingDurationHours: number;
+  photoUrl: string | null;
+  priceFrom: number;
+  title: string;
+};
+
+function buildTimeSlots({
+  bookings,
+  date,
+  endMinutes,
+  minimumDurationMinutes,
+  mode,
+  startMinutes,
+}: {
+  bookings: NonNullable<ReturnType<typeof bookingApi.useGetBookingsByParkingIdQuery>['data']>;
+  date: Date;
+  endMinutes: number;
+  minimumDurationMinutes: number;
+  mode: TimeSelectionMode;
+  startMinutes: number;
+}): BookingTimeSlot[] {
+  const firstMinute = mode === 'start' ? BOOKING_DAY_START_MINUTES : BOOKING_DAY_START_MINUTES + 30;
+  const lastMinute = mode === 'start' ? BOOKING_DAY_END_MINUTES - 30 : BOOKING_DAY_END_MINUTES;
+  const slots: BookingTimeSlot[] = [];
+
+  for (let minutes = firstMinute; minutes <= lastMinute; minutes += 30) {
+    const minimumEndMinutes =
+      mode === 'start' ? minutes + minimumDurationMinutes : startMinutes + minimumDurationMinutes;
+    const windowStartMinutes = mode === 'start' ? minutes : startMinutes;
+    const windowEndMinutes = mode === 'start' ? Math.max(endMinutes, minimumEndMinutes) : minutes;
+    const windowStart = buildLocalDateTime(date, windowStartMinutes);
+    const windowEnd = buildLocalDateTime(date, windowEndMinutes);
+    const isBeforeStart = mode === 'end' && minutes <= startMinutes;
+    const isBelowMinimum = mode === 'end' && minutes < minimumEndMinutes;
+    const isTooLateForMinimum = minimumEndMinutes > BOOKING_DAY_END_MINUTES;
+    const isBooked =
+      !isBeforeStart &&
+      !isBelowMinimum &&
+      !isTooLateForMinimum &&
+      bookingWindowIsUnavailable(bookings, windowStart, windowEnd);
+
+    slots.push({
+      disabled: isBeforeStart || isBelowMinimum || isTooLateForMinimum || isBooked,
+      label: minutesToTimeLabel(minutes),
+      minutes,
+    });
+  }
+
+  return slots;
+}
+
+function resolveParkingFromRoute(
+  detail: ReturnType<typeof useParkingSpotDetail>['detail'],
+  params: BookNowRouteParams,
+  parkingId: string | undefined,
+): ResolvedBookableParking | null {
+  if (detail) {
+    return {
+      addressShort: detail.addressShort,
+      id: detail.id,
+      latitude: detail.latitude,
+      longitude: detail.longitude,
+      minimumBookingDurationHours: normalizeMinimumBookingDurationHours(
+        detail.minimumBookingDurationHours,
+      ),
+      photoUrl: detail.coverPhotoId ?? detail.photoUrls[0] ?? null,
+      priceFrom: detail.priceFrom,
+      title: detail.title,
+    };
+  }
+
+  if (!parkingId) {
+    return null;
+  }
+
+  return {
+    addressShort: readRouteStringParam(params.addressShort) ?? 'Parking address',
+    id: parkingId,
+    latitude: readRouteNumberParam(params.latitude),
+    longitude: readRouteNumberParam(params.longitude),
+    minimumBookingDurationHours: normalizeMinimumBookingDurationHours(
+      readRouteNumberParam(params.minimumBookingDurationHours),
+    ),
+    photoUrl: readRouteStringParam(params.photoUrl) ?? null,
+    priceFrom: readRouteNumberParam(params.priceFrom) ?? 4.5,
+    title: readRouteStringParam(params.title) ?? 'Parking spot',
+  };
+}
+
+export default function BookNowScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<BookNowRouteParams>();
+  const { theme } = useParklyTheme();
+  const userId = useAppSelector((state) => state.auth.user?.id);
+  const parkingId = readRouteStringParam(params.parkingId) ?? readRouteStringParam(params.id);
+  const { detail, isLoading } = useParkingSpotDetail(parkingId ?? null);
+  const [createBooking, { isLoading: isSubmitting }] = bookingApi.useCreateBookingMutation();
+  const { data: bookedWindows = [] } = bookingApi.useGetBookingsByParkingIdQuery(
+    parkingId ? { limit: 200, parkingId } : skipToken,
+  );
+
+  const parking = resolveParkingFromRoute(detail, params, parkingId);
+
+  const today = useMemo(() => new Date(), []);
+  const [dateWindowStart, setDateWindowStart] = useState(today);
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [startMinutes, setStartMinutes] = useState(DEFAULT_BOOKING_START_MINUTES);
+  const [endMinutes, setEndMinutes] = useState(DEFAULT_BOOKING_END_MINUTES);
+  const [timeMode, setTimeMode] = useState<TimeSelectionMode | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const dispatch = useAppDispatch();
+  const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function resolvePhotoUrl() {
+      setResolvedPhotoUrl(null);
+
+      const candidate = parking?.photoUrl;
+
+      if (!candidate) {
+        return;
+      }
+
+      if (candidate.startsWith('http://') || candidate.startsWith('https://')) {
+        if (isActive) {
+          setResolvedPhotoUrl(candidate);
+        }
+        return;
+      }
+
+      const result = await dispatch(
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
+      );
+
+      if (
+        isActive &&
+        'data' in result &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+      ) {
+        setResolvedPhotoUrl(result.data);
+      }
+    }
+
+    void resolvePhotoUrl();
+
+    return () => {
+      isActive = false;
+    };
+  }, [dispatch, parking?.photoUrl]);
+
+  const dateOptions = useMemo(
+    () => buildBookingDateOptions(dateWindowStart, today),
+    [dateWindowStart, today],
+  );
+  const startDateTime = useMemo(
+    () => buildLocalDateTime(selectedDate, startMinutes),
+    [selectedDate, startMinutes],
+  );
+  const endDateTime = useMemo(
+    () => buildLocalDateTime(selectedDate, endMinutes),
+    [endMinutes, selectedDate],
+  );
+  const durationHours = getDurationHours(startDateTime, endDateTime);
+  const minimumBookingDurationHours = normalizeMinimumBookingDurationHours(
+    parking?.minimumBookingDurationHours,
+  );
+  const minimumDurationMinutes = getMinimumBookingDurationMinutes(minimumBookingDurationHours);
+  const subtotal = Math.round((parking?.priceFrom ?? 0) * durationHours * 100) / 100;
+  const selectedDateId = dateKey(selectedDate);
+  const modalSlots = useMemo(
+    () =>
+      timeMode
+        ? buildTimeSlots({
+            bookings: bookedWindows,
+            date: selectedDate,
+            endMinutes,
+            minimumDurationMinutes,
+            mode: timeMode,
+            startMinutes,
+          })
+        : [],
+    [bookedWindows, endMinutes, minimumDurationMinutes, selectedDate, startMinutes, timeMode],
+  );
+
+  useEffect(() => {
+    if (minimumDurationMinutes <= 0) {
+      return;
+    }
+
+    setEndMinutes((current) => {
+      if (current - startMinutes >= minimumDurationMinutes) {
+        return current;
+      }
+
+      return Math.min(BOOKING_DAY_END_MINUTES, startMinutes + minimumDurationMinutes);
+    });
+  }, [minimumDurationMinutes, startMinutes]);
+
+  const handlePickAnotherDate = () => {
+    const nextWindowStart = addDays(dateWindowStart, 4);
+    setDateWindowStart(nextWindowStart);
+    setSelectedDate(nextWindowStart);
+    setErrorMessage(null);
+  };
+
+  const handleApplyTime = (minutes: number) => {
+    if (timeMode === 'start') {
+      setStartMinutes(minutes);
+      setEndMinutes((current) => {
+        const minimumEndMinutes = minutes + minimumDurationMinutes;
+        return Math.min(BOOKING_DAY_END_MINUTES, Math.max(current, minimumEndMinutes));
+      });
+    }
+
+    if (timeMode === 'end') {
+      setEndMinutes(minutes);
+    }
+
+    setTimeMode(null);
+    setErrorMessage(null);
+  };
+
+  const handleConfirmBooking = async () => {
+    if (!parking) {
+      setErrorMessage('Parking details are unavailable.');
+      return;
+    }
+
+    if (!userId) {
+      setErrorMessage('Sign in again to create this booking.');
+      return;
+    }
+
+    if (durationHours <= 0) {
+      setErrorMessage('Select an end time after the start time.');
+      return;
+    }
+
+    if (!bookingDurationMeetsMinimum(startDateTime, endDateTime, minimumBookingDurationHours)) {
+      setErrorMessage(
+        `Minimum booking duration is ${formatDurationLabel(minimumBookingDurationHours)}.`,
+      );
+      return;
+    }
+
+    setErrorMessage(null);
+
+    try {
+      const booking = await createBooking({
+        end_time: formatBackendTimestamp(endDateTime),
+        parking_id: parking.id,
+        start_time: formatBackendTimestamp(startDateTime),
+        total_price: subtotal,
+        user_id: userId,
+      }).unwrap();
+
+      router.replace({
+        pathname: '/booking/finish',
+        params: {
+          addressShort: parking.addressShort,
+          bookingId: booking.id,
+          dateLabel: formatFullDateLabel(startDateTime),
+          latitude: parking.latitude != null ? String(parking.latitude) : '',
+          longitude: parking.longitude != null ? String(parking.longitude) : '',
+          parkingId: parking.id,
+          timeRange: formatTimeRange(startDateTime, endDateTime),
+          title: parking.title,
+        },
+      } as unknown as Href);
+    } catch (error) {
+      setErrorMessage(extractApiErrorMessage(error, 'Unable to create booking.'));
+    }
+  };
+
+  if (!parking && isLoading) {
+    return (
+      <SafeAreaView style={[styles.screen, styles.centered]} edges={['top', 'bottom']}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <StatusBar style="light" />
+        <ActivityIndicator size="large" color={theme.accent} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!parking) {
+    return (
+      <SafeAreaView style={[styles.screen, styles.centered]} edges={['top', 'bottom']}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <StatusBar style="light" />
+        <Text style={styles.errorTitle}>Unable to open booking</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          activeOpacity={0.82}
+          onPress={() => router.back()}
+          style={styles.errorButton}
+        >
+          <Text style={styles.errorButtonText}>Go back</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  const thumbnailSource = resolvedPhotoUrl ? { uri: resolvedPhotoUrl } : FALLBACK_PARKING_IMAGE;
+
+  return (
+    <SafeAreaView testID="book-now-screen" style={styles.screen} edges={['top', 'bottom']}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <StatusBar style="light" />
+
+      <View style={styles.header}>
+        <TouchableOpacity
+          testID="book-now-back-button"
+          accessibilityRole="button"
+          activeOpacity={0.75}
+          onPress={() => router.back()}
+          style={styles.headerButton}
+        >
+          <Feather name="arrow-left" size={24} color="#ffffff" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Book Now</Text>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.mainContent}
+        style={styles.main}
+      >
+        <View style={styles.spotCard}>
+          <Image
+            key={resolvedPhotoUrl ?? 'fallback-parking-image'}
+            source={thumbnailSource}
+            contentFit="cover"
+            cachePolicy="none"
+            style={styles.spotImage}
+          />
+          <View style={styles.spotCopy}>
+            <Text numberOfLines={1} style={styles.spotTitle}>
+              {parking.title}
+            </Text>
+            <Text numberOfLines={1} style={styles.spotAddress}>
+              {parking.addressShort}
+            </Text>
+            <Text style={styles.spotPrice}>{formatPrice(parking.priceFrom)}/hr</Text>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Select Date</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              activeOpacity={0.75}
+              onPress={handlePickAnotherDate}
+            >
+              <Text style={styles.linkText}>Pick another date</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.dateChips}
+          >
+            {dateOptions.map((option) => {
+              const isSelected = option.id === selectedDateId;
+
+              return (
+                <TouchableOpacity
+                  key={option.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  activeOpacity={0.78}
+                  onPress={() => {
+                    setSelectedDate(option.date);
+                    setErrorMessage(null);
+                  }}
+                  style={[styles.dateChip, isSelected && styles.dateChipSelected]}
+                >
+                  <Text style={[styles.dateChipText, isSelected && styles.dateChipTextSelected]}>
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        <View style={styles.timeRow}>
+          <View style={styles.timeColumn}>
+            <Text style={styles.timeLabel}>Start Time</Text>
+            <TouchableOpacity
+              testID="book-now-start-time-button"
+              accessibilityRole="button"
+              activeOpacity={0.78}
+              onPress={() => setTimeMode('start')}
+              style={styles.timeButton}
+            >
+              <Text style={styles.timeValue}>{minutesToTimeLabel(startMinutes)}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.timeColumn}>
+            <Text style={styles.timeLabel}>End Time</Text>
+            <TouchableOpacity
+              testID="book-now-end-time-button"
+              accessibilityRole="button"
+              activeOpacity={0.78}
+              onPress={() => setTimeMode('end')}
+              style={styles.timeButton}
+            >
+              <Text style={styles.timeValue}>{minutesToTimeLabel(endMinutes)}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.summary}>
+          <Text style={styles.sectionTitle}>Summary</Text>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Rate</Text>
+            <Text style={styles.summaryValue}>{formatPrice(parking.priceFrom)}/hr</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Duration</Text>
+            <Text style={styles.summaryValue}>{formatDurationLabel(durationHours)}</Text>
+          </View>
+          {minimumBookingDurationHours > 0 ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Minimum</Text>
+              <Text style={styles.summaryValue}>
+                {formatDurationLabel(minimumBookingDurationHours)}
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Subtotal</Text>
+            <Text style={styles.summaryValue}>{formatPrice(subtotal)}</Text>
+          </View>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalLabel}>{formatPrice(subtotal)}</Text>
+          </View>
+        </View>
+
+        {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <TouchableOpacity
+          testID="book-now-confirm-button"
+          accessibilityRole="button"
+          activeOpacity={0.82}
+          disabled={isSubmitting}
+          onPress={handleConfirmBooking}
+          style={[styles.confirmButton, isSubmitting && styles.buttonDisabled]}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color="#0a0f0a" />
+          ) : (
+            <Text style={styles.confirmButtonText}>Confirm Booking</Text>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          activeOpacity={0.75}
+          onPress={() => router.back()}
+          style={styles.cancelButton}
+        >
+          <Text style={styles.cancelButtonText}>Cancel</Text>
+        </TouchableOpacity>
+      </View>
+
+      <SelectTimeModal
+        selectedMinutes={timeMode === 'end' ? endMinutes : startMinutes}
+        slots={modalSlots}
+        visible={timeMode !== null}
+        onApply={handleApplyTime}
+        onCancel={() => setTimeMode(null)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  buttonDisabled: {
+    opacity: 0.65,
+  },
+  cancelButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
+  cancelButtonText: {
+    color: '#8fa890',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  centered: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  confirmButton: {
+    alignItems: 'center',
+    backgroundColor: '#38FF14',
+    borderRadius: 16,
+    elevation: 8,
+    justifyContent: 'center',
+    minHeight: 56,
+    shadowColor: '#38FF14',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+  },
+  confirmButtonText: {
+    color: '#0a0f0a',
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 24,
+  },
+  dateChip: {
+    alignItems: 'center',
+    backgroundColor: '#0d1f0d',
+    borderColor: '#244733',
+    borderRadius: 999,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 38,
+    paddingHorizontal: 20,
+  },
+  dateChipSelected: {
+    backgroundColor: '#38FF14',
+    borderColor: '#38FF14',
+  },
+  dateChipText: {
+    color: '#ffffff',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  dateChipTextSelected: {
+    color: '#0a0f0a',
+    fontWeight: '800',
+  },
+  dateChips: {
+    gap: 8,
+    paddingRight: 16,
+  },
+  errorButton: {
+    backgroundColor: '#38FF14',
+    borderRadius: 12,
+    marginTop: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  errorButtonText: {
+    color: '#0a0f0a',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  errorText: {
+    color: '#e05252',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  errorTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  footer: {
+    backgroundColor: '#0d1f0d',
+    borderTopColor: '#244733',
+    borderTopWidth: 1,
+    gap: 16,
+    paddingBottom: 16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  header: {
+    alignItems: 'center',
+    backgroundColor: '#0d1f0d',
+    borderBottomColor: '#244733',
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 16,
+    paddingBottom: 17,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  headerButton: {
+    alignItems: 'center',
+    height: 32,
+    justifyContent: 'center',
+    width: 32,
+  },
+  headerTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+    lineHeight: 28,
+  },
+  linkText: {
+    color: '#38FF14',
+    fontSize: 14,
+    lineHeight: 20,
+    textDecorationLine: 'underline',
+  },
+  main: {
+    flex: 1,
+  },
+  mainContent: {
+    gap: 24,
+    padding: 16,
+    paddingBottom: 32,
+  },
+  screen: {
+    backgroundColor: '#0d1f0d',
+    flex: 1,
+  },
+  section: {
+    gap: 12,
+  },
+  sectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  sectionTitle: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 24,
+  },
+  spotAddress: {
+    color: '#8fa890',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  spotCard: {
+    backgroundColor: '#0d1f0d',
+    borderColor: '#244733',
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 16,
+    padding: 16,
+  },
+  spotCopy: {
+    flex: 1,
+    justifyContent: 'center',
+    minWidth: 0,
+  },
+  spotImage: {
+    backgroundColor: '#162816',
+    borderColor: '#244733',
+    borderRadius: 12,
+    borderWidth: 1,
+    height: 80,
+    width: 80,
+  },
+  spotPrice: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 24,
+    marginTop: 4,
+  },
+  spotTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+    lineHeight: 28,
+  },
+  summary: {
+    borderTopColor: '#244733',
+    borderTopWidth: 1,
+    gap: 12,
+    paddingTop: 17,
+  },
+  summaryLabel: {
+    color: '#8fa890',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  summaryRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  summaryValue: {
+    color: '#ffffff',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  timeButton: {
+    alignItems: 'center',
+    backgroundColor: '#0d1f0d',
+    borderColor: '#244733',
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginTop: 4,
+    minHeight: 54,
+    paddingHorizontal: 12,
+    paddingVertical: 13,
+  },
+  timeColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  timeLabel: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 20,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  timeValue: {
+    color: '#ffffff',
+    fontSize: 18,
+    lineHeight: 28,
+    textAlign: 'center',
+  },
+  totalLabel: {
+    color: '#38FF14',
+    fontSize: 18,
+    fontWeight: '800',
+    lineHeight: 28,
+  },
+  totalRow: {
+    alignItems: 'center',
+    borderTopColor: '#162816',
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: 9,
+  },
+});

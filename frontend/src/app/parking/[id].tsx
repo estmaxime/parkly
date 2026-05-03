@@ -1,17 +1,18 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
 import { ParkingDetailErrorState } from '@/components/parking-detail/parking-detail-error-state';
 import { ParkingDetailFeatureChip } from '@/components/parking-detail/parking-detail-feature-chip';
 import { ParkingDetailLoadingState } from '@/components/parking-detail/parking-detail-loading-state';
+import { ParkingDetailMap } from '@/components/parking-detail/parking-detail-map';
 import { ParkingDetailOwnerAvatar } from '@/components/parking-detail/parking-detail-owner-avatar';
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import {
@@ -25,6 +26,8 @@ import {
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { getChatRepository } from '@/services/chat';
+import type { ParkingSpotDetail } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 import {
   buildFallbackDetailFromParams,
@@ -37,22 +40,56 @@ import {
   readDetailRouteStringParam,
 } from '@/utils/parking-detail';
 
+type DetailPhotoSource =
+  | {
+      key: string;
+      kind: 'asset';
+      source: number;
+    }
+  | {
+      key: string;
+      kind: 'photo';
+      photoId: string;
+    };
+
+function getDetailPhotoSources(detail: ParkingSpotDetail | null): DetailPhotoSource[] {
+  if (!detail) {
+    return [{ key: 'fallback', kind: 'asset', source: FALLBACK_PARKING_IMAGE }];
+  }
+
+  if (detail.photoUrls.length > 0) {
+    return detail.photoUrls.map((photoUrl, index) => ({
+      key: `${photoUrl}-${index}`,
+      kind: 'photo',
+      photoId: photoUrl,
+    }));
+  }
+
+  if (detail.coverPhotoId) {
+    return [{ key: detail.coverPhotoId, kind: 'photo', photoId: detail.coverPhotoId }];
+  }
+
+  return [{ key: 'fallback', kind: 'asset', source: FALLBACK_PARKING_IMAGE }];
+}
+
 export default function ParkingDetailRoute() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { screenWidth } = useDevice();
   const params = useLocalSearchParams<DetailRouteParams>();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [isChatLoading, setIsChatLoading] = useState(false);
 
   const routeFallback = buildFallbackDetailFromParams(params);
   const parkingId = readDetailRouteStringParam(params.id);
   const { detail, isLoading, errorMessage, retry: retryDetail } = useParkingSpotDetail(parkingId);
   const resolvedDetail = mergeWithFallback(detail, routeFallback);
-  const photoSources = resolvedDetail?.photoUrls.length
-    ? resolvedDetail.photoUrls
-    : [FALLBACK_PARKING_IMAGE];
+  const previousDetailIdRef = useRef<string | undefined>(undefined);
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
+  const photoSources = getDetailPhotoSources(resolvedDetail);
   const description = resolvedDetail?.description ?? '';
   const shouldShowDescriptionToggle = description.length > 120;
+  const shouldTruncateDescription = shouldShowDescriptionToggle && !isDescriptionExpanded;
   const bookButtonWidth = Math.min(237, Math.max(164, screenWidth - 156));
 
   useEffect(() => {
@@ -60,6 +97,34 @@ export default function ParkingDetailRoute() {
       setActivePhotoIndex(0);
     }
   }, [activePhotoIndex, resolvedDetail?.id]);
+
+  useEffect(() => {
+    const nextDetailId = resolvedDetail?.id;
+
+    if (
+      previousDetailIdRef.current &&
+      previousDetailIdRef.current !== nextDetailId &&
+      isDescriptionExpanded
+    ) {
+      setIsDescriptionExpanded(false);
+    }
+
+    previousDetailIdRef.current = nextDetailId;
+  }, [isDescriptionExpanded, resolvedDetail?.id]);
+
+  const handleChatOwner = async () => {
+    const ownerId = resolvedDetail?.owner.id;
+    if (!ownerId || isChatLoading) return;
+    setIsChatLoading(true);
+    try {
+      const conversation = await getChatRepository().getOrCreateConversation(ownerId);
+      router.push(`/chat/${conversation.id}` as Href);
+    } catch {
+      Alert.alert('Unable to open chat', 'Please try again in a moment.');
+    } finally {
+      setIsChatLoading(false);
+    }
+  };
 
   const handleHeroScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(event.nativeEvent.contentOffset.x / screenWidth);
@@ -86,6 +151,45 @@ export default function ParkingDetailRoute() {
     } catch {
       // External map launch failure should not crash the screen.
     }
+  };
+
+  const handleOpenReviews = () => {
+    if (!resolvedDetail) {
+      return;
+    }
+
+    router.push({
+      pathname: '/parking/reviews/[id]',
+      params: {
+        id: resolvedDetail.id,
+        title: resolvedDetail.title,
+      },
+    });
+  };
+
+  const handleOpenBooking = () => {
+    if (!resolvedDetail) {
+      return;
+    }
+
+    router.push({
+      pathname: '/booking/book-now',
+      params: {
+        addressShort: resolvedDetail.addressShort,
+        id: resolvedDetail.id,
+        latitude: String(resolvedDetail.latitude),
+        longitude: String(resolvedDetail.longitude),
+        ...(resolvedDetail.minimumBookingDurationHours != null
+          ? {
+              minimumBookingDurationHours: String(resolvedDetail.minimumBookingDurationHours),
+            }
+          : {}),
+        parkingId: resolvedDetail.id,
+        photoUrl: resolvedDetail.photoUrls[0] ?? '',
+        priceFrom: String(resolvedDetail.priceFrom),
+        title: resolvedDetail.title,
+      },
+    } as unknown as Href);
   };
 
   if (!resolvedDetail && isLoading) {
@@ -124,14 +228,23 @@ export default function ParkingDetailRoute() {
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={handleHeroScrollEnd}
           >
-            {photoSources.map((source, index) => (
-              <Image
-                key={`${resolvedDetail.id}-${index}`}
-                source={source}
-                contentFit="cover"
-                style={{ width: screenWidth, height: 288 }}
-              />
-            ))}
+            {photoSources.map((source, index) =>
+              source.kind === 'asset' ? (
+                <Image
+                  key={`${resolvedDetail.id}-${source.key}-${index}`}
+                  source={source.source}
+                  contentFit="cover"
+                  style={{ width: screenWidth, height: 288 }}
+                />
+              ) : (
+                <ParkingCoverPhotoImage
+                  key={`${resolvedDetail.id}-${source.key}-${index}`}
+                  photoId={source.photoId}
+                  contentFit="cover"
+                  style={{ width: screenWidth, height: 288 }}
+                />
+              ),
+            )}
           </ScrollView>
 
           <View
@@ -191,9 +304,18 @@ export default function ParkingDetailRoute() {
               >
                 {resolvedDetail.ratingAvg.toFixed(1)}
               </Text>
-              <Text className="ml-2 text-[14px] text-parkly-text-secondary">
-                ({resolvedDetail.ratingCount} reviews)
-              </Text>
+              <Pressable
+                testID="parking-detail-reviews-link"
+                accessibilityRole="button"
+                accessibilityLabel={`${resolvedDetail.ratingCount} reviews`}
+                className="ml-2"
+                hitSlop={8}
+                onPress={handleOpenReviews}
+              >
+                <Text className="text-[14px] text-parkly-text-secondary">
+                  ({resolvedDetail.ratingCount} reviews)
+                </Text>
+              </Pressable>
               <View
                 className="mx-3 size-1 rounded-full"
                 style={{ backgroundColor: DETAIL_DIVIDER }}
@@ -226,6 +348,7 @@ export default function ParkingDetailRoute() {
             <View className="mr-4 flex-1 flex-row items-center">
               <ParkingDetailOwnerAvatar
                 avatarUrl={resolvedDetail.owner.avatarUrl}
+                photoId={resolvedDetail.owner.photoId}
                 initials={getOwnerInitials(resolvedDetail.owner.name)}
               />
               <View className="ml-3 flex-1">
@@ -263,10 +386,20 @@ export default function ParkingDetailRoute() {
             <Pressable
               testID="parking-detail-message-button"
               className="size-11 items-center justify-center rounded-full"
-              style={{ backgroundColor: DETAIL_SURFACE }}
-              onPress={() => router.push('/(tabs)/inbox')}
+              disabled={isChatLoading || !resolvedDetail?.owner.id}
+              style={{
+                backgroundColor: DETAIL_SURFACE,
+                opacity: isChatLoading || !resolvedDetail?.owner.id ? 0.45 : 1,
+              }}
+              onPress={() => {
+                void handleChatOwner();
+              }}
             >
-              <Feather name="message-square" size={18} color="#ffffff" />
+              {isChatLoading ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Feather name="message-square" size={18} color="#ffffff" />
+              )}
             </Pressable>
           </View>
 
@@ -290,24 +423,16 @@ export default function ParkingDetailRoute() {
               <Text
                 testID="parking-detail-description"
                 className="text-[14px] leading-[23px] text-parkly-text-secondary"
-                numberOfLines={shouldShowDescriptionToggle ? 3 : undefined}
+                numberOfLines={shouldTruncateDescription ? 3 : undefined}
               >
                 {description}
               </Text>
 
-              {shouldShowDescriptionToggle && (
+              {shouldTruncateDescription && (
                 <Pressable
                   testID="parking-detail-read-more-button"
                   className="mt-2 self-start"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/parking/reviews/[id]',
-                      params: {
-                        id: resolvedDetail.id,
-                        title: resolvedDetail.title,
-                      },
-                    })
-                  }
+                  onPress={() => setIsDescriptionExpanded(true)}
                 >
                   <Text className="text-[14px] font-semibold" style={{ color: ParklyTheme.accent }}>
                     Read more
@@ -330,45 +455,10 @@ export default function ParkingDetailRoute() {
               className="mt-4 overflow-hidden rounded-2xl"
               style={{ backgroundColor: DETAIL_MAP_BACKGROUND, height: 192 }}
             >
-              <MapView
-                style={{ flex: 1 }}
-                initialRegion={{
-                  latitude: resolvedDetail.latitude,
-                  longitude: resolvedDetail.longitude,
-                  latitudeDelta: 0.01,
-                  longitudeDelta: 0.01,
-                }}
-                scrollEnabled={false}
-                zoomEnabled={false}
-                rotateEnabled={false}
-                pitchEnabled={false}
-                toolbarEnabled={false}
-                pointerEvents="none"
-              >
-                <Marker
-                  coordinate={{
-                    latitude: resolvedDetail.latitude,
-                    longitude: resolvedDetail.longitude,
-                  }}
-                >
-                  <View
-                    className="size-12 items-center justify-center rounded-full"
-                    style={{ backgroundColor: `${DETAIL_BACKGROUND}E6` }}
-                  >
-                    <View
-                      className="size-4 rounded-full"
-                      style={{
-                        backgroundColor: ParklyTheme.accent,
-                        shadowColor: ParklyTheme.accent,
-                        shadowOffset: { width: 0, height: 0 },
-                        shadowOpacity: 0.55,
-                        shadowRadius: 12,
-                        elevation: 6,
-                      }}
-                    />
-                  </View>
-                </Marker>
-              </MapView>
+              <ParkingDetailMap
+                latitude={resolvedDetail.latitude}
+                longitude={resolvedDetail.longitude}
+              />
 
               <Pressable
                 testID="parking-detail-open-maps-button"
@@ -428,7 +518,7 @@ export default function ParkingDetailRoute() {
               shadowRadius: 16,
               elevation: 8,
             }}
-            onPress={() => router.push('/(tabs)/bookings')}
+            onPress={handleOpenBooking}
           >
             <Text className="text-[16px] font-bold text-parkly-accent-text">Book Now</Text>
           </Pressable>

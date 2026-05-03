@@ -95,7 +95,16 @@ function extractItems(payload: unknown, collectionKeys: string[]): unknown[] {
     'pagination',
     ...collectionKeys,
   ]);
-  const orderedKeys = [...collectionKeys, 'items', 'data', 'results', 'rows', 'list', 'records'];
+  const orderedKeys = [
+    ...collectionKeys,
+    'attached',
+    'items',
+    'data',
+    'results',
+    'rows',
+    'list',
+    'records',
+  ];
 
   for (const record of records) {
     for (const key of orderedKeys) {

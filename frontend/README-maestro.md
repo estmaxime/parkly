@@ -146,7 +146,7 @@ Current limitation:
 - Error: `auth-google.yaml` failed after tapping the Google button
   - In mock mode, the flow should navigate straight to `home-screen`.
   - In `http` mode, this flow is not a real OAuth automation. The app opens the browser and will not reach `home-screen` unless Google auth is stubbed or a dedicated test path exists.
-  - Real mobile Google OAuth also requires `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS` or `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID`, plus `EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH`.
+  - Real mobile Google OAuth also requires `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS` or `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID`; the backend must accept the same client ID as a Google token audience.
 
 - EAS Maestro failure
   - Open the failed job in the Expo dashboard and inspect the Maestro logs/recording.

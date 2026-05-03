@@ -2,13 +2,25 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import MapView, { type Region } from 'react-native-maps';
+import type {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  TextInputSubmitEditingEventData,
+} from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExploreActionButtons } from '@/components/explore/explore-action-buttons';
 import { ExploreLoadingIndicator } from '@/components/explore/explore-loading-indicator';
+import { ExploreMapView } from '@/components/explore/explore-map-view';
 import { ExploreParkingListCard } from '@/components/explore/explore-parking-list-card';
 import { ExploreSelectedParkingCard } from '@/components/explore/explore-selected-parking-card';
 import { ExploreTopControls } from '@/components/explore/explore-top-controls';
@@ -26,6 +38,7 @@ import { useLocation } from '@/hooks/use-location';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
+import type { MapRegion } from '@/types/map';
 import {
   buildExploreListItems,
   getPriceButtonLabel,
@@ -33,9 +46,12 @@ import {
   type PriceSort,
   regionFromCoordinate,
   regionFromParking,
+  regionFromParkingItems,
+  toParkingVehicleSize,
   VEHICLE_TYPES,
   type VehicleType,
 } from '@/utils/explore';
+import { isNearScrollEnd } from '@/utils/scroll';
 
 export default function ExploreScreen() {
   const router = useRouter();
@@ -82,29 +98,41 @@ export default function ExploreScreen() {
   const [mode, setMode] = useState<ExploreMode>('map');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPriceSort, setSelectedPriceSort] = useState<PriceSort>('none');
-  const [selectedVehicleTypes, setSelectedVehicleTypes] = useState<VehicleType[]>([]);
+  const [selectedVehicleType, setSelectedVehicleType] = useState<VehicleType | null>(null);
   const [isVehicleTypeMenuOpen, setIsVehicleTypeMenuOpen] = useState(false);
   const [hasInteractedWithMap, setHasInteractedWithMap] = useState(false);
   const activeSearchQueryRef = useRef<string | null>(null);
+  const selectedVehicleSizes = useMemo(
+    () => (selectedVehicleType ? [toParkingVehicleSize(selectedVehicleType)] : []),
+    [selectedVehicleType],
+  );
 
   const {
     mapRef,
     parkingSpots,
+    currentRegion,
     selectedParking,
     selectedParkingId,
     setSelectedParkingId,
     isLoadingSpots,
+    errorMessage,
+    isLoadingMoreSpots,
+    hasMoreParkingSpots,
+    loadMoreParkingSpots,
     markerPoints,
     userPoint,
+    focusRegion,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
+    retryLoadParkingSpots,
   } = useExploreMapState(location, {
     autoCenterEnabled: !hasInteractedWithMap,
     hasResolvedInitialLocation: hasCheckedPermission,
     initialRegion: initialMapRegion,
     mapRegionDelta,
     searchRadiusMeters,
+    vehicleTypes: selectedVehicleSizes,
   });
 
   const listItems = useMemo(
@@ -113,7 +141,7 @@ export default function ExploreScreen() {
     [location, parkingSpots, searchQuery, selectedPriceSort],
   );
 
-  const vehicleTypeLabel = getVehicleTypeButtonLabel(selectedVehicleTypes);
+  const vehicleTypeLabel = getVehicleTypeButtonLabel(selectedVehicleType);
   const priceButtonLabel = getPriceButtonLabel(selectedPriceSort);
   const priceSortIconName =
     selectedPriceSort === 'lowToHigh'
@@ -125,11 +153,6 @@ export default function ExploreScreen() {
   const switchToListMode = () => {
     setIsVehicleTypeMenuOpen(false);
     setMode('list');
-  };
-
-  const switchToMapMode = () => {
-    setIsVehicleTypeMenuOpen(false);
-    setMode('map');
   };
 
   const handleSearchFocus = useCallback(() => {
@@ -160,9 +183,7 @@ export default function ExploreScreen() {
         }
 
         const targetRegion = regionFromCoordinate(targetCoordinate, mapRegionDelta);
-        setSelectedParkingId(null);
-        mapRef.current?.animateToRegion(targetRegion, 350);
-        handleRegionChangeComplete(targetRegion);
+        focusRegion(targetRegion);
       } catch {
         // A failed geocode should not block the search filter or keyboard dismissal.
       } finally {
@@ -170,7 +191,7 @@ export default function ExploreScreen() {
         Keyboard.dismiss();
       }
     },
-    [handleRegionChangeComplete, mapRef, mapRegionDelta, searchQuery, setSelectedParkingId],
+    [focusRegion, mapRegionDelta, searchQuery],
   );
 
   const handleSearchInputSubmit = (
@@ -178,6 +199,24 @@ export default function ExploreScreen() {
   ) => {
     void handleSearchSubmit(event.nativeEvent.text);
   };
+
+  const switchToMapMode = useCallback(async () => {
+    setIsVehicleTypeMenuOpen(false);
+
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery) {
+      const matchingSpots = listItems.map((item) => item.spot);
+      const targetRegion = regionFromParkingItems(matchingSpots, mapRegionDelta);
+
+      if (targetRegion) {
+        focusRegion(targetRegion, false);
+      } else {
+        await handleSearchSubmit(trimmedQuery);
+      }
+    }
+
+    setMode('map');
+  }, [focusRegion, handleSearchSubmit, listItems, mapRegionDelta, searchQuery]);
 
   const handleMarkerPress = (spot: ExploreParkingItem) => {
     setSelectedParkingId(spot.id);
@@ -188,18 +227,12 @@ export default function ExploreScreen() {
     setSelectedParkingId(null);
   };
 
-  const onRegionChangeComplete = (region: Region) => {
+  const onRegionChangeComplete = (region: MapRegion) => {
     handleRegionChangeComplete(region);
   };
 
   const toggleVehicleType = (vehicleType: VehicleType) => {
-    setSelectedVehicleTypes((prev) => {
-      if (prev.includes(vehicleType)) {
-        return prev.filter((type) => type !== vehicleType);
-      }
-
-      return [...prev, vehicleType];
-    });
+    setSelectedVehicleType((prev) => (prev === vehicleType ? null : vehicleType));
   };
 
   const toggleVehicleTypeMenu = () => {
@@ -229,6 +262,7 @@ export default function ExploreScreen() {
           id: spot.id,
           title: spot.title,
           addressShort: spot.addressShort,
+          ...(spot.coverPhotoId ? { coverPhotoId: spot.coverPhotoId } : {}),
           latitude: String(spot.latitude),
           longitude: String(spot.longitude),
           priceFrom: String(spot.priceFrom),
@@ -239,6 +273,15 @@ export default function ExploreScreen() {
       });
     },
     [router],
+  );
+
+  const handleExploreListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isNearScrollEnd(event.nativeEvent)) {
+        loadMoreParkingSpots();
+      }
+    },
+    [loadMoreParkingSpots],
   );
 
   return (
@@ -257,11 +300,11 @@ export default function ExploreScreen() {
           style={{ backgroundColor: theme.exploreMapBackground }}
         >
           {hasCheckedPermission ? (
-            <MapView
+            <ExploreMapView
               ref={mapRef}
               testID="explore-map-view"
               style={{ flex: 1 }}
-              initialRegion={initialMapRegion}
+              initialRegion={currentRegion}
               showsCompass={false}
               toolbarEnabled={false}
               rotateEnabled={false}
@@ -362,7 +405,7 @@ export default function ExploreScreen() {
                 onSearchQueryChange={setSearchQuery}
                 onSearchSubmit={handleSearchSubmit}
                 isVehicleTypeMenuOpen={isVehicleTypeMenuOpen}
-                selectedVehicleTypes={selectedVehicleTypes}
+                selectedVehicleType={selectedVehicleType}
                 onToggleVehicleTypeMenu={toggleVehicleTypeMenu}
                 onToggleVehicleType={toggleVehicleType}
               />
@@ -378,9 +421,43 @@ export default function ExploreScreen() {
             <ExploreLoadingIndicator topOffset={layout.loadingTopOffset} />
           ) : null}
 
+          {!!errorMessage && !isLoadingSpots && (
+            <View
+              testID="explore-map-error-state"
+              className="absolute rounded-[24px] border px-4 py-4"
+              style={{
+                backgroundColor: theme.dangerBackground,
+                borderColor: theme.dangerBorder,
+                left: layout.horizontalInset,
+                right: layout.horizontalInset,
+                top: layout.loadingTopOffset,
+              }}
+            >
+              <Text className="text-[15px] font-semibold" style={{ color: theme.textPrimary }}>
+                Unable to load parking spots
+              </Text>
+              <Text className="mt-1 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                {errorMessage}
+              </Text>
+              <Pressable
+                testID="explore-map-error-retry-button"
+                className="mt-3 self-start rounded-full px-4 py-2"
+                style={{ backgroundColor: theme.accent }}
+                onPress={retryLoadParkingSpots}
+              >
+                <Text className="text-[13px] font-semibold" style={{ color: theme.accentText }}>
+                  Try again
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           <ExploreActionButtons
+            hasMoreSpots={hasMoreParkingSpots}
+            isLoadingMoreSpots={isLoadingMoreSpots}
             isTablet={isTablet}
             onListPress={switchToListMode}
+            onLoadMorePress={loadMoreParkingSpots}
             onRecenterPress={recenterMap}
           />
         </View>
@@ -395,8 +472,10 @@ export default function ExploreScreen() {
           }}
         >
           <View
+            testID="explore-list-content"
             style={{
               alignSelf: 'center',
+              flex: 1,
               maxWidth: layout.listContentMaxWidth,
               width: '100%',
             }}
@@ -555,9 +634,10 @@ export default function ExploreScreen() {
                       className="justify-center px-4"
                       onPress={() => toggleVehicleType(vehicleType)}
                       style={{
-                        backgroundColor: selectedVehicleTypes.includes(vehicleType)
-                          ? theme.menuSelectedBackground
-                          : 'transparent',
+                        backgroundColor:
+                          selectedVehicleType === vehicleType
+                            ? theme.menuSelectedBackground
+                            : 'transparent',
                         borderBottomColor: theme.floatingSurfaceBorder,
                         borderBottomWidth: index === VEHICLE_TYPES.length - 1 ? 0 : 1,
                         minHeight: isTablet ? 48 : 44,
@@ -578,11 +658,41 @@ export default function ExploreScreen() {
               )}
             </View>
 
+            {!!errorMessage && !isLoadingSpots && (
+              <View
+                testID="explore-list-error-state"
+                className="mt-4 rounded-2xl border px-5 py-4"
+                style={{
+                  backgroundColor: theme.dangerBackground,
+                  borderColor: theme.dangerBorder,
+                }}
+              >
+                <Text className="text-[15px] font-semibold" style={{ color: theme.textPrimary }}>
+                  Unable to load parking spots
+                </Text>
+                <Text className="mt-1 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                  {errorMessage}
+                </Text>
+                <Pressable
+                  testID="explore-list-error-retry-button"
+                  className="mt-3 self-start rounded-full px-4 py-2"
+                  style={{ backgroundColor: theme.accent }}
+                  onPress={retryLoadParkingSpots}
+                >
+                  <Text className="text-[13px] font-semibold" style={{ color: theme.accentText }}>
+                    Try again
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
             <ScrollView
               testID="explore-list-scroll"
               className="mt-4 flex-1"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: isTablet ? 36 : 28 }}
+              scrollEventThrottle={16}
+              onScroll={handleExploreListScroll}
             >
               <View
                 testID="explore-list-results"
@@ -609,7 +719,7 @@ export default function ExploreScreen() {
                 ))}
               </View>
 
-              {!isLoadingSpots && listItems.length === 0 && (
+              {!isLoadingSpots && !errorMessage && listItems.length === 0 && (
                 <View
                   testID="explore-empty-state"
                   className="rounded-2xl border px-5 py-7"
@@ -623,6 +733,21 @@ export default function ExploreScreen() {
                   </Text>
                 </View>
               )}
+
+              {isLoadingMoreSpots ? (
+                <View
+                  testID="explore-list-loading-more"
+                  className="mt-4 flex-row items-center justify-center"
+                >
+                  <ActivityIndicator size="small" color={theme.accent} />
+                  <Text
+                    className="ml-2 font-medium"
+                    style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
+                  >
+                    Loading more spots...
+                  </Text>
+                </View>
+              ) : null}
             </ScrollView>
           </View>
 

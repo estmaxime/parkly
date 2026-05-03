@@ -14,7 +14,11 @@ export default function TabLayout() {
   const profileModePreferences = useAppSelector(
     (state) => state.auth?.profileModePreferences ?? {},
   );
-  const isOwnerMode = user ? !isAdmin && profileModePreferences[user.id] === 'owner' : false;
+  const isOwnerMode = user
+    ? !isAdmin &&
+      (profileModePreferences[user.id] === 'owner' ||
+        (user.role === 'parking_owner' && profileModePreferences[user.id] !== 'driver'))
+    : false;
 
   return (
     <Tabs

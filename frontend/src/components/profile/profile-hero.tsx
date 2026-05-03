@@ -22,6 +22,9 @@ export function ProfileHero({
   const { theme } = useParklyTheme();
   const avatarFrameSize = isTablet ? 128 : 112;
   const avatarSize = isTablet ? 112 : 96;
+  const initials =
+    `${profile.firstname.slice(0, 1)}${profile.lastname.slice(0, 1)}`.trim() ||
+    displayName.slice(0, 1);
 
   return (
     <View className="items-center" style={{ paddingBottom: isTablet ? 36 : 32, paddingTop: 6 }}>
@@ -61,8 +64,7 @@ export function ProfileHero({
                 letterSpacing: -1,
               }}
             >
-              {profile.firstname.slice(0, 1)}
-              {profile.lastname.slice(0, 1)}
+              {initials.toUpperCase()}
             </Text>
           </View>
         )}

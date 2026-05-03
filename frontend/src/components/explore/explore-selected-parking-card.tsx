@@ -1,10 +1,11 @@
 import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Pressable, Text, View } from 'react-native';
 
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
 import { ParklyTheme } from '@/constants/theme';
-import type { ExploreParkingItem } from '@/services/parking';
+import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import type { ExploreParkingItem, ParkingSpotDetail } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 
 type ExploreSelectedParkingCardProps = {
@@ -16,6 +17,14 @@ type ExploreSelectedParkingCardProps = {
   testID?: string;
 };
 
+function getDetailCoverPhotoId(detail: ParkingSpotDetail | null): string | null {
+  if (!detail) {
+    return null;
+  }
+
+  return detail.photoUrls[0] ?? detail.coverPhotoId ?? null;
+}
+
 export function ExploreSelectedParkingCard({
   containerStyle,
   isTablet = false,
@@ -24,6 +33,9 @@ export function ExploreSelectedParkingCard({
   width,
   testID,
 }: ExploreSelectedParkingCardProps) {
+  const { detail } = useParkingSpotDetail(spot.coverPhotoId ? null : spot.id);
+  const coverPhotoId = spot.coverPhotoId ?? getDetailCoverPhotoId(detail);
+
   return (
     <Pressable
       testID={testID}
@@ -45,8 +57,8 @@ export function ExploreSelectedParkingCard({
         containerStyle,
       ]}
     >
-      <Image
-        source={require('@/assets/images/explore-preview-card.png')}
+      <ParkingCoverPhotoImage
+        photoId={coverPhotoId}
         contentFit="cover"
         style={{
           width: isTablet ? 82 : 64,

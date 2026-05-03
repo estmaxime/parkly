@@ -3,6 +3,8 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import { getAuthRepository } from '@/services/auth';
 import type { AuthUser, LoginInput, RegisterInput } from '@/services/auth/types';
 import { reportError } from '@/services/firebase/utils';
+import { sessionExpired, sessionRefreshed } from '@/store/actions/auth-session-actions';
+import type { RootState } from '@/store/store';
 import { type NormalizedError, normalizeError } from '@/utils/error';
 
 export type ProfileModePreference = 'driver' | 'owner';
@@ -26,6 +28,12 @@ const initialState: AuthState = {
   error: null,
   isHydrated: false,
 };
+
+function clearSession(state: AuthState) {
+  state.user = null;
+  state.accessToken = null;
+  state.refreshToken = null;
+}
 
 export const signIn = createAsyncThunk(
   'auth/signIn',
@@ -63,14 +71,18 @@ export const signUp = createAsyncThunk(
   },
 );
 
-export const signOut = createAsyncThunk('auth/signOut', async (_, { rejectWithValue }) => {
-  try {
-    await getAuthRepository().signOut();
-  } catch (error) {
-    reportError('auth/signOut', error);
-    return rejectWithValue(normalizeError(error, 'Sign out failed'));
-  }
-});
+export const signOut = createAsyncThunk(
+  'auth/signOut',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const state = getState() as RootState;
+      await getAuthRepository().signOut({ refreshToken: state.auth?.refreshToken });
+    } catch (error) {
+      reportError('auth/signOut', error);
+      return rejectWithValue(normalizeError(error, 'Sign out failed'));
+    }
+  },
+);
 
 function normalizeRejectedPayload(payload: unknown, fallback: string): NormalizedError {
   return normalizeError(payload, fallback);
@@ -85,6 +97,9 @@ const authSlice = createSlice({
     },
     clearError(state) {
       state.error = null;
+      if (state.status === 'error') {
+        state.status = state.accessToken ? 'authenticated' : 'idle';
+      }
     },
     updateCurrentUser(state, action: PayloadAction<Partial<AuthUser>>) {
       if (!state.user) {
@@ -118,6 +133,7 @@ const authSlice = createSlice({
       })
       .addCase(signIn.rejected, (state, action) => {
         state.status = 'error';
+        clearSession(state);
         state.error = normalizeRejectedPayload(action.payload, 'Authentication failed');
       })
       .addCase(signInWithGoogle.pending, (state) => {
@@ -133,6 +149,7 @@ const authSlice = createSlice({
       })
       .addCase(signInWithGoogle.rejected, (state, action) => {
         state.status = 'error';
+        clearSession(state);
         state.error = normalizeRejectedPayload(action.payload, 'Google sign in failed');
       })
       .addCase(signUp.pending, (state) => {
@@ -148,6 +165,7 @@ const authSlice = createSlice({
       })
       .addCase(signUp.rejected, (state, action) => {
         state.status = 'error';
+        clearSession(state);
         state.error = normalizeRejectedPayload(action.payload, 'Registration failed');
       })
       .addCase(signOut.pending, (state) => {
@@ -161,7 +179,19 @@ const authSlice = createSlice({
       .addCase(signOut.rejected, (state, action) => {
         state.status = state.accessToken ? 'authenticated' : 'error';
         state.error = normalizeRejectedPayload(action.payload, 'Sign out failed');
-      });
+      })
+      .addCase(sessionRefreshed, (state, action) => {
+        state.status = 'authenticated';
+        state.user = action.payload.user;
+        state.accessToken = action.payload.accessToken;
+        state.refreshToken = action.payload.refreshToken;
+        state.error = null;
+      })
+      .addCase(sessionExpired, (state) => ({
+        ...initialState,
+        profileModePreferences: state.profileModePreferences,
+        isHydrated: true,
+      }));
   },
 });
 

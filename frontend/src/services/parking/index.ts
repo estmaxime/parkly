@@ -4,26 +4,47 @@ import { createRepositoryAccessor, withReportedServiceError } from '@/services/u
 import { HttpParkingRepository } from './http-parking-repository';
 import { MockParkingRepository } from './mock-parking-repository';
 import type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
+  ParkingListingPhotoInput,
+  ParkingPhotoMetadata,
   ParkingRepository,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from './types';
 
 export type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
   GetParkingSpotsParams,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
+  PaginationParams,
   ParkingFeature,
   ParkingFeatureKind,
+  ParkingListingPhotoInput,
+  ParkingListingSpotType,
+  ParkingListingVehicleSize,
+  ParkingPhotoMetadata,
   ParkingRepository,
   ParkingReview,
   ParkingReviewAuthor,
   ParkingSpotDetail,
   ParkingSpotOwner,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from './types';
 
 const repositoryAccessor = createRepositoryAccessor<ParkingRepository>({
@@ -51,6 +72,76 @@ export async function searchParkingSpots(
 
 export const getParkingSpots = searchParkingSpots;
 
+export async function createParkingListing(
+  input: CreateParkingListingInput,
+): Promise<CreateParkingListingResult> {
+  return withReportedServiceError('parking/createParkingListing', () =>
+    getParkingRepository().createParkingListing(input),
+  );
+}
+
+export async function getOwnerParkingSpotDetails(
+  parkingId: string,
+): Promise<OwnerParkingSpotDetails> {
+  return withReportedServiceError('parking/getOwnerParkingSpotDetails', () =>
+    getParkingRepository().getOwnerParkingSpotDetails(parkingId),
+  );
+}
+
+export async function updateOwnerParkingPricing(
+  parkingId: string,
+  input: UpdateOwnerParkingPricingInput,
+): Promise<void> {
+  return withReportedServiceError('parking/updateOwnerParkingPricing', () =>
+    getParkingRepository().updateOwnerParkingPricing(parkingId, input),
+  );
+}
+
+export async function updateOwnerParkingRules(
+  parkingId: string,
+  input: UpdateOwnerParkingRulesInput,
+): Promise<void> {
+  return withReportedServiceError('parking/updateOwnerParkingRules', () =>
+    getParkingRepository().updateOwnerParkingRules(parkingId, input),
+  );
+}
+
+export async function updateParkingPhotoMetadata(
+  parkingId: string,
+  input: UpdateParkingPhotoMetadataInput,
+): Promise<void> {
+  return withReportedServiceError('parking/updateParkingPhotoMetadata', () =>
+    getParkingRepository().updateParkingPhotoMetadata(parkingId, input),
+  );
+}
+
+export async function uploadParkingPhoto(
+  parkingId: string,
+  photo: ParkingListingPhotoInput,
+): Promise<ParkingPhotoMetadata> {
+  return withReportedServiceError('parking/uploadParkingPhoto', () =>
+    getParkingRepository().uploadParkingPhoto(parkingId, photo),
+  );
+}
+
+export async function deleteParkingPhoto(parkingId: string, photoId: string): Promise<void> {
+  return withReportedServiceError('parking/deleteParkingPhoto', () =>
+    getParkingRepository().deleteParkingPhoto(parkingId, photoId),
+  );
+}
+
+export async function reorderParkingPhotos(parkingId: string, photoIds: string[]): Promise<void> {
+  return withReportedServiceError('parking/reorderParkingPhotos', () =>
+    getParkingRepository().reorderParkingPhotos(parkingId, photoIds),
+  );
+}
+
+export async function deleteOwnerParkingListing(parkingId: string): Promise<void> {
+  return withReportedServiceError('parking/deleteOwnerParkingListing', () =>
+    getParkingRepository().deleteOwnerParkingListing(parkingId),
+  );
+}
+
 export async function getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
   return withReportedServiceError('parking/getParkingSpotDetail', () =>
     getParkingRepository().getParkingSpotDetail(parkingId),
@@ -63,9 +154,13 @@ export async function getParkingReviews(parkingId: string): Promise<ParkingRevie
   );
 }
 
-export async function listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]> {
+export async function listOwnerParkingSpots(
+  ownerId: string,
+  params?: ListOwnerParkingSpotsParams,
+  forceRefetch?: boolean,
+): Promise<OwnerParkingSpot[]> {
   return withReportedServiceError('parking/listOwnerParkingSpots', () =>
-    getParkingRepository().listOwnerParkingSpots(ownerId),
+    getParkingRepository().listOwnerParkingSpots(ownerId, params, forceRefetch),
   );
 }
 

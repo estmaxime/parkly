@@ -23,7 +23,7 @@ import { useDevice } from '@/hooks/use-device';
 import { trackSignup } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signInWithGoogle, signUp } from '@/store/slices/auth-slice';
-import { getFieldErrorMessages } from '@/utils/error';
+import { getFieldErrorMessages, type NormalizedError, normalizeError } from '@/utils/error';
 
 const registerSchema = z
   .object({
@@ -56,10 +56,11 @@ function splitFullName(value: string): { firstName: string; lastName: string } {
 export default function RegisterScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { status, error: authError } = useAppSelector((state) => state.auth);
+  const { status } = useAppSelector((state) => state.auth);
   const isLoading = status === 'loading';
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [submitError, setSubmitError] = useState<NormalizedError | null>(null);
   const { isTablet, screenWidth } = useDevice();
 
   const orbTopSize = Math.round(screenWidth * 0.38);
@@ -96,22 +97,36 @@ export default function RegisterScreen() {
   const onSubmit = async (values: RegisterFormValues): Promise<void> => {
     const { firstName, lastName } = splitFullName(values.fullName);
     dispatch(clearError());
-    const result = await dispatch(
-      signUp({
-        firstname: firstName,
-        lastname: lastName,
-        email: values.email,
-        password: values.password,
-      }),
-    );
-    if (signUp.fulfilled.match(result)) {
+    setSubmitError(null);
+    try {
+      await dispatch(
+        signUp({
+          firstname: firstName,
+          lastname: lastName,
+          email: values.email,
+          password: values.password,
+        }),
+      ).unwrap();
       trackSignup();
+    } catch (error) {
+      setSubmitError(normalizeError(error, 'Registration failed'));
     }
   };
 
   const onGoogleSignIn = async (): Promise<void> => {
     dispatch(clearError());
-    await dispatch(signInWithGoogle());
+    setSubmitError(null);
+    try {
+      await dispatch(signInWithGoogle()).unwrap();
+    } catch (error) {
+      setSubmitError(normalizeError(error, 'Google sign in failed'));
+    }
+  };
+
+  const goToLogin = (): void => {
+    dispatch(clearError());
+    setSubmitError(null);
+    router.push('/(auth)/login');
   };
 
   return (
@@ -381,15 +396,18 @@ export default function RegisterScreen() {
                 )}
               </TouchableOpacity>
 
-              {!!authError && (
+              {!!submitError && (
                 <View className="mt-3">
                   <InlineErrorBanner
                     testID="auth-register-error-message"
                     title="Registration failed"
-                    message={authError.message}
-                    details={getFieldErrorMessages(authError)}
+                    message={submitError.message}
+                    details={getFieldErrorMessages(submitError)}
                     isTablet={isTablet}
-                    onDismiss={() => dispatch(clearError())}
+                    onDismiss={() => {
+                      setSubmitError(null);
+                      dispatch(clearError());
+                    }}
                   />
                 </View>
               )}
@@ -424,13 +442,7 @@ export default function RegisterScreen() {
               <Text className="text-parkly-text-secondary" style={{ fontSize: ts.labelFontSize }}>
                 Already have an account?{' '}
               </Text>
-              <TouchableOpacity
-                testID="auth-go-login"
-                onPress={() => {
-                  dispatch(clearError());
-                  router.push('/(auth)/login');
-                }}
-              >
+              <TouchableOpacity testID="auth-go-login" onPress={goToLogin}>
                 <Text
                   className="font-bold text-parkly-accent"
                   style={{ fontSize: ts.labelFontSize }}

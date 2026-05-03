@@ -15,6 +15,7 @@ export type DetailRouteParams = {
   id?: string | string[];
   title?: string | string[];
   addressShort?: string | string[];
+  coverPhotoId?: string | string[];
   latitude?: string | string[];
   longitude?: string | string[];
   priceFrom?: string | string[];
@@ -67,11 +68,13 @@ export function buildFallbackDetailFromParams(params: DetailRouteParams): Parkin
     ratingAvg: readNumberParam(params.ratingAvg) ?? 0,
     ratingCount: readNumberParam(params.ratingCount) ?? 0,
     distanceMeters: readNumberParam(params.distanceMeters) ?? 0,
+    coverPhotoId: readStringParam(params.coverPhotoId),
     photoUrls: [],
     owner: {
       id: null,
       name: DEFAULT_OWNER_NAME,
       avatarUrl: null,
+      photoId: null,
       isOnline: false,
       statusLabel: DEFAULT_OWNER_NAME,
     },
@@ -106,12 +109,14 @@ export function mergeWithFallback(
     ratingAvg: detail.ratingAvg > 0 ? detail.ratingAvg : fallback.ratingAvg,
     ratingCount: detail.ratingCount > 0 ? detail.ratingCount : fallback.ratingCount,
     distanceMeters: detail.distanceMeters > 0 ? detail.distanceMeters : fallback.distanceMeters,
+    coverPhotoId: detail.coverPhotoId ?? fallback.coverPhotoId,
     photoUrls: detail.photoUrls.length ? detail.photoUrls : fallback.photoUrls,
     owner: {
       ...fallback.owner,
       ...detail.owner,
       name: detail.owner.name === DEFAULT_OWNER_NAME ? fallback.owner.name : detail.owner.name,
       avatarUrl: detail.owner.avatarUrl ?? fallback.owner.avatarUrl,
+      photoId: detail.owner.photoId ?? fallback.owner.photoId,
       isOnline: detail.owner.isOnline || fallback.owner.isOnline,
       statusLabel:
         detail.owner.statusLabel === DEFAULT_OWNER_NAME

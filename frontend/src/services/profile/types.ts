@@ -6,6 +6,7 @@ export interface ProfileUser {
   firstname: string;
   lastname: string;
   role: ProfileRole;
+  photoId: string | null;
   avatarUrl: string | null;
   createdAt: string | null;
 }
@@ -21,6 +22,10 @@ export interface UpdateProfileAvatarInput {
   uri: string;
 }
 
+export interface UpdateProfileRoleInput {
+  role: Extract<ProfileRole, 'normal_user' | 'parking_owner'>;
+}
+
 export interface ProfileRepository {
   getProfile(userId: string): Promise<ProfileUser>;
   updateName(
@@ -29,4 +34,9 @@ export interface ProfileRepository {
     currentProfile: ProfileUser,
   ): Promise<ProfileUser>;
   updateAvatar(userId: string, input: UpdateProfileAvatarInput): Promise<ProfileUser>;
+  updateRole(
+    userId: string,
+    input: UpdateProfileRoleInput,
+    currentProfile: ProfileUser,
+  ): Promise<ProfileUser>;
 }

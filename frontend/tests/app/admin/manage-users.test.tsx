@@ -129,6 +129,45 @@ describe('AdminManageUsersScreen', () => {
     });
   });
 
+  it('loads another page of users', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      ...mockUsers[index % mockUsers.length],
+      email: `user-${index}@example.com`,
+      firstname: `User${index}`,
+      id: `user-page-1-${index}`,
+      lastname: 'One',
+    }));
+    const secondPage = [
+      {
+        ...mockUsers[0],
+        email: 'overflow@example.com',
+        firstname: 'Overflow',
+        id: 'user-page-2-1',
+        lastname: 'User',
+      },
+    ];
+    (getAdminUsers as jest.Mock).mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage);
+
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('User49 One')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('admin-users-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(getAdminUsers).toHaveBeenLastCalledWith({ limit: 50, offset: 50 });
+      expect(screen.getByText('Overflow User')).toBeTruthy();
+    });
+  });
+
   it('renders the Figma empty state when no users are returned', async () => {
     (getAdminUsers as jest.Mock).mockResolvedValueOnce([]);
 
