@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
@@ -42,24 +43,31 @@ type ParkingReader interface {
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
 }
 
+type BookingUserReader interface {
+	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
+}
+
 type BookingService struct {
 	repo               BookingRepository
 	cache              BookingCache
 	parkingInvalidator ParkingBookingInvalidatorCache
 	parkingRepo        ParkingReader
+	userRepo           BookingUserReader
 }
 
 func NewBookingService(
 	repo BookingRepository,
 	cache BookingCache,
-	parkingInvalidator ParkingInvalidatorCache,
+	parkingInvalidator ParkingBookingInvalidatorCache,
 	parkingRepo ParkingReader,
+	userRepo BookingUserReader,
 ) *BookingService {
 	return &BookingService{
 		repo:               repo,
 		cache:              cache,
 		parkingInvalidator: parkingInvalidator,
 		parkingRepo:        parkingRepo,
+		userRepo:           userRepo,
 	}
 }
 
@@ -231,6 +239,7 @@ func (s *BookingService) enrichBooking(ctx context.Context, booking *aggregate.B
 	info := &dto.BookingInfo{Booking: booking}
 	parking, err := s.parkingRepo.GetParkingByID(ctx, booking.ParkingID.UUID())
 	if err != nil || parking == nil || parking.Parking == nil {
+		s.attachRenterName(ctx, info)
 		return info
 	}
 	if parking.Parking.Rules != nil {
@@ -240,6 +249,7 @@ func (s *BookingService) enrichBooking(ctx context.Context, booking *aggregate.B
 		info.Latitude = parking.Parking.Location.Latitude
 		info.Longitude = parking.Parking.Location.Longitude
 	}
+	s.attachRenterName(ctx, info)
 	return info
 }
 
@@ -249,4 +259,32 @@ func (s *BookingService) enrichBookings(ctx context.Context, bookings []*aggrega
 		infos = append(infos, s.enrichBooking(ctx, b))
 	}
 	return infos
+}
+
+func (s *BookingService) attachRenterName(ctx context.Context, info *dto.BookingInfo) {
+	if info == nil || info.Booking == nil {
+		return
+	}
+
+	if renterName := s.lookupRenterName(ctx, info.Booking.UserID); renterName != "" {
+		info.RenterName = &renterName
+	}
+}
+
+func (s *BookingService) lookupRenterName(ctx context.Context, userID entity.UserID) string {
+	if s.userRepo == nil {
+		return ""
+	}
+
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil || user == nil {
+		return ""
+	}
+
+	fullName := strings.TrimSpace(user.Firstname + " " + user.Lastname)
+	if fullName != "" {
+		return fullName
+	}
+
+	return strings.TrimSpace(user.Email)
 }
