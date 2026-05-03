@@ -1,11 +1,11 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   type ImageSourcePropType,
   Pressable,
   ScrollView,
@@ -64,6 +64,36 @@ function toPhotoInput(asset: ImagePicker.ImagePickerAsset): ParkingListingPhotoI
   };
 }
 
+function isRemoteUrl(value: string): boolean {
+  return value.startsWith('http://') || value.startsWith('https://');
+}
+
+function getExistingPhotoId(photo: EditablePhoto): string | null {
+  const photoId = photo.photoId?.trim();
+
+  if (photoId) {
+    return photoId;
+  }
+
+  const url = photo.url?.trim();
+
+  if (url && !isRemoteUrl(url)) {
+    return url;
+  }
+
+  return null;
+}
+
+function getExistingPhotoUrl(photo: EditablePhoto): string | null {
+  const url = photo.url?.trim();
+
+  if (url && isRemoteUrl(url)) {
+    return url;
+  }
+
+  return null;
+}
+
 function getPhotoSource(photo: EditablePhoto): ImageSourcePropType | null {
   if (photo.localUri) {
     return { uri: photo.localUri };
@@ -73,7 +103,7 @@ function getPhotoSource(photo: EditablePhoto): ImageSourcePropType | null {
     return photo.localImage;
   }
 
-  if (photo.url) {
+  if (photo.url?.trim()) {
     return { uri: photo.url };
   }
 
@@ -120,19 +150,50 @@ export default function EditPhotosScreen() {
 
     try {
       const detail = await getOwnerParkingSpotDetails(parkingId);
-      const loaded = normalizePhotoOrder(detail.photos);
+      const sourcePhotos: EditablePhoto[] =
+        detail.photos.length > 0
+          ? detail.photos
+          : detail.photoUrls.map((photoUrl, index) => ({
+              id: `photo-${index}`,
+              isCover: index === 0,
+              photoId: null,
+              sortOrder: index + 1,
+              url: photoUrl,
+            }));
+
+      const loaded = normalizePhotoOrder(sourcePhotos);
 
       const resolved = await Promise.all(
         loaded.map(async (photo) => {
-          if (!photo.photoId || photo.url) return photo;
+          const existingUrl = getExistingPhotoUrl(photo);
+
+          if (existingUrl) {
+            return { ...photo, url: existingUrl };
+          }
+
+          const photoId = getExistingPhotoId(photo);
+
+          if (!photoId) {
+            return photo;
+          }
+
+          if (isRemoteUrl(photoId)) {
+            return { ...photo, photoId, url: photoId };
+          }
+
           try {
             const result = await dispatch(
-              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photo.photoId),
+              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId, {
+                subscribe: false,
+                forceRefetch: true,
+              }),
             );
-            if ('data' in result && result.data) {
-              return { ...photo, url: result.data };
+
+            if ('data' in result && typeof result.data === 'string' && result.data.trim()) {
+              return { ...photo, photoId, url: result.data };
             }
           } catch {}
+
           return photo;
         }),
       );
@@ -208,8 +269,10 @@ export default function EditPhotosScreen() {
       return;
     }
 
-    if (photo.photoId && !photo.isNew) {
-      setDeletedPhotoIds((current) => [...current, photo.photoId!]);
+    const photoId = getExistingPhotoId(photo);
+
+    if (photoId && !photo.isNew) {
+      setDeletedPhotoIds((current) => [...current, photoId]);
     }
 
     setPhotos((current) => normalizePhotoOrder(current.filter((item) => item.id !== photo.id)));
@@ -262,7 +325,7 @@ export default function EditPhotosScreen() {
 
       const orderedPhotos = normalizePhotoOrder(uploadedPhotos);
       const orderedPhotoIds = orderedPhotos
-        .map((photo) => photo.photoId)
+        .map(getExistingPhotoId)
         .filter((photoId): photoId is string => Boolean(photoId));
 
       if (orderedPhotoIds.length !== orderedPhotos.length) {
@@ -296,7 +359,13 @@ export default function EditPhotosScreen() {
           }}
         >
           {source ? (
-            <Image source={source} resizeMode="cover" style={{ height: '100%', width: '100%' }} />
+            <Image
+              key={photo.localUri ?? photo.url ?? photo.photoId ?? photo.id}
+              source={source}
+              contentFit="cover"
+              cachePolicy="none"
+              style={{ height: '100%', width: '100%' }}
+            />
           ) : (
             <View className="flex-1 items-center justify-center">
               <Feather name="image" size={28} color={theme.textSecondary} />

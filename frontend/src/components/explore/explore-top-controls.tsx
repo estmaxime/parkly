@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { getVehicleTypeButtonLabel, VEHICLE_TYPES, type VehicleType } from '@/utils/explore';
 
 export type { VehicleType };
@@ -30,7 +30,9 @@ export function ExploreTopControls({
   searchQuery,
   selectedVehicleType,
 }: ExploreTopControlsProps) {
+  const { theme } = useParklyTheme();
   const buttonLabel = getVehicleTypeButtonLabel(selectedVehicleType);
+
   const handleSearchSubmit = (event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => {
     onSearchSubmit(event.nativeEvent.text);
   };
@@ -46,16 +48,16 @@ export function ExploreTopControls({
           shadowOpacity: 0.2,
           shadowRadius: 14,
           elevation: 6,
-          backgroundColor: `${ParklyTheme.floatingSurface}E6`,
-          borderColor: `${ParklyTheme.textPrimary}1A`,
+          backgroundColor: `${theme.floatingSurface}E6`,
+          borderColor: theme.floatingSurfaceBorder,
         }}
       >
-        <Feather name="search" size={20} color={ParklyTheme.textSecondary} />
+        <Feather name="search" size={20} color={theme.textSecondary} />
         <TextInput
           testID="explore-header-search-input"
           className="ml-3 flex-1"
           style={{
-            color: ParklyTheme.textPrimary,
+            color: theme.textPrimary,
             fontSize: isTablet ? 16 : 15,
             lineHeight: isTablet ? 22 : 20,
           }}
@@ -64,7 +66,7 @@ export function ExploreTopControls({
           onChangeText={onSearchQueryChange}
           onSubmitEditing={handleSearchSubmit}
           placeholder="Search by name, address, or city"
-          placeholderTextColor={ParklyTheme.textSecondary}
+          placeholderTextColor={theme.textSecondary}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -74,29 +76,35 @@ export function ExploreTopControls({
       <View className="mt-4 self-start">
         <Pressable
           testID="explore-vehicle-type-button"
-          className="flex-row items-center justify-between rounded-full px-[18px]"
-          style={{
-            backgroundColor: ParklyTheme.floatingSurfaceStrong,
-            minHeight: isTablet ? 42 : 36,
-            minWidth: isTablet ? 188 : 170,
-          }}
           onPress={onToggleVehicleTypeMenu}
+          style={({ pressed }) => ({
+            opacity: pressed ? 0.78 : 1,
+          })}
         >
-          <Text
-            className="font-medium"
+          <View
+            className="flex-row items-center justify-between rounded-full px-[18px]"
             style={{
-              color: ParklyTheme.textPrimary,
-              fontSize: isTablet ? 15 : 14,
+              backgroundColor: theme.floatingSurfaceStrong,
+              minHeight: isTablet ? 42 : 36,
+              minWidth: isTablet ? 188 : 170,
             }}
           >
-            {buttonLabel}
-          </Text>
-          <Feather
-            name={isVehicleTypeMenuOpen ? 'chevron-up' : 'chevron-down'}
-            size={14}
-            color={ParklyTheme.textPrimary}
-            style={{ marginLeft: 6 }}
-          />
+            <Text
+              className="font-medium"
+              style={{
+                color: theme.textPrimary,
+                fontSize: isTablet ? 15 : 14,
+              }}
+            >
+              {buttonLabel}
+            </Text>
+            <Feather
+              name={isVehicleTypeMenuOpen ? 'chevron-up' : 'chevron-down'}
+              size={14}
+              color={theme.textPrimary}
+              style={{ marginLeft: 6 }}
+            />
+          </View>
         </Pressable>
 
         {isVehicleTypeMenuOpen && (
@@ -109,8 +117,8 @@ export function ExploreTopControls({
               shadowOpacity: 0.25,
               shadowRadius: 16,
               elevation: 8,
-              borderColor: ParklyTheme.floatingSurfaceBorder,
-              backgroundColor: `${ParklyTheme.floatingSurfaceStrong}F2`,
+              borderColor: theme.floatingSurfaceBorder,
+              backgroundColor: `${theme.floatingSurfaceStrong}F2`,
               minWidth: isTablet ? 188 : 170,
             }}
           >
@@ -123,17 +131,17 @@ export function ExploreTopControls({
                 style={{
                   minHeight: isTablet ? 48 : 44,
                   borderBottomWidth: index === VEHICLE_TYPES.length - 1 ? 0 : 1,
-                  borderBottomColor: ParklyTheme.floatingSurfaceBorder,
+                  borderBottomColor: theme.floatingSurfaceBorder,
                   backgroundColor:
                     selectedVehicleType === vehicleType
-                      ? ParklyTheme.menuSelectedBackground
+                      ? theme.menuSelectedBackground
                       : 'transparent',
                 }}
               >
                 <Text
                   className="font-medium"
                   style={{
-                    color: ParklyTheme.textPrimary,
+                    color: theme.textPrimary,
                     fontSize: isTablet ? 17 : 16,
                   }}
                 >

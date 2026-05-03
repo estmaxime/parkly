@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 
 import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { ExploreParkingItem } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 
@@ -27,18 +27,21 @@ export function ExploreParkingListCard({
   testID,
   width,
 }: ExploreParkingListCardProps) {
+  const { theme } = useParklyTheme();
+
   return (
     <Pressable
       testID={testID}
       className="mb-4 flex-row rounded-2xl border"
       disabled={!onPress}
       onPress={onPress}
-      style={{
-        backgroundColor: ParklyTheme.surface,
-        borderColor: ParklyTheme.surfaceBorder,
+      style={({ pressed }) => ({
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
+        opacity: pressed ? 0.84 : 1,
         padding: isTablet ? 16 : 12,
         width,
-      }}
+      })}
     >
       <ParkingCoverPhotoImage
         photoId={spot.coverPhotoId}
@@ -55,7 +58,7 @@ export function ExploreParkingListCard({
             <Text
               className="font-semibold"
               style={{
-                color: ParklyTheme.textPrimary,
+                color: theme.textPrimary,
                 fontSize: isTablet ? 17 : 16,
                 lineHeight: isTablet ? 23 : 21,
               }}
@@ -65,7 +68,7 @@ export function ExploreParkingListCard({
             <Text
               className="mt-1"
               style={{
-                color: ParklyTheme.textSecondary,
+                color: theme.textSecondary,
                 fontSize: isTablet ? 13 : 12,
                 lineHeight: isTablet ? 18 : 16,
               }}
@@ -76,13 +79,13 @@ export function ExploreParkingListCard({
 
           <View
             className="flex-row items-center rounded-full px-2 py-1"
-            style={{ backgroundColor: `${ParklyTheme.floatingSurface}CC` }}
+            style={{ backgroundColor: theme.floatingSurface }}
           >
-            <Feather name="star" size={12} color="#FDBA06" />
+            <Feather name="star" size={12} color={theme.warningIcon} />
             <Text
               className="ml-1 font-semibold"
               style={{
-                color: ParklyTheme.textPrimary,
+                color: theme.textPrimary,
                 fontSize: isTablet ? 13 : 12,
               }}
             >
@@ -95,7 +98,7 @@ export function ExploreParkingListCard({
           <Text
             className="font-bold"
             style={{
-              color: ParklyTheme.textPrimary,
+              color: theme.textPrimary,
               fontSize: isTablet ? 20 : 18,
               lineHeight: isTablet ? 24 : 22,
             }}
@@ -104,7 +107,7 @@ export function ExploreParkingListCard({
             <Text
               className="font-medium"
               style={{
-                color: ParklyTheme.textSecondary,
+                color: theme.textSecondary,
                 fontSize: isTablet ? 14 : 13,
               }}
             >
@@ -112,14 +115,11 @@ export function ExploreParkingListCard({
             </Text>
           </Text>
 
-          <View
-            className="rounded-full px-3 py-1.5"
-            style={{ backgroundColor: `${ParklyTheme.accent}33` }}
-          >
+          <View className="rounded-full px-3 py-1.5" style={{ backgroundColor: theme.accentSoft }}>
             <Text
               className="font-semibold"
               style={{
-                color: ParklyTheme.accent,
+                color: theme.accent,
                 fontSize: isTablet ? 13 : 12,
               }}
             >

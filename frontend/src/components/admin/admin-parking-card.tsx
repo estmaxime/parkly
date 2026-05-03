@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, Text, View } from 'react-native';
 
-import { ParklyTheme } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { AdminParkingListing } from '@/services/admin';
 
 type AdminParkingCardProps = {
@@ -28,14 +28,16 @@ function formatHourlyPrice(value: number): string {
 }
 
 export function AdminParkingCard({ onDeletePress, parking, testID }: AdminParkingCardProps) {
+  const { theme } = useParklyTheme();
+
   return (
     <View
       testID={testID}
       className="w-full flex-row rounded-[24px] border p-[17px]"
       style={{
         minHeight: 141,
-        backgroundColor: '#112519',
-        borderColor: '#112519',
+        backgroundColor: theme.surface,
+        borderColor: theme.surfaceBorder,
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 14 },
         shadowOpacity: 0.14,
@@ -46,25 +48,38 @@ export function AdminParkingCard({ onDeletePress, parking, testID }: AdminParkin
       <Image
         source={getImageSource(parking)}
         contentFit="cover"
-        style={{ width: 96, height: 96, borderRadius: 16, backgroundColor: '#82AEB0' }}
+        style={{
+          width: 96,
+          height: 96,
+          borderRadius: 16,
+          backgroundColor: theme.inputBackground,
+        }}
       />
 
       <View className="ml-4 flex-1 justify-between py-1">
         <View>
           <Text
-            className="text-[18px] font-bold text-parkly-text-primary"
+            className="font-bold"
             numberOfLines={2}
-            style={{ lineHeight: 22.5 }}
+            style={{
+              color: theme.textPrimary,
+              fontSize: 18,
+              lineHeight: 22.5,
+            }}
           >
             {parking.title}
           </Text>
 
           <View className="mt-1 flex-row items-center">
-            <Feather name="map-pin" size={13} color={ParklyTheme.textSecondary} />
+            <Feather name="map-pin" size={13} color={theme.textSecondary} />
             <Text
-              className="ml-1 flex-1 text-[12px] text-parkly-text-secondary"
+              className="ml-1 flex-1"
               numberOfLines={1}
-              style={{ lineHeight: 16 }}
+              style={{
+                color: theme.textSecondary,
+                fontSize: 12,
+                lineHeight: 16,
+              }}
             >
               {parking.addressShort}
             </Text>
@@ -72,9 +87,14 @@ export function AdminParkingCard({ onDeletePress, parking, testID }: AdminParkin
         </View>
 
         <View className="flex-row items-center justify-between">
-          <Text className="text-[20px] font-bold" style={{ color: ParklyTheme.accent }}>
+          <Text className="font-bold" style={{ color: theme.accent, fontSize: 20, lineHeight: 26 }}>
             {formatHourlyPrice(parking.priceFrom)}
-            <Text className="text-[12px] font-medium text-parkly-text-secondary">/hr</Text>
+            <Text
+              className="font-medium"
+              style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
+            >
+              /hr
+            </Text>
           </Text>
 
           <Pressable
@@ -84,8 +104,12 @@ export function AdminParkingCard({ onDeletePress, parking, testID }: AdminParkin
             className="size-10 items-center justify-center rounded-full"
             hitSlop={8}
             onPress={() => onDeletePress(parking)}
+            style={({ pressed }) => ({
+              backgroundColor: pressed ? theme.inputBackground : 'transparent',
+              opacity: pressed ? 0.75 : 1,
+            })}
           >
-            <Feather name="trash-2" size={16} color="#9EA8A0" />
+            <Feather name="trash-2" size={16} color={theme.textSecondary} />
           </Pressable>
         </View>
       </View>

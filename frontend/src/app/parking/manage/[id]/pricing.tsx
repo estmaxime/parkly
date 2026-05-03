@@ -188,6 +188,8 @@ export default function EditPricingScreen() {
             className="items-center justify-center rounded-full"
             style={{
               backgroundColor: isSelected ? theme.accent : theme.surface,
+              borderColor: isSelected ? theme.accent : theme.surfaceBorder,
+              borderWidth: 1,
               height: 40,
             }}
           >
@@ -238,8 +240,11 @@ export default function EditPricingScreen() {
             >
               <View style={{ maxWidth: contentMaxWidth, width: '100%' }}>
                 <View
-                  className="flex-row rounded-full p-1"
-                  style={{ backgroundColor: theme.surface }}
+                  className="flex-row rounded-full border p-1"
+                  style={{
+                    backgroundColor: theme.surface,
+                    borderColor: theme.surfaceBorder,
+                  }}
                 >
                   {renderModeButton('per_hour', 'Per hour')}
                   {renderModeButton('per_day', 'Per day')}

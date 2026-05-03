@@ -371,10 +371,10 @@ export default function ExploreScreen() {
               onPress={() => openParkingDetails(selectedParking)}
               testID="explore-selected-parking-card"
               containerStyle={{
-                bottom: isTablet ? 108 : undefined,
                 left: '50%',
                 marginLeft: -(layout.previewCardWidth / 2),
-                top: isTablet ? undefined : '42%',
+                top: isTablet ? undefined : 330,
+                bottom: isTablet ? 108 : undefined,
               }}
               isTablet={isTablet}
               spot={selectedParking}
