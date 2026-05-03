@@ -59,6 +59,7 @@ echo "Writing Semgrep JSON report to $JSON_REPORT"
   --exclude tests \
   --exclude .expo \
   --exclude node_modules \
+  --quiet \
   --json \
   --output "$JSON_REPORT_REL" \
   "$TARGET_REL"
@@ -70,6 +71,7 @@ echo "Writing Semgrep SARIF report to $SARIF_REPORT"
   --exclude tests \
   --exclude .expo \
   --exclude node_modules \
+  --quiet \
   --sarif \
   --output "$SARIF_REPORT_REL" \
   "$TARGET_REL"

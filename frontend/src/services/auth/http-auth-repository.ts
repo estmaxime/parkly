@@ -7,23 +7,42 @@ import {
   buildRefreshRequestBody,
   buildRegisterRequestBody,
 } from '@/store/api/auth-api';
+import { prefixApiUrl } from '@/store/api/base-api';
 import type { AppDispatch } from '@/store/store';
 
 import { getAuthDeviceId } from './device-id';
 import { extractMessageFromResponse, parseAuthSession } from './parsers';
-import type { AuthRepository, AuthSession, LoginInput, RefreshInput, RegisterInput } from './types';
+import type {
+  AuthRepository,
+  AuthSession,
+  GoogleOAuthLoginRequest,
+  LoginInput,
+  RefreshInput,
+  RegisterInput,
+} from './types';
 
-function buildGoogleExchangeUrl(): string {
-  if (!config.EXPO_PUBLIC_API_URL || !config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH) {
-    throw new Error(
-      'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
-    );
+const GOOGLE_OAUTH_BACKEND_PATH = '/oauth/google';
+
+function buildBackendApiUrl(path: string): string {
+  const baseUrl = config.EXPO_PUBLIC_API_URL;
+  if (!baseUrl) {
+    throw new Error('Google sign in is blocked: backend API URL is not configured.');
   }
 
-  return new URL(
-    config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH,
-    config.EXPO_PUBLIC_API_URL,
-  ).toString();
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+  const normalizedPath = prefixApiUrl(path, baseUrl).replace(/^\/+/, '');
+
+  return `${normalizedBaseUrl}/${normalizedPath}`;
+}
+
+function buildGoogleOAuthLoginRequestBody(
+  idToken: string,
+  deviceId: string,
+): GoogleOAuthLoginRequest {
+  return {
+    device_id: deviceId,
+    id_token: idToken,
+  };
 }
 
 function loadGoogleOAuthModule(): typeof import('./google-oauth') {
@@ -59,22 +78,15 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async signInWithGoogle(): Promise<AuthSession> {
-    const { startGoogleOAuthAuthorizationCodeFlow } = loadGoogleOAuthModule();
-    const { code, state, codeVerifier, redirectUri } =
-      await startGoogleOAuthAuthorizationCodeFlow();
-    const exchangeUrl = buildGoogleExchangeUrl();
+    const { startGoogleOAuthIdTokenFlow } = loadGoogleOAuthModule();
+    const { idToken } = await startGoogleOAuthIdTokenFlow();
+    const googleOAuthUrl = buildBackendApiUrl(GOOGLE_OAUTH_BACKEND_PATH);
     const deviceId = await getAuthDeviceId();
 
-    const response = await fetch(exchangeUrl, {
+    const response = await fetch(googleOAuthUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        device_id: deviceId,
-        state,
-        code_verifier: codeVerifier,
-        redirect_uri: redirectUri,
-      }),
+      body: JSON.stringify(buildGoogleOAuthLoginRequestBody(idToken, deviceId)),
     });
 
     let payload: unknown = null;

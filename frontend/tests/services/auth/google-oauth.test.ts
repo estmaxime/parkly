@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 
-import { startGoogleOAuthAuthorizationCodeFlow } from '@/services/auth/google-oauth';
+import { startGoogleOAuthIdTokenFlow } from '@/services/auth/google-oauth';
 
 jest.mock('@/config/env', () => ({
   config: {
@@ -40,11 +40,26 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 describe('google-oauth', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+  const originalFetch = global.fetch;
+  const mockFetch = jest.fn();
+
+  beforeAll(() => {
+    global.fetch = mockFetch as typeof fetch;
   });
 
-  it('generates OAuth URL with PKCE S256 and minimal scopes', async () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ id_token: 'google-id-token' }),
+    });
+  });
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('exchanges an OAuth code for a Google ID token with PKCE S256', async () => {
     let persistedValue = '';
 
     (SecureStore.setItemAsync as jest.Mock).mockImplementation(
@@ -62,10 +77,9 @@ describe('google-oauth', () => {
       };
     });
 
-    const result = await startGoogleOAuthAuthorizationCodeFlow();
+    const result = await startGoogleOAuthIdTokenFlow();
 
-    expect(result.code).toBe('auth-code');
-    expect(result.codeVerifier.length).toBeGreaterThanOrEqual(43);
+    expect(result.idToken).toBe('google-id-token');
 
     const startUrl = (WebBrowser.openAuthSessionAsync as jest.Mock).mock.calls[0][0] as string;
     const parsedStartUrl = new URL(startUrl);
@@ -77,6 +91,18 @@ describe('google-oauth', () => {
     expect(parsedStartUrl.searchParams.get('state')).toBeTruthy();
     expect(Crypto.getRandomBytes).toHaveBeenCalledTimes(2);
     expect(Crypto.digest).toHaveBeenCalledTimes(1);
+
+    const [tokenUrl, tokenRequest] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(tokenUrl).toBe('https://oauth2.googleapis.com/token');
+    expect(tokenRequest.method).toBe('POST');
+    expect(tokenRequest.headers).toEqual({ 'Content-Type': 'application/x-www-form-urlencoded' });
+
+    const tokenBody = new URLSearchParams(tokenRequest.body as string);
+    expect(tokenBody.get('client_id')).toBe('ios-client-id');
+    expect(tokenBody.get('code')).toBe('auth-code');
+    expect(tokenBody.get('code_verifier')?.length).toBeGreaterThanOrEqual(43);
+    expect(tokenBody.get('grant_type')).toBe('authorization_code');
+    expect(tokenBody.get('redirect_uri')).toBe('com.dimondev.parkly:/oauth/google/callback');
   });
 
   it('rejects callback when OAuth state mismatches', async () => {
@@ -93,7 +119,8 @@ describe('google-oauth', () => {
       url: 'com.dimondev.parkly:/oauth/google/callback?code=auth-code&state=wrong-state',
     });
 
-    await expect(startGoogleOAuthAuthorizationCodeFlow()).rejects.toThrow('state mismatch');
+    await expect(startGoogleOAuthIdTokenFlow()).rejects.toThrow('state mismatch');
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledTimes(1);
   });
 });
