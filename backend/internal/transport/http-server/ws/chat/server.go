@@ -1,19 +1,23 @@
-package ws
+package chat
 
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
+	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws/session"
 	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 	"golang.org/x/net/websocket"
-	"net/http"
-	"strings"
 )
 
 // TODO: remake to use the HTTP middleware.
@@ -21,11 +25,20 @@ import (
 // TODO: gorilla/websocket + make it handler in HTTP router
 
 const defaultInboxLimit = 50
+const recentClientMessageTTL = 24 * time.Hour
 
 var (
 	_ ConversationService = (*application.ConversationService)(nil)
 	_ MessageService      = (*application.MessageService)(nil)
 )
+
+type recentClientMessage struct {
+	message        *aggregate.Message
+	conversationID uuid.UUID
+	senderID       uuid.UUID
+	content        string
+	expiresAt      time.Time
+}
 
 type ConversationService interface {
 	GetOrCreate(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error)
@@ -50,20 +63,81 @@ type MessageService interface {
 // Server is the public WebSocket lifecycle manager.
 // It owns the hub and exposes the WS endpoint via InitEndpoint.
 type Server struct {
-	hub        *hub
-	msgSvc     MessageService
-	convSvc    ConversationService
-	signingKey []byte
-	l          *zap.Logger
+	hub                    *session.Hub
+	msgSvc                 MessageService
+	convSvc                ConversationService
+	signingKey             []byte
+	l                      *zap.Logger
+	recentClientMessages   map[string]recentClientMessage
+	recentClientMessagesMu sync.Mutex
 }
 
 func NewServer(l *zap.Logger, signingKey []byte, msgSvc MessageService, convSvc ConversationService) *Server {
 	return &Server{
-		hub:        newHub(l),
-		msgSvc:     msgSvc,
-		signingKey: signingKey,
-		l:          l,
-		convSvc:    convSvc,
+		hub:                  session.NewHub(l, "chat"),
+		msgSvc:               msgSvc,
+		signingKey:           signingKey,
+		l:                    l,
+		convSvc:              convSvc,
+		recentClientMessages: make(map[string]recentClientMessage),
+	}
+}
+
+func recentClientMessageKey(senderID uuid.UUID, clientMessageID string) string {
+	return senderID.String() + ":" + clientMessageID
+}
+
+func (s *Server) getRecentClientMessage(senderID uuid.UUID, clientMessageID string) (*aggregate.Message, bool) {
+	if clientMessageID == "" {
+		return nil, false
+	}
+
+	s.recentClientMessagesMu.Lock()
+	defer s.recentClientMessagesMu.Unlock()
+
+	if s.recentClientMessages == nil {
+		s.recentClientMessages = make(map[string]recentClientMessage)
+		return nil, false
+	}
+
+	now := time.Now()
+	key := recentClientMessageKey(senderID, clientMessageID)
+	record, ok := s.recentClientMessages[key]
+	if !ok {
+		return nil, false
+	}
+	if now.After(record.expiresAt) {
+		delete(s.recentClientMessages, key)
+		return nil, false
+	}
+	return record.message, true
+}
+
+func (s *Server) rememberClientMessage(clientMessageID string, msg *aggregate.Message) {
+	if clientMessageID == "" || msg == nil {
+		return
+	}
+
+	s.recentClientMessagesMu.Lock()
+	defer s.recentClientMessagesMu.Unlock()
+
+	if s.recentClientMessages == nil {
+		s.recentClientMessages = make(map[string]recentClientMessage)
+	}
+
+	now := time.Now()
+	for key, record := range s.recentClientMessages {
+		if now.After(record.expiresAt) {
+			delete(s.recentClientMessages, key)
+		}
+	}
+
+	s.recentClientMessages[recentClientMessageKey(msg.SenderID.UUID(), clientMessageID)] = recentClientMessage{
+		message:        msg,
+		conversationID: msg.ConversationID.UUID(),
+		senderID:       msg.SenderID.UUID(),
+		content:        msg.Content,
+		expiresAt:      now.Add(recentClientMessageTTL),
 	}
 }
 
@@ -78,13 +152,31 @@ func (s *Server) InitEndpoint(api *echo.Group) {
 // SendToUser enqueues a ServerEvent for push-delivery to userID.
 // Drops silently if the user is offline or the buffer is full.
 func (s *Server) SendToUser(userID string, event *serverEvent) {
-	s.hub.sendToUser(userID, event)
+	s.hub.SendToUser(userID, event)
+}
+
+// NotifyConversationPresence sends both participants the latest online state for
+// their new conversation partner. This covers conversations created after both
+// users already connected, where the initial presence snapshot could not include
+// them yet.
+func (s *Server) NotifyConversationPresence(conv *aggregate.Conversation) {
+	if conv == nil {
+		return
+	}
+
+	user1ID := conv.User1ID.String()
+	user2ID := conv.User2ID.String()
+
+	s.hub.SendToUser(user1ID, NewPresenceUpdateEvent(user2ID, statusForOnline(s.hub.IsOnline(user2ID))))
+	s.hub.SendToUser(user2ID, NewPresenceUpdateEvent(user1ID, statusForOnline(s.hub.IsOnline(user1ID))))
+	s.hub.SendToUser(user1ID, NewConversationUpdatedEvent(conv.ID.String()))
+	s.hub.SendToUser(user2ID, NewConversationUpdatedEvent(conv.ID.String()))
 }
 
 // Stop closes every active WebSocket connection. Call during graceful shutdown.
 func (s *Server) Stop() {
-	s.hub.disconnectAll()
-	s.l.Info("ws server stopped")
+	s.hub.DisconnectAll()
+	s.l.Info("chat ws server stopped")
 }
 
 func (s *Server) handleWS(c echo.Context) error {
@@ -110,7 +202,7 @@ func (s *Server) handleWS(c echo.Context) error {
 	wsUpgrader := websocket.Server{
 		Handshake: func(_ *websocket.Config, _ *http.Request) error { return nil },
 		Handler: func(conn *websocket.Conn) {
-			s.hub.connect(userID.String(), conn)
+			client := s.hub.Connect(userID.String(), conn)
 
 			logging.Info("ws client connected",
 				zap.String("user_id", userID.String()),
@@ -121,12 +213,17 @@ func (s *Server) handleWS(c echo.Context) error {
 				logging.Warn("failed to broadcast presence update on connect", zap.Error(err), zap.String("user_id", userID.String()))
 			}
 
+			// Send the newly-connected user a snapshot of which conversation
+			// partners are already online - they missed the earlier presence
+			// broadcasts that fired before they connected (later-joiner problem)
+			s.sendPresenceSnapshotToUser(ctx, userID)
+
 			defer func() {
-				if err = s.broadcastPresenceUpdate(ctx, StatusOffline, userID); err != nil {
-					logging.Warn("failed to broadcast presence update on disconnect", zap.Error(err), zap.String("user_id", userID.String()))
+				if s.hub.Disconnect(client) {
+					if err = s.broadcastPresenceUpdate(ctx, StatusOffline, userID); err != nil {
+						logging.Warn("failed to broadcast presence update on disconnect", zap.Error(err), zap.String("user_id", userID.String()))
+					}
 				}
-				s.hub.disconnect(userID.String())
-				conn.Close()
 				logging.Info("ws client disconnected", zap.String("user_id", userID.String()))
 			}()
 
@@ -146,7 +243,7 @@ func (s *Server) handleWS(c echo.Context) error {
 						zap.String("type", event.Type),
 						zap.String("user_id", userID.String()),
 					)
-					s.hub.sendToUser(userID.String(), NewErrorEvent("ws event error: "+err.Error()))
+					s.hub.SendToUser(userID.String(), NewErrorEvent("ws event error: "+err.Error()))
 				}
 			}
 		},
@@ -156,7 +253,7 @@ func (s *Server) handleWS(c echo.Context) error {
 }
 
 // handleWSEvent dispatches an incoming client event. All outbound messages are
-// enqueued via hub.sendToUser so they flow through the single writer goroutine —
+// enqueued via hub.SendToUser so they flow through the single writer goroutine —
 // there are no concurrent writes to the connection.
 func (s *Server) handleWSEvent(ctx context.Context, userID uuid.UUID, event ClientEvent, logging *zap.Logger) error {
 	switch strings.ToLower(strings.TrimSpace(event.Type)) {
@@ -181,6 +278,20 @@ func (s *Server) handleWSEvent(ctx context.Context, userID uuid.UUID, event Clie
 	}
 }
 
+func (s *Server) sendPresenceSnapshotToUser(ctx context.Context, userID uuid.UUID) {
+	convs, err := s.convSvc.GetInbox(ctx, userID, defaultInboxLimit, 0)
+	if err != nil {
+		return
+	}
+
+	for _, conv := range convs {
+		otherID := conv.OtherParticipant(entity.UserID(userID)).UUID()
+		if s.hub.IsOnline(otherID.String()) {
+			s.hub.SendToUser(userID.String(), NewPresenceUpdateEvent(otherID.String(), StatusOnline))
+		}
+	}
+}
+
 func (s *Server) broadcastPresenceUpdate(ctx context.Context, status string, userID uuid.UUID) error {
 	convs, err := s.convSvc.GetInbox(ctx, userID, defaultInboxLimit, 0)
 	if err != nil {
@@ -194,7 +305,7 @@ func (s *Server) broadcastPresenceUpdate(ctx context.Context, status string, use
 	}
 
 	for _, uid := range broadcastUserIDs {
-		s.hub.sendToUser(uid, NewPresenceUpdateEvent(userID.String(), status))
+		s.hub.SendToUser(uid, NewPresenceUpdateEvent(userID.String(), status))
 	}
 
 	s.l.Info("ws presence update",
@@ -202,6 +313,13 @@ func (s *Server) broadcastPresenceUpdate(ctx context.Context, status string, use
 		zap.Int("conversation_count", len(convs)),
 	)
 	return nil
+}
+
+func statusForOnline(isOnline bool) string {
+	if isOnline {
+		return StatusOnline
+	}
+	return StatusOffline
 }
 
 func parseWSUUID(raw, field string) (uuid.UUID, error) {

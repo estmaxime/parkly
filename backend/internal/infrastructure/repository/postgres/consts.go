@@ -51,6 +51,19 @@ const (
 	providerUserIDColumn = "provider_user_id"
 )
 
+// Push notifications
+const (
+	pushTokenTable      = "push_tokens"
+	tokenColumn         = "token"
+	platformColumn      = "platform"
+	appVersionColumn    = "app_version"
+	enabledColumn       = "enabled"
+	lastSeenAtColumn    = "last_seen_at"
+	lastSuccessAtColumn = "last_success_at"
+	lastFailureAtColumn = "last_failure_at"
+	failureCountColumn  = "failure_count"
+)
+
 // ParkingPhoto domain
 const parkingPhotoTable = "parking_photos"
 

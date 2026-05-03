@@ -4,7 +4,8 @@ import (
 	"net/http"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
+	callsws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/calls"
+	chatws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/chat"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
@@ -98,6 +99,11 @@ type ChatHandler interface {
 	DeleteMessage(c echo.Context) error
 }
 
+type NotificationHandler interface {
+	RegisterPushToken(c echo.Context) error
+	DeletePushToken(c echo.Context) error
+}
+
 type FileHandler interface {
 	Upload(c echo.Context) error
 	Download(c echo.Context) error
@@ -113,11 +119,13 @@ type Router struct {
 	parkingPhotoHandler ParkingPhotoHandler
 	bookingHandler      BookingHandler
 	chatHandler         ChatHandler
-	wsServer            *ws.Server
+	chatWSServer        *chatws.Server
+	callsWSServer       *callsws.Server
 	paymentHandler      PaymentHandler
 	userHandler         UserHandler
 	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
+	notificationHandler NotificationHandler
 	fileHandler         FileHandler
 	healthHandler       HealthCheckHandler
 	e                   *echo.Echo
@@ -144,8 +152,10 @@ func NewRouter(
 	reviewHandler ReviewHandler,
 	bookingHandler BookingHandler,
 	chatHandler ChatHandler,
-	wsServer *ws.Server,
+	chatWSServer *chatws.Server,
+	callsWSServer *callsws.Server,
 	paymentHandler PaymentHandler,
+	notificationHandler NotificationHandler,
 	fileHandler FileHandler,
 	healthHandler HealthCheckHandler,
 	v validation.Validator,
@@ -169,8 +179,10 @@ func NewRouter(
 		reviewHandler:       reviewHandler,
 		bookingHandler:      bookingHandler,
 		chatHandler:         chatHandler,
-		wsServer:            wsServer,
+		chatWSServer:        chatWSServer,
+		callsWSServer:       callsWSServer,
 		paymentHandler:      paymentHandler,
+		notificationHandler: notificationHandler,
 		fileHandler:         fileHandler,
 		healthHandler:       healthHandler,
 		signingKey:          signingKey,
@@ -220,7 +232,9 @@ func (r *Router) initRoutes() {
 	r.initSwaggerRoutes(api)
 	r.initBookingRoutes(api)
 	r.initPaymentRoutes(api)
+	r.initCallRoutes(api)
 	r.initChatRoutes(api)
+	r.initNotificationRoutes(api)
 	r.initFileRoutes(api)
 }
 
@@ -345,8 +359,19 @@ func (r *Router) initPaymentRoutes(api *echo.Group) {
 	g.GET("/:id", r.paymentHandler.GetPayment)
 }
 
+func (r *Router) initCallRoutes(api *echo.Group) {
+	if r.callsWSServer == nil {
+		return
+	}
+
+	r.callsWSServer.InitEndpoint(api)
+
+	g := api.Group("/calls", middleware.JWTAuth(r.signingKey, r.logger))
+	g.GET("/ice-servers", r.callsWSServer.GetICEServers)
+}
+
 func (r *Router) initChatRoutes(api *echo.Group) {
-	r.wsServer.InitEndpoint(api)
+	r.chatWSServer.InitEndpoint(api)
 
 	g := api.Group("/chat", middleware.JWTAuth(r.signingKey, r.logger))
 	g.GET("/inbox", r.chatHandler.GetInbox)
@@ -356,6 +381,16 @@ func (r *Router) initChatRoutes(api *echo.Group) {
 	g.DELETE("/conversations/:conversation_id", r.chatHandler.DeleteConversationForAll)
 	g.DELETE("/conversations/:conversation_id/me", r.chatHandler.DeleteConversationForMe)
 	g.DELETE("/messages/:message_id", r.chatHandler.DeleteMessage)
+}
+
+func (r *Router) initNotificationRoutes(api *echo.Group) {
+	if r.notificationHandler == nil {
+		return
+	}
+
+	g := api.Group("/notifications", middleware.JWTAuth(r.signingKey, r.logger))
+	g.POST("/push-tokens", r.notificationHandler.RegisterPushToken)
+	g.DELETE("/push-tokens", r.notificationHandler.DeletePushToken)
 }
 
 func (r *Router) initFileRoutes(api *echo.Group) {
