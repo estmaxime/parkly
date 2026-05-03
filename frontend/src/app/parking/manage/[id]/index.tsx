@@ -1,16 +1,8 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  type ImageSourcePropType,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -19,6 +11,7 @@ import {
   ManageBottomBar,
   ManageSpotHeader,
 } from '@/components/parking/manage-spot-controls';
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
@@ -26,6 +19,8 @@ import {
   getOwnerParkingSpotDetails,
   type OwnerParkingSpotDetails,
 } from '@/services/parking';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch } from '@/store/hooks';
 import { normalizeError } from '@/utils/error';
 import { formatPrice } from '@/utils/explore';
 
@@ -34,8 +29,6 @@ type ManageRouteParams = {
 };
 
 type QuickEditTarget = 'photos' | 'pricing' | 'rules';
-
-const FALLBACK_HERO_IMAGE = require('@/assets/images/garage-spot.png');
 
 const QUICK_EDIT_ITEMS: {
   icon: keyof typeof Feather.glyphMap;
@@ -55,22 +48,136 @@ function readParkingId(value: string | string[] | undefined): string | null {
   return value ?? null;
 }
 
-function getHeroSource(detail: OwnerParkingSpotDetails | null): ImageSourcePropType {
+function getHeroCoverPhotoId(detail: OwnerParkingSpotDetails | null): string | null {
   const coverPhoto = detail?.photos.find((photo) => photo.isCover) ?? detail?.photos[0];
+  return coverPhoto?.photoId ?? coverPhoto?.url ?? detail?.photoUrls[0] ?? null;
+}
 
-  if (coverPhoto?.localImage) {
-    return coverPhoto.localImage;
-  }
+type ManageSpotSkeletonProps = {
+  backgroundColor: string;
+  borderColor: string;
+  bottomPadding: number;
+  contentMaxWidth: number | undefined;
+  isTablet: boolean;
+  placeholderColor: string;
+};
 
-  if (coverPhoto?.url) {
-    return { uri: coverPhoto.url };
-  }
+function ManageSpotSkeleton({
+  backgroundColor,
+  borderColor,
+  bottomPadding,
+  contentMaxWidth,
+  isTablet,
+  placeholderColor,
+}: ManageSpotSkeletonProps) {
+  const opacity = useRef(new Animated.Value(0.5)).current;
 
-  if (detail?.photoUrls[0]) {
-    return { uri: detail.photoUrls[0] };
-  }
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.4, duration: 650, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
 
-  return FALLBACK_HERO_IMAGE;
+  const heroHeight = isTablet ? 320 : 288;
+
+  return (
+    <Animated.ScrollView
+      showsVerticalScrollIndicator={false}
+      style={{ opacity }}
+      contentContainerStyle={{
+        alignItems: 'center',
+        paddingBottom: bottomPadding,
+        paddingHorizontal: 16,
+        paddingTop: 24,
+      }}
+    >
+      <View style={{ gap: 32, maxWidth: contentMaxWidth, width: '100%' }}>
+        {/* Hero card skeleton */}
+        <View
+          style={{
+            backgroundColor,
+            borderRadius: 40,
+            height: heroHeight,
+            overflow: 'hidden',
+          }}
+        >
+          <View style={{ backgroundColor: placeholderColor, flex: 1 }} />
+          <View
+            style={{
+              bottom: 0,
+              left: 0,
+              padding: 20,
+              position: 'absolute',
+              right: 0,
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: placeholderColor,
+                borderRadius: 20,
+                height: 28,
+                opacity: 0.7,
+                width: 84,
+              }}
+            />
+            <View
+              style={{
+                backgroundColor: placeholderColor,
+                borderRadius: 4,
+                height: 24,
+                marginTop: 12,
+                opacity: 0.7,
+                width: '68%',
+              }}
+            />
+            <View
+              style={{
+                backgroundColor: placeholderColor,
+                borderRadius: 4,
+                height: 16,
+                marginTop: 8,
+                opacity: 0.7,
+                width: '44%',
+              }}
+            />
+          </View>
+        </View>
+
+        {/* Quick Edit section skeleton */}
+        <View style={{ gap: 16 }}>
+          <View
+            style={{
+              backgroundColor: placeholderColor,
+              borderRadius: 4,
+              height: 18,
+              width: 110,
+            }}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {[1, 2, 3].map((i) => (
+              <View
+                key={i}
+                style={{
+                  backgroundColor,
+                  borderColor,
+                  borderRadius: 32,
+                  borderWidth: 1,
+                  flexBasis: '47%',
+                  flexGrow: 1,
+                  height: 128,
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      </View>
+    </Animated.ScrollView>
+  );
 }
 
 export default function ManageSpotScreen() {
@@ -80,8 +187,10 @@ export default function ManageSpotScreen() {
   const insets = useSafeAreaInsets();
   const { isTablet } = useDevice();
   const { theme } = useParklyTheme();
+  const dispatch = useAppDispatch();
 
   const [detail, setDetail] = useState<OwnerParkingSpotDetails | null>(null);
+  const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDeleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -89,7 +198,7 @@ export default function ManageSpotScreen() {
 
   const contentMaxWidth = isTablet ? 430 : undefined;
   const bottomPadding = Math.max(insets.bottom, 16) + 126;
-  const heroSource = useMemo(() => getHeroSource(detail), [detail]);
+  const heroCoverPhotoId = useMemo(() => getHeroCoverPhotoId(detail), [detail]);
 
   const loadDetails = useCallback(async () => {
     if (!parkingId) {
@@ -100,15 +209,30 @@ export default function ManageSpotScreen() {
 
     setIsLoading(true);
     setError(null);
+    setResolvedPhotoUrl(null);
 
     try {
-      setDetail(await getOwnerParkingSpotDetails(parkingId));
+      const spotDetail = await getOwnerParkingSpotDetails(parkingId);
+
+      const coverPhotoId = getHeroCoverPhotoId(spotDetail);
+      let fetchedUrl: string | null = null;
+      if (coverPhotoId) {
+        const result = await dispatch(
+          parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(coverPhotoId),
+        ).catch(() => null);
+        if (result && 'data' in result && typeof result.data === 'string' && result.data) {
+          fetchedUrl = result.data;
+        }
+      }
+
+      setDetail(spotDetail);
+      setResolvedPhotoUrl(fetchedUrl);
     } catch (loadError) {
       setError(normalizeError(loadError).message);
     } finally {
       setIsLoading(false);
     }
-  }, [parkingId]);
+  }, [parkingId, dispatch]);
 
   useFocusEffect(
     useCallback(() => {
@@ -172,12 +296,14 @@ export default function ManageSpotScreen() {
       <ManageSpotHeader title="Manage Spot" onBack={() => router.back()} />
 
       {isLoading ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <ActivityIndicator size="large" color={theme.accent} />
-          <Text className="mt-4 text-center" style={{ color: theme.textSecondary }}>
-            Loading parking spot...
-          </Text>
-        </View>
+        <ManageSpotSkeleton
+          backgroundColor={theme.surface}
+          borderColor={theme.surfaceBorder}
+          bottomPadding={bottomPadding}
+          contentMaxWidth={contentMaxWidth}
+          isTablet={isTablet}
+          placeholderColor={theme.inputBackground}
+        />
       ) : error && !detail ? (
         <View className="flex-1 items-center justify-center px-6">
           <View
@@ -238,9 +364,8 @@ export default function ManageSpotScreen() {
                   shadowRadius: 24,
                 }}
               >
-                <Image
-                  source={heroSource}
-                  resizeMode="cover"
+                <ParkingCoverPhotoImage
+                  photoId={resolvedPhotoUrl ?? heroCoverPhotoId}
                   style={{ height: isTablet ? 320 : 288, width: '100%' }}
                 />
                 <View

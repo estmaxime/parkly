@@ -26,9 +26,11 @@ import {
   getOwnerParkingSpotDetails,
   type ParkingListingPhotoInput,
   type ParkingPhotoMetadata,
-  updateParkingPhotoMetadata,
+  reorderParkingPhotos,
   uploadParkingPhoto,
 } from '@/services/parking';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch } from '@/store/hooks';
 import { normalizeError } from '@/utils/error';
 
 type ManageRouteParams = {
@@ -93,7 +95,10 @@ export default function EditPhotosScreen() {
   const { isTablet } = useDevice();
   const { theme } = useParklyTheme();
 
+  const dispatch = useAppDispatch();
+
   const [photos, setPhotos] = useState<EditablePhoto[]>([]);
+  const [deletedPhotoIds, setDeletedPhotoIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,16 +115,34 @@ export default function EditPhotosScreen() {
 
     setIsLoading(true);
     setError(null);
+    setDeletedPhotoIds([]);
 
     try {
       const detail = await getOwnerParkingSpotDetails(parkingId);
-      setPhotos(normalizePhotoOrder(detail.photos));
+      const loaded = normalizePhotoOrder(detail.photos);
+
+      const resolved = await Promise.all(
+        loaded.map(async (photo) => {
+          if (!photo.photoId || photo.url) return photo;
+          try {
+            const result = await dispatch(
+              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photo.photoId),
+            );
+            if ('data' in result && result.data) {
+              return { ...photo, url: result.data };
+            }
+          } catch {}
+          return photo;
+        }),
+      );
+
+      setPhotos(resolved);
     } catch (loadError) {
       setError(normalizeError(loadError).message);
     } finally {
       setIsLoading(false);
     }
-  }, [parkingId]);
+  }, [parkingId, dispatch]);
 
   useFocusEffect(
     useCallback(() => {
@@ -179,21 +202,16 @@ export default function EditPhotosScreen() {
     );
   };
 
-  const handleRemovePhoto = async (photo: EditablePhoto) => {
+  const handleRemovePhoto = (photo: EditablePhoto) => {
     if (isSaving) {
       return;
     }
 
-    setError(null);
-
-    try {
-      if (parkingId && photo.photoId && !photo.isNew) {
-        await deleteParkingPhoto(parkingId, photo.photoId);
-      }
-      setPhotos((current) => normalizePhotoOrder(current.filter((item) => item.id !== photo.id)));
-    } catch (removeError) {
-      setError(normalizeError(removeError).message);
+    if (photo.photoId && !photo.isNew) {
+      setDeletedPhotoIds((current) => [...current, photo.photoId!]);
     }
+
+    setPhotos((current) => normalizePhotoOrder(current.filter((item) => item.id !== photo.id)));
   };
 
   const handleMovePhotoEarlier = (index: number) => {
@@ -219,6 +237,10 @@ export default function EditPhotosScreen() {
     setError(null);
 
     try {
+      for (const photoId of deletedPhotoIds) {
+        await deleteParkingPhoto(parkingId, photoId);
+      }
+
       const uploadedPhotos: EditablePhoto[] = [];
 
       for (const photo of photos) {
@@ -238,17 +260,16 @@ export default function EditPhotosScreen() {
       }
 
       const orderedPhotos = normalizePhotoOrder(uploadedPhotos);
+      const orderedPhotoIds = orderedPhotos
+        .map((photo) => photo.photoId)
+        .filter((photoId): photoId is string => Boolean(photoId));
 
-      for (const photo of orderedPhotos) {
-        if (!photo.photoId) {
-          continue;
-        }
+      if (orderedPhotoIds.length !== orderedPhotos.length) {
+        throw new Error('Some parking photos are missing IDs. Reload and try again.');
+      }
 
-        await updateParkingPhotoMetadata(parkingId, {
-          photoId: photo.photoId,
-          isCover: photo.isCover,
-          sortOrder: photo.sortOrder,
-        });
+      if (orderedPhotoIds.length > 0) {
+        await reorderParkingPhotos(parkingId, orderedPhotoIds);
       }
 
       setPhotos(orderedPhotos.map((photo) => ({ ...photo, isNew: false })));
@@ -315,7 +336,7 @@ export default function EditPhotosScreen() {
             accessibilityLabel="Remove photo"
             className="absolute bottom-3 right-3"
             style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
-            onPress={() => void handleRemovePhoto(photo)}
+            onPress={() => handleRemovePhoto(photo)}
           >
             <View
               className="size-8 items-center justify-center rounded-full"

@@ -1,0 +1,63 @@
+import { Image } from 'expo-image';
+import { useEffect, useRef, useState } from 'react';
+import type { ImageStyle, StyleProp } from 'react-native';
+
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch } from '@/store/hooks';
+
+const PLACEHOLDER = require('@/assets/images/explore-preview-card.png');
+
+type ParkingCoverPhotoImageProps = {
+  photoId: string | null | undefined;
+  style?: StyleProp<ImageStyle>;
+  contentFit?: 'cover' | 'contain' | 'fill';
+};
+
+function isHttpUrl(value: string): boolean {
+  return value.startsWith('http://') || value.startsWith('https://');
+}
+
+export function ParkingCoverPhotoImage({
+  photoId,
+  style,
+  contentFit = 'cover',
+}: ParkingCoverPhotoImageProps) {
+  const dispatch = useAppDispatch();
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const activePhotoId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!photoId) {
+      setImageUri(null);
+      return;
+    }
+
+    if (isHttpUrl(photoId)) {
+      setImageUri(photoId);
+      return;
+    }
+
+    activePhotoId.current = photoId;
+    setImageUri(null);
+    dispatch(parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId))
+      .then((result) => {
+        if (activePhotoId.current !== photoId) return;
+        if ('data' in result && result.data) {
+          setImageUri(result.data);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      activePhotoId.current = null;
+    };
+  }, [photoId, dispatch]);
+
+  return (
+    <Image
+      source={imageUri ? { uri: imageUri } : PLACEHOLDER}
+      contentFit={contentFit}
+      style={style}
+    />
+  );
+}

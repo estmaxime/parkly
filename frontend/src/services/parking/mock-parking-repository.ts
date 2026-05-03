@@ -295,6 +295,34 @@ export class MockParkingRepository implements ParkingRepository {
     });
   }
 
+  async reorderParkingPhotos(parkingId: string, photoIds: string[]): Promise<void> {
+    await delay(MOCK_DELAY_MS);
+
+    const detail = this.ownerDetails.find((item) => item.id === parkingId);
+    if (!detail) {
+      throw new Error('Parking spot not found');
+    }
+
+    const photosById = new Map(detail.photos.map((photo) => [photo.photoId, photo]));
+    const orderedPhotos = photoIds.map((photoId, index) => {
+      const photo = photosById.get(photoId);
+      if (!photo) {
+        throw new Error('Parking photo not found');
+      }
+      return {
+        ...photo,
+        isCover: index === 0,
+        sortOrder: index + 1,
+      };
+    });
+
+    if (orderedPhotos.length !== detail.photos.length) {
+      throw new Error('Parking photo order must include every photo');
+    }
+
+    detail.photos = orderedPhotos;
+  }
+
   async deleteOwnerParkingListing(parkingId: string): Promise<void> {
     await delay(MOCK_DELAY_MS);
 

@@ -458,13 +458,35 @@ function readParkingPhotos(
     return photos.sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
-  return photoUrls.map((url, index) => ({
-    id: `url-${index}`,
-    isCover: index === 0,
-    photoId: null,
-    sortOrder: index + 1,
-    url,
-  }));
+  if (photoUrls.length > 0) {
+    return photoUrls.map((url, index) => ({
+      id: `url-${index}`,
+      isCover: index === 0,
+      photoId: null,
+      sortOrder: index + 1,
+      url,
+    }));
+  }
+
+  // Fallback: backend only returned photo IDs (e.g. photo_ids: string[])
+  const photoIds = readArray(record, ['photo_ids', 'photoIds']);
+  return photoIds
+    .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    .map((id, index) => ({
+      id,
+      isCover: index === 0,
+      photoId: id,
+      sortOrder: index + 1,
+      url: null,
+    }));
+}
+
+function readCoverPhotoId(record: Record<string, unknown>): string | null {
+  const photoIds = readArray(record, ['photo_ids', 'photoIds']);
+  return (
+    readString(record, ['cover_photo_id', 'coverPhotoId', 'cover_photo_url', 'coverPhotoUrl']) ??
+    (typeof photoIds[0] === 'string' && photoIds[0].trim() ? photoIds[0].trim() : null)
+  );
 }
 
 function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
@@ -845,9 +867,7 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
   const distanceMeters =
     readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ?? 0;
-  const coverPhotoId =
-    readString(record, ['cover_photo_id', 'coverPhotoId', 'cover_photo_url', 'coverPhotoUrl']) ??
-    null;
+  const coverPhotoId = readCoverPhotoId(record);
   const searchText = buildSearchText(record, title, addressShort);
 
   if (!id || latitude == null || longitude == null) {
@@ -901,6 +921,7 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
   const distanceMeters =
     readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ?? 0;
+  const coverPhotoId = readCoverPhotoId(record);
   const photoUrls = readPhotoUrls(record);
   const features = collectFeatureLabels(record);
   const owner = buildOwner(record);
@@ -925,6 +946,7 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     ratingCount,
     distanceMeters,
     minimumBookingDurationHours,
+    coverPhotoId,
     photoUrls,
     owner,
     features,

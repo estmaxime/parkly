@@ -24,6 +24,7 @@ import type {
 import {
   buildCreateParkingListingRequestBody,
   buildParkingSearchRequestParams,
+  buildReorderParkingPhotosRequestBody,
   buildUpdateOwnerParkingPricingRequestBody,
   buildUpdateOwnerParkingRulesRequestBody,
   buildUpdateParkingPhotoMetadataRequestBody,
@@ -371,6 +372,12 @@ describe('parking API request mapping', () => {
       photo_id: 'photo-1',
       is_cover: true,
       sort_order: 1,
+    });
+  });
+
+  it('uses the Swagger parking photo reorder field names', () => {
+    expect(buildReorderParkingPhotosRequestBody(['photo-2', 'photo-1'])).toEqual({
+      photo_ids: ['photo-2', 'photo-1'],
     });
   });
 });

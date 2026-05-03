@@ -79,6 +79,10 @@ export type UpdateParkingPhotoMetadataRequestBody = {
   sort_order?: number;
 };
 
+export type ReorderParkingPhotosRequestBody = {
+  photo_ids: string[];
+};
+
 type ListOwnerParkingSpotsRequest = {
   ownerId: string;
   params?: ListOwnerParkingSpotsParams;
@@ -284,6 +288,14 @@ export function buildUpdateParkingPhotoMetadataRequestBody(
   return body;
 }
 
+export function buildReorderParkingPhotosRequestBody(
+  photoIds: string[],
+): ReorderParkingPhotosRequestBody {
+  return {
+    photo_ids: photoIds,
+  };
+}
+
 function buildPaginationParams(
   params?: {
     limit?: number;
@@ -430,6 +442,14 @@ export const parkingApi = baseApi.injectEndpoints({
       }),
       transformResponse: () => undefined,
     }),
+    reorderParkingPhotos: build.mutation<void, { parkingId: string; photoIds: string[] }>({
+      query: ({ parkingId, photoIds }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos/order`,
+        method: 'PUT',
+        body: buildReorderParkingPhotosRequestBody(photoIds),
+      }),
+      transformResponse: () => undefined,
+    }),
     deleteOwnerParkingListing: build.mutation<void, string>({
       query: (parkingId) => ({
         url: `${PARKINGS_PATH}/owner/${parkingId}`,
@@ -455,6 +475,21 @@ export const parkingApi = baseApi.injectEndpoints({
         },
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
+    }),
+    getParkingPhotoDownloadUrl: build.mutation<string, string>({
+      query: (photoId) => ({
+        url: `/parking-photos/${photoId}/url`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => {
+        const root = isRecord(payload) ? payload : {};
+        const attached = isRecord(root.attached) ? root.attached : root;
+        const url =
+          (typeof attached.download_url === 'string' ? attached.download_url : null) ??
+          (typeof attached.downloadUrl === 'string' ? attached.downloadUrl : null) ??
+          '';
+        return url;
+      },
     }),
   }),
 });

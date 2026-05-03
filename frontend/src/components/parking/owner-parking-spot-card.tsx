@@ -1,13 +1,16 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image as RNImage, Pressable, Text, View } from 'react-native';
 
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { OwnerParkingSpot } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
 
+import { ParkingCoverPhotoImage } from './parking-cover-photo-image';
+
 type OwnerParkingSpotCardProps = {
   isTablet?: boolean;
   onManagePress?: (spot: OwnerParkingSpot) => void;
+  resolvedPhotoUrl?: string;
   spot: OwnerParkingSpot;
   testID?: string;
   width?: number;
@@ -16,6 +19,7 @@ type OwnerParkingSpotCardProps = {
 export function OwnerParkingSpotCard({
   isTablet = false,
   onManagePress,
+  resolvedPhotoUrl,
   spot,
   testID,
   width,
@@ -52,10 +56,15 @@ export function OwnerParkingSpotCard({
           }}
         >
           {spot.localImage ? (
-            <Image
+            <RNImage
               source={spot.localImage}
               style={{ height: thumbnailSize, width: thumbnailSize }}
               resizeMode="cover"
+            />
+          ) : (resolvedPhotoUrl ?? spot.coverPhotoId) ? (
+            <ParkingCoverPhotoImage
+              photoId={resolvedPhotoUrl ?? spot.coverPhotoId}
+              style={{ height: thumbnailSize, width: thumbnailSize }}
             />
           ) : (
             <Feather name="image" size={isTablet ? 27 : 24} color={theme.textSecondary} />
