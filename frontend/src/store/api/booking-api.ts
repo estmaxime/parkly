@@ -1,13 +1,18 @@
 import { baseApi } from './base-api';
 
+export type BackendBookingStatus = 'pending' | 'active' | 'completed' | 'cancelled' | (string & {});
+
 export interface RawBackendBooking {
   id: string;
   parking_id: string;
   user_id: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled';
+  status: BackendBookingStatus;
   start_time: string;
   end_time: string;
   total_price: number;
+  entry_code?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -29,6 +34,12 @@ export interface ChangeBookingStatusInput {
 
 export interface GetBookingsByUserParams {
   userId: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface GetBookingsByParkingParams {
+  parkingId: string;
   limit?: number;
   offset?: number;
 }
@@ -63,6 +74,21 @@ export const bookingApi = baseApi.injectEndpoints({
         method: 'GET',
       }),
       transformResponse: (payload: unknown) => unwrapAttached<RawBackendBooking>(payload),
+    }),
+
+    getBookingsByParkingId: build.query<RawBackendBooking[], GetBookingsByParkingParams>({
+      query: ({ parkingId, limit, offset }) => ({
+        url: `/bookings/parking/${encodeURIComponent(parkingId)}`,
+        method: 'GET',
+        params: {
+          ...(limit != null ? { limit } : {}),
+          ...(offset != null ? { offset } : {}),
+        },
+      }),
+      transformResponse: (payload: unknown) => {
+        const data = unwrapAttached<unknown>(payload);
+        return Array.isArray(data) ? (data as RawBackendBooking[]) : [];
+      },
     }),
 
     createBooking: build.mutation<RawBackendBooking, CreateBookingInput>({

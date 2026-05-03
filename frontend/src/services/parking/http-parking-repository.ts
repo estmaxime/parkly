@@ -1,3 +1,4 @@
+import { extractRtkQueryErrorMessage } from '@/services/shared/http';
 import { assertApiSuccess, unwrapApiData } from '@/services/utils';
 import { parkingApi } from '@/store/api/parking-api';
 import type { AppDispatch } from '@/store/store';
@@ -6,6 +7,7 @@ import type {
   CreateParkingListingInput,
   CreateParkingListingResult,
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
   OwnerParkingSpotDetails,
   ParkingListingPhotoInput,
@@ -42,6 +44,18 @@ function filterIfCenterProvided(
   );
 }
 
+const PARKING_FETCH_ERROR_MESSAGE = 'Unable to load parking spots right now. Please try again.';
+
+function getParkingFetchErrorMessage(error: unknown): string {
+  const message = extractRtkQueryErrorMessage(error, PARKING_FETCH_ERROR_MESSAGE).trim();
+
+  if (!message || message.toLowerCase() === 'not found') {
+    return PARKING_FETCH_ERROR_MESSAGE;
+  }
+
+  return message;
+}
+
 export class HttpParkingRepository implements ParkingRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
@@ -71,7 +85,12 @@ export class HttpParkingRepository implements ParkingRepository {
 
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
     const result = await this.dispatch(parkingApi.endpoints.searchParkingSpots.initiate(params));
-    return filterIfCenterProvided(unwrapApiData(result, 'Parking fetch failed'), params);
+
+    if ('error' in result) {
+      throw new Error(getParkingFetchErrorMessage(result.error));
+    }
+
+    return filterIfCenterProvided(result.data, params);
   }
 
   async getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails> {
@@ -149,9 +168,12 @@ export class HttpParkingRepository implements ParkingRepository {
     return unwrapApiData(result, 'Parking reviews fetch failed');
   }
 
-  async listOwnerParkingSpots(ownerId: string): Promise<OwnerParkingSpot[]> {
+  async listOwnerParkingSpots(
+    ownerId: string,
+    params?: ListOwnerParkingSpotsParams,
+  ): Promise<OwnerParkingSpot[]> {
     const result = await this.dispatch(
-      parkingApi.endpoints.listOwnerParkingSpots.initiate(ownerId),
+      parkingApi.endpoints.listOwnerParkingSpots.initiate({ ownerId, params }),
     );
     return unwrapApiData(result, 'Owner parking fetch failed');
   }

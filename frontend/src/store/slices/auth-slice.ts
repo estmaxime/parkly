@@ -28,6 +28,12 @@ const initialState: AuthState = {
   isHydrated: false,
 };
 
+function clearSession(state: AuthState) {
+  state.user = null;
+  state.accessToken = null;
+  state.refreshToken = null;
+}
+
 export const signIn = createAsyncThunk(
   'auth/signIn',
   async (input: LoginInput, { rejectWithValue }) => {
@@ -61,14 +67,18 @@ export const signUp = createAsyncThunk(
   },
 );
 
-export const signOut = createAsyncThunk('auth/signOut', async (_, { rejectWithValue }) => {
-  try {
-    await getAuthRepository().signOut();
-  } catch (error) {
-    reportError(error, 'signOut');
-    return rejectWithValue(normalizeError(error).message);
-  }
-});
+export const signOut = createAsyncThunk(
+  'auth/signOut',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const state = getState() as { auth?: Pick<AuthState, 'refreshToken'> };
+      await getAuthRepository().signOut({ refreshToken: state.auth?.refreshToken });
+    } catch (error) {
+      reportError(error, 'signOut');
+      return rejectWithValue(normalizeError(error).message);
+    }
+  },
+);
 
 const authSlice = createSlice({
   name: 'auth',
@@ -115,6 +125,7 @@ const authSlice = createSlice({
       })
       .addCase(signIn.rejected, (state, action) => {
         state.status = 'error';
+        clearSession(state);
         state.error = (action.payload as string) ?? 'Authentication failed';
       })
       .addCase(signInWithGoogle.pending, (state) => {
@@ -130,6 +141,7 @@ const authSlice = createSlice({
       })
       .addCase(signInWithGoogle.rejected, (state, action) => {
         state.status = 'error';
+        clearSession(state);
         state.error = (action.payload as string) ?? 'Google sign in failed';
       })
       .addCase(signUp.pending, (state) => {
@@ -145,6 +157,7 @@ const authSlice = createSlice({
       })
       .addCase(signUp.rejected, (state, action) => {
         state.status = 'error';
+        clearSession(state);
         state.error = (action.payload as string) ?? 'Registration failed';
       })
       .addCase(signOut.pending, (state) => {

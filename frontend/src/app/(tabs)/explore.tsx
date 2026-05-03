@@ -2,13 +2,25 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { NativeSyntheticEvent, TextInputSubmitEditingEventData } from 'react-native';
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import MapView, { type Region } from 'react-native-maps';
+import type {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  TextInputSubmitEditingEventData,
+} from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExploreActionButtons } from '@/components/explore/explore-action-buttons';
 import { ExploreLoadingIndicator } from '@/components/explore/explore-loading-indicator';
+import { ExploreMapView } from '@/components/explore/explore-map-view';
 import { ExploreParkingListCard } from '@/components/explore/explore-parking-list-card';
 import { ExploreSelectedParkingCard } from '@/components/explore/explore-selected-parking-card';
 import { ExploreTopControls } from '@/components/explore/explore-top-controls';
@@ -26,6 +38,7 @@ import { useLocation } from '@/hooks/use-location';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
+import type { MapRegion } from '@/types/map';
 import {
   buildExploreListItems,
   getPriceButtonLabel,
@@ -36,6 +49,7 @@ import {
   VEHICLE_TYPES,
   type VehicleType,
 } from '@/utils/explore';
+import { isNearScrollEnd } from '@/utils/scroll';
 
 export default function ExploreScreen() {
   const router = useRouter();
@@ -94,11 +108,16 @@ export default function ExploreScreen() {
     selectedParkingId,
     setSelectedParkingId,
     isLoadingSpots,
+    errorMessage,
+    isLoadingMoreSpots,
+    hasMoreParkingSpots,
+    loadMoreParkingSpots,
     markerPoints,
     userPoint,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
+    retryLoadParkingSpots,
   } = useExploreMapState(location, {
     autoCenterEnabled: !hasInteractedWithMap,
     hasResolvedInitialLocation: hasCheckedPermission,
@@ -188,7 +207,7 @@ export default function ExploreScreen() {
     setSelectedParkingId(null);
   };
 
-  const onRegionChangeComplete = (region: Region) => {
+  const onRegionChangeComplete = (region: MapRegion) => {
     handleRegionChangeComplete(region);
   };
 
@@ -241,6 +260,15 @@ export default function ExploreScreen() {
     [router],
   );
 
+  const handleExploreListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isNearScrollEnd(event.nativeEvent)) {
+        loadMoreParkingSpots();
+      }
+    },
+    [loadMoreParkingSpots],
+  );
+
   return (
     <SafeAreaView
       testID="explore-screen"
@@ -257,7 +285,7 @@ export default function ExploreScreen() {
           style={{ backgroundColor: theme.exploreMapBackground }}
         >
           {hasCheckedPermission ? (
-            <MapView
+            <ExploreMapView
               ref={mapRef}
               testID="explore-map-view"
               style={{ flex: 1 }}
@@ -378,9 +406,43 @@ export default function ExploreScreen() {
             <ExploreLoadingIndicator topOffset={layout.loadingTopOffset} />
           ) : null}
 
+          {!!errorMessage && !isLoadingSpots && (
+            <View
+              testID="explore-map-error-state"
+              className="absolute rounded-[24px] border px-4 py-4"
+              style={{
+                backgroundColor: theme.dangerBackground,
+                borderColor: theme.dangerBorder,
+                left: layout.horizontalInset,
+                right: layout.horizontalInset,
+                top: layout.loadingTopOffset,
+              }}
+            >
+              <Text className="text-[15px] font-semibold" style={{ color: theme.textPrimary }}>
+                Unable to load parking spots
+              </Text>
+              <Text className="mt-1 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                {errorMessage}
+              </Text>
+              <Pressable
+                testID="explore-map-error-retry-button"
+                className="mt-3 self-start rounded-full px-4 py-2"
+                style={{ backgroundColor: theme.accent }}
+                onPress={retryLoadParkingSpots}
+              >
+                <Text className="text-[13px] font-semibold" style={{ color: theme.accentText }}>
+                  Try again
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           <ExploreActionButtons
+            hasMoreSpots={hasMoreParkingSpots}
+            isLoadingMoreSpots={isLoadingMoreSpots}
             isTablet={isTablet}
             onListPress={switchToListMode}
+            onLoadMorePress={loadMoreParkingSpots}
             onRecenterPress={recenterMap}
           />
         </View>
@@ -395,8 +457,10 @@ export default function ExploreScreen() {
           }}
         >
           <View
+            testID="explore-list-content"
             style={{
               alignSelf: 'center',
+              flex: 1,
               maxWidth: layout.listContentMaxWidth,
               width: '100%',
             }}
@@ -578,11 +642,41 @@ export default function ExploreScreen() {
               )}
             </View>
 
+            {!!errorMessage && !isLoadingSpots && (
+              <View
+                testID="explore-list-error-state"
+                className="mt-4 rounded-2xl border px-5 py-4"
+                style={{
+                  backgroundColor: theme.dangerBackground,
+                  borderColor: theme.dangerBorder,
+                }}
+              >
+                <Text className="text-[15px] font-semibold" style={{ color: theme.textPrimary }}>
+                  Unable to load parking spots
+                </Text>
+                <Text className="mt-1 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                  {errorMessage}
+                </Text>
+                <Pressable
+                  testID="explore-list-error-retry-button"
+                  className="mt-3 self-start rounded-full px-4 py-2"
+                  style={{ backgroundColor: theme.accent }}
+                  onPress={retryLoadParkingSpots}
+                >
+                  <Text className="text-[13px] font-semibold" style={{ color: theme.accentText }}>
+                    Try again
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
             <ScrollView
               testID="explore-list-scroll"
               className="mt-4 flex-1"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: isTablet ? 36 : 28 }}
+              scrollEventThrottle={16}
+              onScroll={handleExploreListScroll}
             >
               <View
                 testID="explore-list-results"
@@ -609,7 +703,7 @@ export default function ExploreScreen() {
                 ))}
               </View>
 
-              {!isLoadingSpots && listItems.length === 0 && (
+              {!isLoadingSpots && !errorMessage && listItems.length === 0 && (
                 <View
                   testID="explore-empty-state"
                   className="rounded-2xl border px-5 py-7"
@@ -623,6 +717,21 @@ export default function ExploreScreen() {
                   </Text>
                 </View>
               )}
+
+              {isLoadingMoreSpots ? (
+                <View
+                  testID="explore-list-loading-more"
+                  className="mt-4 flex-row items-center justify-center"
+                >
+                  <ActivityIndicator size="small" color={theme.accent} />
+                  <Text
+                    className="ml-2 font-medium"
+                    style={{ color: theme.textSecondary, fontSize: isTablet ? 14 : 13 }}
+                  >
+                    Loading more spots...
+                  </Text>
+                </View>
+              ) : null}
             </ScrollView>
           </View>
 

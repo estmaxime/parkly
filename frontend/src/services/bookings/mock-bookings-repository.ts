@@ -1,4 +1,10 @@
-import type { ActiveBooking, BookingRepository, PastBooking, UpcomingBooking } from './types';
+import type {
+  ActiveBooking,
+  BookingDetails,
+  BookingRepository,
+  PastBooking,
+  UpcomingBooking,
+} from './types';
 
 const MOCK_DELAY_MS = 600;
 
@@ -18,6 +24,91 @@ function daysAgo(days: number, hour = 10): string {
 }
 
 export class MockBookingRepository implements BookingRepository {
+  async getBookingDetails(bookingId: string): Promise<BookingDetails> {
+    await delay(MOCK_DELAY_MS);
+
+    const active = await this.getActiveBooking();
+    if (active && bookingId === active.id) {
+      return {
+        id: active.id,
+        parkingId: active.parkingId,
+        parkingTitle: 'Downtown Covered Garage',
+        addressShort: '123 Main St, Seattle, WA',
+        addressFull: '123 Main St, Seattle, WA',
+        accessInstructions:
+          'Enter via the north ramp. Your spot is on Level 2, marked with a reserved sign.',
+        entryCode: active.entryCode,
+        status: 'active',
+        startTime: new Date(Date.now() - 45 * 60_000).toISOString(),
+        endTime: active.endTime,
+        totalPrice: 18,
+        latitude: active.latitude,
+        longitude: active.longitude,
+        thumbnailUrl: active.thumbnailUrl,
+        hostId: null,
+        hostName: 'Sarah M.',
+        hostAvatarUrl: null,
+        hostIsOnline: true,
+        hostStatusLabel: 'Online Now',
+        distanceMeters: 644,
+      };
+    }
+
+    const upcoming = (await this.getUpcomingBookings()).find((booking) => booking.id === bookingId);
+    if (upcoming) {
+      return {
+        id: upcoming.id,
+        parkingId: upcoming.parkingId,
+        parkingTitle: upcoming.parkingTitle,
+        addressShort: upcoming.addressShort,
+        addressFull: upcoming.addressShort,
+        accessInstructions: 'Access details unlock after the host approves your booking.',
+        entryCode: '',
+        status: upcoming.status === 'pending' ? 'pending' : 'active',
+        startTime: upcoming.startTime,
+        endTime: hoursFromNow(28),
+        totalPrice: upcoming.price,
+        latitude: 37.7749,
+        longitude: -122.4194,
+        thumbnailUrl: upcoming.thumbnailUrl,
+        hostId: null,
+        hostName: 'Sarah M.',
+        hostAvatarUrl: null,
+        hostIsOnline: true,
+        hostStatusLabel: 'Online Now',
+        distanceMeters: 644,
+      };
+    }
+
+    const past = (await this.getPastBookings()).find((booking) => booking.id === bookingId);
+    if (past) {
+      return {
+        id: past.id,
+        parkingId: past.parkingId,
+        parkingTitle: past.parkingTitle,
+        addressShort: past.addressFull,
+        addressFull: past.addressFull,
+        accessInstructions: 'This booking is no longer active.',
+        entryCode: '',
+        status: past.status === 'canceled' ? 'cancelled' : 'completed',
+        startTime: past.startTime,
+        endTime: past.endTime,
+        totalPrice: 18,
+        latitude: 37.7749,
+        longitude: -122.4194,
+        thumbnailUrl: past.thumbnailUrl,
+        hostId: null,
+        hostName: 'Sarah M.',
+        hostAvatarUrl: null,
+        hostIsOnline: false,
+        hostStatusLabel: 'Offline',
+        distanceMeters: 644,
+      };
+    }
+
+    throw new Error('Booking details are unavailable.');
+  }
+
   async getActiveBooking(): Promise<ActiveBooking | null> {
     await delay(MOCK_DELAY_MS);
     return {

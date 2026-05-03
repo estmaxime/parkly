@@ -2,11 +2,19 @@ import { createRepositoryAccessor, withReportedServiceError } from '@/services/u
 
 import { HttpBookingRepository } from './http-bookings-repository';
 import { MockBookingRepository } from './mock-bookings-repository';
-import type { ActiveBooking, BookingRepository, PastBooking, UpcomingBooking } from './types';
+import type {
+  ActiveBooking,
+  BookingDetails,
+  BookingRepository,
+  PastBooking,
+  UpcomingBooking,
+} from './types';
 
 export type {
   ActiveBooking,
+  BookingDetails,
   BookingRepository,
+  BookingStatus,
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
@@ -20,6 +28,12 @@ const repositoryAccessor = createRepositoryAccessor<BookingRepository>({
 
 export function getBookingRepository(): BookingRepository {
   return repositoryAccessor.get();
+}
+
+export async function getBookingDetails(bookingId: string): Promise<BookingDetails> {
+  return withReportedServiceError('bookings/getBookingDetails', () =>
+    getBookingRepository().getBookingDetails(bookingId),
+  );
 }
 
 export async function getActiveBooking(): Promise<ActiveBooking | null> {

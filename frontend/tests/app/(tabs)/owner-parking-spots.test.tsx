@@ -124,8 +124,49 @@ describe('OwnerParkingSpotsScreen', () => {
       expect(screen.getByTestId('owner-parking-card-owner-2')).toBeTruthy();
     });
 
-    expect(mockListOwnerParkingSpots).toHaveBeenCalledWith('mock-user-1');
+    expect(mockListOwnerParkingSpots).toHaveBeenCalledWith('mock-user-1', {
+      limit: 10,
+      offset: 0,
+    });
     expect(screen.getByText('My Parking Spots')).toBeTruthy();
+  });
+
+  it('loads another page of owner parking spots', async () => {
+    const firstPage = Array.from({ length: 10 }, (_, index) => ({
+      ...OWNER_SPOTS[index % OWNER_SPOTS.length],
+      id: `owner-page-1-${index}`,
+      title: `Owner spot ${index}`,
+    }));
+    const secondPage = [
+      {
+        ...OWNER_SPOTS[0],
+        id: 'owner-page-2-1',
+        title: 'Overflow Garage',
+      },
+    ];
+    mockListOwnerParkingSpots.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage);
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText('Owner spot 9')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('owner-parking-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockListOwnerParkingSpots).toHaveBeenLastCalledWith('mock-user-1', {
+        limit: 10,
+        offset: 10,
+      });
+      expect(screen.getByText('Overflow Garage')).toBeTruthy();
+    });
   });
 
   it('filters owner spots by name or address', async () => {

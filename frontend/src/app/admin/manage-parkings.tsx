@@ -1,7 +1,8 @@
 import { Feather } from '@expo/vector-icons';
 import { type Href, Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,71 +17,99 @@ import {
 } from '@/services/admin';
 import { useAppSelector } from '@/store/hooks';
 import { getErrorMessage } from '@/utils/error';
+import { isNearScrollEnd } from '@/utils/scroll';
+
+const PARKINGS_PAGE_LIMIT = 50;
 
 export default function AdminManageParkingsScreen() {
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
   const router = useRouter();
   const [parkings, setParkings] = useState<AdminParkingListing[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMoreParkings, setHasMoreParkings] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [selectedParking, setSelectedParking] = useState<AdminParkingListing | null>(null);
   const [removeRelatedReservations, setRemoveRelatedReservations] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const isLoadingMoreRef = useRef(false);
+  const loadParkingsRequestIdRef = useRef(0);
 
   const loadParkings = useCallback(async () => {
     if (!isAdmin) {
       return;
     }
 
+    const requestId = ++loadParkingsRequestIdRef.current;
     setIsLoading(true);
     setLoadError(null);
+    setLoadMoreError(null);
 
     try {
-      const nextParkings = await getAdminParkingListings();
+      const nextParkings = await getAdminParkingListings({
+        limit: PARKINGS_PAGE_LIMIT,
+        offset: 0,
+      });
+      if (requestId !== loadParkingsRequestIdRef.current) {
+        return;
+      }
       setParkings(nextParkings);
+      setHasMoreParkings(nextParkings.length === PARKINGS_PAGE_LIMIT);
     } catch (error) {
-      setLoadError(getErrorMessage(error, 'Parking listings could not be loaded.'));
+      if (requestId === loadParkingsRequestIdRef.current) {
+        setLoadError(getErrorMessage(error, 'Parking listings could not be loaded.'));
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === loadParkingsRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [isAdmin]);
 
+  const loadMoreParkings = useCallback(async () => {
+    if (!isAdmin || isLoadingMore || isLoadingMoreRef.current || !hasMoreParkings) {
+      return;
+    }
+
+    isLoadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const nextParkings = await getAdminParkingListings({
+        limit: PARKINGS_PAGE_LIMIT,
+        offset: parkings.length,
+      });
+      setParkings((currentParkings) => {
+        const currentIds = new Set(currentParkings.map((parking) => parking.id));
+        const newParkings = nextParkings.filter((parking) => !currentIds.has(parking.id));
+        return [...currentParkings, ...newParkings];
+      });
+      setHasMoreParkings(nextParkings.length === PARKINGS_PAGE_LIMIT);
+    } catch (error) {
+      setLoadMoreError(getErrorMessage(error, 'Parking listings could not be loaded.'));
+    } finally {
+      isLoadingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [hasMoreParkings, isAdmin, isLoadingMore, parkings.length]);
+
+  const handleParkingsScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isNearScrollEnd(event.nativeEvent)) {
+        void loadMoreParkings();
+      }
+    },
+    [loadMoreParkings],
+  );
+
   useEffect(() => {
-    let isCancelled = false;
-
-    const run = async () => {
-      if (!isAdmin) {
-        return;
-      }
-
-      setIsLoading(true);
-      setLoadError(null);
-
-      try {
-        const nextParkings = await getAdminParkingListings();
-        if (!isCancelled) {
-          setParkings(nextParkings);
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          setLoadError(getErrorMessage(error, 'Parking listings could not be loaded.'));
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    void run();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [isAdmin]);
+    void loadParkings();
+  }, [loadParkings]);
 
   const filteredParkings = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -238,6 +267,8 @@ export default function AdminManageParkingsScreen() {
             paddingBottom: 48,
             gap: 16,
           }}
+          scrollEventThrottle={16}
+          onScroll={handleParkingsScroll}
         >
           {filteredParkings.map((parking) => (
             <AdminParkingCard
@@ -247,6 +278,25 @@ export default function AdminManageParkingsScreen() {
               onDeletePress={handleDeletePress}
             />
           ))}
+          {isLoadingMore ? (
+            <View
+              testID="admin-parkings-loading-more"
+              className="mt-1 flex-row items-center justify-center"
+            >
+              <ActivityIndicator size="small" color={ParklyTheme.accent} />
+              <Text className="ml-2 text-[13px] font-medium text-parkly-text-secondary">
+                Loading more parkings...
+              </Text>
+            </View>
+          ) : null}
+          {loadMoreError ? (
+            <Text
+              testID="admin-parkings-load-more-error"
+              className="text-center text-[12px] text-parkly-text-secondary"
+            >
+              {loadMoreError}
+            </Text>
+          ) : null}
         </ScrollView>
       )}
 

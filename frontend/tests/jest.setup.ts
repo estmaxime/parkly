@@ -21,3 +21,56 @@ jest.mock('expo-font', () => ({
   loadAsync: jest.fn(() => Promise.resolve()),
   renderToImageAsync: jest.fn(async () => ({ uri: '', width: 1, height: 1 })),
 }));
+
+jest.mock('expo-device', () => ({
+  isDevice: true,
+}));
+
+jest.mock('expo-dev-client', () => ({}));
+
+jest.mock('react-native-incall-manager', () => ({
+  __esModule: true,
+  default: {
+    setForceSpeakerphoneOn: jest.fn(),
+    setKeepScreenOn: jest.fn(),
+    setMicrophoneMute: jest.fn(),
+    setSpeakerphoneOn: jest.fn(),
+    start: jest.fn(),
+    stop: jest.fn(),
+  },
+}));
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    easConfig: {
+      projectId: 'test-project-id',
+    },
+    expoConfig: {
+      extra: {
+        eas: {
+          projectId: 'test-project-id',
+        },
+      },
+    },
+  },
+}));
+
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: {
+    HIGH: 4,
+  },
+  AndroidNotificationVisibility: {
+    PUBLIC: 1,
+  },
+  addNotificationResponseReceivedListener: jest.fn(() => ({
+    remove: jest.fn(),
+  })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ data: 'ExponentPushToken[test]' })),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  scheduleNotificationAsync: jest.fn(async () => 'notification-id'),
+  setNotificationChannelAsync: jest.fn(async () => undefined),
+  setNotificationHandler: jest.fn(),
+}));
