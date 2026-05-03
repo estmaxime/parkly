@@ -2,14 +2,18 @@ import type { ParkingSpotDetail } from '@/services/parking/types';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi, type RawBackendBooking } from '@/store/api/booking-api';
 import { parkingApi } from '@/store/api/parking-api';
+import { profileApi } from '@/store/api/profile-api';
 import type { AppDispatch } from '@/store/store';
 
 import type {
   ActiveBooking,
   BookingRepository,
+  OwnerBooking,
+  OwnerBookingStatus,
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
+  UpcomingBookingStatus,
 } from './types';
 
 function loadCurrentUserId(): string | null {
@@ -19,9 +23,7 @@ function loadCurrentUserId(): string | null {
   return state.auth?.user?.id ?? null;
 }
 
-// A booking is "active" if the backend says so, or if it's pending but the
-// session has started and not yet ended (handles stale backend status).
-function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming' | 'past' {
+export function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming' | 'past' {
   const start = new Date(b.start_time);
   const end = new Date(b.end_time);
 
@@ -29,17 +31,32 @@ function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming'
   if (b.status === 'completed') return 'past';
 
   if (b.status === 'active') {
-    return end < now ? 'past' : 'active';
-  }
-
-  // pending: determine by time
-  if (b.status === 'pending') {
     if (end < now) return 'past';
     if (start <= now) return 'active';
     return 'upcoming';
   }
 
+  // Pending means awaiting owner approval, not accepted.
+  if (b.status === 'pending') {
+    if (end < now) return 'past';
+    return 'upcoming';
+  }
+
   return 'past';
+}
+
+export function mapBackendUpcomingStatus(
+  status: RawBackendBooking['status'],
+): UpcomingBookingStatus {
+  return status === 'pending' ? 'pending' : 'confirmed';
+}
+
+function classifyOwnerBooking(b: RawBackendBooking, now: Date): OwnerBookingStatus {
+  if (b.status === 'cancelled') return 'canceled';
+  if (b.status === 'completed') return 'completed';
+  if (new Date(b.end_time) < now) return 'completed';
+  if (b.status === 'pending') return 'pending';
+  return 'confirmed';
 }
 
 export class HttpBookingRepository implements BookingRepository {
@@ -81,6 +98,32 @@ export class HttpBookingRepository implements BookingRepository {
     return Object.fromEntries(entries);
   }
 
+  private async fetchParkingBookings(parkingId: string): Promise<RawBackendBooking[]> {
+    try {
+      const result = await this.dispatch(
+        bookingApi.endpoints.getBookingsByParkingId.initiate({ parkingId }, { subscribe: false }),
+      );
+      return 'data' in result ? (result.data ?? []) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async fetchRenterName(userId: string): Promise<string> {
+    try {
+      const result = await this.dispatch(
+        profileApi.endpoints.getProfile.initiate(userId, { subscribe: false }),
+      );
+      if ('data' in result && result.data) {
+        const full = `${result.data.firstname ?? ''} ${result.data.lastname ?? ''}`.trim();
+        return full || 'Unknown';
+      }
+      return 'Unknown';
+    } catch {
+      return 'Unknown';
+    }
+  }
+
   async getActiveBooking(): Promise<ActiveBooking | null> {
     const now = new Date();
     const bookings = await this.fetchAllUserBookings();
@@ -120,9 +163,7 @@ export class HttpBookingRepository implements BookingRepository {
           parkingId: b.parking_id,
           parkingTitle: parking?.title ?? 'Parking spot',
           addressShort: parking?.addressShort ?? '',
-          // Backend 'pending' means the booking is confirmed and awaiting start time.
-          // There is no manual owner-approval step, so we surface it as confirmed.
-          status: 'confirmed' as const,
+          status: mapBackendUpcomingStatus(b.status),
           startTime: b.start_time,
           price: b.total_price,
           thumbnailUrl: parking?.photoUrls[0] ?? null,
@@ -154,5 +195,72 @@ export class HttpBookingRepository implements BookingRepository {
           thumbnailUrl: parking?.photoUrls[0] ?? null,
         };
       });
+  }
+
+  async getOwnerBookings(): Promise<OwnerBooking[]> {
+    const ownerId = loadCurrentUserId();
+    if (!ownerId) return [];
+
+    const spotsResult = await this.dispatch(
+      parkingApi.endpoints.listOwnerParkingSpots.initiate({ ownerId }),
+    );
+    const spots = 'data' in spotsResult ? (spotsResult.data ?? []) : [];
+    if (spots.length === 0) return [];
+
+    const [allBookingsByParking, parkingMap] = await Promise.all([
+      Promise.all(
+        spots.map((s) =>
+          this.fetchParkingBookings(s.id).then((b) => ({ parkingId: s.id, bookings: b })),
+        ),
+      ),
+      this.fetchParkingMap(spots.map((s) => s.id)),
+    ]);
+
+    const allRaw = allBookingsByParking.flatMap(({ parkingId, bookings }) =>
+      bookings.map((b) => ({ ...b, _parkingId: parkingId })),
+    );
+    if (allRaw.length === 0) return [];
+
+    const uniqueUserIds = [...new Set(allRaw.map((b) => b.user_id))];
+    const renterNames: Record<string, string> = {};
+    await Promise.all(
+      uniqueUserIds.map(async (userId) => {
+        renterNames[userId] = await this.fetchRenterName(userId);
+      }),
+    );
+
+    const now = new Date();
+    return allRaw.map((b) => {
+      const parking = parkingMap[b._parkingId];
+      return {
+        id: b.id,
+        parkingId: b._parkingId,
+        parkingTitle: parking?.title ?? 'Parking spot',
+        thumbnailUrl: parking?.photoUrls[0] ?? null,
+        renterName: renterNames[b.user_id] ?? 'Unknown',
+        startTime: b.start_time,
+        endTime: b.end_time,
+        price: b.total_price,
+        status: classifyOwnerBooking(b, now),
+      };
+    });
+  }
+
+  async confirmBooking(bookingId: string): Promise<void> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'active' }),
+    );
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to confirm booking'));
+    }
+  }
+
+  async rejectBooking(bookingId: string): Promise<void> {
+    const result = await this.dispatch(
+      bookingApi.endpoints.changeBookingStatus.initiate({ bookingId, status: 'cancelled' }),
+    );
+    if ('error' in result) {
+      throw new Error(extractApiErrorMessage(result.error, 'Failed to reject booking'));
+    }
   }
 }

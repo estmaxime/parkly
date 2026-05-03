@@ -13,7 +13,7 @@ import {
 } from '@/services/parking/constants';
 import { HttpParkingRepository } from '@/services/parking/http-parking-repository';
 import { MockParkingRepository } from '@/services/parking/mock-parking-repository';
-import { parseParkingItems } from '@/services/parking/parsers';
+import { parseParkingItems, parseParkingSpotDetail } from '@/services/parking/parsers';
 import type {
   ExploreParkingItem,
   ParkingReview,
@@ -291,6 +291,27 @@ describe('parking response parsing', () => {
         title: 'Old Town Garage',
       }),
     ]);
+  });
+
+  it('parses minimum booking duration from parking details', () => {
+    expect(
+      parseParkingSpotDetail({
+        attached: {
+          id: 'parking-1',
+          title: 'Old Town Garage',
+          address: 'Main Square 1',
+          latitude: '48.1486',
+          longitude: '17.1077',
+          hourly_rate: '4.5',
+          minimum_booking_duration_hours: 1,
+        },
+      }),
+    ).toEqual(
+      expect.objectContaining({
+        id: 'parking-1',
+        minimumBookingDurationHours: 1,
+      }),
+    );
   });
 });
 

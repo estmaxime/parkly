@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
@@ -116,6 +116,31 @@ export default function ParkingDetailRoute() {
         title: resolvedDetail.title,
       },
     });
+  };
+
+  const handleOpenBooking = () => {
+    if (!resolvedDetail) {
+      return;
+    }
+
+    router.push({
+      pathname: '/booking/book-now',
+      params: {
+        addressShort: resolvedDetail.addressShort,
+        id: resolvedDetail.id,
+        latitude: String(resolvedDetail.latitude),
+        longitude: String(resolvedDetail.longitude),
+        ...(resolvedDetail.minimumBookingDurationHours != null
+          ? {
+              minimumBookingDurationHours: String(resolvedDetail.minimumBookingDurationHours),
+            }
+          : {}),
+        parkingId: resolvedDetail.id,
+        photoUrl: resolvedDetail.photoUrls[0] ?? '',
+        priceFrom: String(resolvedDetail.priceFrom),
+        title: resolvedDetail.title,
+      },
+    } as unknown as Href);
   };
 
   if (!resolvedDetail && isLoading) {
@@ -422,7 +447,7 @@ export default function ParkingDetailRoute() {
               shadowRadius: 16,
               elevation: 8,
             }}
-            onPress={() => router.push('/(tabs)/bookings')}
+            onPress={handleOpenBooking}
           >
             <Text className="text-[16px] font-bold text-parkly-accent-text">Book Now</Text>
           </Pressable>

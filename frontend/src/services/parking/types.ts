@@ -50,6 +50,7 @@ export interface ParkingSpotDetail {
   ratingAvg: number;
   ratingCount: number;
   distanceMeters: number;
+  minimumBookingDurationHours?: number;
   photoUrls: string[];
   owner: ParkingSpotOwner;
   features: ParkingFeature[];

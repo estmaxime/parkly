@@ -42,6 +42,8 @@ function RootLayoutNav() {
             <Stack.Screen name="personal-information" options={{ headerShown: false }} />
             <Stack.Screen name="admin/manage-parkings" options={{ headerShown: false }} />
             <Stack.Screen name="admin/manage-users" options={{ headerShown: false }} />
+            <Stack.Screen name="booking/book-now" options={{ headerShown: false }} />
+            <Stack.Screen name="booking/finish" options={{ headerShown: false }} />
             <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
           </Stack>
           <StatusBar style={theme.statusBarStyle} />
