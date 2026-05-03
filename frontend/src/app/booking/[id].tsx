@@ -104,10 +104,7 @@ export default function BookingDetailsScreen() {
       }
 
       const result = await dispatch(
-        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate, {
-          subscribe: false,
-          forceRefetch: true,
-        }),
+        parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(candidate),
       );
 
       if (
@@ -147,7 +144,6 @@ export default function BookingDetailsScreen() {
 
       const result = await dispatch(
         profileApi.endpoints.getAvatarDownloadUrl.initiate(detail.hostId, {
-          subscribe: false,
           forceRefetch: true,
         }),
       );

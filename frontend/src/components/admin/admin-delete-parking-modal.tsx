@@ -46,7 +46,7 @@ export function AdminDeleteParkingModal({
       <View
         testID="admin-delete-parking-modal"
         className="flex-1 items-center justify-center px-4"
-        style={{ backgroundColor: theme.modalBackdrop ?? 'rgba(0, 0, 0, 0.72)' }}
+        style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
       >
         {parking ? (
           <View

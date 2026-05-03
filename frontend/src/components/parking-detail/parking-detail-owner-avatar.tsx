@@ -54,7 +54,6 @@ function ParkingDetailOwnerAvatarFromPhotoId({
 
     dispatch(
       parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId, {
-        subscribe: false,
         forceRefetch: true,
       }),
     )
