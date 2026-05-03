@@ -33,6 +33,12 @@ export interface GetBookingsByUserParams {
   offset?: number;
 }
 
+export interface GetBookingsByParkingParams {
+  parkingId: string;
+  limit?: number;
+  offset?: number;
+}
+
 function unwrapAttached<T>(payload: unknown): T {
   if (payload && typeof payload === 'object' && 'attached' in (payload as object)) {
     return (payload as { attached: T }).attached;
@@ -63,6 +69,21 @@ export const bookingApi = baseApi.injectEndpoints({
         method: 'GET',
       }),
       transformResponse: (payload: unknown) => unwrapAttached<RawBackendBooking>(payload),
+    }),
+
+    getBookingsByParkingId: build.query<RawBackendBooking[], GetBookingsByParkingParams>({
+      query: ({ parkingId, limit, offset }) => ({
+        url: `/bookings/parking/${encodeURIComponent(parkingId)}`,
+        method: 'GET',
+        params: {
+          ...(limit != null ? { limit } : {}),
+          ...(offset != null ? { offset } : {}),
+        },
+      }),
+      transformResponse: (payload: unknown) => {
+        const data = unwrapAttached<unknown>(payload);
+        return Array.isArray(data) ? (data as RawBackendBooking[]) : [];
+      },
     }),
 
     createBooking: build.mutation<RawBackendBooking, CreateBookingInput>({
