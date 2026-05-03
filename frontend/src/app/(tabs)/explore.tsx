@@ -16,11 +16,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import MapView, { type Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExploreActionButtons } from '@/components/explore/explore-action-buttons';
 import { ExploreLoadingIndicator } from '@/components/explore/explore-loading-indicator';
+import { ExploreMapView } from '@/components/explore/explore-map-view';
 import { ExploreParkingListCard } from '@/components/explore/explore-parking-list-card';
 import { ExploreSelectedParkingCard } from '@/components/explore/explore-selected-parking-card';
 import { ExploreTopControls } from '@/components/explore/explore-top-controls';
@@ -38,6 +38,7 @@ import { useLocation } from '@/hooks/use-location';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { resolveSearchCoordinate } from '@/services/geocoding';
 import type { ExploreParkingItem } from '@/services/parking';
+import type { MapRegion } from '@/types/map';
 import {
   buildExploreListItems,
   getPriceButtonLabel,
@@ -107,6 +108,7 @@ export default function ExploreScreen() {
     selectedParkingId,
     setSelectedParkingId,
     isLoadingSpots,
+    errorMessage,
     isLoadingMoreSpots,
     hasMoreParkingSpots,
     loadMoreParkingSpots,
@@ -115,6 +117,7 @@ export default function ExploreScreen() {
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
+    retryLoadParkingSpots,
   } = useExploreMapState(location, {
     autoCenterEnabled: !hasInteractedWithMap,
     hasResolvedInitialLocation: hasCheckedPermission,
@@ -204,7 +207,7 @@ export default function ExploreScreen() {
     setSelectedParkingId(null);
   };
 
-  const onRegionChangeComplete = (region: Region) => {
+  const onRegionChangeComplete = (region: MapRegion) => {
     handleRegionChangeComplete(region);
   };
 
@@ -282,7 +285,7 @@ export default function ExploreScreen() {
           style={{ backgroundColor: theme.exploreMapBackground }}
         >
           {hasCheckedPermission ? (
-            <MapView
+            <ExploreMapView
               ref={mapRef}
               testID="explore-map-view"
               style={{ flex: 1 }}
@@ -402,6 +405,37 @@ export default function ExploreScreen() {
           ) : isLoadingSpots ? (
             <ExploreLoadingIndicator topOffset={layout.loadingTopOffset} />
           ) : null}
+
+          {!!errorMessage && !isLoadingSpots && (
+            <View
+              testID="explore-map-error-state"
+              className="absolute rounded-[24px] border px-4 py-4"
+              style={{
+                backgroundColor: theme.dangerBackground,
+                borderColor: theme.dangerBorder,
+                left: layout.horizontalInset,
+                right: layout.horizontalInset,
+                top: layout.loadingTopOffset,
+              }}
+            >
+              <Text className="text-[15px] font-semibold" style={{ color: theme.textPrimary }}>
+                Unable to load parking spots
+              </Text>
+              <Text className="mt-1 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                {errorMessage}
+              </Text>
+              <Pressable
+                testID="explore-map-error-retry-button"
+                className="mt-3 self-start rounded-full px-4 py-2"
+                style={{ backgroundColor: theme.accent }}
+                onPress={retryLoadParkingSpots}
+              >
+                <Text className="text-[13px] font-semibold" style={{ color: theme.accentText }}>
+                  Try again
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
           <ExploreActionButtons
             hasMoreSpots={hasMoreParkingSpots}
@@ -608,6 +642,34 @@ export default function ExploreScreen() {
               )}
             </View>
 
+            {!!errorMessage && !isLoadingSpots && (
+              <View
+                testID="explore-list-error-state"
+                className="mt-4 rounded-2xl border px-5 py-4"
+                style={{
+                  backgroundColor: theme.dangerBackground,
+                  borderColor: theme.dangerBorder,
+                }}
+              >
+                <Text className="text-[15px] font-semibold" style={{ color: theme.textPrimary }}>
+                  Unable to load parking spots
+                </Text>
+                <Text className="mt-1 text-[13px] leading-5" style={{ color: theme.textSecondary }}>
+                  {errorMessage}
+                </Text>
+                <Pressable
+                  testID="explore-list-error-retry-button"
+                  className="mt-3 self-start rounded-full px-4 py-2"
+                  style={{ backgroundColor: theme.accent }}
+                  onPress={retryLoadParkingSpots}
+                >
+                  <Text className="text-[13px] font-semibold" style={{ color: theme.accentText }}>
+                    Try again
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
             <ScrollView
               testID="explore-list-scroll"
               className="mt-4 flex-1"
@@ -641,7 +703,7 @@ export default function ExploreScreen() {
                 ))}
               </View>
 
-              {!isLoadingSpots && listItems.length === 0 && (
+              {!isLoadingSpots && !errorMessage && listItems.length === 0 && (
                 <View
                   testID="explore-empty-state"
                   className="rounded-2xl border px-5 py-7"

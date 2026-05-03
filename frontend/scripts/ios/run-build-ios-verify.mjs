@@ -51,6 +51,7 @@ function verifyNativeIosBuild() {
     return;
   }
 
+  const derivedDataPath = process.env.XCODE_DERIVED_DATA_PATH ?? path.join('ios', 'build');
   const commonArgs = [
     '-scheme',
     'frontend',
@@ -61,7 +62,7 @@ function verifyNativeIosBuild() {
     '-destination',
     'generic/platform=iOS Simulator',
     '-derivedDataPath',
-    path.join('ios', 'build'),
+    derivedDataPath,
     'CODE_SIGNING_ALLOWED=NO',
     'CODE_SIGNING_REQUIRED=NO',
     'build',

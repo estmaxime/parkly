@@ -50,6 +50,28 @@ jest.mock('expo-router', () => {
   };
 });
 
+jest.mock('@react-navigation/native', () => {
+  const actual = jest.requireActual<typeof import('@react-navigation/native')>(
+    '@react-navigation/native',
+  );
+
+  return {
+    ...actual,
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      const React = jest.requireActual('react') as typeof import('react');
+
+      React.useEffect(() => callback(), [callback]);
+    },
+  };
+});
+
+jest.mock('@/services/chat', () => ({
+  getChatRepository: () => ({
+    listThreads: jest.fn(() => new Promise<never>(() => undefined)),
+    subscribe: jest.fn(() => jest.fn()),
+  }),
+}));
+
 function makeAuthState(role: AuthUserRole | null): AuthState {
   return {
     status: role ? 'authenticated' : 'idle',
@@ -142,6 +164,6 @@ describe('Placeholder tab screens', () => {
 
     expect(screen.getByTestId('bookings-screen')).toBeTruthy();
     expect(screen.getByTestId('inbox-screen')).toBeTruthy();
-    expect(screen.getByTestId('inbox-placeholder')).toBeTruthy();
+    expect(screen.getByText('Inbox')).toBeTruthy();
   });
 });

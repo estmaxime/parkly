@@ -14,6 +14,7 @@ import {
   buildRefreshRequestBody,
   buildRegisterRequestBody,
 } from '@/store/api/auth-api';
+import type { RootState } from '@/store/store';
 
 const mockStartGoogleOAuthIdTokenFlow = jest.fn();
 const mockSecureStore = new Map<string, string>();
@@ -55,6 +56,26 @@ jest.mock('expo-secure-store', () => ({
 jest.mock('@/services/auth/google-oauth', () => ({
   startGoogleOAuthIdTokenFlow: (...args: unknown[]) => mockStartGoogleOAuthIdTokenFlow(...args),
 }));
+
+function createMockState(): RootState {
+  return {
+    auth: {
+      _persist: { rehydrated: true, version: -1 },
+      accessToken: null,
+      error: null,
+      isHydrated: true,
+      profileModePreferences: {},
+      refreshToken: 'test-refresh-token',
+      status: 'authenticated',
+      user: null,
+    },
+    api: {} as RootState['api'],
+    theme: {
+      _persist: { rehydrated: true, version: -1 },
+      appearancePreference: 'dark',
+    },
+  };
+}
 
 describe('auth API request mapping', () => {
   it('builds a Swagger-shaped login request body', () => {
@@ -180,7 +201,7 @@ describe('HttpAuthRepository — contract', () => {
       error: { status: 409, data: { message: 'Email already exists' } },
     });
 
-    const repo = new HttpAuthRepository(mockDispatch as never);
+    const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(
       repo.signUp({
         firstname: 'Test',
@@ -208,7 +229,7 @@ describe('HttpAuthRepository — contract', () => {
       error: { status: 401, data: { message: 'Invalid credentials' } },
     });
 
-    const repo = new HttpAuthRepository(mockDispatch as never);
+    const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Invalid credentials',
     );
@@ -228,7 +249,7 @@ describe('HttpAuthRepository — contract', () => {
       error: { status: 'FETCH_ERROR', error: 'Network error' },
     });
 
-    const repo = new HttpAuthRepository(mockDispatch as never);
+    const repo = new HttpAuthRepository(mockDispatch as never, createMockState);
     await expect(repo.signIn({ email: 'a@b.com', password: 'pass' })).rejects.toThrow(
       'Sign in failed',
     );
@@ -249,6 +270,9 @@ describe('HttpAuthRepository — contract', () => {
           access_token: 'access-token',
           refresh_token: 'refresh-token',
           user_id: 'user-1',
+          email: 'test@parkly.app',
+          firstname: 'Test',
+          lastname: 'User',
           role: 'normal_user',
         },
       }),
