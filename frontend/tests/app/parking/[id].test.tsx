@@ -128,14 +128,14 @@ describe('ParkingDetailScreen', () => {
     expect(mockPush).toHaveBeenNthCalledWith(2, '/(tabs)/bookings');
   });
 
-  it('navigates to the parking reviews placeholder when Read more is pressed', async () => {
+  it('navigates to the parking reviews placeholder when the reviews link is pressed', async () => {
     render(<ParkingDetailScreen />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('parking-detail-read-more-button')).toBeTruthy();
+      expect(screen.getByTestId('parking-detail-reviews-link')).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByTestId('parking-detail-read-more-button'));
+    fireEvent.press(screen.getByTestId('parking-detail-reviews-link'));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/parking/reviews/[id]',
