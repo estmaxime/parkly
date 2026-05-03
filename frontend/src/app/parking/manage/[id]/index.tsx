@@ -12,6 +12,7 @@ import {
   ManageSpotHeader,
 } from '@/components/parking/manage-spot-controls';
 import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
@@ -451,7 +452,14 @@ export default function ManageSpotScreen() {
               </View>
 
               {error ? (
-                <Text style={{ color: theme.error, fontSize: 13, lineHeight: 18 }}>{error}</Text>
+                <InlineErrorBanner
+                  testID="manage-spot-error"
+                  title="Listing unavailable"
+                  message={error}
+                  actionLabel={isLoading ? undefined : 'Try again'}
+                  isTablet={isTablet}
+                  onAction={isLoading ? undefined : () => void loadSpot()}
+                />
               ) : null}
             </View>
           </ScrollView>

@@ -8,6 +8,7 @@ import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatConnectionWarning } from '@/components/chat/chat-connection-warning';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { ChatThread } from '@/services/chat';
 import { getChatRepository } from '@/services/chat';
@@ -99,6 +100,45 @@ export default function InboxScreen() {
         return matchesFilter && matchesSearch;
       }),
     [activeFilter, normalizedQuery, threads],
+  );
+
+  const emptyState = isLoading ? (
+    <View className="flex-1 items-center justify-center gap-3 px-6">
+      <Text className="text-[18px] font-semibold leading-6" style={{ color: theme.textPrimary }}>
+        Loading conversations...
+      </Text>
+      <Text
+        className="max-w-[280px] text-center text-[14px] leading-5"
+        style={{ color: theme.textSecondary }}
+      >
+        Fetching your latest conversations.
+      </Text>
+    </View>
+  ) : errorMessage ? (
+    <ScreenErrorState
+      testID="inbox-error-state"
+      title={connectionState === 'disconnected' ? 'No connection' : 'Unable to load inbox'}
+      message={
+        connectionState === 'disconnected'
+          ? 'Your inbox will load when chat reconnects. Cached chats stay available after they have loaded once.'
+          : errorMessage
+      }
+      actionLabel="Try again"
+      actionTestID="inbox-retry-button"
+      onAction={() => void loadThreads()}
+    />
+  ) : (
+    <View className="flex-1 items-center justify-center gap-3 px-6">
+      <Text className="text-[18px] font-semibold leading-6" style={{ color: theme.textPrimary }}>
+        No chats found
+      </Text>
+      <Text
+        className="max-w-[280px] text-center text-[14px] leading-5"
+        style={{ color: theme.textSecondary }}
+      >
+        Try a different search term or switch back to all conversations.
+      </Text>
+    </View>
   );
 
   return (
@@ -291,34 +331,7 @@ export default function InboxScreen() {
             </View>
           </View>
         }
-        ListEmptyComponent={
-          <View className="flex-1 items-center justify-center gap-3 px-6">
-            <Text
-              className="text-[18px] font-semibold leading-6"
-              style={{ color: theme.textPrimary }}
-            >
-              {isLoading
-                ? 'Loading conversations...'
-                : errorMessage
-                  ? connectionState === 'disconnected'
-                    ? 'No connection'
-                    : 'Unable to load inbox'
-                  : 'No chats found'}
-            </Text>
-            <Text
-              className="max-w-[280px] text-center text-[14px] leading-5"
-              style={{ color: theme.textSecondary }}
-            >
-              {isLoading
-                ? 'Fetching your latest conversations.'
-                : errorMessage
-                  ? connectionState === 'disconnected'
-                    ? 'Your inbox will load when chat reconnects. Cached chats stay available after they have loaded once.'
-                    : errorMessage
-                  : 'Try a different search term or switch back to all conversations.'}
-            </Text>
-          </View>
-        }
+        ListEmptyComponent={emptyState}
       />
     </SafeAreaView>
   );

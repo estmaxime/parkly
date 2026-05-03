@@ -424,7 +424,15 @@ export function ReviewsFooter({
   return <View className="h-8" />;
 }
 
-export function MissingParkingState({ onBack }: { onBack: () => void }) {
+export function MissingParkingState({
+  message = 'Parking ID is missing.',
+  onBack,
+  title = 'Reviews unavailable',
+}: {
+  message?: string;
+  onBack: () => void;
+  title?: string;
+}) {
   return (
     <View
       testID="parking-reviews-missing-id"
@@ -433,9 +441,9 @@ export function MissingParkingState({ onBack }: { onBack: () => void }) {
     >
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style="light" />
-      <Text className="text-center text-[22px] font-bold text-white">Reviews unavailable</Text>
+      <Text className="text-center text-[22px] font-bold text-white">{title}</Text>
       <Text className="mt-3 text-center text-[14px] leading-6 text-parkly-text-secondary">
-        Parking ID is missing.
+        {message}
       </Text>
       <Pressable
         className="mt-6 rounded-full px-5 py-3"

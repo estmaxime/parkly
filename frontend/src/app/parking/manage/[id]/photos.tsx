@@ -19,6 +19,7 @@ import {
   ManagePrimaryButton,
   ManageSpotHeader,
 } from '@/components/parking/manage-spot-controls';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
@@ -422,7 +423,14 @@ export default function EditPhotosScreen() {
               </View>
 
               {error ? (
-                <Text style={{ color: theme.error, fontSize: 13, lineHeight: 18 }}>{error}</Text>
+                <InlineErrorBanner
+                  testID="edit-photos-error"
+                  title="Photos unavailable"
+                  message={error}
+                  actionLabel={isLoading ? undefined : 'Try again'}
+                  isTablet={isTablet}
+                  onAction={isLoading ? undefined : () => void loadPhotos()}
+                />
               ) : null}
             </View>
           </ScrollView>
