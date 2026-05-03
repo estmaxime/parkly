@@ -39,7 +39,6 @@ export const signIn = createAsyncThunk(
     try {
       return await getAuthRepository().signIn(input);
     } catch (error) {
-      reportError(error, 'signIn');
       return rejectWithValue(normalizeError(error).message);
     }
   },
@@ -51,7 +50,6 @@ export const signInWithGoogle = createAsyncThunk(
     try {
       return await getAuthRepository().signInWithGoogle();
     } catch (error) {
-      reportError(error, 'signInWithGoogle');
       return rejectWithValue(normalizeError(error).message);
     }
   },
@@ -63,20 +61,23 @@ export const signUp = createAsyncThunk(
     try {
       return await getAuthRepository().signUp(input);
     } catch (error) {
-      reportError(error, 'signUp');
       return rejectWithValue(normalizeError(error).message);
     }
   },
 );
 
-export const signOut = createAsyncThunk('auth/signOut', async (_, { rejectWithValue }) => {
-  try {
-    await getAuthRepository().signOut();
-  } catch (error) {
-    reportError(error, 'signOut');
-    return rejectWithValue(normalizeError(error).message);
-  }
-});
+export const signOut = createAsyncThunk(
+  'auth/signOut',
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const state = getState() as { auth?: Pick<AuthState, 'refreshToken'> };
+      await getAuthRepository().signOut({ refreshToken: state.auth?.refreshToken });
+    } catch (error) {
+      reportError(error, 'signOut');
+      return rejectWithValue(normalizeError(error).message);
+    }
+  },
+);
 
 const authSlice = createSlice({
   name: 'auth',
@@ -87,6 +88,9 @@ const authSlice = createSlice({
     },
     clearError(state) {
       state.error = null;
+      if (state.status === 'error') {
+        state.status = state.accessToken ? 'authenticated' : 'idle';
+      }
     },
     updateCurrentUser(state, action: PayloadAction<Partial<AuthUser>>) {
       if (!state.user) {

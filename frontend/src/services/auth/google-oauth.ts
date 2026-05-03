@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import { config } from '@/config/env';
 
 const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_OAUTH_EXCHANGE_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const GOOGLE_SCOPE = 'openid email profile';
 const GOOGLE_OAUTH_PKCE_KEY = 'oauth_google_pkce_transient';
 const GOOGLE_OAUTH_PKCE_TTL_MS = 10 * 60 * 1000;
@@ -24,11 +25,8 @@ interface PkceTransientState {
   expiresAt: number;
 }
 
-export interface GoogleAuthorizationResult {
-  code: string;
-  state: string;
-  codeVerifier: string;
-  redirectUri: string;
+export interface GoogleIdTokenResult {
+  idToken: string;
 }
 
 interface AuthorizationUrlParams {
@@ -36,6 +34,13 @@ interface AuthorizationUrlParams {
   redirectUri: string;
   state: string;
   codeChallenge: string;
+}
+
+interface GoogleTokenExchangeParams {
+  clientId: string;
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
 }
 
 function parsePkceTransientState(value: string): PkceTransientState {
@@ -161,7 +166,66 @@ function buildAuthorizationUrl({
   return `${GOOGLE_AUTH_ENDPOINT}?${params.toString()}`;
 }
 
-export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAuthorizationResult> {
+function extractGoogleTokenError(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') {
+    return 'Google token exchange failed';
+  }
+
+  const candidate = payload as Record<string, unknown>;
+  const description = candidate.error_description;
+  if (typeof description === 'string' && description.trim().length > 0) {
+    return description;
+  }
+
+  const error = candidate.error;
+  if (typeof error === 'string' && error.trim().length > 0) {
+    return error;
+  }
+
+  return 'Google token exchange failed';
+}
+
+async function exchangeAuthorizationCodeForIdToken({
+  clientId,
+  code,
+  codeVerifier,
+  redirectUri,
+}: GoogleTokenExchangeParams): Promise<string> {
+  const response = await fetch(GOOGLE_OAUTH_EXCHANGE_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      code,
+      code_verifier: codeVerifier,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri,
+    }).toString(),
+  });
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    throw new Error(`Google sign in failed: ${extractGoogleTokenError(payload)}`);
+  }
+
+  const idToken =
+    payload && typeof payload === 'object'
+      ? (payload as Record<string, unknown>).id_token
+      : undefined;
+  if (typeof idToken !== 'string' || idToken.trim().length === 0) {
+    throw new Error('Google sign in failed: Google token response did not include an ID token.');
+  }
+
+  return idToken;
+}
+
+export async function startGoogleOAuthIdTokenFlow(): Promise<GoogleIdTokenResult> {
   const clientId = resolveGoogleClientId();
   if (!clientId) {
     throw new Error('Google sign in failed: missing OAuth client id for this platform.');
@@ -240,12 +304,14 @@ export async function startGoogleOAuthAuthorizationCodeFlow(): Promise<GoogleAut
       throw new Error('Google sign in failed: authorization code was not returned.');
     }
 
-    return {
+    const idToken = await exchangeAuthorizationCodeForIdToken({
+      clientId,
       code,
-      state: persisted.state,
       codeVerifier: persisted.codeVerifier,
       redirectUri: persisted.redirectUri,
-    };
+    });
+
+    return { idToken };
   } finally {
     await SecureStore.deleteItemAsync(GOOGLE_OAUTH_PKCE_KEY, GOOGLE_OAUTH_STORE_OPTIONS);
   }

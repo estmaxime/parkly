@@ -9,6 +9,7 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -20,6 +21,7 @@ export type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
 } from './types';
@@ -47,9 +49,11 @@ export async function getAdminParkingSummary(): Promise<AdminCount> {
   );
 }
 
-export async function getAdminParkingListings(): Promise<AdminParkingListing[]> {
+export async function getAdminParkingListings(
+  params?: GetAdminParkingListingsParams,
+): Promise<AdminParkingListing[]> {
   return withReportedServiceError('admin/getAdminParkingListings', () =>
-    getAdminRepository().getParkingListings(),
+    getAdminRepository().getParkingListings(params),
   );
 }
 

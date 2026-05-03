@@ -127,6 +127,9 @@ function extractArrayPayload(payload: unknown): unknown[] {
     'parkingSpots',
     'spots',
     'listings',
+    'list',
+    'records',
+    'rows',
   ];
 
   for (const key of arrayKeys) {
@@ -676,11 +679,19 @@ function collectFeatureLabels(record: Record<string, unknown>): ParkingFeature[]
 }
 
 export function parseParkingRecord(value: unknown, fallbackId?: string): ExploreParkingItem | null {
-  const record = asRecord(value);
-  if (!record) {
+  const root = asRecord(value);
+  if (!root) {
     return null;
   }
 
+  const nestedParking = readNestedRecord(root, [
+    'parking',
+    'parking_spot',
+    'parkingSpot',
+    'listing',
+    'spot',
+  ]);
+  const record = nestedParking ? { ...root, ...nestedParking } : root;
   const numericId = readNumber(record, ['id', 'ID']);
   const id =
     readString(record, ['id', 'ID']) ??
@@ -697,7 +708,8 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
-  const distanceMeters = readNumber(record, ['distance_meters', 'distance']) ?? 0;
+  const distanceMeters =
+    readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ?? 0;
   const coverPhotoId =
     readString(record, ['cover_photo_id', 'coverPhotoId', 'cover_photo_url', 'coverPhotoUrl']) ??
     null;
@@ -752,7 +764,8 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
-  const distanceMeters = readNumber(record, ['distance_meters', 'distance']) ?? 0;
+  const distanceMeters =
+    readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ?? 0;
   const photoUrls = readPhotoUrls(record);
   const features = collectFeatureLabels(record);
   const owner = buildOwner(record);

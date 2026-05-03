@@ -4,11 +4,18 @@ import {
   asRecord,
   buildApiUrl,
   extractResponseMessage,
-  extractRtkQueryErrorMessage,
   extractStringField,
   parseJsonResponse,
 } from '@/services/shared/http';
-import { authApi } from '@/store/api/auth-api';
+import { assertApiSuccess, unwrapApiData } from '@/services/utils';
+import {
+  authApi,
+  buildLoginRequestBody,
+  buildLogoutRequestBody,
+  buildRefreshRequestBody,
+  buildRegisterRequestBody,
+} from '@/store/api/auth-api';
+import { prefixApiUrl } from '@/store/api/base-api';
 import type { AppDispatch, RootState } from '@/store/store';
 
 import { getAuthDeviceId } from './device-id';
@@ -17,9 +24,11 @@ import type {
   AuthSession,
   AuthUser,
   AuthUserRole,
+  GoogleOAuthLoginRequest,
   LoginInput,
   RefreshInput,
   RegisterInput,
+  SignOutInput,
 } from './types';
 import { isAuthUserRole } from './types';
 
@@ -44,27 +53,31 @@ function parseAuthUser(payload: unknown): AuthUser | null {
 
   if (!id || !email || !firstname || !lastname) return null;
 
-  return {
-    id,
-    email,
-    firstname,
-    lastname,
-    role,
-    avatarUrl,
-  };
+  return { id, email, firstname, lastname, role, avatarUrl };
 }
 
-function buildGoogleExchangeUrl(): string {
-  if (!config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH) {
-    throw new Error(
-      'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
-    );
+const GOOGLE_OAUTH_BACKEND_PATH = '/oauth/google';
+
+function buildBackendApiUrl(path: string): string {
+  const baseUrl = config.EXPO_PUBLIC_API_URL;
+  if (!baseUrl) {
+    throw new Error('Google sign in is blocked: backend API URL is not configured.');
   }
 
-  return buildApiUrl(
-    config.EXPO_PUBLIC_GOOGLE_OAUTH_EXCHANGE_PATH,
-    'Google sign in is blocked: backend OAuth PKCE exchange endpoint is not configured.',
-  );
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+  const normalizedPath = prefixApiUrl(path, baseUrl).replace(/^\/+/, '');
+
+  return `${normalizedBaseUrl}/${normalizedPath}`;
+}
+
+function buildGoogleOAuthLoginRequestBody(
+  idToken: string,
+  deviceId: string,
+): GoogleOAuthLoginRequest {
+  return {
+    device_id: deviceId,
+    id_token: idToken,
+  };
 }
 
 function loadGoogleOAuthModule(): typeof import('./google-oauth') {
@@ -85,7 +98,7 @@ function loadGoogleOAuthModule(): typeof import('./google-oauth') {
 export class HttpAuthRepository implements AuthRepository {
   constructor(
     private readonly dispatch: AppDispatch,
-    private readonly getState: () => RootState,
+    private readonly getState?: () => RootState,
   ) {}
 
   private async fetchUserProfile(userId: string, accessToken: string): Promise<AuthUser> {
@@ -165,49 +178,29 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async signUp(input: RegisterInput): Promise<AuthSession> {
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.signUp.initiate({
-        ...input,
-        device_id: deviceId,
-        role: 'normal_user',
-      }),
+      authApi.endpoints.signUp.initiate(buildRegisterRequestBody(input, await getAuthDeviceId())),
     );
-    if ('error' in result) {
-      throw new Error(extractRtkQueryErrorMessage(result.error, 'Sign up failed'));
-    }
-    return this.resolveAuthSession(result.data, 'Sign up failed');
+    return unwrapApiData(result, 'Sign up failed');
   }
 
   async signIn(input: LoginInput): Promise<AuthSession> {
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.signIn.initiate({
-        ...input,
-        device_id: deviceId,
-      }),
+      authApi.endpoints.signIn.initiate(buildLoginRequestBody(input, await getAuthDeviceId())),
     );
-    if ('error' in result) {
-      throw new Error(extractRtkQueryErrorMessage(result.error, 'Sign in failed'));
-    }
-    return this.resolveAuthSession(result.data, 'Sign in failed');
+    return unwrapApiData(result, 'Sign in failed');
   }
 
   async signInWithGoogle(): Promise<AuthSession> {
-    const { startGoogleOAuthAuthorizationCodeFlow } = loadGoogleOAuthModule();
-    const { code, state, codeVerifier, redirectUri } =
-      await startGoogleOAuthAuthorizationCodeFlow();
-    const exchangeUrl = buildGoogleExchangeUrl();
+    const { startGoogleOAuthIdTokenFlow } = loadGoogleOAuthModule();
+    const { idToken } = await startGoogleOAuthIdTokenFlow();
+    const googleOAuthUrl = buildBackendApiUrl(GOOGLE_OAUTH_BACKEND_PATH);
+    const deviceId = await getAuthDeviceId();
 
-    const response = await fetch(exchangeUrl, {
+    const response = await fetch(googleOAuthUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        state,
-        code_verifier: codeVerifier,
-        redirect_uri: redirectUri,
-      }),
+      body: JSON.stringify(buildGoogleOAuthLoginRequestBody(idToken, deviceId)),
     });
 
     const payload = await parseJsonResponse(response);
@@ -220,39 +213,31 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async refresh(input: RefreshInput): Promise<AuthSession> {
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.refresh.initiate({
-        device_id: deviceId,
-        refresh_token: input.refreshToken,
-      }),
+      authApi.endpoints.refresh.initiate(buildRefreshRequestBody(input, await getAuthDeviceId())),
     );
-    if ('error' in result) {
-      throw new Error(extractRtkQueryErrorMessage(result.error, 'Token refresh failed'));
-    }
-    return this.resolveAuthSession(result.data, 'Token refresh failed');
+    return unwrapApiData(result, 'Token refresh failed');
   }
 
-  async signOut(): Promise<void> {
-    const { accessToken, refreshToken } = this.getState().auth;
-    if (accessToken) {
-      await unregisterDevicePushTokenAsync(accessToken);
+  async signOut(input?: SignOutInput): Promise<void> {
+    try {
+      const accessToken = this.getState?.().auth.accessToken;
+      if (accessToken) {
+        await unregisterDevicePushTokenAsync(accessToken);
+      }
+    } catch {
+      // best-effort: state may not be available in all call contexts
     }
 
-    if (!refreshToken) {
+    if (!input?.refreshToken) {
       return;
     }
 
-    const deviceId = await getAuthDeviceId();
     const result = await this.dispatch(
-      authApi.endpoints.signOut.initiate({
-        device_id: deviceId,
-        refresh_token: refreshToken,
-      }),
+      authApi.endpoints.signOut.initiate(
+        buildLogoutRequestBody(input.refreshToken, await getAuthDeviceId()),
+      ),
     );
-
-    if ('error' in result) {
-      throw new Error(extractRtkQueryErrorMessage(result.error, 'Sign out failed'));
-    }
+    assertApiSuccess(result, 'Sign out failed');
   }
 }
