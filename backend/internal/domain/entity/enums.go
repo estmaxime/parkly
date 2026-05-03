@@ -36,6 +36,7 @@ const (
 	BookingStatusActive    BookingStatus = "active"
 	BookingStatusCompleted BookingStatus = "completed"
 	BookingStatusCancelled BookingStatus = "cancelled"
+	BookingStatusRejected  BookingStatus = "rejected"
 )
 
 type MessageStatus string
@@ -77,6 +78,8 @@ func NewBookingStatusFromString(s string) (BookingStatus, error) {
 		return BookingStatusCompleted, nil
 	case string(BookingStatusCancelled):
 		return BookingStatusCancelled, nil
+	case string(BookingStatusRejected):
+		return BookingStatusRejected, nil
 	default:
 		return "", errs.ErrInvalidBookingStatus
 	}
@@ -125,10 +128,10 @@ func (v VehicleSize) String() string {
 func (s BookingStatus) CanTransitionTo(next BookingStatus) bool {
 	switch s {
 	case BookingStatusPending:
-		return next == BookingStatusActive || next == BookingStatusCancelled
+		return next == BookingStatusActive || next == BookingStatusCancelled || next == BookingStatusRejected
 	case BookingStatusActive:
 		return next == BookingStatusCompleted || next == BookingStatusCancelled
-	case BookingStatusCompleted, BookingStatusCancelled:
+	case BookingStatusCompleted, BookingStatusCancelled, BookingStatusRejected:
 		return false
 	default:
 		return false

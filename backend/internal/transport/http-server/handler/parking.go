@@ -45,7 +45,7 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 //	@Tags			Parkings
 //	@Produce		json
 //	@Security		parkly_access
-//	@Success		200	{object}	response.CountWrappedResponse	"Parkings count fetched"
+//	@Success		200	{object}	response.Response{attached=response.CountResponse}	"Parkings count fetched"
 //	@Failure		401	{object}	response.APIErrorResponse		"Unauthorized"
 //	@Failure		403	{object}	response.APIErrorResponse		"Forbidden"
 //	@Failure		500	{object}	response.APIErrorResponse		"Internal server error"
@@ -113,11 +113,11 @@ func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 // GetSpot godoc
 //
 //	@Summary		All public parking details
-//	@Description	Returns public details for one parking listing.
+//	@Description	Returns public details for one parking listing, including photo IDs.
 //	@Tags			Parkings
 //	@Produce		json
 //	@Param			id	path		string				true	"Parking ID (UUID)"
-//	@Success		200	{object}	response.Response		"Parking details"
+//	@Success		200	{object}	response.Response{attached=response.ParkingResponse}	"Parking details"
 //	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404	{object}	response.APIErrorResponse	"Not found"
 //	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
@@ -271,13 +271,13 @@ func (h *ParkingHandler) ListParking(c echo.Context) error {
 // ListOwnerParkingsFull godoc
 //
 //	@Summary		List owner parkings with full details
-//	@Description	Returns complete parking details (all fields + stats) for all of the authenticated owner's listings.
+//	@Description	Returns complete parking details (all fields + stats + photo IDs) for all of the authenticated owner's listings.
 //	@Tags			Parkings
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			limit	query		integer					false	"Page size (default 10)"
 //	@Param			offset	query		integer					false	"Page offset (default 0)"
-//	@Success		200		{object}	response.Response		"Owner full parkings fetched"
+//	@Success		200		{object}	response.Response{attached=[]response.ParkingResponse}	"Owner full parkings fetched"
 //	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/owner/full [get]
@@ -316,12 +316,12 @@ func (h *ParkingHandler) ListOwnerParkingsFull(c echo.Context) error {
 // GetParking godoc
 //
 //	@Summary		Get parking with details (owner)
-//	@Description	Returns full parking details for one of the authenticated owner's listings.
+//	@Description	Returns full parking details for one of the authenticated owner's listings, including photo IDs.
 //	@Tags			Parkings
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			parking_id	path		string				true	"Parking ID (UUID)"
-//	@Success		200			{object}	response.Response		"Parking details"
+//	@Success		200			{object}	response.Response{attached=response.ParkingResponse}	"Parking details"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
 //	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"

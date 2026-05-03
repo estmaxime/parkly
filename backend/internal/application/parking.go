@@ -53,17 +53,20 @@ type ParkingService struct {
 	repo        ParkingRepository
 	cache       ParkingCache
 	bookingRepo ParkingAvailabilityRepository
+	photos      ParkingPhotoRepository
 }
 
 func NewParkingService(
 	repo ParkingRepository,
 	cache ParkingCache,
 	bookingRepo ParkingAvailabilityRepository,
+	photos ParkingPhotoRepository,
 ) *ParkingService {
 	return &ParkingService{
 		repo:        repo,
 		cache:       cache,
 		bookingRepo: bookingRepo,
+		photos:      photos,
 	}
 }
 
@@ -160,6 +163,16 @@ func (s *ParkingService) GetSpot(ctx context.Context, parkingID uuid.UUID) (*dto
 	if err != nil {
 		return nil, err
 	}
+
+	photos, err := s.photos.GetByParkingID(ctx, parkingID)
+	if err != nil {
+		return nil, fmt.Errorf("get parking photos: %w", errs.MapRepoError(err))
+	}
+	p.PhotoIDs = make([]uuid.UUID, 0, len(photos))
+	for _, ph := range photos {
+		p.PhotoIDs = append(p.PhotoIDs, ph.ID)
+	}
+
 	return p, nil
 }
 
@@ -187,6 +200,18 @@ func (s *ParkingService) ListSpotsDetails(ctx context.Context, ownerID uuid.UUID
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
+
+	for _, p := range parkings {
+		photos, photoErr := s.photos.GetByParkingID(ctx, p.Parking.ID.UUID())
+		if photoErr != nil {
+			return nil, fmt.Errorf("get parking photos: %w", errs.MapRepoError(photoErr))
+		}
+		p.PhotoIDs = make([]uuid.UUID, 0, len(photos))
+		for _, ph := range photos {
+			p.PhotoIDs = append(p.PhotoIDs, ph.ID)
+		}
+	}
+
 	return parkings, nil
 }
 
@@ -347,6 +372,9 @@ func (s *ParkingService) UpdateRules(ctx context.Context, ownerID, parkingID uui
 		entryCode,
 		overnightRemovalTime,
 	)
+	if err != nil {
+		return errs.ErrValidationFailed("invalid access rules: " + err.Error())
+	}
 
 	p.Parking.Rules = newRules
 	p.Parking.UpdatedAt = time.Now()
