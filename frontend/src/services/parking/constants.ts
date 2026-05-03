@@ -1,13 +1,14 @@
 import type {
   ExploreParkingItem,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
   ParkingReview,
   ParkingSpotDetail,
 } from './types';
 
 export const PARKINGS_PATH = '/parkings';
 export const REVIEWS_PATH = '/reviews';
-export const OWNER_PARKINGS_PATH = `${PARKINGS_PATH}/owner`;
+export const OWNER_PARKINGS_PATH = `${PARKINGS_PATH}/owner/full`;
 export const DEFAULT_SEARCH_RADIUS_METERS = 1200;
 export const DISTANCE_FALLBACK_LIMIT = 8;
 export const MOCK_DELAY_MS = 800;
@@ -357,3 +358,59 @@ export const MOCK_OWNER_PARKING_ITEMS: OwnerParkingSpot[] = [
     localImage: require('@/assets/images/driveway.png'),
   },
 ];
+
+export const MOCK_OWNER_PARKING_DETAILS: OwnerParkingSpotDetails[] = MOCK_OWNER_PARKING_ITEMS.map(
+  (spot, index) => {
+    const baseDetail = MOCK_PARKING_DETAILS[index % MOCK_PARKING_DETAILS.length];
+
+    return {
+      ...baseDetail,
+      id: spot.id,
+      title: spot.title,
+      addressShort: spot.addressShort,
+      addressFull: spot.addressShort,
+      latitude: spot.latitude,
+      longitude: spot.longitude,
+      priceFrom: spot.priceFrom,
+      ratingAvg: spot.ratingAvg,
+      ratingCount: spot.ratingCount,
+      callBeforeArrivalMinutes: 15,
+      dailyRate: Number((spot.priceFrom * 8).toFixed(2)),
+      entryCode: '8391',
+      entryInstructions: 'Park on the left side, watch out for the low curb...',
+      hourlyRate: spot.priceFrom,
+      minimumBookingDurationHours: 1,
+      noOvernightParking: index === 0,
+      overnightRemovalTime: '08:00:00',
+      photos: [
+        {
+          id: `${spot.id}-photo-1`,
+          isCover: true,
+          localImage: spot.localImage,
+          photoId: `${spot.id}-photo-1`,
+          sortOrder: 1,
+          url: null,
+        },
+        {
+          id: `${spot.id}-photo-2`,
+          isCover: false,
+          localImage: require('@/assets/images/parking-spot.png'),
+          photoId: `${spot.id}-photo-2`,
+          sortOrder: 2,
+          url: null,
+        },
+        {
+          id: `${spot.id}-photo-3`,
+          isCover: false,
+          localImage: require('@/assets/images/driveway.png'),
+          photoId: `${spot.id}-photo-3`,
+          sortOrder: 3,
+          url: null,
+        },
+      ],
+      requiresCallBeforeArrival: true,
+      requiresEntryCode: true,
+      totalBookings: spot.ratingCount,
+    };
+  },
+);

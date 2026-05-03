@@ -16,6 +16,7 @@ jest.mock('expo-image', () => ({
 
 const mockPush = jest.fn();
 const mockGetUserProfile = jest.fn();
+const mockUpdateUserProfileRole = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -23,6 +24,7 @@ jest.mock('expo-router', () => ({
 
 jest.mock('@/services/profile', () => ({
   getUserProfile: (...args: unknown[]) => mockGetUserProfile(...args),
+  updateUserProfileRole: (...args: unknown[]) => mockUpdateUserProfileRole(...args),
 }));
 
 const mockSignOut = jest.fn();
@@ -111,6 +113,13 @@ describe('ProfileScreen', () => {
       avatarUrl: null,
       createdAt: '2023-04-21T08:30:00Z',
     });
+    mockUpdateUserProfileRole.mockImplementation(
+      (_userId: unknown, input: { role: AuthUserRole }, currentProfile: Record<string, unknown>) =>
+        Promise.resolve({
+          ...currentProfile,
+          role: input.role,
+        }),
+    );
   });
 
   it('loads and renders the fetched profile', async () => {
@@ -158,6 +167,51 @@ describe('ProfileScreen', () => {
       expect(screen.queryByTestId('profile-owner-mode-modal')).toBeNull();
       expect(screen.getByTestId('profile-owner-mode-switch').props.value).toBe(false);
     });
+
+    expect(mockUpdateUserProfileRole).toHaveBeenNthCalledWith(
+      1,
+      'mock-user-1',
+      { role: 'parking_owner' },
+      expect.objectContaining({ id: 'mock-user-1' }),
+    );
+    expect(mockUpdateUserProfileRole).toHaveBeenNthCalledWith(
+      2,
+      'mock-user-1',
+      { role: 'normal_user' },
+      expect.objectContaining({ id: 'mock-user-1' }),
+    );
+  });
+
+  it('persists owner mode for driver accounts and updates the authenticated role', async () => {
+    mockGetUserProfile.mockResolvedValue({
+      id: 'mock-user-1',
+      email: 'test@parkly.app',
+      firstname: 'Alex',
+      lastname: 'Rivera',
+      role: 'normal_user',
+      avatarUrl: null,
+      createdAt: '2023-04-21T08:30:00Z',
+    });
+    const { store } = renderProfileScreen(undefined, 'normal_user');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-owner-mode-switch').props.value).toBe(false);
+    });
+
+    fireEvent(screen.getByTestId('profile-owner-mode-switch'), 'valueChange', true);
+    fireEvent.press(screen.getByTestId('profile-owner-mode-modal-confirm-button'));
+
+    await waitFor(() => {
+      expect(store.getState().auth.user?.role).toBe('parking_owner');
+      expect(store.getState().auth.profileModePreferences['mock-user-1']).toBe('owner');
+      expect(screen.getByTestId('profile-owner-mode-switch').props.value).toBe(true);
+    });
+
+    expect(mockUpdateUserProfileRole).toHaveBeenCalledWith(
+      'mock-user-1',
+      { role: 'parking_owner' },
+      expect.objectContaining({ role: 'normal_user' }),
+    );
   });
 
   it('navigates to notification settings and opens the appearance modal', async () => {
@@ -228,6 +282,16 @@ describe('ProfileScreen', () => {
   });
 
   it('renders the Figma admin profile layout for admin users', async () => {
+    mockGetUserProfile.mockResolvedValueOnce({
+      id: 'mock-user-1',
+      email: 'test@parkly.app',
+      firstname: 'Alex',
+      lastname: 'Rivera',
+      role: 'admin',
+      avatarUrl: null,
+      createdAt: '2023-04-21T08:30:00Z',
+    });
+
     renderProfileScreen(undefined, 'admin');
 
     await waitFor(() => {

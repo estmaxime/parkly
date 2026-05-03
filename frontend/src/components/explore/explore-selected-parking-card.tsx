@@ -1,8 +1,8 @@
 import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Pressable, Text, View } from 'react-native';
 
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
 import { ParklyTheme } from '@/constants/theme';
 import type { ExploreParkingItem } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
@@ -45,8 +45,8 @@ export function ExploreSelectedParkingCard({
         containerStyle,
       ]}
     >
-      <Image
-        source={require('@/assets/images/explore-preview-card.png')}
+      <ParkingCoverPhotoImage
+        photoId={spot.coverPhotoId}
         contentFit="cover"
         style={{
           width: isTablet ? 82 : 64,

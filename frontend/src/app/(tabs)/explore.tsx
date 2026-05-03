@@ -248,6 +248,7 @@ export default function ExploreScreen() {
           id: spot.id,
           title: spot.title,
           addressShort: spot.addressShort,
+          ...(spot.coverPhotoId ? { coverPhotoId: spot.coverPhotoId } : {}),
           latitude: String(spot.latitude),
           longitude: String(spot.longitude),
           priceFrom: String(spot.priceFrom),

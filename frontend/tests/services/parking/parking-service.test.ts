@@ -1,5 +1,6 @@
 import {
   _resetParkingRepository,
+  createParkingListing,
   getParkingRepository,
   getParkingReviews,
   getParkingSpotDetail,
@@ -8,6 +9,7 @@ import {
 } from '@/services/parking';
 import {
   MOCK_EXPLORE_ITEMS,
+  MOCK_OWNER_PARKING_ITEMS,
   MOCK_PARKING_DETAILS,
   MOCK_PARKING_REVIEWS,
 } from '@/services/parking/constants';
@@ -19,7 +21,15 @@ import type {
   ParkingReview,
   ParkingSpotDetail,
 } from '@/services/parking/types';
-import { buildParkingSearchRequestParams } from '@/store/api/parking-api';
+import {
+  buildCreateParkingListingRequestBody,
+  buildParkingSearchRequestParams,
+  buildReorderParkingPhotosRequestBody,
+  buildUpdateOwnerParkingPricingRequestBody,
+  buildUpdateOwnerParkingRulesRequestBody,
+  buildUpdateParkingPhotoMetadataRequestBody,
+  parseCreateParkingListingResponse,
+} from '@/store/api/parking-api';
 
 const mockStoreDispatch = jest.fn();
 
@@ -180,6 +190,25 @@ describe('HttpParkingRepository — contract', () => {
     expect(reviews).toEqual(payload);
   });
 
+  it('creates a parking listing through the create endpoint', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({ data: { parkingId: 'created-1' } });
+
+    const result = await repository.createParkingListing({
+      title: 'Driveway near downtown',
+      description: 'Wide driveway with easy access.',
+      spotType: 'driveway',
+      maxVehicleSize: 'suv',
+      address: '128 Garden District, Toronto',
+      latitude: 43.6532,
+      longitude: -79.3832,
+      hourlyRate: 5,
+      dailyRate: 40,
+    });
+
+    expect(result).toEqual({ parkingId: 'created-1' });
+    expect(mockStoreDispatch).toHaveBeenCalledTimes(1);
+  });
+
   it('applies distance filtering when search params are provided', async () => {
     const payload: ExploreParkingItem[] = [
       {
@@ -236,6 +265,36 @@ describe('HttpParkingRepository — contract', () => {
 });
 
 describe('parking API request mapping', () => {
+  it('uses the backend JSON field names for create listing requests', () => {
+    expect(
+      buildCreateParkingListingRequestBody({
+        title: 'Driveway near downtown',
+        description: 'Wide driveway with easy access.',
+        spotType: 'driveway',
+        maxVehicleSize: 'suv',
+        address: '128 Garden District, Toronto',
+        latitude: 43.6532,
+        longitude: -79.3832,
+        hourlyRate: 5,
+        dailyRate: 120,
+      }),
+    ).toEqual({
+      address: '128 Garden District, Toronto',
+      daily_rate: 120,
+      description: 'Wide driveway with easy access.',
+      hourly_rate: 5,
+      latitude: 43.6532,
+      longitude: -79.3832,
+      max_vehicle_size: 'suv',
+      minimum_booking_duration_hours: 1,
+      no_overnight_parking: false,
+      requires_call_before_arrival: false,
+      requires_entry_code: false,
+      spot_type: 'driveway',
+      title: 'Driveway near downtown',
+    });
+  });
+
   it('uses the Swagger explore query names for coordinate search', () => {
     expect(
       buildParkingSearchRequestParams({
@@ -252,6 +311,74 @@ describe('parking API request mapping', () => {
 
   it('omits search params when no coordinate center is available', () => {
     expect(buildParkingSearchRequestParams()).toBeUndefined();
+  });
+
+  it('extracts created parking IDs from common Swagger response wrappers', () => {
+    expect(
+      parseCreateParkingListingResponse({
+        attached: {
+          parking: {
+            parking_id: 'parking-123',
+          },
+        },
+      }),
+    ).toEqual({ parkingId: 'parking-123' });
+  });
+
+  it('uses the Swagger owner-management field names for pricing updates', () => {
+    expect(
+      buildUpdateOwnerParkingPricingRequestBody({
+        dailyRate: 96,
+        hourlyRate: 4,
+        minimumBookingDurationHours: 2,
+      }),
+    ).toEqual({
+      daily_rate: 96,
+      hourly_rate: 4,
+      minimum_booking_duration_hours: 2,
+    });
+  });
+
+  it('uses the Swagger owner-management field names for rules updates', () => {
+    expect(
+      buildUpdateOwnerParkingRulesRequestBody({
+        callBeforeArrivalMinutes: null,
+        entryCode: null,
+        entryInstructions: 'Use left side.',
+        noOvernightParking: true,
+        overnightRemovalTime: '08:00:00',
+        requiresCallBeforeArrival: false,
+        requiresEntryCode: false,
+      }),
+    ).toEqual({
+      call_before_arrival_minutes: null,
+      entry_code: null,
+      entry_instructions: 'Use left side.',
+      no_overnight_parking: true,
+      overnight_removal_time: '08:00:00',
+      requires_call_before_arrival: false,
+      requires_entry_code: false,
+    });
+  });
+
+  it('uses the Swagger parking photo metadata field names', () => {
+    expect(
+      buildUpdateParkingPhotoMetadataRequestBody({
+        photoId: 'photo-1',
+        isCover: true,
+        sortOrder: 1,
+      }),
+    ).toEqual({
+      photo_id: 'photo-1',
+      is_cover: true,
+      sort_order: 1,
+    });
+  });
+
+  it('uses the Swagger parking photo reorder field names', () => {
+    expect(buildReorderParkingPhotosRequestBody(['photo-2', 'photo-1'])).toEqual({
+      photo_ids: ['photo-2', 'photo-1'],
+    });
   });
 });
 
@@ -289,6 +416,82 @@ describe('parking response parsing', () => {
         longitude: 17.1077,
         priceFrom: 4.5,
         title: 'Old Town Garage',
+      }),
+    ]);
+  });
+
+  it('parses owner full rows with backend hourly_rate fields', () => {
+    expect(
+      parseParkingItems({
+        attached: [
+          {
+            id: 'parking-1',
+            owner_id: 'owner-1',
+            title: 'Simon New Parking',
+            address: 'Kyiv',
+            latitude: 50.4500336,
+            longitude: 30.5241361,
+            spot_type: 'garage',
+            max_vehicle_size: 'van',
+            hourly_rate: 5.6,
+            daily_rate: 134.4,
+          },
+        ],
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        addressShort: 'Kyiv',
+        id: 'parking-1',
+        priceFrom: 5.6,
+        title: 'Simon New Parking',
+      }),
+    ]);
+  });
+
+  it('parses explore rows that expose hourly and daily rate fields', () => {
+    expect(
+      parseParkingItems({
+        attached: [
+          {
+            id: 'parking-1',
+            title: 'Simon New Parking',
+            address_short: 'Kyiv',
+            lat: 50.4500336,
+            lng: 30.5241361,
+            hourly: 5.6,
+            daily: 134.4,
+          },
+        ],
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        addressShort: 'Kyiv',
+        id: 'parking-1',
+        priceFrom: 5.6,
+        title: 'Simon New Parking',
+      }),
+    ]);
+  });
+
+  it('falls back to daily rates when an hourly rate is missing', () => {
+    expect(
+      parseParkingItems({
+        attached: [
+          {
+            id: 'parking-1',
+            title: 'Daily Only Parking',
+            address: 'Kyiv',
+            latitude: 50.4500336,
+            longitude: 30.5241361,
+            daily_rate: 120,
+          },
+        ],
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        id: 'parking-1',
+        priceFrom: 5,
+        title: 'Daily Only Parking',
       }),
     ]);
   });
@@ -362,6 +565,63 @@ describe('MockParkingRepository', () => {
 
     const reviews = await promise;
     expect(reviews).toEqual(MOCK_PARKING_REVIEWS.filter((review) => review.parkingId === '1'));
+  });
+
+  it('adds created listings to the mock owner list', async () => {
+    const createPromise = repository.createParkingListing({
+      title: 'Fresh Listing',
+      description: 'New mock listing.',
+      spotType: 'garage',
+      maxVehicleSize: 'compact',
+      address: '10 Mock St',
+      latitude: 10,
+      longitude: 20,
+      hourlyRate: 7,
+      dailyRate: 50,
+    });
+    await jest.runOnlyPendingTimersAsync();
+
+    const created = await createPromise;
+    const listPromise = repository.listOwnerParkingSpots('owner-1');
+    await jest.runOnlyPendingTimersAsync();
+
+    await expect(listPromise).resolves.toEqual([
+      expect.objectContaining({
+        id: created.parkingId,
+        title: 'Fresh Listing',
+      }),
+      ...MOCK_OWNER_PARKING_ITEMS,
+    ]);
+  });
+});
+
+describe('createParkingListing service helper', () => {
+  beforeEach(() => {
+    _resetParkingRepository();
+  });
+
+  it('uses the active repository mode for listing creation', async () => {
+    const envConfig = jest.requireMock('@/config/env').config as {
+      EXPO_PUBLIC_API_MODE: 'mock' | 'http';
+    };
+    envConfig.EXPO_PUBLIC_API_MODE = 'mock';
+
+    jest.useFakeTimers();
+    const promise = createParkingListing({
+      title: 'Service Listing',
+      description: 'Created through service helper.',
+      spotType: 'driveway',
+      maxVehicleSize: 'suv',
+      address: '10 Service St',
+      latitude: 10,
+      longitude: 20,
+      hourlyRate: 6,
+      dailyRate: 44,
+    });
+    await jest.runAllTimersAsync();
+
+    await expect(promise).resolves.toEqual({ parkingId: expect.stringContaining('mock-created-') });
+    jest.useRealTimers();
   });
 });
 
