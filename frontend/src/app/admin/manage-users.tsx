@@ -20,6 +20,7 @@ import {
   USER_FILTERS,
   type UserFilter,
 } from '@/components/admin/admin-users';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import {
   type AdminUser,
   deleteAdminUser,
@@ -264,12 +265,14 @@ export default function AdminManageUsersScreen() {
               </View>
             ) : null}
             {loadMoreError ? (
-              <Text
-                testID="admin-users-load-more-error"
-                className="mb-4 text-center text-[12px] text-parkly-text-secondary"
-              >
-                {loadMoreError}
-              </Text>
+              <View testID="admin-users-load-more-error" className="mb-4">
+                <InlineErrorBanner
+                  title="More users unavailable"
+                  message={loadMoreError}
+                  actionLabel="Try again"
+                  onAction={() => void loadMoreUsers()}
+                />
+              </View>
             ) : null}
           </View>
         ) : (

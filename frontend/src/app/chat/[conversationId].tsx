@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatConnectionWarning } from '@/components/chat/chat-connection-warning';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { ParklyTheme } from '@/constants/theme';
 import { MOCK_USER } from '@/services/auth/constants';
 import { type ChatMessage, type ChatThread, getChatRepository } from '@/services/chat';
@@ -260,38 +262,26 @@ export default function ChatScreen() {
   }, [scrollToBottom]);
 
   if (!thread) {
-    const isDisconnected = connectionState === 'disconnected';
-
     return (
       <SafeAreaView className="flex-1 bg-parkly-bg" edges={['top']}>
         <Stack.Screen options={{ headerShown: false }} />
         <StatusBar style="light" />
-        <View className="flex-1 items-center justify-center gap-3 px-6">
-          {isDisconnected ? (
-            <View className="w-full max-w-[320px]">
-              <ChatConnectionWarning connectionState={connectionState} />
-            </View>
-          ) : null}
-          <Text className="text-[20px] font-semibold leading-7 text-parkly-text-primary">
-            {isDisconnected ? 'No connection' : 'Conversation unavailable'}
-          </Text>
-          <Text className="max-w-[280px] text-center text-[14px] leading-5 text-parkly-text-secondary">
-            {isDisconnected
+        <ScreenErrorState
+          testID="chat-unavailable-state"
+          title={connectionState === 'disconnected' ? 'No connection' : 'Conversation unavailable'}
+          message={
+            connectionState === 'disconnected'
               ? 'This chat needs to be opened online once before it can be used offline.'
-              : (errorMessage ?? 'The selected conversation could not be loaded.')}
-          </Text>
-          <Pressable
-            onPress={() => router.replace('/inbox')}
-            className="rounded-full bg-parkly-accent px-[18px] py-[10px] active:opacity-85"
-          >
-            <Text
-              className="text-[14px] font-bold leading-5"
-              style={{ color: ParklyTheme.accentText }}
-            >
-              Back to Inbox
-            </Text>
-          </Pressable>
-        </View>
+              : (errorMessage ?? 'The selected conversation could not be loaded.')
+          }
+          actionLabel="Try again"
+          actionTestID="chat-retry-button"
+          backgroundColor={ParklyTheme.background}
+          onAction={() => void loadThread()}
+          secondaryActionLabel="Back to Inbox"
+          secondaryActionTestID="chat-back-to-inbox-button"
+          onSecondaryAction={() => router.replace('/inbox')}
+        />
       </SafeAreaView>
     );
   }
@@ -513,8 +503,15 @@ export default function ChatScreen() {
               </View>
             ) : null}
 
-            {!!errorMessage ? (
-              <Text className="mb-3 text-[12px] leading-4 text-[#f20c0e]">{errorMessage}</Text>
+            {errorMessage ? (
+              <View className="mb-3">
+                <InlineErrorBanner
+                  testID="chat-inline-error"
+                  title="Message unavailable"
+                  message={errorMessage}
+                  onDismiss={() => setErrorMessage(null)}
+                />
+              </View>
             ) : null}
 
             <View className="flex-row items-end gap-3">

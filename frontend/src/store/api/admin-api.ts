@@ -16,7 +16,6 @@ const ADMIN_USERS_PATH = '/admin/users';
 const ADMIN_USERS_COUNT_PATH = '/admin/users/count';
 const ADMIN_PARKINGS_COUNT_PATH = '/admin/parkings/count';
 const ADMIN_PARKING_DELETE_PATH = '/admin/parkings';
-const USERS_PATH = '/users';
 const ADMIN_PARKING_LIST_CENTER = {
   latitude: '0',
   longitude: '0',
@@ -94,7 +93,7 @@ export const adminApi = baseApi.injectEndpoints({
     }),
     deleteAdminUser: build.mutation<void, string>({
       query: (userId) => ({
-        url: `${USERS_PATH}/${encodeURIComponent(userId)}`,
+        url: `${ADMIN_USERS_PATH}/${encodeURIComponent(userId)}`,
         method: 'DELETE',
       }),
       transformResponse: () => undefined,

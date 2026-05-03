@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdminDeleteParkingModal } from '@/components/admin/admin-delete-parking-modal';
 import { AdminParkingCard } from '@/components/admin/admin-parking-card';
 import { AdminParkingEmptyState } from '@/components/admin/admin-parking-empty-state';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ParklyTheme } from '@/constants/theme';
 import {
   type AdminParkingListing,
@@ -235,23 +236,14 @@ export default function AdminManageParkingsScreen() {
           <ActivityIndicator color={ParklyTheme.accent} />
         </View>
       ) : loadError ? (
-        <View
-          testID="admin-parkings-error"
-          className="flex-1 items-center justify-center px-6 pb-24"
-        >
-          <Text className="text-center text-[16px] font-semibold text-parkly-text-primary">
-            {loadError}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            className="mt-5 h-12 items-center justify-center rounded-xl px-8"
-            onPress={loadParkings}
-            style={{ backgroundColor: '#10480F' }}
-          >
-            <Text className="text-[14px] font-bold" style={{ color: ParklyTheme.accent }}>
-              Retry
-            </Text>
-          </Pressable>
+        <View className="flex-1 justify-center px-6 pb-24">
+          <InlineErrorBanner
+            testID="admin-parkings-error"
+            title="Parking listings unavailable"
+            message={loadError}
+            actionLabel="Retry"
+            onAction={loadParkings}
+          />
         </View>
       ) : filteredParkings.length === 0 ? (
         <AdminParkingEmptyState
@@ -290,12 +282,14 @@ export default function AdminManageParkingsScreen() {
             </View>
           ) : null}
           {loadMoreError ? (
-            <Text
-              testID="admin-parkings-load-more-error"
-              className="text-center text-[12px] text-parkly-text-secondary"
-            >
-              {loadMoreError}
-            </Text>
+            <View testID="admin-parkings-load-more-error">
+              <InlineErrorBanner
+                title="More listings unavailable"
+                message={loadMoreError}
+                actionLabel="Try again"
+                onAction={() => void loadMoreParkings()}
+              />
+            </View>
           ) : null}
         </ScrollView>
       )}

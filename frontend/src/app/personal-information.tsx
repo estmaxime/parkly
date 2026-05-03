@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { buildFallbackProfile } from '@/constants/profile';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
@@ -404,13 +405,13 @@ export default function PersonalInformationScreen() {
             </View>
 
             {error ? (
-              <Text
-                testID="personal-information-error-message"
-                className="mb-5 text-[13px]"
-                style={{ color: theme.error }}
-              >
-                {error}
-              </Text>
+              <View className="mb-5">
+                <InlineErrorBanner
+                  testID="personal-information-error-message"
+                  title="Personal information unavailable"
+                  message={error}
+                />
+              </View>
             ) : null}
 
             <Text

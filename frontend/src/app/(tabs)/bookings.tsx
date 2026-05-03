@@ -10,6 +10,8 @@ import { BookingsEmptyState } from '@/components/bookings/bookings-empty-state';
 import { BookingsOwnerItem } from '@/components/bookings/bookings-owner-item';
 import { BookingsPastItem } from '@/components/bookings/bookings-past-item';
 import { BookingsUpcomingItem } from '@/components/bookings/bookings-upcoming-item';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { useOwnerMode } from '@/hooks/use-owner-mode';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import {
@@ -59,6 +61,7 @@ export default function BookingsScreen() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [ownerActionError, setOwnerActionError] = useState<string | null>(null);
 
   const dispatch = useAppDispatch();
   const [bookingPhotoUrlMap, setBookingPhotoUrlMap] = useState<Record<string, string>>({});
@@ -129,6 +132,7 @@ export default function BookingsScreen() {
   const loadBookings = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    setOwnerActionError(null);
     try {
       if (isOwnerMode) {
         const all = await getOwnerBookings();
@@ -169,23 +173,29 @@ export default function BookingsScreen() {
 
   const handleConfirmBooking = useCallback(async (bookingId: string) => {
     try {
+      setOwnerActionError(null);
       await confirmOwnerBooking(bookingId);
       setOwnerBookings((prev) =>
         prev.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' as const } : b)),
       );
-    } catch {
-      // silently ignore — the card stays in its current state
+    } catch (nextError) {
+      setOwnerActionError(
+        normalizeError(nextError, 'Booking request could not be updated.').message,
+      );
     }
   }, []);
 
   const handleRejectBooking = useCallback(async (bookingId: string) => {
     try {
+      setOwnerActionError(null);
       await rejectOwnerBooking(bookingId);
       setOwnerBookings((prev) =>
         prev.map((b) => (b.id === bookingId ? { ...b, status: 'rejected' as const } : b)),
       );
-    } catch {
-      // silently ignore
+    } catch (nextError) {
+      setOwnerActionError(
+        normalizeError(nextError, 'Booking request could not be updated.').message,
+      );
     }
   }, []);
 
@@ -304,30 +314,14 @@ export default function BookingsScreen() {
   );
 
   const sharedErrorView = (
-    <View className="flex-1 items-center justify-center px-6">
-      <Text className="text-center font-bold" style={{ color: theme.textPrimary, fontSize: 17 }}>
-        Unable to load bookings
-      </Text>
-      <Text className="mt-2 text-center" style={{ color: theme.textSecondary, fontSize: 14 }}>
-        {error}
-      </Text>
-      <Pressable
-        testID="bookings-retry-button"
-        accessibilityRole="button"
-        className="mt-5 items-center justify-center rounded-[8px] border"
-        style={({ pressed }) => ({
-          borderColor: theme.accent,
-          opacity: pressed ? 0.72 : 1,
-          paddingHorizontal: 20,
-          paddingVertical: 9,
-        })}
-        onPress={() => void loadBookings()}
-      >
-        <Text className="font-bold" style={{ color: theme.accent, fontSize: 14 }}>
-          Try Again
-        </Text>
-      </Pressable>
-    </View>
+    <ScreenErrorState
+      testID="bookings-error"
+      title="Unable to load bookings"
+      message={error ?? 'Bookings are unavailable.'}
+      actionLabel="Try again"
+      actionTestID="bookings-retry-button"
+      onAction={() => void loadBookings()}
+    />
   );
 
   // ── Owner mode ───────────────────────────────────────────────────────────────
@@ -447,6 +441,14 @@ export default function BookingsScreen() {
               paddingTop: 20,
             }}
           >
+            {ownerActionError ? (
+              <InlineErrorBanner
+                testID="bookings-owner-action-error"
+                title="Booking request unavailable"
+                message={ownerActionError}
+                onDismiss={() => setOwnerActionError(null)}
+              />
+            ) : null}
             {ownerDisplayed.map((booking) => (
               <BookingsOwnerItem
                 key={booking.id}

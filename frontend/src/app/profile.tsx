@@ -474,15 +474,11 @@ export default function ProfileScreen() {
                 {usesTwoColumnLayout ? (
                   <>
                     {!!authError ? (
-                      <Text
-                        className="mb-3 text-center"
-                        style={{
-                          color: theme.error,
-                          fontSize: isTablet ? 14 : 13,
-                        }}
-                      >
-                        {authError}
-                      </Text>
+                      <ProfileErrorBanner
+                        isTablet={isTablet}
+                        title="Sign out failed"
+                        message={authError.message}
+                      />
                     ) : null}
 
                     {signOutButton}
@@ -494,9 +490,11 @@ export default function ProfileScreen() {
                 {settingsSections}
 
                 {!usesTwoColumnLayout && !!authError ? (
-                  <Text className="mb-3 text-center text-[13px]" style={{ color: theme.error }}>
-                    {authError}
-                  </Text>
+                  <ProfileErrorBanner
+                    isTablet={isTablet}
+                    title="Sign out failed"
+                    message={authError.message}
+                  />
                 ) : null}
 
                 {!usesTwoColumnLayout ? signOutButton : null}

@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
 import {
   REVIEWS_BACKGROUND,
@@ -386,19 +387,15 @@ export function ReviewsFooter({
 
   if (errorMessage && !hasVisibleReviews) {
     return (
-      <View testID="parking-reviews-error" className="items-center px-6 py-10">
-        <Text className="text-center text-[18px] font-bold text-white">Unable to load reviews</Text>
-        <Text className="mt-2 text-center text-[14px] leading-6 text-parkly-text-secondary">
-          {errorMessage}
-        </Text>
-        <Pressable
-          testID="parking-reviews-retry-button"
-          className="mt-5 rounded-full px-5 py-3"
-          style={{ backgroundColor: ParklyTheme.accent }}
-          onPress={onRetry}
-        >
-          <Text className="text-[14px] font-bold text-parkly-accent-text">Try again</Text>
-        </Pressable>
+      <View className="px-6 py-10">
+        <InlineErrorBanner
+          testID="parking-reviews-error"
+          title="Unable to load reviews"
+          message={errorMessage}
+          actionLabel="Try again"
+          actionTestID="parking-reviews-retry-button"
+          onAction={onRetry}
+        />
       </View>
     );
   }
@@ -427,7 +424,15 @@ export function ReviewsFooter({
   return <View className="h-8" />;
 }
 
-export function MissingParkingState({ onBack }: { onBack: () => void }) {
+export function MissingParkingState({
+  message = 'Parking ID is missing.',
+  onBack,
+  title = 'Reviews unavailable',
+}: {
+  message?: string;
+  onBack: () => void;
+  title?: string;
+}) {
   return (
     <View
       testID="parking-reviews-missing-id"
@@ -436,9 +441,9 @@ export function MissingParkingState({ onBack }: { onBack: () => void }) {
     >
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style="light" />
-      <Text className="text-center text-[22px] font-bold text-white">Reviews unavailable</Text>
+      <Text className="text-center text-[22px] font-bold text-white">{title}</Text>
       <Text className="mt-3 text-center text-[14px] leading-6 text-parkly-text-secondary">
-        Parking ID is missing.
+        {message}
       </Text>
       <Pressable
         className="mt-6 rounded-full px-5 py-3"

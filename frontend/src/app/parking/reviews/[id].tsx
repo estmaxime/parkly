@@ -83,7 +83,13 @@ export default function ParkingReviewsRoute() {
   }
 
   if (!summary) {
-    return null;
+    return (
+      <MissingParkingState
+        title="Unable to load reviews"
+        message="Parking review data is unavailable right now."
+        onBack={() => router.back()}
+      />
+    );
   }
 
   return (

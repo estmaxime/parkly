@@ -10,6 +10,7 @@ import {
   getAdminUsersSummary,
 } from '@/services/admin';
 import {
+  ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
   MOCK_ADMIN_PARKING_COUNT,
   MOCK_ADMIN_USERS,
   MOCK_ADMIN_USERS_COUNT,
@@ -91,10 +92,12 @@ describe('HttpAdminRepository — contract', () => {
     await expect(repository.getUsersCount()).rejects.toThrow('Forbidden');
   });
 
-  it('throws a fallback message when parking summary fetch fails without body', async () => {
+  it('throws a status-aware message when parking summary fetch fails without body', async () => {
     mockStoreDispatch.mockResolvedValueOnce({ error: { status: 500 } });
 
-    await expect(repository.getParkingCount()).rejects.toThrow('Admin parking count fetch failed');
+    await expect(repository.getParkingCount()).rejects.toThrow(
+      'The server is unavailable. Try again shortly.',
+    );
   });
 
   it('returns payload data for users summary', async () => {
@@ -145,6 +148,19 @@ describe('HttpAdminRepository — contract', () => {
     mockStoreDispatch.mockResolvedValueOnce({ data: undefined });
 
     await expect(repository.deleteUser('user-alice')).resolves.toBeUndefined();
+  });
+
+  it('throws an admin-specific message when user deletion is forbidden by the backend', async () => {
+    mockStoreDispatch.mockResolvedValueOnce({
+      error: {
+        status: 403,
+        data: { message: 'authenticated user does not match user id' },
+      },
+    });
+
+    await expect(repository.deleteUser('user-alice')).rejects.toThrow(
+      ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
+    );
   });
 
   it('returns dashboard summary from users and parking requests', async () => {

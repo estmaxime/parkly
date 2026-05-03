@@ -100,7 +100,11 @@ function renderOwnerScreen(role?: AuthUserRole) {
 
 describe('OwnerParkingSpotsScreen', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    mockReplace.mockReset();
+    mockPush.mockReset();
+    mockUseFocusEffect.mockReset();
+    mockListOwnerParkingSpots.mockReset();
+    mockUseDevice.mockReset();
     mockUseFocusEffect.mockImplementation((effect: () => void | (() => void)) => {
       React.useEffect(effect, [effect]);
     });

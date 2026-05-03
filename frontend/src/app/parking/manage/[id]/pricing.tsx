@@ -19,6 +19,7 @@ import {
   ManagePrimaryButton,
   ManageSpotHeader,
 } from '@/components/parking/manage-spot-controls';
+import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { getOwnerParkingSpotDetails, updateOwnerParkingPricing } from '@/services/parking';
@@ -343,12 +344,16 @@ export default function EditPricingScreen() {
                 </View>
 
                 {error ? (
-                  <Text
-                    className="mt-5"
-                    style={{ color: theme.error, fontSize: 13, lineHeight: 18 }}
-                  >
-                    {error}
-                  </Text>
+                  <View className="mt-5">
+                    <InlineErrorBanner
+                      testID="edit-pricing-error"
+                      title="Pricing unavailable"
+                      message={error}
+                      actionLabel={isLoading ? undefined : 'Try again'}
+                      isTablet={isTablet}
+                      onAction={isLoading ? undefined : () => void loadPricing()}
+                    />
+                  </View>
                 ) : null}
               </View>
             </ScrollView>
