@@ -4,6 +4,7 @@ import type {
   ProfileUser,
   UpdateProfileAvatarInput,
   UpdateProfileNameInput,
+  UpdateProfileRoleInput,
 } from '@/services/profile/types';
 import { inferImageName, inferImageType } from '@/utils/avatar-image';
 
@@ -41,6 +42,14 @@ export const profileApi = baseApi.injectEndpoints({
         url: `${PROFILE_PATH}/${userId}/avatar`,
         method: 'PATCH',
         body: buildAvatarFormData(image),
+      }),
+      transformResponse: () => undefined,
+    }),
+    updateRole: build.mutation<void, { userId: string } & UpdateProfileRoleInput>({
+      query: ({ userId, ...body }) => ({
+        url: `${PROFILE_PATH}/${userId}/role`,
+        method: 'PATCH',
+        body,
       }),
       transformResponse: () => undefined,
     }),

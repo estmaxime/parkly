@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { View } from 'react-native';
 import { Provider } from 'react-redux';
@@ -12,6 +12,10 @@ import { DEFAULT_APPEARANCE_PREFERENCE } from '@/constants/theme';
 import type { AuthUserRole } from '@/services/auth/types';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
+
+const mockRouterBack = jest.fn();
+const mockRouterPush = jest.fn();
+const mockRouterReplace = jest.fn();
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react') as typeof import('react');
@@ -46,9 +50,35 @@ jest.mock('expo-router', () => {
   return {
     Tabs,
     Redirect: ({ href }: { href: string }) => <Text testID="tabs-index-redirect">{href}</Text>,
-    useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
+    useRouter: () => ({
+      back: mockRouterBack,
+      push: mockRouterPush,
+      replace: mockRouterReplace,
+    }),
   };
 });
+
+jest.mock('@react-navigation/native', () => {
+  const actual = jest.requireActual<typeof import('@react-navigation/native')>(
+    '@react-navigation/native',
+  );
+
+  return {
+    ...actual,
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      const React = jest.requireActual('react') as typeof import('react');
+
+      React.useEffect(() => callback(), [callback]);
+    },
+  };
+});
+
+jest.mock('@/services/chat', () => ({
+  getChatRepository: () => ({
+    listThreads: jest.fn(() => new Promise<never>(() => undefined)),
+    subscribe: jest.fn(() => jest.fn()),
+  }),
+}));
 
 function makeAuthState(role: AuthUserRole | null): AuthState {
   return {
@@ -132,6 +162,10 @@ describe('Tabs navigation shell', () => {
 });
 
 describe('Placeholder tab screens', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it('renders Bookings and Inbox screens', () => {
     renderWithRole(
       <View>
@@ -142,6 +176,28 @@ describe('Placeholder tab screens', () => {
 
     expect(screen.getByTestId('bookings-screen')).toBeTruthy();
     expect(screen.getByTestId('inbox-screen')).toBeTruthy();
-    expect(screen.getByTestId('inbox-placeholder')).toBeTruthy();
+    expect(screen.getByText('Inbox')).toBeTruthy();
+  });
+
+  it('routes completed past bookings to the Book Now screen when Book Again is pressed', async () => {
+    renderWithRole(<BookingsScreen />);
+    fireEvent.press(screen.getByRole('tab', { name: /past/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Book Again').length).toBeGreaterThan(0);
+    });
+
+    fireEvent.press(screen.getAllByText('Book Again')[0]!);
+
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      pathname: '/booking/book-now',
+      params: {
+        addressShort: '123 Main St, Downtown District',
+        id: 'parking-4',
+        parkingId: 'parking-4',
+        photoUrl: '',
+        title: 'Downtown Lot A',
+      },
+    });
   });
 });

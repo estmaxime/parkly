@@ -1,19 +1,27 @@
 import { baseApi } from './base-api';
 
+export type BackendBookingStatus =
+  | 'pending'
+  | 'active'
+  | 'completed'
+  | 'cancelled'
+  | 'canceled'
+  | 'rejected'
+  | (string & {});
+
 export interface RawBackendBooking {
   id: string;
   parking_id: string;
   user_id: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled' | 'rejected';
+  status: BackendBookingStatus;
   start_time: string;
   end_time: string;
   total_price: number;
+  entry_code?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
   updated_at: string;
-  // Enriched fields returned by every booking endpoint
-  entry_code: string | null;
-  latitude: number;
-  longitude: number;
 }
 
 export interface CreateBookingInput {
@@ -28,11 +36,17 @@ export interface CreateBookingInput {
 
 export interface ChangeBookingStatusInput {
   bookingId: string;
-  status: 'pending' | 'active' | 'completed' | 'cancelled' | 'rejected';
+  status: BackendBookingStatus;
 }
 
 export interface GetBookingsByUserParams {
   userId: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface GetBookingsByParkingParams {
+  parkingId: string;
   limit?: number;
   offset?: number;
 }
@@ -46,17 +60,6 @@ function unwrapAttached<T>(payload: unknown): T {
 
 export const bookingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getBookingsByParkingId: build.query<RawBackendBooking[], string>({
-      query: (parkingId) => ({
-        url: `/bookings/parking/${encodeURIComponent(parkingId)}`,
-        method: 'GET',
-      }),
-      transformResponse: (payload: unknown) => {
-        const data = unwrapAttached<unknown>(payload);
-        return Array.isArray(data) ? (data as RawBackendBooking[]) : [];
-      },
-    }),
-
     getBookingsByUserId: build.query<RawBackendBooking[], GetBookingsByUserParams>({
       query: ({ userId, limit, offset }) => ({
         url: `/bookings/user/${encodeURIComponent(userId)}`,
@@ -78,6 +81,21 @@ export const bookingApi = baseApi.injectEndpoints({
         method: 'GET',
       }),
       transformResponse: (payload: unknown) => unwrapAttached<RawBackendBooking>(payload),
+    }),
+
+    getBookingsByParkingId: build.query<RawBackendBooking[], GetBookingsByParkingParams>({
+      query: ({ parkingId, limit, offset }) => ({
+        url: `/bookings/parking/${encodeURIComponent(parkingId)}`,
+        method: 'GET',
+        params: {
+          ...(limit != null ? { limit } : {}),
+          ...(offset != null ? { offset } : {}),
+        },
+      }),
+      transformResponse: (payload: unknown) => {
+        const data = unwrapAttached<unknown>(payload);
+        return Array.isArray(data) ? (data as RawBackendBooking[]) : [];
+      },
     }),
 
     createBooking: build.mutation<RawBackendBooking, CreateBookingInput>({

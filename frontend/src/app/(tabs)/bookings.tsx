@@ -1,5 +1,7 @@
+import { useFocusEffect } from '@react-navigation/native';
+import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -36,6 +38,7 @@ const PAST_FILTERS: { label: string; value: PastFilter }[] = [
 ];
 
 export default function BookingsScreen() {
+  const router = useRouter();
   const { theme } = useParklyTheme();
   const { isOwnerMode } = useOwnerMode();
 
@@ -77,9 +80,11 @@ export default function BookingsScreen() {
     }
   }, [isOwnerMode]);
 
-  useEffect(() => {
-    void loadBookings();
-  }, [loadBookings]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadBookings();
+    }, [loadBookings]),
+  );
 
   const handleConfirmBooking = useCallback(async (bookingId: string) => {
     try {
@@ -113,6 +118,34 @@ export default function BookingsScreen() {
     pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);
 
   const hasUpcomingContent = activeBooking !== null || upcomingBookings.length > 0;
+
+  const handleBookAgain = useCallback(
+    (booking: PastBooking) => {
+      router.push({
+        pathname: '/booking/book-now',
+        params: {
+          addressShort: booking.addressFull,
+          id: booking.parkingId,
+          parkingId: booking.parkingId,
+          photoUrl: booking.thumbnailUrl ?? '',
+          title: booking.parkingTitle,
+        },
+      } as unknown as Href);
+    },
+    [router],
+  );
+
+  const handleOpenBookingDetails = useCallback(
+    (booking: ActiveBooking | UpcomingBooking | PastBooking) => {
+      router.push({
+        pathname: '/booking/[id]',
+        params: {
+          id: booking.id,
+        },
+      } as unknown as Href);
+    },
+    [router],
+  );
 
   const renderSegmentedTabs = (placement: 'header' | 'content') => (
     <View
@@ -419,7 +452,10 @@ export default function BookingsScreen() {
                     />
                   </View>
                 </View>
-                <BookingsActiveHeroCard booking={activeBooking} />
+                <BookingsActiveHeroCard
+                  booking={activeBooking}
+                  onDetailsPress={() => handleOpenBookingDetails(activeBooking)}
+                />
               </View>
             )}
 
@@ -437,7 +473,11 @@ export default function BookingsScreen() {
                   Upcoming
                 </Text>
                 {upcomingBookings.map((booking) => (
-                  <BookingsUpcomingItem key={booking.id} booking={booking} />
+                  <BookingsUpcomingItem
+                    key={booking.id}
+                    booking={booking}
+                    onPress={handleOpenBookingDetails}
+                  />
                 ))}
               </View>
             )}
@@ -513,7 +553,14 @@ export default function BookingsScreen() {
               </Text>
             </View>
           ) : (
-            filteredPast.map((booking) => <BookingsPastItem key={booking.id} booking={booking} />)
+            filteredPast.map((booking) => (
+              <BookingsPastItem
+                key={booking.id}
+                booking={booking}
+                onBookAgainPress={handleBookAgain}
+                onViewDetailsPress={handleOpenBookingDetails}
+              />
+            ))
           )}
         </ScrollView>
       )}

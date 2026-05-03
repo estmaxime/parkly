@@ -32,12 +32,40 @@ export interface LogoutRequest {
   refresh_token: string;
 }
 
+export interface GoogleOAuthLoginRequest {
+  device_id: string;
+  id_token: string;
+}
+
+export interface SignOutInput {
+  refreshToken?: string | null;
+}
+
 export const AUTH_USER_ROLES = ['normal_user', 'parking_owner', 'admin'] as const;
 
 export type AuthUserRole = (typeof AUTH_USER_ROLES)[number];
 
 export function isAuthUserRole(value: unknown): value is AuthUserRole {
   return typeof value === 'string' && (AUTH_USER_ROLES as readonly string[]).includes(value);
+}
+
+export interface LoginRequestBody extends LoginInput {
+  device_id: string;
+}
+
+export interface RegisterRequestBody extends RegisterInput {
+  device_id: string;
+  role?: 'normal_user' | 'parking_owner';
+}
+
+export interface RefreshRequestBody {
+  device_id: string;
+  refresh_token: string;
+}
+
+export interface LogoutRequestBody {
+  device_id: string;
+  refresh_token: string;
 }
 
 export interface AuthUser {
@@ -55,6 +83,13 @@ export interface AuthSession {
   refreshToken: string;
 }
 
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
+  role: AuthUserRole;
+}
+
 export interface ApiError {
   message: string;
   code?: string;
@@ -66,5 +101,5 @@ export interface AuthRepository {
   signIn(input: LoginInput): Promise<AuthSession>;
   signInWithGoogle(): Promise<AuthSession>;
   refresh(input: RefreshInput): Promise<AuthSession>;
-  signOut(refreshToken?: string): Promise<void>;
+  signOut(input?: SignOutInput): Promise<void>;
 }

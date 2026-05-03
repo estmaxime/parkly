@@ -109,6 +109,7 @@ describe('AdminManageParkingsScreen', () => {
     });
 
     expect(screen.getByTestId('admin-parking-card-parking-1')).toBeTruthy();
+    expect(getAdminParkingListings).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   });
 
   it('shows the empty state when no parkings exist', async () => {
@@ -145,6 +146,43 @@ describe('AdminManageParkingsScreen', () => {
     await waitFor(() => {
       expect(screen.queryByText('Downtown Secure Spot')).toBeNull();
       expect(screen.getByText('Airport Garage B3')).toBeTruthy();
+    });
+  });
+
+  it('loads another page of parking listings', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      ...PARKINGS[index % PARKINGS.length],
+      id: `parking-page-1-${index}`,
+      title: `Parking page 1 ${index}`,
+    }));
+    const secondPage = [
+      {
+        ...PARKINGS[0],
+        id: 'parking-page-2-1',
+        title: 'Overflow Lot',
+      },
+    ];
+    (getAdminParkingListings as jest.Mock)
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(secondPage);
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText('Parking page 1 49')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('admin-parkings-list'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(getAdminParkingListings).toHaveBeenLastCalledWith({ limit: 50, offset: 50 });
+      expect(screen.getByText('Overflow Lot')).toBeTruthy();
     });
   });
 

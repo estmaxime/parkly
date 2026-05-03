@@ -5,36 +5,369 @@ import {
   REVIEWS_PATH,
 } from '@/services/parking/constants';
 import {
+  parseOwnerParkingSpotDetails,
   parseParkingItems,
+  parseParkingPhotoMetadata,
   parseParkingReviews,
   parseParkingSpotDetail,
 } from '@/services/parking/parsers';
 import type {
+  CreateParkingListingInput,
+  CreateParkingListingResult,
   ExploreParkingItem,
+  ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
+  OwnerParkingSpotDetails,
+  ParkingListingPhotoInput,
+  ParkingPhotoMetadata,
   ParkingReview,
   ParkingSpotDetail,
   SearchParkingSpotsParams,
+  UpdateOwnerParkingPricingInput,
+  UpdateOwnerParkingRulesInput,
+  UpdateParkingPhotoMetadataInput,
 } from '@/services/parking/types';
+import { inferImageName, inferImageType } from '@/utils/avatar-image';
 
 import { baseApi } from './base-api';
+
+type ApiRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is ApiRecord {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export type CreateParkingListingRequestBody = {
+  address: string;
+  call_before_arrival_minutes?: number;
+  daily_rate: number;
+  description?: string;
+  entry_code?: string;
+  entry_instructions?: string;
+  hourly_rate: number;
+  latitude: number;
+  longitude: number;
+  max_vehicle_size: string;
+  minimum_booking_duration_hours: number;
+  no_overnight_parking: boolean;
+  overnight_removal_time?: string;
+  requires_call_before_arrival: boolean;
+  requires_entry_code: boolean;
+  spot_type: string;
+  title: string;
+};
+
+export type UpdateOwnerParkingPricingRequestBody = {
+  daily_rate?: number;
+  hourly_rate?: number;
+  minimum_booking_duration_hours?: number;
+};
+
+export type UpdateOwnerParkingRulesRequestBody = {
+  call_before_arrival_minutes?: number | null;
+  entry_code?: string | null;
+  entry_instructions?: string | null;
+  no_overnight_parking?: boolean;
+  overnight_removal_time?: string | null;
+  requires_call_before_arrival?: boolean;
+  requires_entry_code?: boolean;
+};
+
+export type UpdateParkingPhotoMetadataRequestBody = {
+  is_cover?: boolean;
+  photo_id: string;
+  sort_order?: number;
+};
+
+export type ReorderParkingPhotosRequestBody = {
+  photo_ids: string[];
+};
+
+type ListOwnerParkingSpotsRequest = {
+  ownerId: string;
+  params?: ListOwnerParkingSpotsParams;
+};
+
+function readStringField(record: ApiRecord, keys: string[]): string | null {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
+function findParkingId(value: unknown, depth = 0): string | null {
+  if (depth > 3) {
+    return null;
+  }
+
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const id = findParkingId(item, depth + 1);
+      if (id) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const directId = readStringField(value, ['parking_id', 'parkingId', 'id', 'uuid']);
+  if (directId) {
+    return directId;
+  }
+
+  for (const key of ['attached', 'data', 'result', 'parking', 'parking_spot', 'listing', 'item']) {
+    const id = findParkingId(value[key], depth + 1);
+    if (id) {
+      return id;
+    }
+  }
+
+  return null;
+}
+
+export function parseCreateParkingListingResponse(payload: unknown): CreateParkingListingResult {
+  return {
+    parkingId: findParkingId(payload),
+  };
+}
+
+export function buildCreateParkingListingRequestBody(
+  input: CreateParkingListingInput,
+): CreateParkingListingRequestBody {
+  const body: CreateParkingListingRequestBody = {
+    address: input.address,
+    daily_rate: input.dailyRate,
+    hourly_rate: input.hourlyRate,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    max_vehicle_size: input.maxVehicleSize,
+    minimum_booking_duration_hours: 1,
+    no_overnight_parking: input.noOvernightParking ?? false,
+    requires_call_before_arrival: input.requiresCallBeforeArrival ?? false,
+    requires_entry_code: input.requiresEntryCode ?? false,
+    spot_type: input.spotType,
+    title: input.title,
+  };
+
+  if (input.callBeforeArrivalMinutes != null) {
+    body.call_before_arrival_minutes = input.callBeforeArrivalMinutes;
+  }
+
+  const description = input.description.trim();
+  if (description) {
+    body.description = description;
+  }
+
+  const entryCode = input.entryCode?.trim();
+  if (entryCode) {
+    body.entry_code = entryCode;
+  }
+
+  const entryInstructions = input.entryInstructions?.trim();
+  if (entryInstructions) {
+    body.entry_instructions = entryInstructions;
+  }
+
+  const overnightRemovalTime = input.overnightRemovalTime?.trim();
+  if (overnightRemovalTime) {
+    body.overnight_removal_time = overnightRemovalTime;
+  }
+
+  return body;
+}
+
+export function buildParkingPhotosFormData(photos: ParkingListingPhotoInput[]): FormData {
+  const body = new FormData();
+
+  photos.forEach((photo) => {
+    body.append('images', {
+      uri: photo.uri,
+      name: inferImageName(photo),
+      type: inferImageType(photo),
+    } as unknown as Blob);
+  });
+
+  return body;
+}
+
+export function buildParkingPhotoFormData(photo: ParkingListingPhotoInput): FormData {
+  const body = new FormData();
+
+  body.append('image', {
+    uri: photo.uri,
+    name: inferImageName(photo),
+    type: inferImageType(photo),
+  } as unknown as Blob);
+
+  return body;
+}
+
+export function buildUpdateOwnerParkingPricingRequestBody(
+  input: UpdateOwnerParkingPricingInput,
+): UpdateOwnerParkingPricingRequestBody {
+  const body: UpdateOwnerParkingPricingRequestBody = {};
+
+  if (input.dailyRate != null) {
+    body.daily_rate = input.dailyRate;
+  }
+
+  if (input.hourlyRate != null) {
+    body.hourly_rate = input.hourlyRate;
+  }
+
+  if (input.minimumBookingDurationHours != null) {
+    body.minimum_booking_duration_hours = input.minimumBookingDurationHours;
+  }
+
+  return body;
+}
+
+export function buildUpdateOwnerParkingRulesRequestBody(
+  input: UpdateOwnerParkingRulesInput,
+): UpdateOwnerParkingRulesRequestBody {
+  const body: UpdateOwnerParkingRulesRequestBody = {};
+
+  if (input.callBeforeArrivalMinutes !== undefined) {
+    body.call_before_arrival_minutes = input.callBeforeArrivalMinutes;
+  }
+
+  if (input.entryCode !== undefined) {
+    body.entry_code = input.entryCode?.trim() || null;
+  }
+
+  if (input.entryInstructions !== undefined) {
+    body.entry_instructions = input.entryInstructions?.trim() || null;
+  }
+
+  if (input.noOvernightParking !== undefined) {
+    body.no_overnight_parking = input.noOvernightParking;
+  }
+
+  if (input.overnightRemovalTime !== undefined) {
+    body.overnight_removal_time = input.overnightRemovalTime?.trim() || null;
+  }
+
+  if (input.requiresCallBeforeArrival !== undefined) {
+    body.requires_call_before_arrival = input.requiresCallBeforeArrival;
+  }
+
+  if (input.requiresEntryCode !== undefined) {
+    body.requires_entry_code = input.requiresEntryCode;
+  }
+
+  return body;
+}
+
+export function buildUpdateParkingPhotoMetadataRequestBody(
+  input: UpdateParkingPhotoMetadataInput,
+): UpdateParkingPhotoMetadataRequestBody {
+  const body: UpdateParkingPhotoMetadataRequestBody = {
+    photo_id: input.photoId,
+  };
+
+  if (input.isCover !== undefined) {
+    body.is_cover = input.isCover;
+  }
+
+  if (input.sortOrder !== undefined) {
+    body.sort_order = input.sortOrder;
+  }
+
+  return body;
+}
+
+export function buildReorderParkingPhotosRequestBody(
+  photoIds: string[],
+): ReorderParkingPhotosRequestBody {
+  return {
+    photo_ids: photoIds,
+  };
+}
+
+function buildPaginationParams(
+  params?: {
+    limit?: number;
+    offset?: number;
+  } | void,
+): Record<string, string> {
+  return {
+    ...(params?.limit != null ? { limit: String(params.limit) } : {}),
+    ...(params?.offset != null ? { offset: String(params.offset) } : {}),
+  };
+}
+
+function emptyToUndefined(params: Record<string, string>): Record<string, string> | undefined {
+  return Object.keys(params).length > 0 ? params : undefined;
+}
 
 export function buildParkingSearchRequestParams(
   params?: SearchParkingSpotsParams | void,
 ): Record<string, string> | undefined {
+  const paginationParams = buildPaginationParams(params);
+
   if (params?.latitude == null || params.longitude == null) {
-    return undefined;
+    return emptyToUndefined(paginationParams);
   }
 
   return {
     latitude: String(params.latitude),
     longitude: String(params.longitude),
     radius_m: String(params.radiusMeters ?? DEFAULT_SEARCH_RADIUS_METERS),
+    ...paginationParams,
   };
 }
 
 export const parkingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    createParkingListing: build.mutation<CreateParkingListingResult, CreateParkingListingInput>({
+      query: (input) => ({
+        url: PARKINGS_PATH,
+        method: 'POST',
+        body: buildCreateParkingListingRequestBody(input),
+      }),
+      transformResponse: (payload: unknown) => parseCreateParkingListingResponse(payload),
+    }),
+    bulkUploadParkingPhotos: build.mutation<
+      void,
+      { parkingId: string; photos: ParkingListingPhotoInput[] }
+    >({
+      query: ({ parkingId, photos }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos/bulk`,
+        method: 'POST',
+        body: buildParkingPhotosFormData(photos),
+      }),
+      transformResponse: () => undefined,
+    }),
+    uploadParkingPhoto: build.mutation<
+      ParkingPhotoMetadata,
+      { parkingId: string; photo: ParkingListingPhotoInput }
+    >({
+      query: ({ parkingId, photo }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos`,
+        method: 'POST',
+        body: buildParkingPhotoFormData(photo),
+      }),
+      transformResponse: (payload: unknown, _meta, { parkingId }) => {
+        const parsed = parseParkingPhotoMetadata(payload, parkingId);
+        if (!parsed) {
+          throw new Error('Parking photo endpoint returned an invalid record');
+        }
+        return parsed;
+      },
+    }),
+
     // Search is a mutation because it fires on user action with varying params.
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
       query: (params) => ({
@@ -60,6 +393,75 @@ export const parkingApi = baseApi.injectEndpoints({
         return parsed;
       },
     }),
+    getOwnerParkingSpotDetails: build.mutation<OwnerParkingSpotDetails, string>({
+      query: (parkingId) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => {
+        const parsed = parseOwnerParkingSpotDetails(payload);
+        if (!parsed) {
+          throw new Error('Owner parking detail endpoint returned an invalid record');
+        }
+        return parsed;
+      },
+    }),
+    updateOwnerParkingPricing: build.mutation<
+      void,
+      { parkingId: string; input: UpdateOwnerParkingPricingInput }
+    >({
+      query: ({ parkingId, input }) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}/pricing`,
+        method: 'PATCH',
+        body: buildUpdateOwnerParkingPricingRequestBody(input),
+      }),
+      transformResponse: () => undefined,
+    }),
+    updateOwnerParkingRules: build.mutation<
+      void,
+      { parkingId: string; input: UpdateOwnerParkingRulesInput }
+    >({
+      query: ({ parkingId, input }) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}/rules`,
+        method: 'PATCH',
+        body: buildUpdateOwnerParkingRulesRequestBody(input),
+      }),
+      transformResponse: () => undefined,
+    }),
+    updateParkingPhotoMetadata: build.mutation<
+      void,
+      { parkingId: string; input: UpdateParkingPhotoMetadataInput }
+    >({
+      query: ({ parkingId, input }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos`,
+        method: 'PATCH',
+        body: buildUpdateParkingPhotoMetadataRequestBody(input),
+      }),
+      transformResponse: () => undefined,
+    }),
+    deleteParkingPhoto: build.mutation<void, { parkingId: string; photoId: string }>({
+      query: ({ parkingId, photoId }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos`,
+        method: 'DELETE',
+        body: { photo_id: photoId },
+      }),
+      transformResponse: () => undefined,
+    }),
+    reorderParkingPhotos: build.mutation<void, { parkingId: string; photoIds: string[] }>({
+      query: ({ parkingId, photoIds }) => ({
+        url: `${PARKINGS_PATH}/${parkingId}/photos/order`,
+        method: 'PUT',
+        body: buildReorderParkingPhotosRequestBody(photoIds),
+      }),
+      transformResponse: () => undefined,
+    }),
+    deleteOwnerParkingListing: build.mutation<void, string>({
+      query: (parkingId) => ({
+        url: `${PARKINGS_PATH}/owner/${parkingId}`,
+        method: 'DELETE',
+      }),
+      transformResponse: () => undefined,
+    }),
 
     // Reviews are a query so they cache by parkingId.
     getParkingReviews: build.query<ParkingReview[], string>({
@@ -71,13 +473,31 @@ export const parkingApi = baseApi.injectEndpoints({
         parseParkingReviews(payload, parkingId),
     }),
 
-    // Owner parking list is a query keyed by ownerId (from JWT; param is cache key only).
-    listOwnerParkingSpots: build.query<OwnerParkingSpot[], string>({
-      query: (_ownerId) => ({
+    listOwnerParkingSpots: build.query<OwnerParkingSpot[], ListOwnerParkingSpotsRequest>({
+      query: ({ ownerId, params }) => ({
         url: OWNER_PARKINGS_PATH,
         method: 'GET',
+        params: {
+          owner_id: ownerId,
+          ...buildPaginationParams(params),
+        },
       }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
+    }),
+    getParkingPhotoDownloadUrl: build.mutation<string, string>({
+      query: (photoId) => ({
+        url: `/parking-photos/${photoId}/url`,
+        method: 'GET',
+      }),
+      transformResponse: (payload: unknown) => {
+        const root = isRecord(payload) ? payload : {};
+        const attached = isRecord(root.attached) ? root.attached : root;
+        const url =
+          (typeof attached.download_url === 'string' ? attached.download_url : null) ??
+          (typeof attached.downloadUrl === 'string' ? attached.downloadUrl : null) ??
+          '';
+        return url;
+      },
     }),
   }),
 });
