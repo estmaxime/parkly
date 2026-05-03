@@ -102,12 +102,7 @@ export default function BookingsScreen() {
       if (idsToResolve.length > 0) {
         const settled = await Promise.allSettled(
           idsToResolve.map((item) =>
-            dispatch(
-              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(item.candidate, {
-                subscribe: false,
-                forceRefetch: true,
-              }),
-            ),
+            dispatch(parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(item.candidate)),
           ),
         );
 
