@@ -23,7 +23,8 @@ const docTemplate = `{
                             "pending",
                             "active",
                             "completed",
-                            "cancelled"
+                            "cancelled",
+                            "rejected"
                         ],
                         "type": "string"
                     }
@@ -82,19 +83,14 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "total_price": {
-                        "minimum": 0,
                         "type": "number"
-                    },
-                    "user_id": {
-                        "type": "string"
                     }
                 },
                 "required": [
                     "end_time",
                     "parking_id",
                     "start_time",
-                    "total_price",
-                    "user_id"
+                    "total_price"
                 ],
                 "type": "object"
             },
@@ -473,6 +469,90 @@ const docTemplate = `{
                 "properties": {
                     "count": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "response.ParkingResponse": {
+                "properties": {
+                    "address": {
+                        "type": "string"
+                    },
+                    "call_before_arrival_minutes": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "daily_rate": {
+                        "type": "number"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "entry_code": {
+                        "type": "string"
+                    },
+                    "entry_instructions": {
+                        "type": "string"
+                    },
+                    "hourly_rate": {
+                        "type": "number"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "latitude": {
+                        "type": "number"
+                    },
+                    "longitude": {
+                        "type": "number"
+                    },
+                    "max_vehicle_size": {
+                        "type": "string"
+                    },
+                    "minimum_booking_duration_hours": {
+                        "type": "integer"
+                    },
+                    "no_overnight_parking": {
+                        "type": "boolean"
+                    },
+                    "overnight_removal_time": {
+                        "type": "string"
+                    },
+                    "owner_id": {
+                        "type": "string"
+                    },
+                    "photo_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "rating": {
+                        "type": "number"
+                    },
+                    "rating_count": {
+                        "type": "integer"
+                    },
+                    "requires_call_before_arrival": {
+                        "type": "boolean"
+                    },
+                    "requires_entry_code": {
+                        "type": "boolean"
+                    },
+                    "spot_type": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "total_bookings": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -1263,6 +1343,16 @@ const docTemplate = `{
                         },
                         "description": "Bad request"
                     },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -1287,7 +1377,7 @@ const docTemplate = `{
         },
         "/bookings/parking/{parking_id}": {
             "get": {
-                "description": "Returns paginated bookings for a specific parking listing, including entry code and coordinates.",
+                "description": "Returns paginated bookings for a specific parking listing (parking owner or admin only).",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -1355,6 +1445,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
                     },
                     "500": {
                         "content": {
@@ -1449,6 +1549,16 @@ const docTemplate = `{
                         },
                         "description": "Bad request"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
                     "500": {
                         "content": {
                             "application/json": {
@@ -1473,7 +1583,7 @@ const docTemplate = `{
         },
         "/bookings/{id}": {
             "delete": {
-                "description": "Deletes booking by ID.",
+                "description": "Deletes booking by ID. Only the booking owner or admin may delete.",
                 "parameters": [
                     {
                         "description": "Booking ID (UUID)",
@@ -1505,6 +1615,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
                     },
                     "404": {
                         "content": {
@@ -1591,6 +1711,16 @@ const docTemplate = `{
                         },
                         "description": "Bad request"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -1625,7 +1755,7 @@ const docTemplate = `{
         },
         "/bookings/{id}/cancel": {
             "patch": {
-                "description": "Cancels booking by setting status to cancelled.",
+                "description": "Cancels booking by setting status to cancelled. Only the booking owner or admin may cancel.",
                 "parameters": [
                     {
                         "description": "Booking ID (UUID)",
@@ -1657,6 +1787,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
                     },
                     "404": {
                         "content": {
@@ -1692,7 +1832,7 @@ const docTemplate = `{
         },
         "/bookings/{id}/status": {
             "patch": {
-                "description": "Updates booking status to one of allowed values.",
+                "description": "Updates booking status. Cancelling requires booking ownership; confirming/rejecting requires parking ownership; completing requires admin.",
                 "parameters": [
                     {
                         "description": "Booking ID (UUID)",
@@ -1744,6 +1884,16 @@ const docTemplate = `{
                             }
                         },
                         "description": "Bad request"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/response.APIErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
                     },
                     "404": {
                         "content": {
@@ -2343,7 +2493,7 @@ const docTemplate = `{
         },
         "/parkings/owner/full": {
             "get": {
-                "description": "Returns complete parking details (all fields + stats) for all of the authenticated owner's listings.",
+                "description": "Returns complete parking details (all fields + stats + photo IDs) for all of the authenticated owner's listings.",
                 "parameters": [
                     {
                         "description": "Page size (default 10)",
@@ -2367,7 +2517,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -2492,7 +2662,7 @@ const docTemplate = `{
                 ]
             },
             "get": {
-                "description": "Returns full parking details for one of the authenticated owner's listings.",
+                "description": "Returns full parking details for one of the authenticated owner's listings, including photo IDs.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -2509,7 +2679,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },
@@ -3007,7 +3197,7 @@ const docTemplate = `{
         },
         "/parkings/{id}": {
             "get": {
-                "description": "Returns public details for one parking listing.",
+                "description": "Returns public details for one parking listing, including photo IDs.",
                 "parameters": [
                     {
                         "description": "Parking ID (UUID)",
@@ -3024,7 +3214,27 @@ const docTemplate = `{
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/response.Response"
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/attached"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "attached": {},
+                                        "error": {
+                                            "type": "string"
+                                        },
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
                                 }
                             }
                         },

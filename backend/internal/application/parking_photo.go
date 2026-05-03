@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/utils"
 	"io"
 	"os"
+
+	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/utils"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -307,21 +308,21 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoI
 		return errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
 	}
 
-	wasCover := photo.IsCover
-
 	if err = s.photos.Delete(ctx, photoID); err != nil {
 		return errs.MapRepoError(err)
 	}
 	// Evict the deleted photo and the stale parking list in one call.
 	_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
 
-	if wasCover {
-		// List is already evicted by InvalidatePhoto above — go straight to DB.
-		remaining, listErr := s.photos.GetByParkingID(ctx, parkingID)
-		if listErr == nil && len(remaining) > 0 {
-			remaining[0].IsCover = true
-			_ = s.photos.Update(ctx, remaining[0])
-			_ = s.cache.SetPhoto(ctx, remaining[0])
+	remaining, listErr := s.photos.GetByParkingID(ctx, parkingID)
+	if listErr == nil && len(remaining) > 0 {
+		for i, remainingPhoto := range remaining {
+			remainingPhoto.SortOrder = i + 1
+			remainingPhoto.IsCover = i == 0
+		}
+		_ = s.photos.UpdateAll(ctx, remaining)
+		for _, remainingPhoto := range remaining {
+			_  = s.cache.SetPhoto(ctx, remainingPhoto)
 		}
 	}
 

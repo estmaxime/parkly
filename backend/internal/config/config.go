@@ -34,12 +34,27 @@ type Config struct {
 	Stripe               stripe.Config            `yaml:"stripe" validate:"required"`
 	LocalStorage         local.StorageConfig      `yaml:"local_storage" validate:"required"`
 	TLSManager           tls.ManagerConfig        `yaml:"tls_manager"           validate:"required"`
+	TURN                 TURNConfig               `yaml:"turn"`
+	Notifications        NotificationsConfig      `yaml:"notifications"`
 }
 
 type AdminCreds struct {
 	Email    string `yaml:"email" env:"ADMIN_EMAIL" validate:"required,email"`
 	Password string `yaml:"password" env:"ADMIN_PASSWORD" validate:"required,min=8"`
 	DeviceID string `yaml:"device_id" env:"ADMIN_DEVICE_ID" validate:"required"`
+}
+
+type TURNConfig struct {
+	Enabled    bool   `yaml:"enabled"    env:"TURN_ENABLED"    env-default:"false"`
+	URL        string `yaml:"url"        env:"TURN_URL"`
+	Username   string `yaml:"username"   env:"TURN_USERNAME"`
+	Credential string `yaml:"credential" env:"TURN_CREDENTIAL"`
+}
+
+type NotificationsConfig struct {
+	ExpoEndpoint    string        `yaml:"expo_endpoint"     env:"EXPO_PUSH_ENDPOINT"     env-default:"https://exp.host/--/api/v2/push/send"`
+	ExpoAccessToken string        `yaml:"expo_access_token" env:"EXPO_PUSH_ACCESS_TOKEN"`
+	ExpoTimeout     time.Duration `yaml:"expo_timeout"      env:"EXPO_PUSH_TIMEOUT"      env-default:"10s" validate:"omitempty,gt=0"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {

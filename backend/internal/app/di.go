@@ -2,14 +2,18 @@ package app
 
 import (
 	"context"
+	"os"
+
 	swaggerdocs "github.com/PureTeamLead/parkly/docs/swagger"
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/notification/expo"
 	postgresrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
 	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	http_server "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/internal/transport/http-server/handler"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/ws"
+	callsws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/calls"
+	chatws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/chat"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/PureTeamLead/parkly/pkg/closer"
 	"github.com/PureTeamLead/parkly/pkg/logger"
@@ -19,7 +23,6 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"go.uber.org/zap"
-	"os"
 )
 
 type diContainer struct {
@@ -45,6 +48,7 @@ type diContainer struct {
 	reviewRepo       *postgresrepo.ReviewRepository
 	messageRepo      *postgresrepo.MessageRepository
 	conversationRepo *postgresrepo.ConversationRepository
+	pushTokenRepo    *postgresrepo.PushTokenRepository
 	bookingRepo      *postgresrepo.BookingRepository
 	paymentRepo      *postgresrepo.PaymentRepository
 
@@ -66,6 +70,8 @@ type diContainer struct {
 	reviewService       *application.ReviewService
 	messageService      *application.MessageService
 	convService         *application.ConversationService
+	notificationService *application.NotificationService
+	expoPushClient      *expo.Client
 
 	// API
 	userHandler         *handler.UserHandler
@@ -76,11 +82,13 @@ type diContainer struct {
 	parkingPhotoHandler *handler.ParkingPhotoHandler
 	oauthHandler        *handler.OAuthHandler
 	chatHandler         *handler.ChatHandler
+	notificationHandler *handler.NotificationHandler
 	fileHandler         *handler.FileHandler
 
 	// Servers
-	httpServer *http_server.Server
-	wsServer   *ws.Server
+	httpServer    *http_server.Server
+	chatWSServer  *chatws.Server
+	callsWSServer *callsws.Server
 }
 
 func newDIContainer(cfg *config.Config) *diContainer {
@@ -286,6 +294,14 @@ func (d *diContainer) MessageRepo(ctx context.Context) *postgresrepo.MessageRepo
 	return d.messageRepo
 }
 
+func (d *diContainer) PushTokenRepo(ctx context.Context) *postgresrepo.PushTokenRepository {
+	if d.pushTokenRepo == nil {
+		d.pushTokenRepo = postgresrepo.NewPushTokenRepository(d.DB(ctx))
+	}
+
+	return d.pushTokenRepo
+}
+
 func (d *diContainer) ReviewRepo(ctx context.Context) *postgresrepo.ReviewRepository {
 	if d.reviewRepo == nil {
 		d.reviewRepo = postgresrepo.NewReviewRepository(d.DB(ctx))
@@ -423,10 +439,35 @@ func (d *diContainer) MessageService(ctx context.Context) *application.MessageSe
 			d.MessageRepo(ctx),
 			d.MessageCache(),
 			d.ConversationService(ctx),
+			d.NotificationService(ctx),
 		)
 	}
 
 	return d.messageService
+}
+
+func (d *diContainer) ExpoPushClient() *expo.Client {
+	if d.expoPushClient == nil {
+		d.expoPushClient = expo.NewClient(expo.Config{
+			Endpoint:    d.cfg.Notifications.ExpoEndpoint,
+			AccessToken: d.cfg.Notifications.ExpoAccessToken,
+			Timeout:     d.cfg.Notifications.ExpoTimeout,
+		}, d.Logger())
+	}
+
+	return d.expoPushClient
+}
+
+func (d *diContainer) NotificationService(ctx context.Context) *application.NotificationService {
+	if d.notificationService == nil {
+		d.notificationService = application.NewNotificationService(
+			d.PushTokenRepo(ctx),
+			d.ExpoPushClient(),
+			d.Logger(),
+		)
+	}
+
+	return d.notificationService
 }
 
 func (d *diContainer) UserHandler(ctx context.Context) *handler.UserHandler {
@@ -517,11 +558,23 @@ func (d *diContainer) ChatHandler(ctx context.Context) *handler.ChatHandler {
 		d.chatHandler = handler.NewChatHandler(
 			d.ConversationService(ctx),
 			d.MessageService(ctx),
+			d.ChatWSServer(),
 			d.Logger(),
 		)
 	}
 
 	return d.chatHandler
+}
+
+func (d *diContainer) NotificationHandler(ctx context.Context) *handler.NotificationHandler {
+	if d.notificationHandler == nil {
+		d.notificationHandler = handler.NewNotificationHandler(
+			d.NotificationService(ctx),
+			d.Logger(),
+		)
+	}
+
+	return d.notificationHandler
 }
 
 func (d *diContainer) FileHandler() *handler.FileHandler {
@@ -536,12 +589,37 @@ func (d *diContainer) FileHandler() *handler.FileHandler {
 	return d.fileHandler
 }
 
-func (d *diContainer) WSServer() *ws.Server {
-	if d.wsServer == nil {
-		d.wsServer = ws.NewServer(d.l, []byte(d.cfg.SigningKey), d.MessageService(context.Background()), d.ConversationService(context.Background()))
+func (d *diContainer) ChatWSServer() *chatws.Server {
+	if d.chatWSServer == nil {
+		d.chatWSServer = chatws.NewServer(
+			d.l,
+			[]byte(d.cfg.SigningKey),
+			d.MessageService(context.Background()),
+			d.ConversationService(context.Background()),
+		)
 	}
 
-	return d.wsServer
+	return d.chatWSServer
+}
+
+func (d *diContainer) CallsWSServer(ctx context.Context) *callsws.Server {
+	if d.callsWSServer == nil {
+		d.callsWSServer = callsws.NewServer(
+			d.l,
+			[]byte(d.cfg.SigningKey),
+			d.ConversationService(ctx),
+			d.UserService(ctx),
+			nil,
+			callsws.TURNConfig{
+				Credential: d.cfg.TURN.Credential,
+				Enabled:    d.cfg.TURN.Enabled,
+				URL:        d.cfg.TURN.URL,
+				Username:   d.cfg.TURN.Username,
+			},
+		)
+	}
+
+	return d.callsWSServer
 }
 
 func (d *diContainer) HealthHandler(_ context.Context) *handler.HealthHandler {
@@ -563,8 +641,10 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.ReviewHandler(ctx),
 			d.BookingHandler(ctx),
 			d.ChatHandler(ctx),
-			d.WSServer(),
+			d.ChatWSServer(),
+			d.CallsWSServer(ctx),
 			d.PaymentHandler(ctx),
+			d.NotificationHandler(ctx),
 			d.FileHandler(),
 			d.HealthHandler(ctx),
 			d.Validator(),

@@ -69,3 +69,14 @@ http_server:
       - X-Request-ID
     allow_credentials: true
     max_age_seconds: 300
+
+turn:
+  enabled: false
+  url: ""
+  username: ""
+  credential: ""
+
+notifications:
+  expo_endpoint: https://exp.host/--/api/v2/push/send
+  expo_access_token: ""
+  expo_timeout: 10s
