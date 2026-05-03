@@ -21,11 +21,14 @@ const (
 	PlatformIOS      = "ios"
 	PlatformAndroid  = "android"
 
-	chatNotificationType = "chat_message"
-	chatPushTitle        = "New message"
-	chatPushTimeout      = 15 * time.Second
-	pushResultTimeout    = 5 * time.Second
-	maxPushBodyRunes     = 180
+	chatNotificationType   = "chat_message"
+	chatPushTitle          = "New message"
+	reviewNotificationType = "new_review"
+	reviewPushTitle        = "New review on your parking"
+	chatPushTimeout        = 15 * time.Second
+	reviewPushTimeout      = 15 * time.Second
+	pushResultTimeout      = 5 * time.Second
+	maxPushBodyRunes       = 180
 )
 
 var expoPushTokenPattern = regexp.MustCompile(`^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$`)
@@ -239,4 +242,58 @@ func truncatePushBody(body string) string {
 
 	runes := []rune(body)
 	return string(runes[:maxPushBodyRunes-3]) + "..."
+}
+
+func (s *NotificationService) NotifyNewReview(ctx context.Context, ownerID, reviewerID, parkingID uuid.UUID, rating int, comment string) {
+	if s == nil || s.tokenRepo == nil || s.sender == nil {
+		return
+	}
+
+	pushCtx := context.WithoutCancel(ctx)
+	go s.sendReviewNotification(pushCtx, ownerID, reviewerID, parkingID, rating, comment)
+}
+
+func (s *NotificationService) sendReviewNotification(ctx context.Context, ownerID, reviewerID, parkingID uuid.UUID, rating int, comment string) {
+	sendCtx, cancel := context.WithTimeout(ctx, reviewPushTimeout)
+
+	tokens, err := s.tokenRepo.ListEnabledByUser(sendCtx, ownerID, PushProviderExpo)
+	if err != nil {
+		cancel()
+		s.l.Warn("failed to load push tokens for review notification", zap.Error(err), zap.String("owner_id", ownerID.String()))
+		return
+	}
+	if len(tokens) == 0 {
+		cancel()
+		return
+	}
+
+	stars := strings.Repeat("★", rating) + strings.Repeat("☆", 5-rating)
+	body := stars
+	if trimmed := strings.TrimSpace(comment); trimmed != "" {
+		body = stars + " — " + truncatePushBody(trimmed)
+	}
+
+	messages := make([]appdto.PushMessage, 0, len(tokens))
+	for _, pushToken := range tokens {
+		messages = append(messages, appdto.PushMessage{
+			To:       pushToken.Token,
+			Sound:    "default",
+			Title:    reviewPushTitle,
+			Body:     body,
+			Priority: "normal",
+			Data: map[string]string{
+				"type":       reviewNotificationType,
+				"parkingId":  parkingID.String(),
+				"reviewerId": reviewerID.String(),
+				"rating":     fmt.Sprintf("%d", rating),
+			},
+		})
+	}
+
+	tickets, sendErr := s.sender.SendPush(sendCtx, messages)
+	cancel()
+
+	resultCtx, resultCancel := context.WithTimeout(ctx, pushResultTimeout)
+	defer resultCancel()
+	s.recordPushResults(resultCtx, tokens, tickets, sendErr)
 }
