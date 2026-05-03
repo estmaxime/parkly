@@ -10,6 +10,7 @@ import type {
   PastBooking,
   PastBookingStatus,
   UpcomingBooking,
+  UpcomingBookingStatus,
 } from './types';
 
 function loadCurrentUserId(): string | null {
@@ -19,9 +20,7 @@ function loadCurrentUserId(): string | null {
   return state.auth?.user?.id ?? null;
 }
 
-// A booking is "active" if the backend says so, or if it's pending but the
-// session has started and not yet ended (handles stale backend status).
-function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming' | 'past' {
+export function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming' | 'past' {
   const start = new Date(b.start_time);
   const end = new Date(b.end_time);
 
@@ -29,17 +28,24 @@ function classifyBooking(b: RawBackendBooking, now: Date): 'active' | 'upcoming'
   if (b.status === 'completed') return 'past';
 
   if (b.status === 'active') {
-    return end < now ? 'past' : 'active';
-  }
-
-  // pending: determine by time
-  if (b.status === 'pending') {
     if (end < now) return 'past';
     if (start <= now) return 'active';
     return 'upcoming';
   }
 
+  // Pending means awaiting owner approval, not accepted.
+  if (b.status === 'pending') {
+    if (end < now) return 'past';
+    return 'upcoming';
+  }
+
   return 'past';
+}
+
+export function mapBackendUpcomingStatus(
+  status: RawBackendBooking['status'],
+): UpcomingBookingStatus {
+  return status === 'pending' ? 'pending' : 'confirmed';
 }
 
 export class HttpBookingRepository implements BookingRepository {
@@ -120,9 +126,7 @@ export class HttpBookingRepository implements BookingRepository {
           parkingId: b.parking_id,
           parkingTitle: parking?.title ?? 'Parking spot',
           addressShort: parking?.addressShort ?? '',
-          // Backend 'pending' means the booking is confirmed and awaiting start time.
-          // There is no manual owner-approval step, so we surface it as confirmed.
-          status: 'confirmed' as const,
+          status: mapBackendUpcomingStatus(b.status),
           startTime: b.start_time,
           price: b.total_price,
           thumbnailUrl: parking?.photoUrls[0] ?? null,
