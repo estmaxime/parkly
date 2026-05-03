@@ -32,11 +32,6 @@ import { normalizeError } from '@/utils/error';
 
 const MAX_PHOTOS = 5;
 const SUPPORTED_PHOTO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
-const DEFAULT_ADDRESS = '128 Garden District, Toronto';
-const DEFAULT_LOCATION = {
-  latitude: 43.6532,
-  longitude: -79.3832,
-};
 
 const SAMPLE_PHOTOS: { id: string; source: ImageSourcePropType }[] = [
   {
@@ -123,9 +118,9 @@ export default function CreateListingScreen() {
   const { theme } = useParklyTheme();
 
   const [photos, setPhotos] = useState<ParkingListingPhotoInput[]>([]);
-  const [address, setAddress] = useState(DEFAULT_ADDRESS);
-  const [resolvedAddress, setResolvedAddress] = useState(DEFAULT_ADDRESS);
-  const [location, setLocation] = useState(DEFAULT_LOCATION);
+  const [address, setAddress] = useState('');
+  const [resolvedAddress, setResolvedAddress] = useState('');
+  const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [spotType, setSpotType] = useState<ParkingListingSpotType>('driveway');
@@ -169,7 +164,7 @@ export default function CreateListingScreen() {
       return null;
     }
 
-    if (trimmedAddress === resolvedAddress) {
+    if (location && trimmedAddress === resolvedAddress) {
       return location;
     }
 
@@ -185,6 +180,16 @@ export default function CreateListingScreen() {
       return resolvedCoordinate;
     } finally {
       setIsResolvingLocation(false);
+    }
+  };
+
+  const handleAddressChange = (nextAddress: string) => {
+    setAddress(nextAddress);
+    setFormError(null);
+
+    if (resolvedAddress && nextAddress.trim() !== resolvedAddress) {
+      setResolvedAddress('');
+      setLocation(null);
     }
   };
 
@@ -587,55 +592,73 @@ export default function CreateListingScreen() {
                     placeholderTextColor={theme.textSecondary}
                     autoCapitalize="words"
                     returnKeyType="done"
-                    onChangeText={setAddress}
+                    onChangeText={handleAddressChange}
                     onSubmitEditing={() => void resolveListingLocation()}
                   />
                 </View>
 
                 <View style={{ borderRadius: 12, height: 128, overflow: 'hidden' }}>
-                  <MapView
-                    style={{ flex: 1 }}
-                    region={{
-                      latitude: location.latitude,
-                      longitude: location.longitude,
-                      latitudeDelta: 0.01,
-                      longitudeDelta: 0.01,
-                    }}
-                    scrollEnabled={false}
-                    zoomEnabled={false}
-                    rotateEnabled={false}
-                    pitchEnabled={false}
-                    toolbarEnabled={false}
-                    pointerEvents="none"
-                  >
-                    <Marker
-                      coordinate={{ latitude: location.latitude, longitude: location.longitude }}
+                  {location ? (
+                    <MapView
+                      style={{ flex: 1 }}
+                      region={{
+                        latitude: location.latitude,
+                        longitude: location.longitude,
+                        latitudeDelta: 0.01,
+                        longitudeDelta: 0.01,
+                      }}
+                      scrollEnabled={false}
+                      zoomEnabled={false}
+                      rotateEnabled={false}
+                      pitchEnabled={false}
+                      toolbarEnabled={false}
+                      pointerEvents="none"
                     >
-                      <View
-                        style={{
-                          alignItems: 'center',
-                          backgroundColor: theme.accent,
-                          borderRadius: 10,
-                          height: 20,
-                          justifyContent: 'center',
-                          shadowColor: theme.accent,
-                          shadowOffset: { width: 0, height: 4 },
-                          shadowOpacity: 0.45,
-                          shadowRadius: 10,
-                          width: 20,
-                        }}
+                      <Marker
+                        coordinate={{ latitude: location.latitude, longitude: location.longitude }}
                       >
                         <View
                           style={{
-                            backgroundColor: theme.textPrimary,
-                            borderRadius: 3,
-                            height: 5,
-                            width: 5,
+                            alignItems: 'center',
+                            backgroundColor: theme.accent,
+                            borderRadius: 10,
+                            height: 20,
+                            justifyContent: 'center',
+                            shadowColor: theme.accent,
+                            shadowOffset: { width: 0, height: 4 },
+                            shadowOpacity: 0.45,
+                            shadowRadius: 10,
+                            width: 20,
                           }}
-                        />
-                      </View>
-                    </Marker>
-                  </MapView>
+                        >
+                          <View
+                            style={{
+                              backgroundColor: theme.textPrimary,
+                              borderRadius: 3,
+                              height: 5,
+                              width: 5,
+                            }}
+                          />
+                        </View>
+                      </Marker>
+                    </MapView>
+                  ) : (
+                    <View
+                      testID="create-listing-map-placeholder"
+                      className="flex-1 items-center justify-center"
+                      style={{
+                        backgroundColor: theme.floatingSurfaceStrong,
+                        paddingHorizontal: 16,
+                      }}
+                    >
+                      <Text
+                        className="text-center"
+                        style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20 }}
+                      >
+                        Map preview appears after you enter a valid address.
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
             </View>

@@ -2,7 +2,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BookingsActiveHeroCard } from '@/components/bookings/bookings-active-hero-card';
@@ -25,6 +25,9 @@ import {
   rejectOwnerBooking,
   type UpcomingBooking,
 } from '@/services/bookings';
+import { getChatRepository } from '@/services/chat';
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch } from '@/store/hooks';
 import { normalizeError } from '@/utils/error';
 
 type Tab = 'upcoming' | 'past';
@@ -35,6 +38,7 @@ const PAST_FILTERS: { label: string; value: PastFilter }[] = [
   { label: 'All', value: 'all' },
   { label: 'Completed', value: 'completed' },
   { label: 'Canceled', value: 'canceled' },
+  { label: 'Rejected', value: 'rejected' },
 ];
 
 export default function BookingsScreen() {
@@ -56,12 +60,86 @@ export default function BookingsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const dispatch = useAppDispatch();
+  const [bookingPhotoUrlMap, setBookingPhotoUrlMap] = useState<Record<string, string>>({});
+
+  const resolveBookingPhotoUrls = useCallback(
+    async (
+      bookings: {
+        id: string;
+        thumbnailUrl?: string | null;
+        photoUrl?: string | null;
+        photoId?: string | null;
+        coverPhotoId?: string | null;
+      }[],
+    ) => {
+      const candidates = bookings
+        .map((booking) => ({
+          bookingId: booking.id,
+          candidate:
+            booking.thumbnailUrl ??
+            booking.photoUrl ??
+            booking.coverPhotoId ??
+            booking.photoId ??
+            null,
+        }))
+        .filter(
+          (item): item is { bookingId: string; candidate: string } =>
+            typeof item.candidate === 'string' && item.candidate.trim().length > 0,
+        );
+
+      const nextMap: Record<string, string> = {};
+
+      const idsToResolve = candidates.filter((item) => {
+        if (item.candidate.startsWith('http://') || item.candidate.startsWith('https://')) {
+          nextMap[item.bookingId] = item.candidate;
+          return false;
+        }
+
+        return true;
+      });
+
+      if (idsToResolve.length > 0) {
+        const settled = await Promise.allSettled(
+          idsToResolve.map((item) =>
+            dispatch(
+              parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(item.candidate, {
+                subscribe: false,
+                forceRefetch: true,
+              }),
+            ),
+          ),
+        );
+
+        settled.forEach((result, index) => {
+          const bookingId = idsToResolve[index]?.bookingId;
+
+          if (
+            bookingId &&
+            result.status === 'fulfilled' &&
+            'data' in result.value &&
+            typeof result.value.data === 'string' &&
+            result.value.data.length > 0
+          ) {
+            nextMap[bookingId] = result.value.data;
+          }
+        });
+      }
+
+      return nextMap;
+    },
+    [dispatch],
+  );
+
   const loadBookings = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
       if (isOwnerMode) {
         const all = await getOwnerBookings();
+        const photoMap = await resolveBookingPhotoUrls(all);
+
+        setBookingPhotoUrlMap(photoMap);
         setOwnerBookings(all);
       } else {
         const [active, upcoming, past] = await Promise.all([
@@ -69,6 +147,14 @@ export default function BookingsScreen() {
           getUpcomingBookings(),
           getPastBookings(),
         ]);
+
+        const photoMap = await resolveBookingPhotoUrls([
+          ...(active ? [active] : []),
+          ...upcoming,
+          ...past,
+        ]);
+
+        setBookingPhotoUrlMap(photoMap);
         setActiveBooking(active);
         setUpcomingBookings(upcoming);
         setPastBookings(past);
@@ -78,7 +164,7 @@ export default function BookingsScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [isOwnerMode]);
+  }, [isOwnerMode, resolveBookingPhotoUrls]);
 
   useFocusEffect(
     useCallback(() => {
@@ -101,17 +187,31 @@ export default function BookingsScreen() {
     try {
       await rejectOwnerBooking(bookingId);
       setOwnerBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: 'canceled' as const } : b)),
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'rejected' as const } : b)),
       );
     } catch {
       // silently ignore
     }
   }, []);
 
+  const handleMessageDriver = useCallback(
+    async (booking: OwnerBooking) => {
+      if (!booking.renterId) return;
+
+      try {
+        const conversation = await getChatRepository().getOrCreateConversation(booking.renterId);
+        router.push(`/chat/${conversation.id}` as Href);
+      } catch {
+        Alert.alert('Unable to open chat', 'Please try again in a moment.');
+      }
+    },
+    [router],
+  );
+
   const ownerRequests = ownerBookings.filter((b) => b.status === 'pending');
   const ownerUpcoming = ownerBookings.filter((b) => b.status === 'confirmed');
   const ownerPast = ownerBookings.filter(
-    (b) => b.status === 'completed' || b.status === 'canceled',
+    (b) => b.status === 'completed' || b.status === 'canceled' || b.status === 'rejected',
   );
 
   const filteredPast =
@@ -355,8 +455,12 @@ export default function BookingsScreen() {
             {ownerDisplayed.map((booking) => (
               <BookingsOwnerItem
                 key={booking.id}
-                booking={booking}
+                booking={{
+                  ...booking,
+                  thumbnailUrl: bookingPhotoUrlMap[booking.id] ?? booking.thumbnailUrl,
+                }}
                 onConfirm={handleConfirmBooking}
+                onMessageDriver={handleMessageDriver}
                 onReject={handleRejectBooking}
               />
             ))}
@@ -453,7 +557,11 @@ export default function BookingsScreen() {
                   </View>
                 </View>
                 <BookingsActiveHeroCard
-                  booking={activeBooking}
+                  booking={{
+                    ...activeBooking,
+                    thumbnailUrl:
+                      bookingPhotoUrlMap[activeBooking.id] ?? activeBooking.thumbnailUrl,
+                  }}
                   onDetailsPress={() => handleOpenBookingDetails(activeBooking)}
                 />
               </View>
@@ -475,7 +583,10 @@ export default function BookingsScreen() {
                 {upcomingBookings.map((booking) => (
                   <BookingsUpcomingItem
                     key={booking.id}
-                    booking={booking}
+                    booking={{
+                      ...booking,
+                      thumbnailUrl: bookingPhotoUrlMap[booking.id] ?? booking.thumbnailUrl,
+                    }}
                     onPress={handleOpenBookingDetails}
                   />
                 ))}
@@ -556,7 +667,10 @@ export default function BookingsScreen() {
             filteredPast.map((booking) => (
               <BookingsPastItem
                 key={booking.id}
-                booking={booking}
+                booking={{
+                  ...booking,
+                  thumbnailUrl: bookingPhotoUrlMap[booking.id] ?? booking.thumbnailUrl,
+                }}
                 onBookAgainPress={handleBookAgain}
                 onViewDetailsPress={handleOpenBookingDetails}
               />

@@ -92,6 +92,12 @@ export class MockBookingRepository implements BookingRepository {
 
     const past = (await this.getPastBookings()).find((booking) => booking.id === bookingId);
     if (past) {
+      const status =
+        past.status === 'rejected'
+          ? 'rejected'
+          : past.status === 'canceled'
+            ? 'cancelled'
+            : 'completed';
       return {
         id: past.id,
         parkingId: past.parkingId,
@@ -100,7 +106,7 @@ export class MockBookingRepository implements BookingRepository {
         addressFull: past.addressFull,
         accessInstructions: 'This booking is no longer active.',
         entryCode: '',
-        status: past.status === 'canceled' ? 'cancelled' : 'completed',
+        status,
         startTime: past.startTime,
         endTime: past.endTime,
         totalPrice: 18,
@@ -185,6 +191,16 @@ export class MockBookingRepository implements BookingRepository {
         thumbnailUrl: null,
       },
       {
+        id: 'past-5',
+        parkingId: 'parking-8',
+        parkingTitle: 'Riverside Garage',
+        addressFull: '15 River Rd, East Side',
+        status: 'rejected',
+        startTime: daysAgo(21, 11),
+        endTime: daysAgo(21, 13),
+        thumbnailUrl: null,
+      },
+      {
         id: 'past-3',
         parkingId: 'parking-6',
         parkingTitle: 'Airport Garage Zone C',
@@ -217,6 +233,7 @@ export class MockBookingRepository implements BookingRepository {
         id: 'owner-booking-1',
         parkingId: 'owner-parking-1',
         parkingTitle: 'Downtown Spot #42',
+        renterId: 'mock-renter-1',
         thumbnailUrl: null,
         renterName: 'John Doe',
         startTime: todayStart,
@@ -228,6 +245,7 @@ export class MockBookingRepository implements BookingRepository {
         id: 'owner-booking-2',
         parkingId: 'owner-parking-1',
         parkingTitle: 'Garage A, Level 2',
+        renterId: 'mock-renter-2',
         thumbnailUrl: null,
         renterName: 'Jane Smith',
         startTime: tomorrowStart,
@@ -239,6 +257,7 @@ export class MockBookingRepository implements BookingRepository {
         id: 'owner-booking-3',
         parkingId: 'owner-parking-2',
         parkingTitle: 'Compact Spot #12',
+        renterId: 'mock-renter-3',
         thumbnailUrl: null,
         renterName: 'Michael B.',
         startTime: nextStart,
@@ -250,6 +269,7 @@ export class MockBookingRepository implements BookingRepository {
         id: 'owner-booking-4',
         parkingId: 'owner-parking-2',
         parkingTitle: 'Downtown Spot #42',
+        renterId: 'mock-renter-4',
         thumbnailUrl: null,
         renterName: 'Sarah K.',
         startTime: daysAgo(5, 10),
@@ -261,6 +281,7 @@ export class MockBookingRepository implements BookingRepository {
         id: 'owner-booking-5',
         parkingId: 'owner-parking-1',
         parkingTitle: 'Garage A, Level 2',
+        renterId: 'mock-renter-5',
         thumbnailUrl: null,
         renterName: 'Alex P.',
         startTime: daysAgo(12, 9),

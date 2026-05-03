@@ -181,11 +181,15 @@ export class HttpParkingRepository implements ParkingRepository {
   async listOwnerParkingSpots(
     ownerId: string,
     params?: ListOwnerParkingSpotsParams,
+    forceRefetch = false,
   ): Promise<OwnerParkingSpot[]> {
     const result = await this.dispatch(
       parkingApi.endpoints.listOwnerParkingSpots.initiate(
         { ownerId, params },
-        { subscribe: false },
+        {
+          subscribe: false,
+          forceRefetch,
+        },
       ),
     );
     return unwrapApiData(result, 'Owner parking fetch failed');

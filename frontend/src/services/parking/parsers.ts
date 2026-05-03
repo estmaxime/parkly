@@ -482,11 +482,21 @@ function readParkingPhotos(
 }
 
 function readCoverPhotoId(record: Record<string, unknown>): string | null {
-  const photoIds = readArray(record, ['photo_ids', 'photoIds']);
-  return (
-    readString(record, ['cover_photo_id', 'coverPhotoId', 'cover_photo_url', 'coverPhotoUrl']) ??
-    (typeof photoIds[0] === 'string' && photoIds[0].trim() ? photoIds[0].trim() : null)
-  );
+  const explicitCoverPhoto = readString(record, [
+    'cover_photo_id',
+    'coverPhotoId',
+    'cover_photo_url',
+    'coverPhotoUrl',
+  ]);
+
+  if (explicitCoverPhoto) {
+    return explicitCoverPhoto;
+  }
+
+  const photos = readParkingPhotos(record, readPhotoUrls(record));
+  const coverPhoto = photos.find((photo) => photo.isCover) ?? photos[0];
+
+  return coverPhoto?.photoId ?? coverPhoto?.url ?? null;
 }
 
 function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
@@ -510,6 +520,7 @@ function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
     avatarUrl:
       readString(ownerRecord, ['avatar_url', 'avatarUrl', 'photo_url', 'photoUrl', 'image_url']) ??
       null,
+    photoId: readString(ownerRecord, ['photo_id', 'photoId']) ?? null,
     isOnline,
     statusLabel,
   };
@@ -871,6 +882,7 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
     readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ??
     0;
   const coverPhotoId = readCoverPhotoId(record);
+  const maxVehicleSize = readString(record, ['max_vehicle_size', 'maxVehicleSize']);
   const searchText = buildSearchText(record, title, addressShort);
 
   if (!id || latitude == null || longitude == null) {
@@ -890,6 +902,10 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
     ratingCount,
     distanceMeters,
     coverPhotoId,
+    maxVehicleSize:
+      maxVehicleSize === 'compact' || maxVehicleSize === 'suv' || maxVehicleSize === 'van'
+        ? maxVehicleSize
+        : null,
   };
 }
 
@@ -927,8 +943,19 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     (distanceKm2 != null ? Math.round(distanceKm2 * 1000) : null) ??
     readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ??
     0;
-  const coverPhotoId = readCoverPhotoId(record);
-  const photoUrls = readPhotoUrls(record);
+  const rawPhotoUrls = readPhotoUrls(record);
+  const parkingPhotos = readParkingPhotos(record, rawPhotoUrls);
+
+  const coverPhoto = parkingPhotos.find((photo) => photo.isCover) ?? parkingPhotos[0];
+  const coverPhotoId = coverPhoto?.photoId ?? coverPhoto?.url ?? readCoverPhotoId(record);
+
+  const photoUrls =
+    rawPhotoUrls.length > 0
+      ? rawPhotoUrls
+      : parkingPhotos
+          .map((photo) => photo.url ?? photo.photoId)
+          .filter((value): value is string => Boolean(value));
+
   const features = collectFeatureLabels(record);
   const owner = buildOwner(record);
   const availabilityLabel =
