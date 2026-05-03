@@ -52,11 +52,7 @@ function ParkingDetailOwnerAvatarFromPhotoId({
     activePhotoId.current = photoId;
     setResolvedUrl(null);
 
-    dispatch(
-      parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId, {
-        forceRefetch: true,
-      }),
-    )
+    dispatch(parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId))
       .then((result) => {
         if (activePhotoId.current !== photoId) return;
         if ('data' in result && result.data) {
