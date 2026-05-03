@@ -22,13 +22,6 @@ const (
 	maxBatchSize      = 100
 )
 
-type Config struct {
-	Endpoint    string
-	AccessToken string
-	Timeout     time.Duration
-	MaxRetries  int
-}
-
 type Client struct {
 	endpoint    string
 	accessToken string
@@ -80,26 +73,34 @@ func (e *RequestError) Error() string {
 	return fmt.Sprintf("expo push request failed with status %d: %s", e.StatusCode, e.Body)
 }
 
-func NewClient(cfg Config, l *zap.Logger) *Client {
+func NewClient(cfg *Config, l *zap.Logger) *Client {
 	if l == nil {
 		l = zap.NewNop()
 	}
-	endpoint := strings.TrimSpace(cfg.Endpoint)
-	if endpoint == "" {
-		endpoint = defaultEndpoint
+
+	endpoint := defaultEndpoint
+	if cfg != nil && strings.TrimSpace(cfg.Endpoint) != "" {
+		endpoint = strings.TrimSpace(cfg.Endpoint)
 	}
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = defaultTimeout
+
+	timeout := defaultTimeout
+	if cfg != nil && cfg.Timeout > 0 {
+		timeout = cfg.Timeout
 	}
-	maxRetries := cfg.MaxRetries
-	if maxRetries <= 0 {
-		maxRetries = defaultMaxRetries
+
+	maxRetries := defaultMaxRetries
+	if cfg != nil && cfg.MaxRetries > 0 {
+		maxRetries = cfg.MaxRetries
+	}
+
+	accessToken := ""
+	if cfg != nil {
+		accessToken = strings.TrimSpace(cfg.AccessToken)
 	}
 
 	return &Client{
 		endpoint:    endpoint,
-		accessToken: strings.TrimSpace(cfg.AccessToken),
+		accessToken: accessToken,
 		maxRetries:  maxRetries,
 		httpClient: &http.Client{
 			Timeout: timeout,

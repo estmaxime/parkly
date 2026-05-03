@@ -3,21 +3,23 @@ package config
 import (
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/pkg/oauth"
-	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
-	"github.com/PureTeamLead/parkly/pkg/tls"
 	"time"
+
+	"log"
+	"os"
 
 	httpserver "github.com/PureTeamLead/parkly/internal/transport/http-server"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/PureTeamLead/parkly/pkg/oauth"
 	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
+	"github.com/PureTeamLead/parkly/pkg/push/expo"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/PureTeamLead/parkly/pkg/tls"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/ilyakaznacheev/cleanenv"
 	"github.com/joho/godotenv"
-	"log"
-	"os"
 )
 
 type Config struct {
@@ -35,7 +37,7 @@ type Config struct {
 	LocalStorage         local.StorageConfig      `yaml:"local_storage" validate:"required"`
 	TLSManager           tls.ManagerConfig        `yaml:"tls_manager"           validate:"required"`
 	TURN                 TURNConfig               `yaml:"turn"`
-	Notifications        NotificationsConfig      `yaml:"notifications"`
+	Notifications        expo.Config              `yaml:"notifications"`
 }
 
 type AdminCreds struct {
@@ -49,12 +51,6 @@ type TURNConfig struct {
 	URL        string `yaml:"url"        env:"TURN_URL"`
 	Username   string `yaml:"username"   env:"TURN_USERNAME"`
 	Credential string `yaml:"credential" env:"TURN_CREDENTIAL"`
-}
-
-type NotificationsConfig struct {
-	ExpoEndpoint    string        `yaml:"expo_endpoint"     env:"EXPO_PUSH_ENDPOINT"     env-default:"https://exp.host/--/api/v2/push/send"`
-	ExpoAccessToken string        `yaml:"expo_access_token" env:"EXPO_PUSH_ACCESS_TOKEN"`
-	ExpoTimeout     time.Duration `yaml:"expo_timeout"      env:"EXPO_PUSH_TIMEOUT"      env-default:"10s" validate:"omitempty,gt=0"`
 }
 
 func Load(path string, v validation.Validator) (*Config, error) {

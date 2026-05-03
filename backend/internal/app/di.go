@@ -7,7 +7,6 @@ import (
 	swaggerdocs "github.com/PureTeamLead/parkly/docs/swagger"
 	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/config"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/notification/expo"
 	postgresrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres"
 	redisrepo "github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	http_server "github.com/PureTeamLead/parkly/internal/transport/http-server"
@@ -18,6 +17,7 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/closer"
 	"github.com/PureTeamLead/parkly/pkg/logger"
 	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
+	"github.com/PureTeamLead/parkly/pkg/push/expo"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
@@ -390,6 +390,8 @@ func (d *diContainer) ReviewService(ctx context.Context) *application.ReviewServ
 			d.ReviewRepo(ctx),
 			d.ReviewCache(),
 			d.ParkingCache(),
+			d.ParkingRepo(ctx),
+			d.NotificationService(ctx),
 		)
 	}
 
@@ -448,11 +450,7 @@ func (d *diContainer) MessageService(ctx context.Context) *application.MessageSe
 
 func (d *diContainer) ExpoPushClient() *expo.Client {
 	if d.expoPushClient == nil {
-		d.expoPushClient = expo.NewClient(expo.Config{
-			Endpoint:    d.cfg.Notifications.ExpoEndpoint,
-			AccessToken: d.cfg.Notifications.ExpoAccessToken,
-			Timeout:     d.cfg.Notifications.ExpoTimeout,
-		}, d.Logger())
+		d.expoPushClient = expo.NewClient(&d.cfg.Notifications, d.Logger())
 	}
 
 	return d.expoPushClient
