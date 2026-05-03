@@ -1,7 +1,7 @@
 import type {
   ActiveBooking,
+  BookingDetails,
   BookingRepository,
-  OwnerBooking,
   PastBooking,
   UpcomingBooking,
 } from './types';
@@ -23,16 +23,92 @@ function daysAgo(days: number, hour = 10): string {
   return d.toISOString();
 }
 
-function daysFromNow(days: number, startHour = 14, endHour = 16): [string, string] {
-  const start = new Date();
-  start.setDate(start.getDate() + days);
-  start.setHours(startHour, 0, 0, 0);
-  const end = new Date(start);
-  end.setHours(endHour, 0, 0, 0);
-  return [start.toISOString(), end.toISOString()];
-}
-
 export class MockBookingRepository implements BookingRepository {
+  async getBookingDetails(bookingId: string): Promise<BookingDetails> {
+    await delay(MOCK_DELAY_MS);
+
+    const active = await this.getActiveBooking();
+    if (active && bookingId === active.id) {
+      return {
+        id: active.id,
+        parkingId: active.parkingId,
+        parkingTitle: 'Downtown Covered Garage',
+        addressShort: '123 Main St, Seattle, WA',
+        addressFull: '123 Main St, Seattle, WA',
+        accessInstructions:
+          'Enter via the north ramp. Your spot is on Level 2, marked with a reserved sign.',
+        entryCode: active.entryCode,
+        status: 'active',
+        startTime: new Date(Date.now() - 45 * 60_000).toISOString(),
+        endTime: active.endTime,
+        totalPrice: 18,
+        latitude: active.latitude,
+        longitude: active.longitude,
+        thumbnailUrl: active.thumbnailUrl,
+        hostId: null,
+        hostName: 'Sarah M.',
+        hostAvatarUrl: null,
+        hostIsOnline: true,
+        hostStatusLabel: 'Online Now',
+        distanceMeters: 644,
+      };
+    }
+
+    const upcoming = (await this.getUpcomingBookings()).find((booking) => booking.id === bookingId);
+    if (upcoming) {
+      return {
+        id: upcoming.id,
+        parkingId: upcoming.parkingId,
+        parkingTitle: upcoming.parkingTitle,
+        addressShort: upcoming.addressShort,
+        addressFull: upcoming.addressShort,
+        accessInstructions: 'Access details unlock after the host approves your booking.',
+        entryCode: '',
+        status: upcoming.status === 'pending' ? 'pending' : 'active',
+        startTime: upcoming.startTime,
+        endTime: hoursFromNow(28),
+        totalPrice: upcoming.price,
+        latitude: 37.7749,
+        longitude: -122.4194,
+        thumbnailUrl: upcoming.thumbnailUrl,
+        hostId: null,
+        hostName: 'Sarah M.',
+        hostAvatarUrl: null,
+        hostIsOnline: true,
+        hostStatusLabel: 'Online Now',
+        distanceMeters: 644,
+      };
+    }
+
+    const past = (await this.getPastBookings()).find((booking) => booking.id === bookingId);
+    if (past) {
+      return {
+        id: past.id,
+        parkingId: past.parkingId,
+        parkingTitle: past.parkingTitle,
+        addressShort: past.addressFull,
+        addressFull: past.addressFull,
+        accessInstructions: 'This booking is no longer active.',
+        entryCode: '',
+        status: past.status === 'canceled' ? 'cancelled' : 'completed',
+        startTime: past.startTime,
+        endTime: past.endTime,
+        totalPrice: 18,
+        latitude: 37.7749,
+        longitude: -122.4194,
+        thumbnailUrl: past.thumbnailUrl,
+        hostId: null,
+        hostName: 'Sarah M.',
+        hostAvatarUrl: null,
+        hostIsOnline: false,
+        hostStatusLabel: 'Offline',
+        distanceMeters: 644,
+      };
+    }
+
+    throw new Error('Booking details are unavailable.');
+  }
+
   async getActiveBooking(): Promise<ActiveBooking | null> {
     await delay(MOCK_DELAY_MS);
     return {
@@ -119,77 +195,5 @@ export class MockBookingRepository implements BookingRepository {
         thumbnailUrl: null,
       },
     ];
-  }
-
-  async getOwnerBookings(): Promise<OwnerBooking[]> {
-    await delay(MOCK_DELAY_MS);
-    const [todayStart, todayEnd] = daysFromNow(0, 14, 16);
-    const [tomorrowStart, tomorrowEnd] = daysFromNow(1, 10, 18);
-    const [nextStart, nextEnd] = daysFromNow(3, 8, 17);
-    return [
-      {
-        id: 'owner-booking-1',
-        parkingId: 'owner-parking-1',
-        parkingTitle: 'Downtown Spot #42',
-        thumbnailUrl: null,
-        renterName: 'John Doe',
-        startTime: todayStart,
-        endTime: todayEnd,
-        price: 12.5,
-        status: 'pending',
-      },
-      {
-        id: 'owner-booking-2',
-        parkingId: 'owner-parking-1',
-        parkingTitle: 'Garage A, Level 2',
-        thumbnailUrl: null,
-        renterName: 'Jane Smith',
-        startTime: tomorrowStart,
-        endTime: tomorrowEnd,
-        price: 45.0,
-        status: 'pending',
-      },
-      {
-        id: 'owner-booking-3',
-        parkingId: 'owner-parking-2',
-        parkingTitle: 'Compact Spot #12',
-        thumbnailUrl: null,
-        renterName: 'Michael B.',
-        startTime: nextStart,
-        endTime: nextEnd,
-        price: 32.0,
-        status: 'confirmed',
-      },
-      {
-        id: 'owner-booking-4',
-        parkingId: 'owner-parking-2',
-        parkingTitle: 'Downtown Spot #42',
-        thumbnailUrl: null,
-        renterName: 'Sarah K.',
-        startTime: daysAgo(5, 10),
-        endTime: daysAgo(5, 14),
-        price: 20.0,
-        status: 'completed',
-      },
-      {
-        id: 'owner-booking-5',
-        parkingId: 'owner-parking-1',
-        parkingTitle: 'Garage A, Level 2',
-        thumbnailUrl: null,
-        renterName: 'Alex P.',
-        startTime: daysAgo(12, 9),
-        endTime: daysAgo(12, 17),
-        price: 56.0,
-        status: 'canceled',
-      },
-    ];
-  }
-
-  async confirmBooking(_bookingId: string): Promise<void> {
-    await delay(400);
-  }
-
-  async rejectBooking(_bookingId: string): Promise<void> {
-    await delay(400);
   }
 }

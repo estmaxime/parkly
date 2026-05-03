@@ -1,6 +1,7 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -61,9 +62,11 @@ export default function BookingsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadBookings();
-  }, [loadBookings]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadBookings();
+    }, [loadBookings]),
+  );
 
   const filteredPast =
     pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);
@@ -80,6 +83,18 @@ export default function BookingsScreen() {
           parkingId: booking.parkingId,
           photoUrl: booking.thumbnailUrl ?? '',
           title: booking.parkingTitle,
+        },
+      } as unknown as Href);
+    },
+    [router],
+  );
+
+  const handleOpenBookingDetails = useCallback(
+    (booking: ActiveBooking | UpcomingBooking | PastBooking) => {
+      router.push({
+        pathname: '/booking/[id]',
+        params: {
+          id: booking.id,
         },
       } as unknown as Href);
     },
@@ -255,7 +270,10 @@ export default function BookingsScreen() {
                     />
                   </View>
                 </View>
-                <BookingsActiveHeroCard booking={activeBooking} />
+                <BookingsActiveHeroCard
+                  booking={activeBooking}
+                  onDetailsPress={() => handleOpenBookingDetails(activeBooking)}
+                />
               </View>
             )}
 
@@ -274,7 +292,11 @@ export default function BookingsScreen() {
                   Upcoming
                 </Text>
                 {upcomingBookings.map((booking) => (
-                  <BookingsUpcomingItem key={booking.id} booking={booking} />
+                  <BookingsUpcomingItem
+                    key={booking.id}
+                    booking={booking}
+                    onPress={handleOpenBookingDetails}
+                  />
                 ))}
               </View>
             )}
@@ -355,6 +377,7 @@ export default function BookingsScreen() {
                 key={booking.id}
                 booking={booking}
                 onBookAgainPress={handleBookAgain}
+                onViewDetailsPress={handleOpenBookingDetails}
               />
             ))
           )}

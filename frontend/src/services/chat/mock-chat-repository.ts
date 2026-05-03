@@ -189,6 +189,11 @@ export class MockChatRepository implements ChatRepository {
     return cloneThread(getThreadFromListOrThrow(mockThreads, conversationId));
   }
 
+  async getOrCreateConversation(_recipientId: string) {
+    await sleep(MOCK_CHAT_DELAY_MS);
+    return cloneThread(mockThreads[0]!).conversation;
+  }
+
   async loadOlderMessages(conversationId: string): Promise<ChatThread> {
     await sleep(MOCK_CHAT_DELAY_MS);
     return cloneThread(getThreadFromListOrThrow(mockThreads, conversationId));

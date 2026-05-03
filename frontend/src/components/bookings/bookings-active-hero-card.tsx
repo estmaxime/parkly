@@ -25,10 +25,16 @@ import {
 type Props = {
   booking: ActiveBooking;
   onContactPress?: () => void;
+  onDetailsPress?: () => void;
   onNavigatePress?: () => void;
 };
 
-export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePress }: Props) {
+export function BookingsActiveHeroCard({
+  booking,
+  onContactPress,
+  onDetailsPress,
+  onNavigatePress,
+}: Props) {
   const { theme } = useParklyTheme();
   const [remaining, setRemaining] = useState(() => secondsUntil(booking.endTime));
   const hasCoordinate = hasParkingCoordinate(booking);
@@ -67,6 +73,92 @@ export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePres
     void openParkingDirections(parkingCoordinate.latitude, parkingCoordinate.longitude);
   };
 
+  const heroContent = (
+    <View
+      className="items-center justify-center overflow-hidden"
+      style={{ backgroundColor: theme.inputBackground, height: 192 }}
+    >
+      {parkingCoordinate && parkingRegion ? (
+        <MapView
+          key={`${parkingCoordinate.latitude}:${parkingCoordinate.longitude}`}
+          style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }}
+          initialRegion={parkingRegion}
+          region={parkingRegion}
+          showsUserLocation={false}
+          followsUserLocation={false}
+          showsMyLocationButton={false}
+          scrollEnabled={false}
+          zoomEnabled={false}
+          rotateEnabled={false}
+          pitchEnabled={false}
+          toolbarEnabled={false}
+          pointerEvents="none"
+        >
+          <Marker coordinate={parkingCoordinate}>
+            <View
+              className="items-center justify-center rounded-full"
+              style={{
+                backgroundColor: PRIMARY_ACTION,
+                borderColor: '#ffffff',
+                borderWidth: 2,
+                height: 32,
+                shadowColor: PRIMARY_ACTION,
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.38,
+                shadowRadius: 12,
+                width: 32,
+                elevation: 6,
+              }}
+            >
+              <Feather name="map-pin" size={17} color={PRIMARY_ACTION_TEXT} />
+            </View>
+          </Marker>
+        </MapView>
+      ) : (
+        <Feather name="map" size={48} color={theme.textSecondary} />
+      )}
+
+      <View
+        className="absolute bottom-0 left-0 right-0"
+        style={{ backgroundColor: 'rgba(10, 15, 10, 0.5)', height: 76 }}
+      />
+
+      {booking.entryCode ? (
+        <View
+          className="absolute left-4 top-4 rounded-[8px] border px-3 py-1.5"
+          style={{
+            backgroundColor: CARD_BORDER,
+            borderColor: CARD_BORDER,
+          }}
+        >
+          <Text style={{ color: PRIMARY_ACTION, fontSize: 12, lineHeight: 16 }}>
+            Entry Code:{' '}
+            <Text className="font-bold" style={{ color: '#ffffff', letterSpacing: 1.2 }}>
+              {booking.entryCode}
+            </Text>
+          </Text>
+        </View>
+      ) : null}
+
+      <View className="absolute bottom-4 left-4 right-4">
+        <Text
+          numberOfLines={1}
+          className="font-bold"
+          style={{ color: '#ffffff', fontSize: 20, lineHeight: 25 }}
+        >
+          {booking.parkingTitle}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 2 }}
+        >
+          {booking.addressShort}
+          {booking.addressDetail ? ` • ${booking.addressDetail}` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+
   return (
     <View
       className="overflow-hidden rounded-[16px] border"
@@ -80,89 +172,18 @@ export function BookingsActiveHeroCard({ booking, onContactPress, onNavigatePres
         elevation: 2,
       }}
     >
-      <View
-        className="items-center justify-center overflow-hidden"
-        style={{ backgroundColor: theme.inputBackground, height: 192 }}
-      >
-        {parkingCoordinate && parkingRegion ? (
-          <MapView
-            key={`${parkingCoordinate.latitude}:${parkingCoordinate.longitude}`}
-            style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }}
-            initialRegion={parkingRegion}
-            region={parkingRegion}
-            showsUserLocation={false}
-            followsUserLocation={false}
-            showsMyLocationButton={false}
-            scrollEnabled={false}
-            zoomEnabled={false}
-            rotateEnabled={false}
-            pitchEnabled={false}
-            toolbarEnabled={false}
-            pointerEvents="none"
-          >
-            <Marker coordinate={parkingCoordinate}>
-              <View
-                className="items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: PRIMARY_ACTION,
-                  borderColor: '#ffffff',
-                  borderWidth: 2,
-                  height: 32,
-                  shadowColor: PRIMARY_ACTION,
-                  shadowOffset: { width: 0, height: 0 },
-                  shadowOpacity: 0.38,
-                  shadowRadius: 12,
-                  width: 32,
-                  elevation: 6,
-                }}
-              >
-                <Feather name="map-pin" size={17} color={PRIMARY_ACTION_TEXT} />
-              </View>
-            </Marker>
-          </MapView>
-        ) : (
-          <Feather name="map" size={48} color={theme.textSecondary} />
-        )}
-
-        <View
-          className="absolute bottom-0 left-0 right-0"
-          style={{ backgroundColor: 'rgba(10, 15, 10, 0.5)', height: 76 }}
-        />
-
-        {booking.entryCode ? (
-          <View
-            className="absolute left-4 top-4 rounded-[8px] border px-3 py-1.5"
-            style={{
-              backgroundColor: CARD_BORDER,
-              borderColor: CARD_BORDER,
-            }}
-          >
-            <Text style={{ color: PRIMARY_ACTION, fontSize: 12, lineHeight: 16 }}>
-              Entry Code:{' '}
-              <Text className="font-bold" style={{ color: '#ffffff', letterSpacing: 1.2 }}>
-                {booking.entryCode}
-              </Text>
-            </Text>
-          </View>
-        ) : null}
-
-        <View className="absolute bottom-4 left-4 right-4">
-          <Text
-            numberOfLines={1}
-            className="font-bold"
-            style={{ color: '#ffffff', fontSize: 20, lineHeight: 25 }}
-          >
-            {booking.parkingTitle}
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 2 }}
-          >
-            {booking.addressShort}
-            {booking.addressDetail ? ` • ${booking.addressDetail}` : ''}
-          </Text>
-        </View>
-      </View>
+      {onDetailsPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View active booking details"
+          style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}
+          onPress={onDetailsPress}
+        >
+          {heroContent}
+        </Pressable>
+      ) : (
+        heroContent
+      )}
 
       <View className="gap-6 p-5">
         <View className="flex-row items-center justify-between">
