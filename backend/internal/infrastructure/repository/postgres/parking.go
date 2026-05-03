@@ -5,8 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
+
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -319,7 +320,7 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 		filteredParkings = filteredParkings.Offset(offset)
 	}
 
-	photoJoin := "parking_photos pp_cover ON pp_cover.parking_id = fp.id AND pp_cover.is_cover = true"
+	photoJoin := "LATERAL (SELECT pp.id FROM parking_photos pp INNER JOIN photos ph ON ph.id = pp.photo_id AND ph.deleted_at IS NULL WHERE pp.parking_id = fp.id ORDER BY pp.is_cover DESC, pp.sort_order ASC, pp.id ASC LIMIT 1) pp_cover ON true"
 	reviewsJoin := "(SELECT parking_id, AVG(rating)::numeric(10,2) AS avg_rating, COUNT(*)::int AS ratings_count, bool_or(easy_access) as easy_access, bool_or(safe) as safe, bool_or(accurate_listing) as accurate_listing, bool_or(great_host) as great_host, bool_or(clean) as clean FROM reviews WHERE deleted_at IS NULL GROUP BY parking_id) r ON r.parking_id = fp.id"
 	bookingsJoin := "(SELECT parking_id, COUNT(*)::int AS total_bookings FROM bookings WHERE deleted_at IS NULL GROUP BY parking_id) b ON b.parking_id = fp.id"
 
@@ -334,6 +335,7 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 			"fp.daily_rate",
 			"fp.minimum_booking_duration_hours",
 			"fp.distance_m",
+			"pp_cover.id::text AS cover_photo_id",
 			"COALESCE(r.avg_rating, 0) AS avg_rating",
 			"COALESCE(r.ratings_count, 0) AS ratings_count",
 			"COALESCE(b.total_bookings, 0) AS total_bookings",
@@ -412,6 +414,7 @@ func scanExploreParkingRow(s parkingScanner) (*dto.ExploreParking, error) {
 		&parkingDTO.DailyRate,
 		&parkingDTO.MinimumBookingHours,
 		&parkingDTO.DistanceM,
+		&parkingDTO.CoverPhotoID,
 		&parkingDTO.AvgRating,
 		&parkingDTO.RatingsCount,
 		&parkingDTO.TotalBookings,
@@ -432,6 +435,9 @@ func scanFullParkingRow(s parkingScanner) (*dto.Parking, error) {
 	err := s.Scan(
 		&parkingDTO.ID,
 		&parkingDTO.OwnerID,
+		&parkingDTO.OwnerFirstName,
+		&parkingDTO.OwnerLastName,
+		&parkingDTO.OwnerPhotoID,
 		&parkingDTO.Title,
 		&parkingDTO.Description,
 		&parkingDTO.Address,

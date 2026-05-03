@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/utils"
 	"io"
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/PureTeamLead/parkly/internal/utils"
 
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
@@ -364,15 +365,26 @@ func (s *UserService) UploadWithFile(ctx context.Context, id uuid.UUID, contentT
 		)
 	}
 
-	key := fmt.Sprintf("%s/%s/avatar.%s", UserStorageKeyPrefix, id.String(), ext)
+	photo, err := entity.NewPhoto(contentType, "placeholder")
+	if err != nil {
 
-	if err := s.objectStore.UploadFile(ctx, body, contentType, key); err != nil {
-		return errs.ErrInternal(fmt.Sprintf("%s: upload to object store", op), err)
+		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
+
 	}
 
-	photo, err := entity.NewPhoto(contentType, key)
-	if err != nil {
-		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
+	key := fmt.Sprintf(
+		"%s/%s/avatars/%s.%s",
+		UserStorageKeyPrefix,
+		id.String(),
+		photo.ID.String(),
+		ext,
+	)
+
+	photo.StorageKey = key
+	if err := s.objectStore.UploadFile(ctx, body, contentType, key); err != nil {
+
+		return errs.ErrInternal(fmt.Sprintf("%s: upload to object store", op), err)
+
 	}
 
 	if err = s.repo.UpdateAvatar(ctx, entity.UserID(id), photo); err != nil {
@@ -411,8 +423,8 @@ func (s *UserService) UploadURL(ctx context.Context, id uuid.UUID, contentType s
 // ConfirmAvatarUpload persists the photo metadata after a client-side direct-to-S3 upload.
 // Call this after the client has successfully PUT the file using the URL from UploadURL.
 func (s *UserService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, contentType string) error {
-	const op = "UserService.ConfirmAvatarUpload"
 
+	const op = "UserService.ConfirmAvatarUpload"
 	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return errs.NewAppError(
@@ -421,20 +433,24 @@ func (s *UserService) ConfirmAvatarUpload(ctx context.Context, id uuid.UUID, con
 			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
 		)
 	}
-
-	key := fmt.Sprintf("%s/%s/avatar.%s", UserStorageKeyPrefix, id.String(), ext)
-
-	photo, err := entity.NewPhoto(contentType, key)
+	photo, err := entity.NewPhoto(contentType, "placeholder")
 	if err != nil {
 		return errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
 	}
-
+	key := fmt.Sprintf(
+		"%s/%s/avatars/%s.%s",
+		UserStorageKeyPrefix,
+		id.String(),
+		photo.ID.String(),
+		ext,
+	)
+	photo.StorageKey = key
 	if err = s.repo.UpdateAvatar(ctx, entity.UserID(id), photo); err != nil {
 		return errs.MapRepoError(err)
 	}
-
 	_ = s.cache.DeleteUser(ctx, id)
 	return nil
+
 }
 
 // DownloadAvatarFile downloads the user's avatar from object storage and returns it as a

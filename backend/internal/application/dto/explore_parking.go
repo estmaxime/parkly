@@ -2,6 +2,7 @@ package dto
 
 import (
 	"fmt"
+
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 )
@@ -12,6 +13,7 @@ type ExploreParking struct {
 	Address      string
 	Lat          float64
 	Lng          float64
+	CoverPhotoID *string
 	Price        *entity.ParkingRate
 	Perks        *entity.ParkingPerks
 	Stats        *ParkingStats

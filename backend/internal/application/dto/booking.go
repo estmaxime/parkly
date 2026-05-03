@@ -20,8 +20,9 @@ type ChangeBookingStatusInput struct {
 
 // BookingInfo enriches a booking with parking location and access data.
 type BookingInfo struct {
-	Booking   *aggregate.Booking
-	EntryCode *string
-	Latitude  float64
-	Longitude float64
+	Booking    *aggregate.Booking
+	EntryCode  *string
+	Latitude   float64
+	Longitude  float64
+	RenterName *string
 }
