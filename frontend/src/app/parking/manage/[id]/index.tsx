@@ -458,7 +458,7 @@ export default function ManageSpotScreen() {
                   message={error}
                   actionLabel={isLoading ? undefined : 'Try again'}
                   isTablet={isTablet}
-                  onAction={isLoading ? undefined : () => void loadSpot()}
+                  onAction={isLoading ? undefined : () => void loadDetails()}
                 />
               ) : null}
             </View>
