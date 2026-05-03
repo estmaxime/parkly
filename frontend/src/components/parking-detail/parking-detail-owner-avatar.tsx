@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { parkingApi } from '@/store/api/parking-api';
 import { useAppDispatch } from '@/store/hooks';
 
@@ -18,21 +19,31 @@ export function ParkingDetailOwnerAvatar({
   photoId: string | null;
   initials: string;
 }) {
+  if (avatarUrl) {
+    return <OwnerAvatarImage uri={avatarUrl} initials={initials} />;
+  }
+
+  if (photoId) {
+    return <ParkingDetailOwnerAvatarFromPhotoId photoId={photoId} initials={initials} />;
+  }
+
+  return <OwnerAvatarFallback initials={initials} />;
+}
+
+function ParkingDetailOwnerAvatarFromPhotoId({
+  photoId,
+  initials,
+}: {
+  photoId: string;
+  initials: string;
+}) {
   const dispatch = useAppDispatch();
-  const [resolvedUrl, setResolvedUrl] = useState<string | null>(avatarUrl);
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(
+    isHttpUrl(photoId) ? photoId : null,
+  );
   const activePhotoId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (avatarUrl) {
-      setResolvedUrl(avatarUrl);
-      return;
-    }
-
-    if (!photoId) {
-      setResolvedUrl(null);
-      return;
-    }
-
     if (isHttpUrl(photoId)) {
       setResolvedUrl(photoId);
       return;
@@ -53,30 +64,58 @@ export function ParkingDetailOwnerAvatar({
     return () => {
       activePhotoId.current = null;
     };
-  }, [avatarUrl, photoId, dispatch]);
+  }, [photoId, dispatch]);
 
   if (resolvedUrl) {
-    return (
+    return <OwnerAvatarImage uri={resolvedUrl} initials={initials} />;
+  }
+
+  return <OwnerAvatarFallback initials={initials} />;
+}
+
+function OwnerAvatarImage({ uri, initials }: { uri: string; initials: string }) {
+  const { appearancePreference, theme } = useParklyTheme();
+  const isHighContrastDark = appearancePreference === 'highContrastDark';
+
+  return (
+    <View
+      className="size-12 items-center justify-center overflow-hidden rounded-full"
+      style={{ backgroundColor: isHighContrastDark ? '#000000' : theme.accentSoft }}
+    >
       <Image
-        source={{ uri: resolvedUrl }}
+        key={uri}
+        source={{ uri }}
         contentFit="cover"
+        cachePolicy="none"
+        accessibilityLabel={`${initials} avatar`}
         style={{
           width: 48,
           height: 48,
           borderRadius: 999,
           borderWidth: 2,
-          borderColor: '#112118',
+          borderColor: isHighContrastDark ? '#FFFFFF' : theme.background,
         }}
       />
-    );
-  }
+    </View>
+  );
+}
+
+function OwnerAvatarFallback({ initials }: { initials: string }) {
+  const { appearancePreference, theme } = useParklyTheme();
+  const isHighContrastDark = appearancePreference === 'highContrastDark';
 
   return (
     <View
       className="size-12 items-center justify-center rounded-full"
-      style={{ backgroundColor: '#284635' }}
+      style={{
+        backgroundColor: isHighContrastDark ? '#000000' : theme.accentSoft,
+        borderColor: isHighContrastDark ? '#FFFFFF' : 'transparent',
+        borderWidth: isHighContrastDark ? 1 : 0,
+      }}
     >
-      <Text className="text-[14px] font-bold tracking-[0.3px] text-white">{initials}</Text>
+      <Text className="text-[14px] font-bold tracking-[0.3px]" style={{ color: theme.accent }}>
+        {initials}
+      </Text>
     </View>
   );
 }
