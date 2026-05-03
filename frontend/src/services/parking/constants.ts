@@ -33,6 +33,7 @@ export const MOCK_PARKING_DETAILS: ParkingSpotDetail[] = [
       id: 'owner-1',
       name: 'Sarah M.',
       avatarUrl: null,
+      photoId: null,
       isOnline: true,
       statusLabel: 'Online now',
     },
@@ -63,6 +64,7 @@ export const MOCK_PARKING_DETAILS: ParkingSpotDetail[] = [
       id: 'owner-2',
       name: 'Michael T.',
       avatarUrl: null,
+      photoId: null,
       isOnline: false,
       statusLabel: 'Usually responds within 10 min',
     },
@@ -93,6 +95,7 @@ export const MOCK_PARKING_DETAILS: ParkingSpotDetail[] = [
       id: 'owner-3',
       name: 'Ava R.',
       avatarUrl: null,
+      photoId: null,
       isOnline: true,
       statusLabel: 'Online now',
     },
@@ -123,6 +126,7 @@ export const MOCK_PARKING_DETAILS: ParkingSpotDetail[] = [
       id: 'owner-4',
       name: 'Jordan K.',
       avatarUrl: null,
+      photoId: null,
       isOnline: false,
       statusLabel: 'Usually responds within 30 min',
     },
@@ -149,6 +153,14 @@ export const MOCK_EXPLORE_ITEMS: ExploreParkingItem[] = MOCK_PARKING_DETAILS.map
   ratingCount: detail.ratingCount,
   distanceMeters: detail.distanceMeters,
   coverPhotoId: null,
+  maxVehicleSize:
+    detail.features.find((feature) => feature.id === 'compact') != null
+      ? 'compact'
+      : detail.features.find((feature) => feature.id === 'suv') != null
+        ? 'suv'
+        : detail.features.find((feature) => feature.id === 'van') != null
+          ? 'van'
+          : null,
 }));
 
 export const MOCK_PARKING_REVIEWS: ParkingReview[] = [

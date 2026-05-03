@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import { Image } from 'expo-image';
 import { type Href, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
@@ -133,15 +134,29 @@ export default function InboxScreen() {
             >
               <View className="relative">
                 <View
-                  className="h-12 w-12 items-center justify-center rounded-full"
+                  className="h-12 w-12 items-center justify-center overflow-hidden rounded-full"
                   style={{ backgroundColor: item.participant.avatarColor }}
                 >
-                  <Text
-                    className="text-[17px] font-bold tracking-[0.2px]"
-                    style={{ color: theme.accentText }}
-                  >
-                    {getInitials(item.participant.name)}
-                  </Text>
+                  {item.participant.avatarUrl ? (
+                    <Image
+                      key={item.participant.avatarUrl}
+                      source={{ uri: item.participant.avatarUrl }}
+                      contentFit="cover"
+                      cachePolicy="none"
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 24,
+                      }}
+                    />
+                  ) : (
+                    <Text
+                      className="text-[17px] font-bold tracking-[0.2px]"
+                      style={{ color: theme.accentText }}
+                    >
+                      {getInitials(item.participant.name)}
+                    </Text>
+                  )}
                 </View>
                 {item.participant.isOnline ? (
                   <View

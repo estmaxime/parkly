@@ -30,6 +30,7 @@ const detail: ParkingSpotDetail = {
     id: 'owner-1',
     name: 'Alex Owner',
     avatarUrl: null,
+    photoId: null,
     isOnline: true,
     statusLabel: 'Online now',
   },

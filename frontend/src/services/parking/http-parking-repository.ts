@@ -84,13 +84,14 @@ export class HttpParkingRepository implements ParkingRepository {
   }
 
   async searchParkingSpots(params?: SearchParkingSpotsParams): Promise<ExploreParkingItem[]> {
+    // searchParkingSpots is still a mutation (fires on user action).
     const result = await this.dispatch(parkingApi.endpoints.searchParkingSpots.initiate(params));
 
     if ('error' in result) {
       throw new Error(getParkingFetchErrorMessage(result.error));
     }
 
-    return filterIfCenterProvided(result.data, params);
+    return filterIfCenterProvided(result.data ?? [], params);
   }
 
   async getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails> {
@@ -163,24 +164,33 @@ export class HttpParkingRepository implements ParkingRepository {
   }
 
   async getParkingSpotDetail(parkingId: string): Promise<ParkingSpotDetail> {
+    // Query: { subscribe: false } makes it a one-shot fetch that still populates the cache.
     const result = await this.dispatch(
-      parkingApi.endpoints.getParkingSpotDetail.initiate(parkingId),
+      parkingApi.endpoints.getParkingSpotDetail.initiate(parkingId, { subscribe: false }),
     );
-
     return unwrapApiData(result, 'Parking detail fetch failed');
   }
 
   async getParkingReviews(parkingId: string): Promise<ParkingReview[]> {
-    const result = await this.dispatch(parkingApi.endpoints.getParkingReviews.initiate(parkingId));
+    const result = await this.dispatch(
+      parkingApi.endpoints.getParkingReviews.initiate(parkingId, { subscribe: false }),
+    );
     return unwrapApiData(result, 'Parking reviews fetch failed');
   }
 
   async listOwnerParkingSpots(
     ownerId: string,
     params?: ListOwnerParkingSpotsParams,
+    forceRefetch = false,
   ): Promise<OwnerParkingSpot[]> {
     const result = await this.dispatch(
-      parkingApi.endpoints.listOwnerParkingSpots.initiate({ ownerId, params }),
+      parkingApi.endpoints.listOwnerParkingSpots.initiate(
+        { ownerId, params },
+        {
+          subscribe: false,
+          forceRefetch,
+        },
+      ),
     );
     return unwrapApiData(result, 'Owner parking fetch failed');
   }

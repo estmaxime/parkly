@@ -16,7 +16,7 @@ type ExploreTopControlsProps = {
   onToggleVehicleTypeMenu: () => void;
   onToggleVehicleType: (vehicleType: VehicleType) => void;
   searchQuery: string;
-  selectedVehicleTypes: VehicleType[];
+  selectedVehicleType: VehicleType | null;
 };
 
 export function ExploreTopControls({
@@ -28,9 +28,9 @@ export function ExploreTopControls({
   onToggleVehicleTypeMenu,
   onToggleVehicleType,
   searchQuery,
-  selectedVehicleTypes,
+  selectedVehicleType,
 }: ExploreTopControlsProps) {
-  const buttonLabel = getVehicleTypeButtonLabel(selectedVehicleTypes);
+  const buttonLabel = getVehicleTypeButtonLabel(selectedVehicleType);
   const handleSearchSubmit = (event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => {
     onSearchSubmit(event.nativeEvent.text);
   };
@@ -124,9 +124,10 @@ export function ExploreTopControls({
                   minHeight: isTablet ? 48 : 44,
                   borderBottomWidth: index === VEHICLE_TYPES.length - 1 ? 0 : 1,
                   borderBottomColor: ParklyTheme.floatingSurfaceBorder,
-                  backgroundColor: selectedVehicleTypes.includes(vehicleType)
-                    ? ParklyTheme.menuSelectedBackground
-                    : 'transparent',
+                  backgroundColor:
+                    selectedVehicleType === vehicleType
+                      ? ParklyTheme.menuSelectedBackground
+                      : 'transparent',
                 }}
               >
                 <Text

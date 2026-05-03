@@ -16,6 +16,7 @@ const PAST_CARD_BORDER = '#244733';
 const PAST_THUMBNAIL_BACKGROUND = '#082614';
 const PAST_ACTION_BACKGROUND = '#082614';
 const PAST_STATUS_BACKGROUND = '#20361c';
+const PAST_REJECTED_TEXT = '#FF453A';
 const PAST_ACTION_HEIGHT = 56;
 const PAST_ACTION_RADIUS = 10;
 
@@ -46,8 +47,13 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
   const { theme } = useParklyTheme();
 
   const isCompleted = booking.status === 'completed';
-  const statusText = isCompleted ? theme.accent : theme.textSecondary;
-  const statusLabel = isCompleted ? 'COMPLETED' : 'CANCELED';
+  const isRejected = booking.status === 'rejected';
+  const statusText = isCompleted
+    ? theme.accent
+    : isRejected
+      ? PAST_REJECTED_TEXT
+      : theme.textSecondary;
+  const statusLabel = isCompleted ? 'COMPLETED' : isRejected ? 'REJECTED' : 'CANCELED';
   const thumbnailSource = booking.thumbnailUrl
     ? { uri: booking.thumbnailUrl }
     : selectFallbackThumbnail(booking.parkingId);
@@ -59,7 +65,7 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
         backgroundColor: PAST_CARD_BACKGROUND,
         borderColor: PAST_CARD_BORDER,
         borderWidth: 1,
-        opacity: booking.status === 'canceled' ? 0.8 : 1,
+        opacity: isCompleted ? 1 : 0.8,
         shadowColor: '#000000',
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.05,
@@ -69,13 +75,15 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
     >
       <View className="flex-row items-start gap-3 p-3">
         <Image
+          key={booking.thumbnailUrl ?? 'booking-placeholder'}
           source={thumbnailSource}
           contentFit="cover"
+          cachePolicy="none"
           style={{
             backgroundColor: PAST_THUMBNAIL_BACKGROUND,
             borderRadius: 12,
             height: 80,
-            opacity: booking.status === 'canceled' ? 0.7 : 1,
+            opacity: isCompleted ? 1 : 0.7,
             width: 80,
           }}
         />

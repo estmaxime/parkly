@@ -22,11 +22,6 @@ const FALLBACK_THUMBNAILS = [
   require('@/assets/images/driveway.png'),
 ];
 
-function selectFallbackThumbnail(id: string) {
-  const hash = [...id].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return FALLBACK_THUMBNAILS[hash % FALLBACK_THUMBNAILS.length];
-}
-
 function formatUpcomingTime(isoString: string): string {
   const date = new Date(isoString);
   const month = date.toLocaleString('en-US', { month: 'short' });
@@ -42,9 +37,6 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
   const statusBackground = isConfirmed ? CONFIRMED_BADGE_BACKGROUND : PENDING_BADGE_BACKGROUND;
   const statusText = isConfirmed ? theme.accent : theme.warningIcon;
   const statusLabel = isConfirmed ? 'Confirmed' : 'Pending';
-  const thumbnailSource = booking.thumbnailUrl
-    ? { uri: booking.thumbnailUrl }
-    : selectFallbackThumbnail(booking.parkingId);
 
   return (
     <Pressable
@@ -70,8 +62,10 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
         }}
       >
         <Image
-          source={thumbnailSource}
+          key={booking.thumbnailUrl ?? 'booking-placeholder'}
+          source={booking.thumbnailUrl ? { uri: booking.thumbnailUrl } : FALLBACK_THUMBNAILS[0]}
           contentFit="cover"
+          cachePolicy="none"
           style={{
             backgroundColor: UPCOMING_THUMBNAIL_BACKGROUND,
             borderRadius: 8,

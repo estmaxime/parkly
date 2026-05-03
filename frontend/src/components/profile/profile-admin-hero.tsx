@@ -42,8 +42,10 @@ export function ProfileAdminHero({
         }}
       >
         <Image
+          key={profile.avatarUrl ?? 'default-avatar'}
           source={avatarSource}
           contentFit="cover"
+          cachePolicy="none"
           style={{
             width: avatarSize,
             height: avatarSize,

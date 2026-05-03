@@ -1,17 +1,64 @@
 import { Image } from 'expo-image';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+
+import { parkingApi } from '@/store/api/parking-api';
+import { useAppDispatch } from '@/store/hooks';
+
+function isHttpUrl(value: string): boolean {
+  return value.startsWith('http://') || value.startsWith('https://');
+}
 
 export function ParkingDetailOwnerAvatar({
   avatarUrl,
+  photoId,
   initials,
 }: {
   avatarUrl: string | null;
+  photoId: string | null;
   initials: string;
 }) {
-  if (avatarUrl) {
+  const dispatch = useAppDispatch();
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(avatarUrl);
+  const activePhotoId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (avatarUrl) {
+      setResolvedUrl(avatarUrl);
+      return;
+    }
+
+    if (!photoId) {
+      setResolvedUrl(null);
+      return;
+    }
+
+    if (isHttpUrl(photoId)) {
+      setResolvedUrl(photoId);
+      return;
+    }
+
+    activePhotoId.current = photoId;
+    setResolvedUrl(null);
+
+    dispatch(parkingApi.endpoints.getParkingPhotoDownloadUrl.initiate(photoId))
+      .then((result) => {
+        if (activePhotoId.current !== photoId) return;
+        if ('data' in result && result.data) {
+          setResolvedUrl(result.data);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      activePhotoId.current = null;
+    };
+  }, [avatarUrl, photoId, dispatch]);
+
+  if (resolvedUrl) {
     return (
       <Image
-        source={avatarUrl}
+        source={{ uri: resolvedUrl }}
         contentFit="cover"
         style={{
           width: 48,
