@@ -18,11 +18,15 @@ jest.mock('expo-image', () => ({
   Image: 'Image',
 }));
 
-jest.mock('expo-image-picker', () => ({
-  launchImageLibraryAsync: (...args: unknown[]) => mockLaunchImageLibraryAsync(...args),
-  requestMediaLibraryPermissionsAsync: (...args: unknown[]) =>
-    mockRequestMediaLibraryPermissionsAsync(...args),
-}));
+jest.mock(
+  'expo-image-picker',
+  () => ({
+    launchImageLibraryAsync: (...args: unknown[]) => mockLaunchImageLibraryAsync(...args),
+    requestMediaLibraryPermissionsAsync: (...args: unknown[]) =>
+      mockRequestMediaLibraryPermissionsAsync(...args),
+  }),
+  { virtual: true },
+);
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: mockBack }),

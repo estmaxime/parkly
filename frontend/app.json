@@ -48,6 +48,14 @@
       ],
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#38FF14",
+          "defaultChannel": "chat-messages",
+          "icon": "./src/assets/images/android-icon-monochrome.png"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow Parkly to use your location to find nearby parking spots."
@@ -57,6 +65,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow Parkly to access your photos so you can update your profile image."
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Allow Parkly to access your camera for video calls.",
+          "microphonePermission": "Allow Parkly to access your microphone for calls."
         }
       ]
     ],
