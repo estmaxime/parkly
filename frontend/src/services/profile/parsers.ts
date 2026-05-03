@@ -34,12 +34,15 @@ function parseProfileUser(payload: unknown): ProfileUser | null {
 
   const id = extractStringField(candidate, ['id', 'ID']);
   const email = extractStringField(candidate, ['email', 'Email']);
-  const firstname = extractStringField(candidate, ['firstname', 'first_name', 'Firstname']);
-  const lastname = extractStringField(candidate, ['lastname', 'last_name', 'Lastname']);
 
-  if (!id || !email || !firstname || !lastname) {
+  // id and email are the only truly required fields — name fields may be empty
+  // for accounts created via OAuth without a full profile (e.g. Google sign-in).
+  if (!id || !email) {
     return null;
   }
+
+  const firstname = extractStringField(candidate, ['firstname', 'first_name', 'Firstname']) ?? '';
+  const lastname = extractStringField(candidate, ['lastname', 'last_name', 'Lastname']) ?? '';
 
   return {
     id,

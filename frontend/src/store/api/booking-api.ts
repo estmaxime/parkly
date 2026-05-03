@@ -10,6 +10,10 @@ export interface RawBackendBooking {
   total_price: number;
   created_at: string;
   updated_at: string;
+  // Enriched fields returned by every booking endpoint
+  entry_code: string | null;
+  latitude: number;
+  longitude: number;
 }
 
 export interface CreateBookingInput {

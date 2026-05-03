@@ -35,17 +35,19 @@ export function buildParkingSearchRequestParams(
 
 export const parkingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    // Search is a mutation because it fires on user action with varying params.
     searchParkingSpots: build.mutation<ExploreParkingItem[], SearchParkingSpotsParams | void>({
-      query: (params) => {
-        return {
-          url: PARKINGS_PATH,
-          method: 'GET',
-          params: buildParkingSearchRequestParams(params),
-        };
-      },
+      query: (params) => ({
+        url: PARKINGS_PATH,
+        method: 'GET',
+        params: buildParkingSearchRequestParams(params),
+      }),
       transformResponse: (payload: unknown) => parseParkingItems(payload),
     }),
-    getParkingSpotDetail: build.mutation<ParkingSpotDetail, string>({
+
+    // Parking detail is a query so results are cached by parkingId.
+    // Call with { subscribe: false } for one-shot imperative fetches.
+    getParkingSpotDetail: build.query<ParkingSpotDetail, string>({
       query: (parkingId) => ({
         url: `${PARKINGS_PATH}/${parkingId}`,
         method: 'GET',
@@ -58,7 +60,9 @@ export const parkingApi = baseApi.injectEndpoints({
         return parsed;
       },
     }),
-    getParkingReviews: build.mutation<ParkingReview[], string>({
+
+    // Reviews are a query so they cache by parkingId.
+    getParkingReviews: build.query<ParkingReview[], string>({
       query: (parkingId) => ({
         url: `${REVIEWS_PATH}/parking/${parkingId}`,
         method: 'GET',
@@ -66,7 +70,9 @@ export const parkingApi = baseApi.injectEndpoints({
       transformResponse: (payload: unknown, _meta, parkingId) =>
         parseParkingReviews(payload, parkingId),
     }),
-    listOwnerParkingSpots: build.mutation<OwnerParkingSpot[], string>({
+
+    // Owner parking list is a query keyed by ownerId (from JWT; param is cache key only).
+    listOwnerParkingSpots: build.query<OwnerParkingSpot[], string>({
       query: (_ownerId) => ({
         url: OWNER_PARKINGS_PATH,
         method: 'GET',

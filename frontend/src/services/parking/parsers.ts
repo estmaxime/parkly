@@ -703,13 +703,16 @@ export function parseParkingRecord(value: unknown, fallbackId?: string): Explore
     'Address unavailable';
   const { latitude, longitude } = readCoordinates(record);
   const priceFrom =
-    readNumber(record, ['price_from', 'hourly_rate', 'price_per_hour', 'price']) ?? 0;
+    readNumber(record, ['price_from', 'hourly_rate', 'hourly', 'price_per_hour', 'price']) ?? 0;
   const pricingMode = readString(record, ['pricing_mode', 'pricingMode']) ?? 'per_hour';
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
+  const distanceKm = readNumber(record, ['distance_km']);
   const distanceMeters =
-    readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ?? 0;
+    (distanceKm != null ? Math.round(distanceKm * 1000) : null) ??
+    readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ??
+    0;
   const coverPhotoId =
     readString(record, ['cover_photo_id', 'coverPhotoId', 'cover_photo_url', 'coverPhotoUrl']) ??
     null;
@@ -759,13 +762,16 @@ export function parseParkingSpotDetail(payload: unknown): ParkingSpotDetail | nu
     'Host will share access details after booking.';
   const { latitude, longitude } = readCoordinates(record);
   const priceFrom =
-    readNumber(record, ['price_from', 'hourly_rate', 'price_per_hour', 'price']) ?? 0;
+    readNumber(record, ['price_from', 'hourly_rate', 'hourly', 'price_per_hour', 'price']) ?? 0;
   const pricingMode = readString(record, ['pricing_mode', 'pricingMode']) ?? 'per_hour';
   const ratingAvg = readNumber(record, ['rating_avg', 'rating']) ?? 0;
   const ratingCount =
     readNumber(record, ['rating_count', 'reviewsCount', 'reviews', 'review_count']) ?? 0;
+  const distanceKm2 = readNumber(record, ['distance_km']);
   const distanceMeters =
-    readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ?? 0;
+    (distanceKm2 != null ? Math.round(distanceKm2 * 1000) : null) ??
+    readNumber(record, ['distance_meters', 'distanceMeters', 'distance_m', 'distance']) ??
+    0;
   const photoUrls = readPhotoUrls(record);
   const features = collectFeatureLabels(record);
   const owner = buildOwner(record);
