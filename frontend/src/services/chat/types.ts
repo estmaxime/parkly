@@ -70,6 +70,7 @@ export type ChatRepositoryListener = (event: ChatRepositoryEvent) => void;
 export interface ChatRepository {
   listThreads(): Promise<ChatThread[]>;
   getThread(conversationId: string): Promise<ChatThread>;
+  getOrCreateConversation(recipientId: string): Promise<ChatConversation>;
   loadOlderMessages(conversationId: string): Promise<ChatThread>;
   sendMessage(conversationId: string, senderId: string, content: string): Promise<ChatThread>;
   editMessage(
