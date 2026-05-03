@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatAvatar } from '@/components/chat/chat-avatar';
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { MOCK_USER } from '@/services/auth/constants';
 import { getCallService, type VoiceCallSession, type VoiceCallSnapshot } from '@/services/calls';
 import { type ChatThread, getChatRepository } from '@/services/chat';
@@ -346,61 +347,67 @@ export default function VoiceCallScreen() {
           <View className="h-10 w-10" />
         </View>
 
-        <View className="flex-1 items-center justify-center">
+        <View className="flex-1">
           {thread ? (
-            <View className="w-full items-center gap-6">
-              <View className="h-[120px] w-[120px] items-center justify-center rounded-full border border-white/10 bg-parkly-surface">
-                <ChatAvatar backgroundColor={avatarColor} initials={avatarInitials} size={96} />
-              </View>
+            <View className="flex-1 items-center justify-center">
+              <View className="w-full items-center gap-6">
+                <View className="h-[120px] w-[120px] items-center justify-center rounded-full border border-white/10 bg-parkly-surface">
+                  <ChatAvatar backgroundColor={avatarColor} initials={avatarInitials} size={96} />
+                </View>
 
-              <View className="items-center gap-2">
-                <Text className="text-[32px] font-bold leading-9 text-parkly-text-primary">
-                  {participantName}
-                </Text>
-                <View
-                  className={`rounded-full px-4 py-2 ${
-                    isFinalState
-                      ? session?.status === 'failed'
-                        ? 'bg-[#4d1717]'
-                        : 'bg-parkly-surface'
-                      : isConnected
-                        ? 'bg-[#153c12]'
-                        : 'bg-parkly-surface'
-                  }`}
-                >
-                  <Text
-                    className={`text-[14px] font-semibold leading-5 ${
+                <View className="items-center gap-2">
+                  <Text className="text-[32px] font-bold leading-9 text-parkly-text-primary">
+                    {participantName}
+                  </Text>
+                  <View
+                    className={`rounded-full px-4 py-2 ${
                       isFinalState
                         ? session?.status === 'failed'
-                          ? 'text-[#ff8b8b]'
-                          : 'text-parkly-text-primary'
+                          ? 'bg-[#4d1717]'
+                          : 'bg-parkly-surface'
                         : isConnected
-                          ? 'text-[#38FF14]'
-                          : 'text-parkly-text-primary'
+                          ? 'bg-[#153c12]'
+                          : 'bg-parkly-surface'
                     }`}
                   >
-                    {statusTitle}
+                    <Text
+                      className={`text-[14px] font-semibold leading-5 ${
+                        isFinalState
+                          ? session?.status === 'failed'
+                            ? 'text-[#ff8b8b]'
+                            : 'text-parkly-text-primary'
+                          : isConnected
+                            ? 'text-[#38FF14]'
+                            : 'text-parkly-text-primary'
+                      }`}
+                    >
+                      {statusTitle}
+                    </Text>
+                  </View>
+                  <Text className="max-w-[290px] text-center text-[15px] leading-6 text-parkly-text-secondary">
+                    {statusDetail}
                   </Text>
+                  {isConnected ? (
+                    <Text className="pt-2 text-[22px] font-bold tracking-[2px] text-parkly-text-primary">
+                      {elapsedLabel}
+                    </Text>
+                  ) : null}
                 </View>
-                <Text className="max-w-[290px] text-center text-[15px] leading-6 text-parkly-text-secondary">
-                  {statusDetail}
-                </Text>
-                {isConnected ? (
-                  <Text className="pt-2 text-[22px] font-bold tracking-[2px] text-parkly-text-primary">
-                    {elapsedLabel}
-                  </Text>
-                ) : null}
               </View>
             </View>
           ) : (
-            <View className="items-center gap-3 px-6">
-              <Text className="text-[20px] font-semibold leading-7 text-parkly-text-primary">
-                Call setup unavailable
-              </Text>
-              <Text className="text-center text-[14px] leading-5 text-parkly-text-secondary">
-                {errorMessage ?? 'The selected conversation could not be loaded.'}
-              </Text>
-            </View>
+            <ScreenErrorState
+              testID="call-unavailable-state"
+              title="Call setup unavailable"
+              message={errorMessage ?? 'The selected conversation could not be loaded.'}
+              actionLabel={conversationId ? 'Try again' : undefined}
+              actionTestID="call-retry-button"
+              backgroundColor="#112118"
+              onAction={conversationId ? () => void loadThread() : undefined}
+              secondaryActionLabel="Go back"
+              secondaryActionTestID="call-back-button"
+              onSecondaryAction={navigateBack}
+            />
           )}
         </View>
 

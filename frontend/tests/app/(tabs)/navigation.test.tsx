@@ -16,6 +16,8 @@ import { themeReducer } from '@/store/slices/theme-slice';
 const mockRouterBack = jest.fn();
 const mockRouterPush = jest.fn();
 const mockRouterReplace = jest.fn();
+const mockListThreads = jest.fn();
+const mockSubscribe = jest.fn();
 
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react') as typeof import('react');
@@ -75,8 +77,8 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('@/services/chat', () => ({
   getChatRepository: () => ({
-    listThreads: jest.fn(() => new Promise<never>(() => undefined)),
-    subscribe: jest.fn(() => jest.fn()),
+    listThreads: (...args: unknown[]) => mockListThreads(...args),
+    subscribe: (...args: unknown[]) => mockSubscribe(...args),
   }),
 }));
 
@@ -164,6 +166,8 @@ describe('Tabs navigation shell', () => {
 describe('Placeholder tab screens', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockListThreads.mockImplementation(() => new Promise<never>(() => undefined));
+    mockSubscribe.mockReturnValue(jest.fn());
   });
 
   it('renders Bookings and Inbox screens', () => {
@@ -198,6 +202,18 @@ describe('Placeholder tab screens', () => {
         photoUrl: '',
         title: 'Downtown Lot A',
       },
+    });
+  });
+
+  it('renders a retryable inbox error state when conversations fail to load', async () => {
+    mockListThreads.mockRejectedValueOnce(new Error('Inbox offline'));
+
+    renderWithRole(<InboxScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('inbox-error-state')).toBeTruthy();
+      expect(screen.getByText('Inbox offline')).toBeTruthy();
+      expect(screen.getByTestId('inbox-retry-button')).toBeTruthy();
     });
   });
 });

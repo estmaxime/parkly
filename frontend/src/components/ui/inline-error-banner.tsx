@@ -96,21 +96,29 @@ export function InlineErrorBanner({
             <Pressable
               testID={actionTestID}
               accessibilityRole="button"
-              className="mt-3 self-start rounded-full border"
+              className="mt-3 self-start"
               onPress={onAction}
               style={({ pressed }) => ({
-                borderColor: theme.dangerBorder,
                 opacity: pressed ? 0.72 : 1,
-                paddingHorizontal: isTablet ? 16 : 14,
-                paddingVertical: isTablet ? 8 : 7,
               })}
             >
-              <Text
-                className="font-semibold"
-                style={{ color: theme.dangerText, fontSize: isTablet ? 13 : 12 }}
+              <View
+                className="rounded-full border"
+                style={{
+                  alignItems: 'center',
+                  borderColor: theme.dangerBorder,
+                  justifyContent: 'center',
+                  paddingHorizontal: isTablet ? 16 : 14,
+                  paddingVertical: isTablet ? 8 : 7,
+                }}
               >
-                {actionLabel}
-              </Text>
+                <Text
+                  className="font-semibold"
+                  style={{ color: theme.dangerText, fontSize: isTablet ? 13 : 12 }}
+                >
+                  {actionLabel}
+                </Text>
+              </View>
             </Pressable>
           ) : null}
         </View>

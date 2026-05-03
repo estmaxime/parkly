@@ -282,12 +282,14 @@ export default function AdminManageParkingsScreen() {
             </View>
           ) : null}
           {loadMoreError ? (
-            <Text
-              testID="admin-parkings-load-more-error"
-              className="text-center text-[12px] text-parkly-text-secondary"
-            >
-              {loadMoreError}
-            </Text>
+            <View testID="admin-parkings-load-more-error">
+              <InlineErrorBanner
+                title="More listings unavailable"
+                message={loadMoreError}
+                actionLabel="Try again"
+                onAction={() => void loadMoreParkings()}
+              />
+            </View>
           ) : null}
         </ScrollView>
       )}

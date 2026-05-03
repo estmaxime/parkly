@@ -96,4 +96,13 @@ describe('CreateListingScreen', () => {
     expect(screen.getByTestId('create-listing-address-input').props.value).toBe('123 Main St');
     expect(screen.getByTestId('create-listing-map-placeholder')).toBeTruthy();
   });
+
+  it('shows a banner when the user tries to submit without photos', () => {
+    renderCreateListingScreen();
+
+    fireEvent.press(screen.getByTestId('create-listing-submit-button'));
+
+    expect(screen.getByTestId('create-listing-error')).toBeTruthy();
+    expect(screen.getByText('Add at least one photo of your parking spot.')).toBeTruthy();
+  });
 });

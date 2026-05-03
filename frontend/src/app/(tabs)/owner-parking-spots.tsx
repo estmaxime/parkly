@@ -557,13 +557,19 @@ export default function OwnerParkingSpotsTab() {
               </View>
             ) : null}
             {loadMoreError ? (
-              <Text
+              <View
                 testID="owner-parking-load-more-error"
-                className="mb-4 text-center"
-                style={{ color: theme.dangerText, fontSize: isTablet ? 13 : 12, width: '100%' }}
+                className="mb-4"
+                style={{ width: '100%' }}
               >
-                {loadMoreError}
-              </Text>
+                <InlineErrorBanner
+                  title="More spots unavailable"
+                  message={loadMoreError}
+                  actionLabel="Try again"
+                  isTablet={isTablet}
+                  onAction={() => void loadMoreOwnerParkingSpots()}
+                />
+              </View>
             ) : null}
           </View>
         ) : (

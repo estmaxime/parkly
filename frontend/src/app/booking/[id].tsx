@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { DIVIDER, FALLBACK_THUMBNAIL, MUTED_TEXT } from '@/constants/booking-details';
 import {
   CARD_BACKGROUND,
@@ -251,21 +252,17 @@ export default function BookingDetailsScreen() {
 
     if (!detail) {
       return (
-        <View style={styles.centerState}>
-          <Text style={styles.errorTitle}>Unable to load booking</Text>
-          <Text style={styles.errorMessage}>
-            {errorMessage ?? 'Booking details are unavailable.'}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
-            onPress={retry}
-          >
-            <View style={styles.retryButton}>
-              <Text style={styles.retryButtonText}>Try Again</Text>
-            </View>
-          </Pressable>
-        </View>
+        <ScreenErrorState
+          testID="booking-details-error"
+          title="Unable to load booking"
+          message={errorMessage ?? 'Booking details are unavailable.'}
+          actionLabel="Try again"
+          actionTestID="booking-details-retry-button"
+          onAction={retry}
+          secondaryActionLabel="Go back"
+          secondaryActionTestID="booking-details-back-button"
+          onSecondaryAction={() => router.back()}
+        />
       );
     }
 
@@ -625,20 +622,6 @@ const styles = StyleSheet.create({
     height: 1,
     width: '100%',
   },
-  errorMessage: {
-    color: MUTED_TEXT,
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  errorTitle: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-    lineHeight: 24,
-    textAlign: 'center',
-  },
   fieldLabel: {
     color: MUTED_TEXT,
     fontSize: 12,
@@ -821,22 +804,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     width: '100%',
-  },
-  retryButton: {
-    alignItems: 'center',
-    borderColor: PRIMARY_ACTION,
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: 'center',
-    marginTop: 20,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  retryButtonText: {
-    color: PRIMARY_ACTION,
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 20,
   },
   screen: {
     flex: 1,

@@ -42,16 +42,27 @@ export class ErrorBoundary extends React.Component<Props, State> {
     if (this.state.hasError) {
       return (
         <View className="flex-1 items-center justify-center bg-parkly-bg p-6">
-          <Text className="mb-3 text-xl font-bold text-white">Something went wrong</Text>
-          <Text className="mb-6 text-center text-sm text-parkly-text-secondary">
-            {this.state.message}
-          </Text>
-          <TouchableOpacity
-            className="rounded-parkly bg-parkly-accent px-6 py-3"
-            onPress={this.handleReset}
+          <View
+            accessibilityRole="alert"
+            className="w-full max-w-[380px] rounded-[18px] border px-5 py-5"
+            style={{
+              backgroundColor: '#2B1414',
+              borderColor: '#6B2A2A',
+            }}
           >
-            <Text className="font-semibold text-white">Try again</Text>
-          </TouchableOpacity>
+            <Text className="text-[20px] font-bold text-white">Something went wrong</Text>
+            <Text className="mt-2 text-[14px] leading-5 text-parkly-text-secondary">
+              The app hit an unexpected issue. Try reloading this screen.
+            </Text>
+            <Text className="mt-3 text-[13px] leading-5 text-white">{this.state.message}</Text>
+
+            <TouchableOpacity
+              className="mt-5 items-center justify-center rounded-full bg-parkly-accent px-5 py-3"
+              onPress={this.handleReset}
+            >
+              <Text className="font-semibold text-white">Reload screen</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       );
     }

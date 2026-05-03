@@ -17,13 +17,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
-import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
+import { AuthErrorBanner } from '@/components/auth/auth-error-banner';
+import { AuthFieldError } from '@/components/auth/auth-field-error';
 import { ParklyTheme } from '@/constants/theme';
 import { useDevice } from '@/hooks/use-device';
 import { trackLogin } from '@/services/firebase/analytics';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { clearError, signIn, signInWithGoogle } from '@/store/slices/auth-slice';
-import { getFieldErrorMessages, type NormalizedError, normalizeError } from '@/utils/error';
+import { applyAuthFieldErrors, getAuthErrorDetails } from '@/utils/auth-error';
+import { type NormalizedError, normalizeError } from '@/utils/error';
 
 const ORB_LARGE_RIGHT_OFFSET_RATIO = 0.22;
 const ORB_LARGE_TOP_OFFSET_RATIO = 0.29;
@@ -66,6 +68,7 @@ export default function LoginScreen() {
     control,
     handleSubmit,
     formState: { errors },
+    setError,
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
@@ -82,7 +85,16 @@ export default function LoginScreen() {
       await dispatch(signIn(values)).unwrap();
       trackLogin();
     } catch (error) {
-      setSubmitError(normalizeError(error, 'Authentication failed'));
+      const nextError = normalizeError(error, 'Authentication failed');
+      applyAuthFieldErrors(
+        nextError,
+        {
+          email: ['email', 'Email', 'user_email', 'userEmail'],
+          password: ['password', 'Password'],
+        },
+        setError,
+      );
+      setSubmitError(nextError);
     }
   };
 
@@ -223,9 +235,7 @@ export default function LoginScreen() {
                     </View>
                   )}
                 />
-                {!!errors.email && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.email.message}</Text>
-                )}
+                <AuthFieldError message={errors.email?.message} />
               </View>
 
               {/* Password */}
@@ -272,18 +282,21 @@ export default function LoginScreen() {
                     </View>
                   )}
                 />
-                {!!errors.password && (
-                  <Text className="mt-1 text-xs text-parkly-error">{errors.password.message}</Text>
-                )}
+                <AuthFieldError message={errors.password?.message} />
               </View>
 
               {!!submitError && (
                 <View className="mb-4">
-                  <InlineErrorBanner
+                  <AuthErrorBanner
                     testID="auth-error-message"
-                    title="Login failed"
-                    message={submitError.message}
-                    details={getFieldErrorMessages(submitError)}
+                    fallbackTitle="Login failed"
+                    error={submitError}
+                    details={getAuthErrorDetails(submitError, {
+                      email: ['email', 'Email', 'user_email', 'userEmail'],
+                      password: ['password', 'Password'],
+                    })}
+                    actionLabel="Try again"
+                    onAction={handleSubmit(onSubmit)}
                     isTablet={isTablet}
                     onDismiss={() => {
                       setSubmitError(null);
