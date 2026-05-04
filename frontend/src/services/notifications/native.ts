@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import { NativeModules, Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+import { Platform } from 'react-native';
 
 import { logger } from '@/utils/logger';
 
@@ -16,14 +17,23 @@ let didWarnUnsupportedNotifications = false;
 // the entire module graph at import time.
 let deviceModule: { isDevice: boolean } | null | undefined;
 
+function hasExpoNativeModule(moduleName: string) {
+  try {
+    return Boolean(requireOptionalNativeModule(moduleName));
+  } catch {
+    return false;
+  }
+}
+
 function getDeviceModule(): { isDevice: boolean } | null {
   if (deviceModule !== undefined) {
     return deviceModule;
   }
-  // Guard: expo-device requires ExpoDevice native module.
-  // Probe NativeModules before require() to avoid a console-level native error.
+  // Guard: expo-device requires the ExpoDevice native module.
+  // Probe through expo-modules-core first so modern JSI-backed modules are
+  // detected without relying on react-native NativeModules.
   try {
-    if (!NativeModules.ExpoDevice) {
+    if (!hasExpoNativeModule('ExpoDevice')) {
       deviceModule = null;
       return null;
     }
@@ -51,17 +61,11 @@ function isExpoGoAndroid() {
 }
 
 // Check native module availability without touching expo-notifications at all.
-// expo-notifications requires ExpoPushTokenManager; if it isn't linked (Expo Go,
-// simulator without a native rebuild, bare workflow before pod install) then
-// require('expo-notifications') will throw a native-bridge error that React Native
-// reports at the console level even when the JS try-catch catches it.
-// Probing NativeModules first is a silent, zero-throw guard.
+// expo-notifications resolves through expo-modules-core in modern Expo runtimes,
+// so probing NativeModules would incorrectly report "missing" even when the
+// module is installed.
 function isNotificationNativeModuleAvailable(): boolean {
-  try {
-    return Boolean(NativeModules.ExpoPushTokenManager);
-  } catch {
-    return false;
-  }
+  return hasExpoNativeModule('ExpoPushTokenManager');
 }
 
 export function getNotificationsModule() {
