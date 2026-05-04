@@ -260,8 +260,15 @@ export class HttpBookingRepository implements BookingRepository {
   private async fetchParkingBookings(parkingId: string): Promise<RawBackendBooking[]> {
     try {
       const result = await this.dispatch(
-        bookingApi.endpoints.getBookingsByParkingId.initiate({ parkingId }, { subscribe: false }),
+        bookingApi.endpoints.getBookingsByParkingId.initiate(
+          { parkingId },
+          {
+            subscribe: false,
+            forceRefetch: true,
+          },
+        ),
       );
+
       return 'data' in result ? (result.data ?? []) : [];
     } catch {
       return [];
@@ -399,7 +406,13 @@ export class HttpBookingRepository implements BookingRepository {
     if (!ownerId) return [];
 
     const spotsResult = await this.dispatch(
-      parkingApi.endpoints.listOwnerParkingSpots.initiate({ ownerId }, { subscribe: false }),
+      parkingApi.endpoints.listOwnerParkingSpots.initiate(
+        { ownerId },
+        {
+          subscribe: false,
+          forceRefetch: true,
+        },
+      ),
     );
     const spots = 'data' in spotsResult ? (spotsResult.data ?? []) : [];
     if (spots.length === 0) return [];
