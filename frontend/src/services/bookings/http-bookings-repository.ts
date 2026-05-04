@@ -251,6 +251,10 @@ export class HttpBookingRepository implements BookingRepository {
       latitude: resolveCoordinate(raw.latitude, parking?.latitude),
       longitude: resolveCoordinate(raw.longitude, parking?.longitude),
       thumbnailUrl: parking?.photoUrls[0] ?? null,
+      hostId: parking?.owner.id ?? null,
+      hostName: parking?.owner.name ?? 'Host',
+      hostAvatarUrl: parking?.owner.avatarUrl ?? null,
+      hostIsOnline: parking?.owner.isOnline ?? false,
     };
   }
 

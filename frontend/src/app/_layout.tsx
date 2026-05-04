@@ -3,9 +3,10 @@ import 'expo-dev-client';
 import '../global.css';
 
 import { ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { vars } from 'nativewind';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { AuthGate } from '@/components/auth-gate';
@@ -14,6 +15,9 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { NotificationProvider } from '@/components/notification/notification-provider';
 import { StoreProvider } from '@/components/store-provider';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import { setCurrentScreenName } from '@/services/firebase/analytics';
+import { enableCrashlyticsCollection, setCrashlyticsUserId } from '@/services/firebase/crashlytics';
+import { useAppSelector } from '@/store/hooks';
 
 export const unstable_settings = {
   anchor: '(auth)',
@@ -54,6 +58,8 @@ function RootLayoutNav() {
         <NotificationProvider>
           <CallProvider>
             <AuthGate />
+            <CrashlyticsTracker />
+            <AnalyticsRouteTracker />
             <Stack>
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -73,4 +79,32 @@ function RootLayoutNav() {
       </View>
     </ThemeProvider>
   );
+}
+
+function AnalyticsRouteTracker() {
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!pathname) {
+      return;
+    }
+
+    setCurrentScreenName(pathname);
+  }, [pathname]);
+
+  return null;
+}
+
+function CrashlyticsTracker() {
+  const userId = useAppSelector((state) => state.auth.user?.id ?? null);
+
+  useEffect(() => {
+    enableCrashlyticsCollection();
+  }, []);
+
+  useEffect(() => {
+    setCrashlyticsUserId(userId);
+  }, [userId]);
+
+  return null;
 }
