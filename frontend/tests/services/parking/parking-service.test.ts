@@ -372,9 +372,42 @@ describe('parking API request mapping', () => {
       entry_code: null,
       entry_instructions: 'Use left side.',
       no_overnight_parking: true,
-      overnight_removal_time: '08:00:00',
+      overnight_removal_time: '08:00',
       requires_call_before_arrival: false,
       requires_entry_code: false,
+    });
+  });
+
+  it('normalizes overnight removal time to HH:mm for create listing requests', () => {
+    expect(
+      buildCreateParkingListingRequestBody({
+        title: 'Driveway near downtown',
+        description: 'Wide driveway with easy access.',
+        spotType: 'driveway',
+        maxVehicleSize: 'suv',
+        address: '128 Garden District, Toronto',
+        latitude: 43.6532,
+        longitude: -79.3832,
+        hourlyRate: 5,
+        dailyRate: 120,
+        noOvernightParking: true,
+        overnightRemovalTime: '08:00:00',
+      }),
+    ).toEqual({
+      address: '128 Garden District, Toronto',
+      daily_rate: 120,
+      description: 'Wide driveway with easy access.',
+      hourly_rate: 5,
+      latitude: 43.6532,
+      longitude: -79.3832,
+      max_vehicle_size: 'suv',
+      minimum_booking_duration_hours: 1,
+      no_overnight_parking: true,
+      overnight_removal_time: '08:00',
+      requires_call_before_arrival: false,
+      requires_entry_code: false,
+      spot_type: 'driveway',
+      title: 'Driveway near downtown',
     });
   });
 
