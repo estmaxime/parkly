@@ -23,9 +23,9 @@ import { isNearScrollEnd } from '@/utils/scroll';
 const PARKINGS_PAGE_LIMIT = 50;
 
 export default function AdminManageParkingsScreen() {
+  const { theme } = useParklyTheme();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
   const router = useRouter();
-  const { theme } = useParklyTheme();
 
   const [parkings, setParkings] = useState<AdminParkingListing[]>([]);
   const [isLoading, setIsLoading] = useState(true);

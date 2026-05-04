@@ -294,25 +294,32 @@ export default function ParkingDetailRoute() {
             </Text>
 
             <View className="mt-2 flex-row flex-wrap items-center">
-              <Feather name="star" size={15} color={theme.accent} />
-              <Text
-                testID="parking-detail-rating"
-                className="ml-2 text-[18px] font-bold"
-                style={{ color: theme.textPrimary }}
-              >
-                {resolvedDetail.ratingAvg.toFixed(1)}
-              </Text>
               <Pressable
                 testID="parking-detail-reviews-link"
                 accessibilityRole="button"
-                accessibilityLabel={`${resolvedDetail.ratingCount} reviews`}
-                className="ml-2"
+                accessibilityLabel={`${resolvedDetail.ratingAvg.toFixed(1)} stars, ${resolvedDetail.ratingCount} reviews`}
+                className="flex-row items-center"
                 hitSlop={8}
                 onPress={handleOpenReviews}
               >
-                <Text className="text-[14px]" style={{ color: theme.textSecondary }}>
-                  ({resolvedDetail.ratingCount} reviews)
-                </Text>
+                {({ pressed }) => (
+                  <>
+                    <Feather name="star" size={15} color={theme.accent} />
+                    <Text
+                      testID="parking-detail-rating"
+                      className="ml-2 text-[18px] font-bold"
+                      style={{ color: theme.textPrimary, opacity: pressed ? 0.7 : 1 }}
+                    >
+                      {resolvedDetail.ratingAvg.toFixed(1)}
+                    </Text>
+                    <Text
+                      className="ml-2 text-[14px]"
+                      style={{ color: theme.textSecondary, opacity: pressed ? 0.7 : 1 }}
+                    >
+                      ({resolvedDetail.ratingCount} reviews)
+                    </Text>
+                  </>
+                )}
               </Pressable>
               <View
                 className="mx-3 size-1 rounded-full"

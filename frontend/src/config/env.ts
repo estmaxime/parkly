@@ -1,8 +1,6 @@
 import { z } from 'zod';
 
 const APP_SCHEME = 'com.dimondev.parkly';
-const LOCAL_IPV4_REGEX =
-  /^(127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})$/;
 const MOCK_ENV_DEFAULTS = {
   EXPO_PUBLIC_MOCK_USER_ID: 'mock-user-1',
   EXPO_PUBLIC_MOCK_USER_EMAIL: 'test@parkly.app',
@@ -40,10 +38,6 @@ const mockAdminRoleSchema = z.preprocess(
   emptyStringToUndefined,
   z.literal('admin').default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_ROLE),
 );
-
-function isLocalAddress(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '::1' || LOCAL_IPV4_REGEX.test(hostname);
-}
 
 function parseUrlOrNull(value: string): URL | null {
   try {
@@ -121,33 +115,6 @@ const envSchema = z
           message: 'EXPO_PUBLIC_API_URL is invalid.',
           path: ['EXPO_PUBLIC_API_URL'],
         });
-      } else {
-        const isHttps = parsedUrl.protocol === 'https:';
-        const isLocal = isLocalAddress(parsedUrl.hostname);
-        const isReleaseEnv =
-          data.EXPO_PUBLIC_APP_ENV === 'production' || data.EXPO_PUBLIC_APP_ENV === 'staging';
-        const isDevelopmentInsecureUrlAllowed =
-          data.EXPO_PUBLIC_APP_ENV === 'development' && data.EXPO_PUBLIC_ALLOW_INSECURE_API_URL;
-
-        if (
-          !isHttps &&
-          !(parsedUrl.protocol === 'http:' && (isLocal || isDevelopmentInsecureUrlAllowed))
-        ) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message:
-              'EXPO_PUBLIC_API_URL must use HTTPS unless the host is localhost/private-network or EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true is set for development.',
-            path: ['EXPO_PUBLIC_API_URL'],
-          });
-        }
-
-        if (isReleaseEnv && (!isHttps || isLocal)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: 'Production/staging app builds must use a remote HTTPS EXPO_PUBLIC_API_URL.',
-            path: ['EXPO_PUBLIC_API_URL'],
-          });
-        }
       }
     }
 

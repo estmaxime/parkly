@@ -14,6 +14,8 @@ import {
 import type {
   CreateParkingListingInput,
   CreateParkingListingResult,
+  CreateReviewInput,
+  CreateReviewResult,
   ExploreParkingItem,
   ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
@@ -82,6 +84,45 @@ export type UpdateParkingPhotoMetadataRequestBody = {
 export type ReorderParkingPhotosRequestBody = {
   photo_ids: string[];
 };
+
+export type CreateReviewRequestBody = {
+  parking_id: string;
+  rating: number;
+  review_text?: string;
+  easy_access: boolean;
+  safe: boolean;
+  accurate_listing: boolean;
+  great_host: boolean;
+  clean: boolean;
+};
+
+export function buildCreateReviewRequestBody(input: CreateReviewInput): CreateReviewRequestBody {
+  const body: CreateReviewRequestBody = {
+    parking_id: input.parkingId,
+    rating: input.rating,
+    easy_access: input.easyAccess,
+    safe: input.safe,
+    accurate_listing: input.accurateListing,
+    great_host: input.greatHost,
+    clean: input.clean,
+  };
+
+  const reviewText = input.reviewText?.trim();
+  if (reviewText) {
+    body.review_text = reviewText;
+  }
+
+  return body;
+}
+
+function parseCreateReviewResult(payload: unknown): CreateReviewResult {
+  const root = isRecord(payload) ? payload : {};
+  const attached = isRecord(root.attached) ? root.attached : root;
+  const id =
+    (typeof attached.id === 'string' ? attached.id : null) ??
+    (typeof attached.review_id === 'string' ? attached.review_id : null);
+  return { reviewId: id };
+}
 
 type ListOwnerParkingSpotsRequest = {
   ownerId: string;
@@ -517,7 +558,14 @@ export const parkingApi = baseApi.injectEndpoints({
       transformResponse: (payload: unknown, _meta, parkingId) =>
         parseParkingReviews(payload, parkingId),
     }),
-
+    createReview: build.mutation<CreateReviewResult, CreateReviewInput>({
+      query: (input) => ({
+        url: REVIEWS_PATH,
+        method: 'POST',
+        body: buildCreateReviewRequestBody(input),
+      }),
+      transformResponse: (payload: unknown) => parseCreateReviewResult(payload),
+    }),
     listOwnerParkingSpots: build.query<OwnerParkingSpot[], ListOwnerParkingSpotsRequest>({
       query: ({ ownerId, params }) => ({
         url: OWNER_PARKINGS_PATH,

@@ -14,10 +14,10 @@ import {
   ReviewsTopBar,
 } from '@/components/parking-reviews/parking-reviews-sections';
 import type { ReviewRouteParams, ReviewsListItem } from '@/components/parking-reviews/types';
-import { REVIEWS_BACKGROUND } from '@/constants/parking-reviews';
 import { useDevice } from '@/hooks/use-device';
 import { useParkingReviews } from '@/hooks/use-parking-reviews';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { readDetailRouteStringParam } from '@/utils/parking-detail';
 import { buildFallbackSummary, buildSummary } from '@/utils/parking-reviews';
 
@@ -25,6 +25,7 @@ export default function ParkingReviewsRoute() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { screenWidth } = useDevice();
+  const { theme } = useParklyTheme();
   const params = useLocalSearchParams<ReviewRouteParams>();
   const parkingId = readDetailRouteStringParam(params.id);
   const fallbackTitle = readDetailRouteStringParam(params.title);
@@ -96,10 +97,10 @@ export default function ParkingReviewsRoute() {
     <View
       testID="parking-reviews-screen"
       className="flex-1"
-      style={{ backgroundColor: REVIEWS_BACKGROUND }}
+      style={{ backgroundColor: theme.background }}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
       <ReviewsTopBar topInset={insets.top} onBack={() => router.back()} />
 
       <FlatList

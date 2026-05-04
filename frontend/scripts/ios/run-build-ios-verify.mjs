@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,10 +12,26 @@ const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const IOS_DIR = path.join(PROJECT_ROOT, 'ios');
 const IOS_WORKSPACE = path.join(IOS_DIR, 'frontend.xcworkspace');
 const IOS_PROJECT = path.join(IOS_DIR, 'frontend.xcodeproj');
+const PODFILE = path.join(IOS_DIR, 'Podfile');
+const PODFILE_LOCK = path.join(IOS_DIR, 'Podfile.lock');
+const PODS_DIR = path.join(IOS_DIR, 'Pods');
+const PODS_MANIFEST_LOCK = path.join(PODS_DIR, 'Manifest.lock');
+const PODS_RELEASE_XCCONFIG = path.join(
+  PODS_DIR,
+  'Target Support Files',
+  'Pods-frontend',
+  'Pods-frontend.release.xcconfig',
+);
+const PODS_DEBUG_XCCONFIG = path.join(
+  PODS_DIR,
+  'Target Support Files',
+  'Pods-frontend',
+  'Pods-frontend.debug.xcconfig',
+);
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
-    cwd: PROJECT_ROOT,
+    cwd: options.cwd ?? PROJECT_ROOT,
     stdio: options.stdio ?? 'inherit',
     encoding: 'utf8',
     env: {
@@ -39,6 +55,57 @@ function hasNativeIosProject() {
   return existsSync(IOS_WORKSPACE) || existsSync(IOS_PROJECT);
 }
 
+function canRun(command) {
+  const result = spawnSync(command, ['--version'], {
+    stdio: 'ignore',
+  });
+
+  return !result.error && (result.status ?? 1) === 0;
+}
+
+function readTextIfExists(filePath) {
+  if (!existsSync(filePath)) {
+    return null;
+  }
+
+  return readFileSync(filePath, 'utf8');
+}
+
+function podsInstallRequired() {
+  if (!existsSync(PODFILE)) {
+    return false;
+  }
+
+  if (!existsSync(PODS_RELEASE_XCCONFIG) || !existsSync(PODS_DEBUG_XCCONFIG)) {
+    return true;
+  }
+
+  const podfileLock = readTextIfExists(PODFILE_LOCK);
+  const podsManifestLock = readTextIfExists(PODS_MANIFEST_LOCK);
+
+  if (podfileLock === null || podsManifestLock === null) {
+    return true;
+  }
+
+  return podfileLock !== podsManifestLock;
+}
+
+function ensureCocoaPodsDependencies() {
+  if (!podsInstallRequired()) {
+    return;
+  }
+
+  if (!canRun('pod')) {
+    console.error(
+      'CocoaPods is required for iOS build verification, but the `pod` command is unavailable. Install CocoaPods and retry.',
+    );
+    process.exit(1);
+  }
+
+  console.log('CocoaPods support files are missing or out of sync. Running `pod install --deployment`...');
+  run('pod', ['install', '--deployment'], { cwd: IOS_DIR });
+}
+
 function verifyTypescript() {
   console.log('Running TypeScript check...');
   run('npx', ['tsc', '--noEmit']);
@@ -50,6 +117,8 @@ function verifyNativeIosBuild() {
     console.log('Native iOS build verification is only supported on macOS - skipping.');
     return;
   }
+
+  ensureCocoaPodsDependencies();
 
   const derivedDataPath = process.env.XCODE_DERIVED_DATA_PATH ?? path.join('ios', 'build');
   const commonArgs = [

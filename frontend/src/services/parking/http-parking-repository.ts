@@ -6,6 +6,8 @@ import type { AppDispatch } from '@/store/store';
 import type {
   CreateParkingListingInput,
   CreateParkingListingResult,
+  CreateReviewInput,
+  CreateReviewResult,
   ExploreParkingItem,
   ListOwnerParkingSpotsParams,
   OwnerParkingSpot,
@@ -176,6 +178,11 @@ export class HttpParkingRepository implements ParkingRepository {
       parkingApi.endpoints.getParkingReviews.initiate(parkingId, { subscribe: false }),
     );
     return unwrapApiData(result, 'Parking reviews fetch failed');
+  }
+
+  async createReview(input: CreateReviewInput): Promise<CreateReviewResult> {
+    const result = await this.dispatch(parkingApi.endpoints.createReview.initiate(input));
+    return unwrapApiData(result, 'Review submission failed');
   }
 
   async listOwnerParkingSpots(

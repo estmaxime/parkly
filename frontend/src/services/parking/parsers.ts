@@ -526,6 +526,14 @@ function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
   };
 }
 
+const REVIEW_PERK_LABELS: { keys: string[]; label: string }[] = [
+  { keys: ['easy_access', 'easyAccess'], label: 'Easy access' },
+  { keys: ['safe'], label: 'Safe' },
+  { keys: ['accurate_listing', 'accurateListing'], label: 'Accurate listing' },
+  { keys: ['great_host', 'greatHost'], label: 'Great host' },
+  { keys: ['clean'], label: 'Clean' },
+];
+
 function readTagLabels(record: Record<string, unknown>): string[] {
   const tags = new Set<string>();
 
@@ -546,7 +554,14 @@ function readTagLabels(record: Record<string, unknown>): string[] {
     }
   }
 
-  return [...tags].slice(0, 4);
+  // Also collect boolean perk fields used by the backend review DTO
+  for (const perk of REVIEW_PERK_LABELS) {
+    if (readBoolean(record, perk.keys) === true) {
+      tags.add(perk.label);
+    }
+  }
+
+  return [...tags].slice(0, 5);
 }
 
 function buildReviewAuthor(record: Record<string, unknown>): ParkingReviewAuthor {
@@ -678,8 +693,15 @@ function parseReviewRecord(
     parkingId: parkingIdFromRecord,
     rating: clampRating(rating),
     comment:
-      readString(record, ['comment', 'body', 'text', 'content', 'message']) ??
-      'No written feedback was provided.',
+      readString(record, [
+        'review_text',
+        'reviewText',
+        'comment',
+        'body',
+        'text',
+        'content',
+        'message',
+      ]) ?? '',
     createdAt,
     relativeTimeLabel,
     author: buildReviewAuthor(record),

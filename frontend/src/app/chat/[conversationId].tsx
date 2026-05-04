@@ -18,7 +18,6 @@ import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatConnectionWarning } from '@/components/chat/chat-connection-warning';
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ScreenErrorState } from '@/components/ui/screen-error-state';
-import { ParklyTheme } from '@/constants/theme';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { MOCK_USER } from '@/services/auth/constants';
 import { type ChatMessage, type ChatThread, getChatRepository } from '@/services/chat';
@@ -295,7 +294,7 @@ export default function ChatScreen() {
   return (
     <SafeAreaView className="flex-1" style={{ backgroundColor: theme.background }} edges={['top']}>
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
       <KeyboardAvoidingView
         behavior={Platform.select({ ios: 'padding', default: undefined })}
         keyboardVerticalOffset={Platform.select({ ios: 12, default: 0 })}
@@ -531,9 +530,7 @@ export default function ChatScreen() {
                             <MaterialCommunityIcons
                               name="check-all"
                               size={14}
-                              color={
-                                message.status === 'read' ? '#34B7F1' : ParklyTheme.textSecondary
-                              }
+                              color={message.status === 'read' ? '#34B7F1' : theme.textSecondary}
                             />
                           )
                         ) : null}

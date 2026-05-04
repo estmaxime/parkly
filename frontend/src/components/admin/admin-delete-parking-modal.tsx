@@ -33,8 +33,8 @@ export function AdminDeleteParkingModal({
   parking,
   removeRelatedReservations,
 }: AdminDeleteParkingModalProps) {
-  const { width } = useWindowDimensions();
   const { theme } = useParklyTheme();
+  const { width } = useWindowDimensions();
 
   return (
     <Modal
@@ -46,7 +46,7 @@ export function AdminDeleteParkingModal({
       <View
         testID="admin-delete-parking-modal"
         className="flex-1 items-center justify-center px-4"
-        style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
+        style={{ backgroundColor: theme.overlayScrim }}
       >
         {parking ? (
           <View
@@ -69,7 +69,7 @@ export function AdminDeleteParkingModal({
                 backgroundColor: theme.dangerBackground,
               }}
             >
-              <Feather name="alert-triangle" size={27} color={theme.dangerText ?? '#FF1010'} />
+              <Feather name="alert-triangle" size={27} color={theme.dangerText} />
             </View>
 
             <Text
@@ -188,9 +188,9 @@ export function AdminDeleteParkingModal({
                 disabled={isDeleting}
                 onPress={onConfirm}
                 style={{
-                  backgroundColor: theme.dangerText ?? '#FF1010',
+                  backgroundColor: theme.dangerText,
                   opacity: isDeleting ? 0.65 : 1,
-                  shadowColor: theme.dangerText ?? '#FF1010',
+                  shadowColor: theme.dangerText,
                   shadowOffset: { width: 0, height: 10 },
                   shadowOpacity: 0.22,
                   shadowRadius: 15,

@@ -4,6 +4,7 @@ const ENV_KEYS = [
   'EXPO_PUBLIC_AUTH_MODE',
   'EXPO_PUBLIC_CHAT_MODE',
   'EXPO_PUBLIC_PARKING_MODE',
+  'EXPO_PUBLIC_ALLOW_INSECURE_API_URL',
   'EXPO_PUBLIC_APP_ENV',
   'EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS',
   'EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID',
@@ -92,5 +93,15 @@ describe('environment configuration', () => {
     expect(() => loadConfig({ EXPO_PUBLIC_API_MODE: 'http' })).toThrow(
       'EXPO_PUBLIC_API_URL is required',
     );
+  });
+
+  it('allows local API URLs in staging/production app environments', () => {
+    const config = loadConfig({
+      EXPO_PUBLIC_APP_ENV: 'staging',
+      EXPO_PUBLIC_API_MODE: 'http',
+      EXPO_PUBLIC_API_URL: 'http://192.168.0.10:8080',
+    });
+
+    expect(config.EXPO_PUBLIC_API_URL).toBe('http://192.168.0.10:8080');
   });
 });
