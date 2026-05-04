@@ -138,6 +138,10 @@ export class MockBookingRepository implements BookingRepository {
       latitude: 37.7749,
       longitude: -122.4194,
       thumbnailUrl: null,
+      hostId: null,
+      hostName: 'Sarah M.',
+      hostAvatarUrl: null,
+      hostIsOnline: true,
     };
   }
 

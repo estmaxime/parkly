@@ -38,14 +38,16 @@ describe('notification push token backend sync', () => {
     jest.clearAllMocks();
     global.fetch = jest.fn(async () => mockJsonResponse());
     (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(null);
-    (globalThis as typeof globalThis & {
-      expo?: { modules?: Record<string, unknown> };
-    }).expo = {
+    (
+      globalThis as typeof globalThis & {
+        expo?: typeof globalThis.expo;
+      }
+    ).expo = {
       modules: {
         ExpoDevice: {},
         ExpoPushTokenManager: {},
       },
-    };
+    } as unknown as typeof globalThis.expo;
   });
 
   it('registers the Expo push token with the backend when Expo modules are JSI-backed', async () => {
