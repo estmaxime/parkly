@@ -21,6 +21,7 @@ type UserHandler interface {
 	RefreshToken(c echo.Context) error
 	Logout(c echo.Context) error
 	DeleteUserAccount(c echo.Context) error
+	AdminDeleteUser(c echo.Context) error
 	CountUsers(c echo.Context) error
 	GetAllUsers(c echo.Context) error
 	GetUserByID(c echo.Context) error
@@ -322,7 +323,7 @@ func (r *Router) initAdminRoutes(api *echo.Group) {
 	users := admin.Group("/users")
 	users.GET("/count", r.userHandler.CountUsers)
 	users.GET("", r.userHandler.GetAllUsers)
-	users.DELETE("/:id", r.userHandler.DeleteUserAccount)
+	users.DELETE("/:id", r.userHandler.AdminDeleteUser)
 
 	parkings := admin.Group("/parkings")
 	parkings.GET("/count", r.parkingHandler.CountParkings)

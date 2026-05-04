@@ -37,6 +37,7 @@ type UserRepository interface {
 	UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error
 	UpdateStripeID(ctx context.Context, userID entity.UserID, stripeCustomerID string) error
 	Delete(ctx context.Context, userID entity.UserID) error
+	DeleteCascade(ctx context.Context, userID entity.UserID, deleteListingsWithBookings bool) (*dto.DeleteUserResult, error)
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 }
 
@@ -54,6 +55,14 @@ type RefreshTokenRepository interface {
 	RevokeByUserDevice(ctx context.Context, userID uuid.UUID, deviceID string) error
 }
 
+type UserParkingCache interface {
+	InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error
+}
+
+type UserBookingCache interface {
+	InvalidateBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) error
+}
+
 type OAuthProviderRepository interface {
 	FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error)
 	Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error
@@ -64,6 +73,8 @@ type UserService struct {
 	cache                UserCache
 	refreshTokenRepo     RefreshTokenRepository
 	oauthProviderRepo    OAuthProviderRepository
+	parkingCache         UserParkingCache
+	bookingCache         UserBookingCache
 	objectStore          object.ObjectStore
 	signingKey           []byte
 	accessTokenDuration  time.Duration
@@ -75,6 +86,8 @@ func NewUserService(
 	refreshTokenRepo RefreshTokenRepository,
 	oauthProviderRepo OAuthProviderRepository,
 	cache UserCache,
+	parkingCache UserParkingCache,
+	bookingCache UserBookingCache,
 	objectStore object.ObjectStore,
 	signingKey string,
 	accessTokenDuration time.Duration,
@@ -85,6 +98,8 @@ func NewUserService(
 		refreshTokenRepo:     refreshTokenRepo,
 		cache:                cache,
 		oauthProviderRepo:    oauthProviderRepo,
+		parkingCache:         parkingCache,
+		bookingCache:         bookingCache,
 		objectStore:          objectStore,
 		signingKey:           []byte(signingKey),
 		accessTokenDuration:  accessTokenDuration,
@@ -248,14 +263,35 @@ func (s *UserService) Logout(ctx context.Context, refreshToken, deviceID string)
 }
 
 func (s *UserService) DeleteUser(ctx context.Context, id uuid.UUID) error {
+	return s.deleteUser(ctx, id, false)
+}
+
+func (s *UserService) AdminDeleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error {
+	return s.deleteUser(ctx, id, deleteListingsWithBookings)
+}
+
+func (s *UserService) deleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error {
 	// skipping error, because shouldn't affect the user delete flow
 	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
 
-	if err := s.repo.Delete(ctx, entity.UserID(id)); err != nil {
+	result, err := s.repo.DeleteCascade(ctx, entity.UserID(id), deleteListingsWithBookings)
+	if err != nil {
 		return errs.MapRepoError(err)
 	}
 
 	_ = s.cache.DeleteUser(ctx, id)
+	if result != nil {
+		for _, parkingID := range result.ParkingIDs {
+			if s.parkingCache != nil {
+				_ = s.parkingCache.InvalidateParking(ctx, parkingID, id)
+			}
+		}
+		for _, deletedBooking := range result.DeletedBookings {
+			if s.bookingCache != nil {
+				_ = s.bookingCache.InvalidateBooking(ctx, deletedBooking.BookingID, deletedBooking.UserID)
+			}
+		}
+	}
 
 	return nil
 }
