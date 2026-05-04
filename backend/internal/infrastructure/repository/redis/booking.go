@@ -13,6 +13,7 @@ import (
 const (
 	bookingKeyPrefix        = "booking:"
 	bookingsByUserKeyPrefix = "bookings:user:"
+	bookingEndNotifPrefix   = "booking_end_notif:"
 )
 
 type BookingRepository struct {
@@ -77,6 +78,26 @@ func (r *BookingRepository) DeleteBookingsByUserID(ctx context.Context, userID u
 func (r *BookingRepository) InvalidateBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) error {
 	const op = "redis.(BookingRepository).InvalidateBooking"
 	if err := r.rds.Delete(ctx, bookingKeyPrefix+bookingID.String(), bookingsByUserKeyPrefix+userID.String()); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
+}
+
+// IsEndNotified reports whether the ending notification has already been sent for bookingID.
+func (r *BookingRepository) IsEndNotified(ctx context.Context, bookingID uuid.UUID) (bool, error) {
+	const op = "redis.(BookingRepository).IsEndNotified"
+	ok, err := r.rds.Exists(ctx, bookingEndNotifPrefix+bookingID.String())
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", op, err)
+	}
+	return ok, nil
+}
+
+// MarkEndNotified records that the ending notification has been dispatched for bookingID.
+// ttl should be set to time-until-end + one check interval so the key expires naturally.
+func (r *BookingRepository) MarkEndNotified(ctx context.Context, bookingID uuid.UUID, ttl time.Duration) error {
+	const op = "redis.(BookingRepository).MarkEndNotified"
+	if err := r.rds.Set(ctx, bookingEndNotifPrefix+bookingID.String(), "1", ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil

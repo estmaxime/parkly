@@ -282,6 +282,54 @@ func (r *BookingRepository) GetBookedParkingIDsInRange(ctx context.Context, star
 	return ids, nil
 }
 
+// GetActiveEndingBefore returns active bookings whose end_time is in (now, cutoff].
+// Used by the booking reminder job to find sessions that are about to expire.
+func (r *BookingRepository) GetActiveEndingBefore(ctx context.Context, cutoff time.Time) ([]*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetActiveEndingBefore"
+
+	now := time.Now()
+	query, args, err := r.db.Builder.
+		Select(idColumn, parkingIDColumn, userIDColumn,
+			statusColumn, startTimeColumn, endTimeColumn,
+			totalPriceColumn, createdAtColumn, updatedAtColumn).
+		From(bookingTable).
+		Where(sq.And{
+			sq.Eq{statusColumn: string(entity.BookingStatusActive)},
+			sq.Expr(deletedAtColumn + " IS NULL"),
+			sq.Expr(endTimeColumn+" > ?", now),
+			sq.Expr(endTimeColumn+" <= ?", cutoff),
+		}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	var bookings []*aggregate.Booking
+	for rows.Next() {
+		var d dto.BookingDTO
+		if err = rows.Scan(&d.ID, &d.ParkingID, &d.UserID,
+			&d.Status, &d.StartTime, &d.EndTime,
+			&d.TotalPrice, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+		b, toErr := d.ToEntity()
+		if toErr != nil {
+			return nil, fmt.Errorf("%s: to entity: %w", op, toErr)
+		}
+		bookings = append(bookings, b)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
+	}
+	return bookings, nil
+}
+
 func buildBookingSQLFilter(f *application.BookingFilter) sq.And {
 	where := sq.And{}
 	if f == nil {
