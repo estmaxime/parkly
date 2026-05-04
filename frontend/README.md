@@ -1,65 +1,92 @@
-# Welcome to your Expo app 👋
+# Parkly Frontend
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Expo/React Native client for Parkly. The app supports two local modes:
 
-## Get started
+- `mock`: runs against local in-app repositories for fast UI development
+- `http`: talks to the real Parkly backend API
 
-1. Install dependencies
+For the full repository setup, see the root [README.md](../README.md).
 
-   ```bash
-   npm install
-   ```
+## Prerequisites
 
-2. Create a local environment file
+- Node.js 20
+- `npm`
+- Xcode if you want to run iOS locally
+- Android Studio if you want to run Android locally
 
-   ```bash
-   cp .env.example .env
-   ```
+## Setup
 
-   The frontend uses one API mode for all endpoint families:
-   - `EXPO_PUBLIC_API_MODE=mock` uses local mock repositories for auth, parking, admin, and profile data.
-   - `EXPO_PUBLIC_API_MODE=http` sends API requests to `EXPO_PUBLIC_API_URL`.
-
-   `EXPO_PUBLIC_API_URL` is required in `http` mode. Local development can use `http://localhost:8080`; staging and production builds must use a remote HTTPS URL. If you need to test a development backend exposed on a public HTTP IP, set `EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true` in `.env`.
-
-3. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Security checks
-
-Security tooling and CI setup are documented in [SECURITY.md](./SECURITY.md).
-
-Common local commands:
+Install dependencies and create a local env file:
 
 ```bash
-npm run security:audit:report
-npm run security:semgrep
-npm run security:osv
+npm ci
+cp .env.example .env
+```
+
+## Environment
+
+### Mock mode
+
+Use this for frontend-only work:
+
+```env
+EXPO_PUBLIC_API_MODE=mock
+EXPO_PUBLIC_APP_ENV=development
+```
+
+### Real backend mode
+
+Use this when the backend is running on your machine:
+
+```env
+EXPO_PUBLIC_API_MODE=http
+EXPO_PUBLIC_API_URL=http://localhost:8080/api
+EXPO_PUBLIC_APP_ENV=development
+```
+
+If you test on a physical device, replace `localhost` with your computer's reachable IP address.
+If that reachable IP is plain HTTP instead of HTTPS, also set `EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true` for development.
+
+## Running the app
+
+Start the Expo server:
+
+```bash
+npx expo start
+```
+
+Useful commands:
+
+```bash
+npm run ios
+npm run android
+npm run web
+npm run start:dev-client
+```
+
+## Native Features
+
+This app uses native modules including Firebase, notifications, maps, and WebRTC. For full functionality, use a development build when testing native flows.
+
+Optional native Firebase files:
+
+- `google-services.json`
+- `GoogleService-Info.plist`
+
+Add them to the `frontend/` directory before rebuilding the native app.
+
+## Quality Checks
+
+```bash
+npm run lint
+npm run format:check
+npm test -- --ci
 npm run security:scan
 ```
 
-## Learn more
+## Notes
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- `EXPO_PUBLIC_API_URL` is required when `EXPO_PUBLIC_API_MODE=http`.
+- `EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true` is only for development against a non-HTTPS backend IP.
+- Development builds are especially useful for notifications, Firebase integration, and voice/video calling.
+- The frontend CI workflow uses Node.js 20.

@@ -164,21 +164,27 @@ export function AdminDeleteParkingModal({
               <Pressable
                 testID="admin-delete-cancel"
                 accessibilityRole="button"
-                className="h-12 flex-1 items-center justify-center rounded-xl border"
+                className="flex-1"
                 disabled={isDeleting}
                 onPress={onCancel}
-                style={({ pressed }) => ({
-                  backgroundColor: theme.inputBackground,
-                  borderColor: theme.surfaceBorder,
-                  opacity: isDeleting ? 0.65 : pressed ? 0.78 : 1,
-                })}
+                style={({ pressed }) => ({ opacity: isDeleting ? 0.65 : pressed ? 0.78 : 1 })}
               >
-                <Text
-                  className="font-bold"
-                  style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+                <View
+                  testID="admin-delete-cancel-surface"
+                  className="h-12 items-center justify-center rounded-xl border"
+                  style={{
+                    backgroundColor: theme.inputBackground,
+                    borderColor: theme.surfaceBorder,
+                    borderWidth: 1,
+                  }}
                 >
-                  Cancel
-                </Text>
+                  <Text
+                    className="font-bold"
+                    style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+                  >
+                    Cancel
+                  </Text>
+                </View>
               </Pressable>
 
               <Pressable

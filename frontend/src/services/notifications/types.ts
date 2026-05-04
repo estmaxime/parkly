@@ -37,6 +37,7 @@ export type NotificationNavigationTarget =
       type: 'booking_over_review';
       pathname: '/parking/reviews/leave/[id]';
       params: {
+        bookingId: string;
         id: string;
         title?: string;
         photoUrl?: string;

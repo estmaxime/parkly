@@ -2,10 +2,12 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import type { ImageStyle, StyleProp } from 'react-native';
 
+import { config } from '@/config/env';
+import { resolveBackendUrl } from '@/services/shared/http';
 import { parkingApi } from '@/store/api/parking-api';
 import { useAppDispatch } from '@/store/hooks';
 
-const PLACEHOLDER = require('@/assets/images/explore-preview-card.png');
+const PLACEHOLDER = require('@/assets/images/garage-spot.png');
 
 type ParkingCoverPhotoImageProps = {
   photoId: string | null | undefined;
@@ -15,6 +17,15 @@ type ParkingCoverPhotoImageProps = {
 
 function isHttpUrl(value: string): boolean {
   return value.startsWith('http://') || value.startsWith('https://');
+}
+
+function isRelativeUrl(value: string): boolean {
+  return (
+    value.startsWith('/') ||
+    value.startsWith('./') ||
+    value.startsWith('../') ||
+    value.includes('/')
+  );
 }
 
 export function ParkingCoverPhotoImage({
@@ -34,6 +45,11 @@ export function ParkingCoverPhotoImage({
 
     if (isHttpUrl(photoId)) {
       setImageUri(photoId);
+      return;
+    }
+
+    if (config.EXPO_PUBLIC_API_URL && isRelativeUrl(photoId)) {
+      setImageUri(resolveBackendUrl(photoId, config.EXPO_PUBLIC_API_URL).toString());
       return;
     }
 

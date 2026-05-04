@@ -259,6 +259,8 @@ export default function BookingsScreen() {
     pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);
 
   const hasUpcomingContent = activeBooking !== null || upcomingBookings.length > 0;
+  const hasSecondaryActiveBooking = upcomingBookings.some((booking) => booking.status === 'active');
+  const secondaryBookingsTitle = hasSecondaryActiveBooking ? 'More Bookings' : 'Upcoming';
 
   const handleBookAgain = useCallback(
     (booking: PastBooking) => {
@@ -613,7 +615,7 @@ export default function BookingsScreen() {
                     lineHeight: 20,
                   }}
                 >
-                  Upcoming
+                  {secondaryBookingsTitle}
                 </Text>
 
                 {upcomingBookings.map((booking) => (

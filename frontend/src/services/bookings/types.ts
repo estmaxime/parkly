@@ -1,4 +1,4 @@
-export type UpcomingBookingStatus = 'confirmed' | 'pending';
+export type UpcomingBookingStatus = 'active' | 'confirmed' | 'pending';
 export type PastBookingStatus = 'completed' | 'canceled' | 'rejected';
 export type BookingStatus =
   | 'pending'
@@ -48,6 +48,7 @@ export interface BookingDetails {
   hostIsOnline: boolean;
   hostStatusLabel: string;
   distanceMeters: number;
+  hasUserReview: boolean;
 }
 
 export interface OwnerBooking {
@@ -70,6 +71,7 @@ export interface UpcomingBooking {
   addressShort: string;
   status: UpcomingBookingStatus;
   startTime: string;
+  endTime: string;
   price: number;
   thumbnailUrl: string | null;
 }

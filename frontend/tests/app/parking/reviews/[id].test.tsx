@@ -37,6 +37,22 @@ jest.mock('@/services/parking', () => ({
   getParkingSpotDetail: (...args: unknown[]) => mockGetParkingSpotDetail(...args),
 }));
 
+const mockGetProfileInitiate = jest.fn(() => async () => ({ data: null }));
+const mockGetAvatarDownloadUrlInitiate = jest.fn(() => async () => ({ data: '' }));
+
+jest.mock('@/store/api/profile-api', () => ({
+  profileApi: {
+    endpoints: {
+      getProfile: {
+        initiate: (...args: unknown[]) => mockGetProfileInitiate(...args),
+      },
+      getAvatarDownloadUrl: {
+        initiate: (...args: unknown[]) => mockGetAvatarDownloadUrlInitiate(...args),
+      },
+    },
+  },
+}));
+
 const detail: ParkingSpotDetail = {
   id: '1',
   title: 'Downtown Secure Garage #42',
@@ -190,6 +206,8 @@ function renderParkingReviewsScreen(currentUserId = 'user-current') {
 describe('ParkingReviewsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetProfileInitiate.mockImplementation(() => async () => ({ data: null }));
+    mockGetAvatarDownloadUrlInitiate.mockImplementation(() => async () => ({ data: '' }));
     mockGetParkingSpotDetail.mockResolvedValue(detail);
     mockGetParkingReviews.mockResolvedValue(reviews);
   });

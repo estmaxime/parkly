@@ -259,7 +259,7 @@ export function getAccessCopy(booking: BookingDetails, effectiveStatus: Effectiv
   };
 }
 
-export function getPrimaryAction(effectiveStatus: EffectiveStatus) {
+export function getPrimaryAction(booking: BookingDetails, effectiveStatus: EffectiveStatus) {
   if (effectiveStatus === 'active') {
     return {
       label: 'End Booking',
@@ -275,6 +275,13 @@ export function getPrimaryAction(effectiveStatus: EffectiveStatus) {
       confirmTitle: 'Cancel booking?',
       confirmMessage: 'This cancels your booking request.',
       mode: 'cancel' as const,
+    };
+  }
+
+  if (effectiveStatus === 'completed' && !booking.hasUserReview) {
+    return {
+      label: 'Leave a Review',
+      mode: 'review' as const,
     };
   }
 

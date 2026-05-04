@@ -1,10 +1,10 @@
 import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,7 +16,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
+import { config } from '@/config/env';
 import {
   REVIEWS_BACKGROUND,
   REVIEWS_BORDER,
@@ -24,16 +25,64 @@ import {
   REVIEWS_SURFACE,
 } from '@/constants/parking-reviews';
 import { ParklyTheme } from '@/constants/theme';
+import { useBookingDetails } from '@/hooks/use-booking-details';
+import { markBookingReviewed } from '@/services/bookings/review-state';
 import { createReview } from '@/services/parking';
+import { useAppSelector } from '@/store/hooks';
+import { selectHasReviewedBooking } from '@/store/slices/booking-review-slice';
 import { normalizeError } from '@/utils/error';
 import { readDetailRouteStringParam } from '@/utils/parking-detail';
 
 const MAX_CHARS = 500;
+const FALLBACK_REVIEW_TITLE = 'Parking spot';
+const RATING_REQUIRED_MESSAGE = 'Please select at least one star before submitting your review.';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isUUID(value: string): boolean {
   return UUID_RE.test(value);
+}
+
+function formatReviewBookingWindow(startIso: string, endIso: string): string | null {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+    return null;
+  }
+
+  const formatDate = (value: Date) =>
+    value.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+  const formatTime = (value: Date) =>
+    value.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  const isSameDay =
+    start.getFullYear() === end.getFullYear() &&
+    start.getMonth() === end.getMonth() &&
+    start.getDate() === end.getDate();
+
+  if (isSameDay) {
+    return `${formatDate(start)}, ${formatTime(start)} - ${formatTime(end)}`;
+  }
+
+  return `${formatDate(start)}, ${formatTime(start)} - ${formatDate(end)}, ${formatTime(end)}`;
+}
+
+function resolveReviewTitle(
+  routeTitle: string | null,
+  bookingTitle: string | null | undefined,
+): string {
+  if (bookingTitle && bookingTitle !== FALLBACK_REVIEW_TITLE) {
+    return bookingTitle;
+  }
+
+  return routeTitle ?? FALLBACK_REVIEW_TITLE;
 }
 
 const RATING_LABELS: Record<number, string> = {
@@ -55,6 +104,7 @@ const PERKS: { key: PerkKey; label: string }[] = [
 ];
 
 type LeaveReviewRouteParams = {
+  bookingId?: string | string[];
   id?: string | string[];
   title?: string | string[];
   photoUrl?: string | string[];
@@ -66,8 +116,19 @@ export default function LeaveReviewRoute() {
   const params = useLocalSearchParams<LeaveReviewRouteParams>();
 
   const parkingId = readDetailRouteStringParam(params.id);
-  const title = readDetailRouteStringParam(params.title) ?? 'Parking spot';
-  const photoUrl = readDetailRouteStringParam(params.photoUrl);
+  const bookingId = readDetailRouteStringParam(params.bookingId);
+  const routeTitle = readDetailRouteStringParam(params.title);
+  const routePhotoUrl = readDetailRouteStringParam(params.photoUrl);
+  const hasLocallyReviewedBooking = useAppSelector((state) =>
+    selectHasReviewedBooking(state, bookingId),
+  );
+  const { detail: bookingDetail, isLoading: isBookingLoading } = useBookingDetails(bookingId);
+  const hasExistingReview = hasLocallyReviewedBooking || bookingDetail?.hasUserReview === true;
+  const title = resolveReviewTitle(routeTitle, bookingDetail?.parkingTitle);
+  const photoSource = routePhotoUrl || bookingDetail?.thumbnailUrl || null;
+  const bookingWindow = bookingDetail
+    ? formatReviewBookingWindow(bookingDetail.startTime, bookingDetail.endTime)
+    : null;
 
   const [rating, setRating] = useState(0);
   const [perks, setPerks] = useState<Record<PerkKey, boolean>>({
@@ -80,15 +141,35 @@ export default function LeaveReviewRoute() {
   const [reviewText, setReviewText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const isRatingError = submitError === RATING_REQUIRED_MESSAGE;
 
   const togglePerk = useCallback((key: PerkKey) => {
     setPerks((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
-  const handleSubmit = useCallback(async () => {
-    if (!parkingId || rating === 0 || isSubmitting) return;
+  const handleSelectRating = useCallback((nextRating: number) => {
+    setRating(nextRating);
+    setSubmitError(null);
+  }, []);
 
-    if (!isUUID(parkingId)) {
+  const handleSubmit = useCallback(async () => {
+    if (!parkingId || isSubmitting) return;
+
+    if (rating === 0) {
+      setSubmitError(RATING_REQUIRED_MESSAGE);
+      Alert.alert('Rating required', RATING_REQUIRED_MESSAGE);
+      return;
+    }
+
+    if (hasExistingReview) {
+      setSubmitError('You already submitted a review for this booking.');
+      return;
+    }
+
+    const allowMockReview =
+      config.EXPO_PUBLIC_API_MODE === 'mock' || config.EXPO_PUBLIC_PARKING_MODE === 'mock';
+
+    if (!isUUID(parkingId) && !allowMockReview) {
       setSubmitError(
         'This parking spot cannot be reviewed yet — it may be a demo listing. Please try a real parking spot.',
       );
@@ -109,13 +190,16 @@ export default function LeaveReviewRoute() {
         greatHost: perks.greatHost,
         clean: perks.clean,
       });
+      if (bookingId) {
+        markBookingReviewed(bookingId);
+      }
       router.back();
     } catch (err) {
       setSubmitError(normalizeError(err).message);
     } finally {
       setIsSubmitting(false);
     }
-  }, [parkingId, rating, reviewText, perks, isSubmitting, router]);
+  }, [bookingId, hasExistingReview, isSubmitting, parkingId, perks, rating, reviewText, router]);
 
   if (!parkingId) {
     return (
@@ -139,7 +223,8 @@ export default function LeaveReviewRoute() {
     );
   }
 
-  const canSubmit = rating > 0 && !isSubmitting;
+  const canSubmit = !isSubmitting && !hasExistingReview;
+  const isSubmitReady = rating > 0 && canSubmit;
   const charCount = reviewText.length;
 
   return (
@@ -187,9 +272,8 @@ export default function LeaveReviewRoute() {
             className="mx-4 flex-row items-center rounded-2xl border p-4"
             style={{ backgroundColor: REVIEWS_SURFACE, borderColor: REVIEWS_BORDER }}
           >
-            <Image
-              source={photoUrl ? { uri: photoUrl } : FALLBACK_PARKING_IMAGE}
-              contentFit="cover"
+            <ParkingCoverPhotoImage
+              photoId={photoSource}
               style={{
                 width: 52,
                 height: 52,
@@ -203,6 +287,25 @@ export default function LeaveReviewRoute() {
               <Text numberOfLines={2} className="text-[15px] font-bold leading-5 text-white">
                 {title}
               </Text>
+              {bookingWindow ? (
+                <View className="mt-2 flex-row items-center">
+                  <Feather name="clock" size={14} color={ParklyTheme.accent} />
+                  <Text
+                    numberOfLines={1}
+                    className="ml-2 text-[13px] font-semibold"
+                    style={{ color: ParklyTheme.accent }}
+                  >
+                    {bookingWindow}
+                  </Text>
+                </View>
+              ) : isBookingLoading && bookingId ? (
+                <View className="mt-2 flex-row items-center">
+                  <ActivityIndicator size="small" color={ParklyTheme.accent} />
+                  <Text className="ml-2 text-[13px]" style={{ color: ParklyTheme.textSecondary }}>
+                    Loading booking details...
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
 
@@ -219,7 +322,7 @@ export default function LeaveReviewRoute() {
                   accessibilityRole="button"
                   accessibilityLabel={`${star} star${star > 1 ? 's' : ''}`}
                   hitSlop={8}
-                  onPress={() => setRating(star)}
+                  onPress={() => handleSelectRating(star)}
                 >
                   <Feather
                     name="star"
@@ -247,6 +350,11 @@ export default function LeaveReviewRoute() {
                 {RATING_LABELS[rating]}
               </Text>
             )}
+            {isRatingError ? (
+              <Text className="mt-3 text-[13px] leading-5" style={{ color: '#f87171' }}>
+                {RATING_REQUIRED_MESSAGE}
+              </Text>
+            ) : null}
           </View>
 
           {/* Perk chips */}
@@ -345,8 +453,20 @@ export default function LeaveReviewRoute() {
             </Text>
           </View>
 
-          {/* Error */}
-          {submitError && (
+          {/* Review state / error */}
+          {hasExistingReview ? (
+            <View
+              className="mx-4 mt-4 rounded-xl border px-4 py-3"
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.06)',
+                borderColor: REVIEWS_BORDER,
+              }}
+            >
+              <Text className="text-[13px] leading-5" style={{ color: ParklyTheme.textSecondary }}>
+                You already submitted a review for this booking.
+              </Text>
+            </View>
+          ) : submitError && !isRatingError ? (
             <View
               className="mx-4 mt-4 rounded-xl border px-4 py-3"
               style={{
@@ -358,7 +478,7 @@ export default function LeaveReviewRoute() {
                 {submitError}
               </Text>
             </View>
-          )}
+          ) : null}
         </ScrollView>
 
         {/* Sticky submit button — sibling of ScrollView, inside KAV so it lifts with keyboard */}
@@ -377,7 +497,7 @@ export default function LeaveReviewRoute() {
             activeOpacity={canSubmit ? 0.75 : 1}
             disabled={!canSubmit}
             className="items-center justify-center rounded-full py-4"
-            style={{ backgroundColor: canSubmit ? ParklyTheme.accent : REVIEWS_SURFACE }}
+            style={{ backgroundColor: isSubmitReady ? ParklyTheme.accent : REVIEWS_SURFACE }}
             onPress={() => void handleSubmit()}
           >
             {isSubmitting ? (
@@ -385,7 +505,9 @@ export default function LeaveReviewRoute() {
             ) : (
               <Text
                 className="text-base font-bold"
-                style={{ color: canSubmit ? ParklyTheme.accentText : ParklyTheme.textSecondary }}
+                style={{
+                  color: isSubmitReady ? ParklyTheme.accentText : ParklyTheme.textSecondary,
+                }}
               >
                 Submit Review
               </Text>
