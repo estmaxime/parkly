@@ -5,7 +5,6 @@ import { Provider } from 'react-redux';
 
 import AdminManageUsersScreen from '@/app/admin/manage-users';
 import { type AdminUser, deleteAdminUser, getAdminUsers } from '@/services/admin';
-import { ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE } from '@/services/admin/constants';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 import { AppError } from '@/utils/error';
 
@@ -17,10 +16,14 @@ jest.mock('@/services/admin', () => ({
 }));
 
 jest.mock('expo-router', () => {
+  const React = jest.requireActual('react') as typeof import('react');
   const { Text } = jest.requireActual('react-native') as typeof import('react-native');
 
   return {
     Redirect: ({ href }: { href: string }) => <Text testID="admin-users-redirect">{href}</Text>,
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      React.useEffect(() => callback(), [callback]);
+    },
     useRouter: () => ({ back: mockBack }),
   };
 });
@@ -203,15 +206,17 @@ describe('AdminManageUsersScreen', () => {
     fireEvent.press(screen.getByTestId('admin-delete-confirm'));
 
     await waitFor(() => {
-      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
+      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice', {
+        deleteListingsWithBookings: true,
+      });
       expect(screen.queryByText('Alice Johnson')).toBeNull();
     });
   });
 
-  it('keeps the user visible and shows a clear message when admin deletion is blocked', async () => {
+  it('keeps the user visible and shows a clear message when admin deletion fails', async () => {
     (deleteAdminUser as jest.Mock).mockRejectedValueOnce(
       new AppError({
-        message: ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
+        message: 'Cannot delete this user',
         status: 403,
       }),
     );
@@ -226,9 +231,11 @@ describe('AdminManageUsersScreen', () => {
     fireEvent.press(screen.getByTestId('admin-delete-confirm'));
 
     await waitFor(() => {
-      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
+      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice', {
+        deleteListingsWithBookings: false,
+      });
       expect(screen.getByTestId('admin-delete-user-error')).toBeTruthy();
-      expect(screen.getByText(ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE)).toBeTruthy();
+      expect(screen.getByText('Cannot delete this user')).toBeTruthy();
     });
 
     expect(screen.getAllByText('Alice Johnson').length).toBeGreaterThan(0);

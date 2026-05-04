@@ -10,7 +10,6 @@ import {
   getAdminUsersSummary,
 } from '@/services/admin';
 import {
-  ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
   MOCK_ADMIN_PARKING_COUNT,
   MOCK_ADMIN_USERS,
   MOCK_ADMIN_USERS_COUNT,
@@ -20,6 +19,7 @@ import { MockAdminRepository } from '@/services/admin/mock-admin-repository';
 import { parseAdminUsers } from '@/services/admin/parsers';
 import type { AdminCount, AdminUser } from '@/services/admin/types';
 import { MOCK_EXPLORE_ITEMS } from '@/services/parking/constants';
+import { adminApi } from '@/store/api/admin-api';
 
 const mockStoreDispatch = jest.fn();
 
@@ -101,11 +101,16 @@ describe('HttpAdminRepository — contract', () => {
   });
 
   it('returns payload data for users summary', async () => {
+    const initiateSpy = jest.spyOn(adminApi.endpoints.getAdminUsersCount, 'initiate');
     const payload: AdminCount = 99;
 
     mockStoreDispatch.mockResolvedValueOnce({ data: payload });
 
     await expect(repository.getUsersCount({ role: 'admin' })).resolves.toEqual(payload);
+    expect(initiateSpy).toHaveBeenCalledWith(
+      { role: 'admin' },
+      expect.objectContaining({ forceRefetch: true, subscribe: false }),
+    );
   });
 
   it('returns parking listings payload data', async () => {
@@ -135,6 +140,7 @@ describe('HttpAdminRepository — contract', () => {
   });
 
   it('returns payload data for users list', async () => {
+    const initiateSpy = jest.spyOn(adminApi.endpoints.getAdminUsers, 'initiate');
     const payload: AdminUser[] = [MOCK_ADMIN_USERS[0]];
 
     mockStoreDispatch.mockResolvedValueOnce({ data: payload });
@@ -142,25 +148,34 @@ describe('HttpAdminRepository — contract', () => {
     await expect(repository.getUsers({ role: 'normal_user', search: 'alice' })).resolves.toEqual(
       payload,
     );
+    expect(initiateSpy).toHaveBeenCalledWith(
+      { role: 'normal_user', search: 'alice' },
+      expect.objectContaining({ forceRefetch: true, subscribe: false }),
+    );
   });
 
   it('deletes a user account through the admin API', async () => {
+    const initiateSpy = jest.spyOn(adminApi.endpoints.deleteAdminUser, 'initiate');
     mockStoreDispatch.mockResolvedValueOnce({ data: undefined });
 
-    await expect(repository.deleteUser('user-alice')).resolves.toBeUndefined();
+    await expect(
+      repository.deleteUser('user-alice', { deleteListingsWithBookings: true }),
+    ).resolves.toBeUndefined();
+    expect(initiateSpy).toHaveBeenCalledWith({
+      userId: 'user-alice',
+      deleteListingsWithBookings: true,
+    });
   });
 
-  it('throws an admin-specific message when user deletion is forbidden by the backend', async () => {
+  it('throws the backend message when user deletion fails', async () => {
     mockStoreDispatch.mockResolvedValueOnce({
       error: {
         status: 403,
-        data: { message: 'authenticated user does not match user id' },
+        data: { message: 'Cannot delete this user' },
       },
     });
 
-    await expect(repository.deleteUser('user-alice')).rejects.toThrow(
-      ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
-    );
+    await expect(repository.deleteUser('user-alice')).rejects.toThrow('Cannot delete this user');
   });
 
   it('returns dashboard summary from users and parking requests', async () => {
@@ -345,7 +360,7 @@ describe('admin service helpers', () => {
   it('deletes users through the service facade', async () => {
     jest.useFakeTimers();
 
-    const deletePromise = deleteAdminUser('user-alice');
+    const deletePromise = deleteAdminUser('user-alice', { deleteListingsWithBookings: true });
     await jest.runAllTimersAsync();
 
     await expect(deletePromise).resolves.toBeUndefined();

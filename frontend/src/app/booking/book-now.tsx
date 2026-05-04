@@ -18,6 +18,7 @@ import { type BookingTimeSlot, SelectTimeModal } from '@/components/bookings/sel
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
 import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
+import type { ParklyThemePalette } from '@/constants/theme';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { extractApiErrorMessage } from '@/services/utils';
@@ -28,6 +29,7 @@ import {
   addDays,
   BOOKING_DAY_END_MINUTES,
   BOOKING_DAY_START_MINUTES,
+  BOOKING_SLOT_MINUTES,
   bookingDurationMeetsMinimum,
   bookingWindowIsUnavailable,
   buildBookingDateOptions,
@@ -40,7 +42,9 @@ import {
   formatFullDateLabel,
   formatTimeRange,
   getDurationHours,
+  getEarliestSelectableStartMinutes,
   getMinimumBookingDurationMinutes,
+  isSameLocalDay,
   minutesToTimeLabel,
   normalizeMinimumBookingDurationHours,
   readRouteNumberParam,
@@ -77,39 +81,44 @@ function buildTimeSlots({
   bookings,
   date,
   endMinutes,
-  minimumDurationMinutes,
+  requiredDurationMinutes,
   mode,
   startMinutes,
 }: {
   bookings: NonNullable<ReturnType<typeof bookingApi.useGetBookingsByParkingIdQuery>['data']>;
   date: Date;
   endMinutes: number;
-  minimumDurationMinutes: number;
+  requiredDurationMinutes: number;
   mode: TimeSelectionMode;
   startMinutes: number;
 }): BookingTimeSlot[] {
-  const firstMinute = mode === 'start' ? BOOKING_DAY_START_MINUTES : BOOKING_DAY_START_MINUTES + 30;
-  const lastMinute = mode === 'start' ? BOOKING_DAY_END_MINUTES - 30 : BOOKING_DAY_END_MINUTES;
+  const earliestSelectableStartMinutes = getEarliestSelectableStartMinutes(date);
+  const firstMinute =
+    mode === 'start' ? BOOKING_DAY_START_MINUTES : BOOKING_DAY_START_MINUTES + BOOKING_SLOT_MINUTES;
+  const lastMinute =
+    mode === 'start' ? BOOKING_DAY_END_MINUTES - requiredDurationMinutes : BOOKING_DAY_END_MINUTES;
   const slots: BookingTimeSlot[] = [];
 
-  for (let minutes = firstMinute; minutes <= lastMinute; minutes += 30) {
+  for (let minutes = firstMinute; minutes <= lastMinute; minutes += BOOKING_SLOT_MINUTES) {
     const minimumEndMinutes =
-      mode === 'start' ? minutes + minimumDurationMinutes : startMinutes + minimumDurationMinutes;
+      mode === 'start' ? minutes + requiredDurationMinutes : startMinutes + requiredDurationMinutes;
     const windowStartMinutes = mode === 'start' ? minutes : startMinutes;
     const windowEndMinutes = mode === 'start' ? Math.max(endMinutes, minimumEndMinutes) : minutes;
     const windowStart = buildLocalDateTime(date, windowStartMinutes);
     const windowEnd = buildLocalDateTime(date, windowEndMinutes);
+    const isBeforeNow = mode === 'start' && minutes < earliestSelectableStartMinutes;
     const isBeforeStart = mode === 'end' && minutes <= startMinutes;
     const isBelowMinimum = mode === 'end' && minutes < minimumEndMinutes;
     const isTooLateForMinimum = minimumEndMinutes > BOOKING_DAY_END_MINUTES;
     const isBooked =
+      !isBeforeNow &&
       !isBeforeStart &&
       !isBelowMinimum &&
       !isTooLateForMinimum &&
       bookingWindowIsUnavailable(bookings, windowStart, windowEnd);
 
     slots.push({
-      disabled: isBeforeStart || isBelowMinimum || isTooLateForMinimum || isBooked,
+      disabled: isBeforeNow || isBeforeStart || isBelowMinimum || isTooLateForMinimum || isBooked,
       label: minutesToTimeLabel(minutes),
       minutes,
     });
@@ -160,6 +169,7 @@ export default function BookNowScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<BookNowRouteParams>();
   const { theme } = useParklyTheme();
+  const themeStyles = getBookNowThemeStyles(theme);
   const userId = useAppSelector((state) => state.auth.user?.id);
   const parkingId = readRouteStringParam(params.parkingId) ?? readRouteStringParam(params.id);
   const {
@@ -243,6 +253,7 @@ export default function BookNowScreen() {
     parking?.minimumBookingDurationHours,
   );
   const minimumDurationMinutes = getMinimumBookingDurationMinutes(minimumBookingDurationHours);
+  const requiredDurationMinutes = Math.max(minimumDurationMinutes, BOOKING_SLOT_MINUTES);
   const subtotal = Math.round((parking?.priceFrom ?? 0) * durationHours * 100) / 100;
   const selectedDateId = dateKey(selectedDate);
   const modalSlots = useMemo(
@@ -252,27 +263,46 @@ export default function BookNowScreen() {
             bookings: bookedWindows,
             date: selectedDate,
             endMinutes,
-            minimumDurationMinutes,
+            requiredDurationMinutes,
             mode: timeMode,
             startMinutes,
           })
         : [],
-    [bookedWindows, endMinutes, minimumDurationMinutes, selectedDate, startMinutes, timeMode],
+    [bookedWindows, endMinutes, requiredDurationMinutes, selectedDate, startMinutes, timeMode],
   );
 
   useEffect(() => {
-    if (minimumDurationMinutes <= 0) {
+    const now = new Date();
+    const earliestSelectableStartMinutes = getEarliestSelectableStartMinutes(selectedDate, now);
+    const latestSelectableStartMinutes = BOOKING_DAY_END_MINUTES - requiredDurationMinutes;
+
+    if (earliestSelectableStartMinutes > latestSelectableStartMinutes) {
+      if (isSameLocalDay(selectedDate, now)) {
+        setSelectedDate(addDays(selectedDate, 1));
+        setErrorMessage(null);
+      }
       return;
     }
 
+    setStartMinutes((current) =>
+      Math.min(Math.max(current, earliestSelectableStartMinutes), latestSelectableStartMinutes),
+    );
+  }, [requiredDurationMinutes, selectedDate]);
+
+  useEffect(() => {
     setEndMinutes((current) => {
-      if (current - startMinutes >= minimumDurationMinutes) {
+      const minimumEndMinutes = Math.min(
+        BOOKING_DAY_END_MINUTES,
+        startMinutes + requiredDurationMinutes,
+      );
+
+      if (current >= minimumEndMinutes) {
         return current;
       }
 
-      return Math.min(BOOKING_DAY_END_MINUTES, startMinutes + minimumDurationMinutes);
+      return minimumEndMinutes;
     });
-  }, [minimumDurationMinutes, startMinutes]);
+  }, [requiredDurationMinutes, startMinutes]);
 
   const handlePickAnotherDate = () => {
     const nextWindowStart = addDays(dateWindowStart, 4);
@@ -285,7 +315,10 @@ export default function BookNowScreen() {
     if (timeMode === 'start') {
       setStartMinutes(minutes);
       setEndMinutes((current) => {
-        const minimumEndMinutes = minutes + minimumDurationMinutes;
+        const minimumEndMinutes = Math.min(
+          BOOKING_DAY_END_MINUTES,
+          minutes + requiredDurationMinutes,
+        );
         return Math.min(BOOKING_DAY_END_MINUTES, Math.max(current, minimumEndMinutes));
       });
     }
@@ -311,6 +344,11 @@ export default function BookNowScreen() {
 
     if (durationHours <= 0) {
       setErrorMessage('Select an end time after the start time.');
+      return;
+    }
+
+    if (startDateTime.getTime() <= Date.now()) {
+      setErrorMessage('Select a start time in the future.');
       return;
     }
 
@@ -352,9 +390,12 @@ export default function BookNowScreen() {
 
   if (!parking && isLoading) {
     return (
-      <SafeAreaView style={[styles.screen, styles.centered]} edges={['top', 'bottom']}>
+      <SafeAreaView
+        style={[styles.screen, styles.centered, themeStyles.screen]}
+        edges={['top', 'bottom']}
+      >
         <Stack.Screen options={{ headerShown: false }} />
-        <StatusBar style="light" />
+        <StatusBar style={theme.statusBarStyle} />
         <ActivityIndicator size="large" color={theme.accent} />
       </SafeAreaView>
     );
@@ -362,16 +403,15 @@ export default function BookNowScreen() {
 
   if (!parking) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <SafeAreaView style={[styles.screen, themeStyles.screen]} edges={['top', 'bottom']}>
         <Stack.Screen options={{ headerShown: false }} />
-        <StatusBar style="light" />
+        <StatusBar style={theme.statusBarStyle} />
         <ScreenErrorState
           testID="book-now-error"
           title="Unable to open booking"
           message={parkingErrorMessage ?? 'Parking details are unavailable.'}
           actionLabel={parkingId ? 'Try again' : undefined}
           actionTestID="book-now-retry-button"
-          backgroundColor="#112118"
           onAction={parkingId ? retryParkingDetail : undefined}
           secondaryActionLabel="Go back"
           secondaryActionTestID="book-now-back-fallback-button"
@@ -384,11 +424,15 @@ export default function BookNowScreen() {
   const thumbnailSource = resolvedPhotoUrl ? { uri: resolvedPhotoUrl } : FALLBACK_PARKING_IMAGE;
 
   return (
-    <SafeAreaView testID="book-now-screen" style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView
+      testID="book-now-screen"
+      style={[styles.screen, themeStyles.screen]}
+      edges={['top', 'bottom']}
+    >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
-      <View style={styles.header}>
+      <View style={[styles.header, themeStyles.header]}>
         <TouchableOpacity
           testID="book-now-back-button"
           accessibilityRole="button"
@@ -396,9 +440,9 @@ export default function BookNowScreen() {
           onPress={() => router.back()}
           style={styles.headerButton}
         >
-          <Feather name="arrow-left" size={24} color="#ffffff" />
+          <Feather name="arrow-left" size={24} color={theme.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Book Now</Text>
+        <Text style={[styles.headerTitle, themeStyles.headerTitle]}>Book Now</Text>
       </View>
 
       <ScrollView
@@ -406,34 +450,36 @@ export default function BookNowScreen() {
         contentContainerStyle={styles.mainContent}
         style={styles.main}
       >
-        <View style={styles.spotCard}>
+        <View style={[styles.spotCard, themeStyles.spotCard]}>
           <Image
             key={resolvedPhotoUrl ?? 'fallback-parking-image'}
             source={thumbnailSource}
             contentFit="cover"
             cachePolicy="none"
-            style={styles.spotImage}
+            style={[styles.spotImage, themeStyles.spotImage]}
           />
           <View style={styles.spotCopy}>
-            <Text numberOfLines={1} style={styles.spotTitle}>
+            <Text numberOfLines={1} style={[styles.spotTitle, themeStyles.spotTitle]}>
               {parking.title}
             </Text>
-            <Text numberOfLines={1} style={styles.spotAddress}>
+            <Text numberOfLines={1} style={[styles.spotAddress, themeStyles.spotAddress]}>
               {parking.addressShort}
             </Text>
-            <Text style={styles.spotPrice}>{formatPrice(parking.priceFrom)}/hr</Text>
+            <Text style={[styles.spotPrice, themeStyles.spotPrice]}>
+              {formatPrice(parking.priceFrom)}/hr
+            </Text>
           </View>
         </View>
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Select Date</Text>
+            <Text style={[styles.sectionTitle, themeStyles.sectionTitle]}>Select Date</Text>
             <TouchableOpacity
               accessibilityRole="button"
               activeOpacity={0.75}
               onPress={handlePickAnotherDate}
             >
-              <Text style={styles.linkText}>Pick another date</Text>
+              <Text style={[styles.linkText, themeStyles.linkText]}>Pick another date</Text>
             </TouchableOpacity>
           </View>
 
@@ -455,9 +501,21 @@ export default function BookNowScreen() {
                     setSelectedDate(option.date);
                     setErrorMessage(null);
                   }}
-                  style={[styles.dateChip, isSelected && styles.dateChipSelected]}
+                  style={[
+                    styles.dateChip,
+                    themeStyles.dateChip,
+                    isSelected && styles.dateChipSelected,
+                    isSelected && themeStyles.dateChipSelected,
+                  ]}
                 >
-                  <Text style={[styles.dateChipText, isSelected && styles.dateChipTextSelected]}>
+                  <Text
+                    style={[
+                      styles.dateChipText,
+                      themeStyles.dateChipText,
+                      isSelected && styles.dateChipTextSelected,
+                      isSelected && themeStyles.dateChipTextSelected,
+                    ]}
+                  >
                     {option.label}
                   </Text>
                 </TouchableOpacity>
@@ -468,57 +526,67 @@ export default function BookNowScreen() {
 
         <View style={styles.timeRow}>
           <View style={styles.timeColumn}>
-            <Text style={styles.timeLabel}>Start Time</Text>
+            <Text style={[styles.timeLabel, themeStyles.timeLabel]}>Start Time</Text>
             <TouchableOpacity
               testID="book-now-start-time-button"
               accessibilityRole="button"
               activeOpacity={0.78}
               onPress={() => setTimeMode('start')}
-              style={styles.timeButton}
+              style={[styles.timeButton, themeStyles.timeButton]}
             >
-              <Text style={styles.timeValue}>{minutesToTimeLabel(startMinutes)}</Text>
+              <Text style={[styles.timeValue, themeStyles.timeValue]}>
+                {minutesToTimeLabel(startMinutes)}
+              </Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.timeColumn}>
-            <Text style={styles.timeLabel}>End Time</Text>
+            <Text style={[styles.timeLabel, themeStyles.timeLabel]}>End Time</Text>
             <TouchableOpacity
               testID="book-now-end-time-button"
               accessibilityRole="button"
               activeOpacity={0.78}
               onPress={() => setTimeMode('end')}
-              style={styles.timeButton}
+              style={[styles.timeButton, themeStyles.timeButton]}
             >
-              <Text style={styles.timeValue}>{minutesToTimeLabel(endMinutes)}</Text>
+              <Text style={[styles.timeValue, themeStyles.timeValue]}>
+                {minutesToTimeLabel(endMinutes)}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.summary}>
-          <Text style={styles.sectionTitle}>Summary</Text>
+        <View style={[styles.summary, themeStyles.summary]}>
+          <Text style={[styles.sectionTitle, themeStyles.sectionTitle]}>Summary</Text>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Rate</Text>
-            <Text style={styles.summaryValue}>{formatPrice(parking.priceFrom)}/hr</Text>
+            <Text style={[styles.summaryLabel, themeStyles.summaryLabel]}>Rate</Text>
+            <Text style={[styles.summaryValue, themeStyles.summaryValue]}>
+              {formatPrice(parking.priceFrom)}/hr
+            </Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Duration</Text>
-            <Text style={styles.summaryValue}>{formatDurationLabel(durationHours)}</Text>
+            <Text style={[styles.summaryLabel, themeStyles.summaryLabel]}>Duration</Text>
+            <Text style={[styles.summaryValue, themeStyles.summaryValue]}>
+              {formatDurationLabel(durationHours)}
+            </Text>
           </View>
           {minimumBookingDurationHours > 0 ? (
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Minimum</Text>
-              <Text style={styles.summaryValue}>
+              <Text style={[styles.summaryLabel, themeStyles.summaryLabel]}>Minimum</Text>
+              <Text style={[styles.summaryValue, themeStyles.summaryValue]}>
                 {formatDurationLabel(minimumBookingDurationHours)}
               </Text>
             </View>
           ) : null}
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Subtotal</Text>
-            <Text style={styles.summaryValue}>{formatPrice(subtotal)}</Text>
+            <Text style={[styles.summaryLabel, themeStyles.summaryLabel]}>Subtotal</Text>
+            <Text style={[styles.summaryValue, themeStyles.summaryValue]}>
+              {formatPrice(subtotal)}
+            </Text>
           </View>
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalLabel}>{formatPrice(subtotal)}</Text>
+          <View style={[styles.totalRow, themeStyles.totalRow]}>
+            <Text style={[styles.totalLabel, themeStyles.totalLabel]}>Total</Text>
+            <Text style={[styles.totalLabel, themeStyles.totalLabel]}>{formatPrice(subtotal)}</Text>
           </View>
         </View>
 
@@ -531,19 +599,25 @@ export default function BookNowScreen() {
         ) : null}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, themeStyles.footer]}>
         <TouchableOpacity
           testID="book-now-confirm-button"
           accessibilityRole="button"
           activeOpacity={0.82}
           disabled={isSubmitting}
           onPress={handleConfirmBooking}
-          style={[styles.confirmButton, isSubmitting && styles.buttonDisabled]}
+          style={[
+            styles.confirmButton,
+            themeStyles.confirmButton,
+            isSubmitting && styles.buttonDisabled,
+          ]}
         >
           {isSubmitting ? (
-            <ActivityIndicator color="#0a0f0a" />
+            <ActivityIndicator color={theme.accentText} />
           ) : (
-            <Text style={styles.confirmButtonText}>Confirm Booking</Text>
+            <Text style={[styles.confirmButtonText, themeStyles.confirmButtonText]}>
+              Confirm Booking
+            </Text>
           )}
         </TouchableOpacity>
 
@@ -553,7 +627,7 @@ export default function BookNowScreen() {
           onPress={() => router.back()}
           style={styles.cancelButton}
         >
-          <Text style={styles.cancelButtonText}>Cancel</Text>
+          <Text style={[styles.cancelButtonText, themeStyles.cancelButtonText]}>Cancel</Text>
         </TouchableOpacity>
       </View>
 
@@ -566,6 +640,97 @@ export default function BookNowScreen() {
       />
     </SafeAreaView>
   );
+}
+
+function getBookNowThemeStyles(theme: ParklyThemePalette) {
+  return {
+    cancelButtonText: {
+      color: theme.textSecondary,
+    },
+    confirmButton: {
+      backgroundColor: theme.accent,
+      shadowColor: theme.accent,
+    },
+    confirmButtonText: {
+      color: theme.accentText,
+    },
+    dateChip: {
+      backgroundColor: theme.inputBackground,
+      borderColor: theme.inputBorder,
+    },
+    dateChipSelected: {
+      backgroundColor: theme.accent,
+      borderColor: theme.accent,
+    },
+    dateChipText: {
+      color: theme.textPrimary,
+    },
+    dateChipTextSelected: {
+      color: theme.accentText,
+    },
+    footer: {
+      backgroundColor: theme.background,
+      borderTopColor: theme.surfaceBorder,
+    },
+    header: {
+      backgroundColor: theme.background,
+      borderBottomColor: theme.surfaceBorder,
+    },
+    headerTitle: {
+      color: theme.textPrimary,
+    },
+    linkText: {
+      color: theme.accent,
+    },
+    screen: {
+      backgroundColor: theme.background,
+    },
+    sectionTitle: {
+      color: theme.textPrimary,
+    },
+    spotAddress: {
+      color: theme.textSecondary,
+    },
+    spotCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.surfaceBorder,
+    },
+    spotImage: {
+      backgroundColor: theme.inputBackground,
+      borderColor: theme.inputBorder,
+    },
+    spotPrice: {
+      color: theme.textPrimary,
+    },
+    spotTitle: {
+      color: theme.textPrimary,
+    },
+    summary: {
+      borderTopColor: theme.surfaceBorder,
+    },
+    summaryLabel: {
+      color: theme.textSecondary,
+    },
+    summaryValue: {
+      color: theme.textPrimary,
+    },
+    timeButton: {
+      backgroundColor: theme.inputBackground,
+      borderColor: theme.inputBorder,
+    },
+    timeLabel: {
+      color: theme.textPrimary,
+    },
+    timeValue: {
+      color: theme.textPrimary,
+    },
+    totalLabel: {
+      color: theme.accent,
+    },
+    totalRow: {
+      borderTopColor: theme.inputBorder,
+    },
+  };
 }
 
 const styles = StyleSheet.create({

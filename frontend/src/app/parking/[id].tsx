@@ -16,11 +16,13 @@ import { ParkingDetailMap } from '@/components/parking-detail/parking-detail-map
 import { ParkingDetailOwnerAvatar } from '@/components/parking-detail/parking-detail-owner-avatar';
 import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
 import { useDevice } from '@/hooks/use-device';
+import { useLocation } from '@/hooks/use-location';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { getChatRepository } from '@/services/chat';
 import type { ParkingSpotDetail } from '@/services/parking';
 import { formatPrice } from '@/utils/explore';
+import { distanceMeters } from '@/utils/geo';
 import {
   buildFallbackDetailFromParams,
   type DetailRouteParams,
@@ -69,6 +71,7 @@ export default function ParkingDetailRoute() {
   const router = useRouter();
   const { theme } = useParklyTheme();
   const { screenWidth } = useDevice();
+  const { location } = useLocation();
   const params = useLocalSearchParams<DetailRouteParams>();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [isChatLoading, setIsChatLoading] = useState(false);
@@ -84,6 +87,13 @@ export default function ParkingDetailRoute() {
   const shouldShowDescriptionToggle = description.length > 120;
   const shouldTruncateDescription = shouldShowDescriptionToggle && !isDescriptionExpanded;
   const bookButtonWidth = Math.min(237, Math.max(164, screenWidth - 156));
+  const displayedDistanceMeters =
+    location && resolvedDetail
+      ? distanceMeters(location, {
+          latitude: resolvedDetail.latitude,
+          longitude: resolvedDetail.longitude,
+        })
+      : (resolvedDetail?.distanceMeters ?? 0);
 
   useEffect(() => {
     if (activePhotoIndex !== 0) {
@@ -330,7 +340,7 @@ export default function ParkingDetailRoute() {
                 className="text-[14px] font-medium"
                 style={{ color: theme.accent }}
               >
-                {formatDistanceLabel(resolvedDetail.distanceMeters)}
+                {formatDistanceLabel(displayedDistanceMeters)}
               </Text>
             </View>
 

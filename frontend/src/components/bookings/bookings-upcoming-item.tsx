@@ -20,6 +20,10 @@ const FALLBACK_THUMBNAILS = [
 
 function formatUpcomingTime(isoString: string): string {
   const date = new Date(isoString);
+  if (!Number.isFinite(date.getTime())) {
+    return 'Unavailable';
+  }
+
   const month = date.toLocaleString('en-US', { month: 'short' });
   const day = date.getDate();
   const time = date.toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
@@ -29,10 +33,15 @@ function formatUpcomingTime(isoString: string): string {
 export function BookingsUpcomingItem({ booking, onPress }: Props) {
   const { theme } = useParklyTheme();
 
+  const isActive = booking.status === 'active';
   const isConfirmed = booking.status === 'confirmed';
-  const statusBackground = isConfirmed ? theme.accentSoft : PENDING_BADGE_BACKGROUND;
-  const statusText = isConfirmed ? theme.accent : theme.warningIcon;
-  const statusLabel = isConfirmed ? 'Confirmed' : 'Pending';
+  const statusBackground = isConfirmed || isActive ? theme.accentSoft : PENDING_BADGE_BACKGROUND;
+  const statusText = isConfirmed || isActive ? theme.accent : theme.warningIcon;
+  const statusLabel = isActive ? 'Active' : isConfirmed ? 'Confirmed' : 'Pending';
+  const timeIcon = isActive ? 'clock' : 'calendar';
+  const timeLabel = isActive
+    ? `Ends ${formatUpcomingTime(booking.endTime)}`
+    : formatUpcomingTime(booking.startTime);
   const thumbnailSource = booking.thumbnailUrl
     ? { uri: booking.thumbnailUrl }
     : FALLBACK_THUMBNAILS[0];
@@ -129,12 +138,12 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
             }}
           >
             <View className="flex-row items-center gap-1">
-              <Feather name="calendar" size={11} color={theme.textSecondary} />
+              <Feather name={timeIcon} size={11} color={theme.textSecondary} />
               <Text
                 className="font-medium"
                 style={{ color: theme.textSecondary, fontSize: 12, lineHeight: 16 }}
               >
-                {formatUpcomingTime(booking.startTime)}
+                {timeLabel}
               </Text>
             </View>
 

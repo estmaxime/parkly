@@ -19,6 +19,7 @@ function renderNotificationSettingsScreen() {
     preloadedState: {
       theme: {
         appearancePreference: 'dark' as const,
+        hasCustomAppearancePreference: false,
       },
     },
   });

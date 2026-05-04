@@ -17,6 +17,7 @@ function renderWarning(
     preloadedState: {
       theme: {
         appearancePreference: DEFAULT_APPEARANCE_PREFERENCE,
+        hasCustomAppearancePreference: false,
       },
     },
   });

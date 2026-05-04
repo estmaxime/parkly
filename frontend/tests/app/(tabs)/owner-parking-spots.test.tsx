@@ -85,6 +85,7 @@ function makeStore(role: AuthUserRole = 'parking_owner') {
       },
       theme: {
         appearancePreference: 'dark' as const,
+        hasCustomAppearancePreference: false,
       },
     },
   });

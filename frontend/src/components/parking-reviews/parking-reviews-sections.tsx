@@ -5,8 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { ParkingCoverPhotoImage } from '@/components/parking/parking-cover-photo-image';
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
-import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
 import { STAR_FILTERS } from '@/constants/parking-reviews';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { ParkingReview } from '@/services/parking';
@@ -53,9 +53,8 @@ function SpotSummaryStrip({ summary }: { summary: ParkingReviewSummary }) {
       className="flex-row items-center border-b px-4 py-3"
       style={{ borderBottomColor: theme.surfaceBorder }}
     >
-      <Image
-        source={summary.photoUrl ? { uri: summary.photoUrl } : FALLBACK_PARKING_IMAGE}
-        contentFit="cover"
+      <ParkingCoverPhotoImage
+        photoId={summary.photoUrl}
         style={{
           width: 48,
           height: 48,
