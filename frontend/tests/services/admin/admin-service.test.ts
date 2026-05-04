@@ -9,7 +9,11 @@ import {
   getAdminUsers,
   getAdminUsersSummary,
 } from '@/services/admin';
-import { MOCK_ADMIN_PARKING_COUNT, MOCK_ADMIN_USERS, MOCK_ADMIN_USERS_COUNT } from '@/services/admin/constants';
+import {
+  MOCK_ADMIN_PARKING_COUNT,
+  MOCK_ADMIN_USERS,
+  MOCK_ADMIN_USERS_COUNT,
+} from '@/services/admin/constants';
 import { HttpAdminRepository } from '@/services/admin/http-admin-repository';
 import { MockAdminRepository } from '@/services/admin/mock-admin-repository';
 import { parseAdminUsers } from '@/services/admin/parsers';
@@ -97,11 +101,16 @@ describe('HttpAdminRepository — contract', () => {
   });
 
   it('returns payload data for users summary', async () => {
+    const initiateSpy = jest.spyOn(adminApi.endpoints.getAdminUsersCount, 'initiate');
     const payload: AdminCount = 99;
 
     mockStoreDispatch.mockResolvedValueOnce({ data: payload });
 
     await expect(repository.getUsersCount({ role: 'admin' })).resolves.toEqual(payload);
+    expect(initiateSpy).toHaveBeenCalledWith(
+      { role: 'admin' },
+      expect.objectContaining({ forceRefetch: true, subscribe: false }),
+    );
   });
 
   it('returns parking listings payload data', async () => {
@@ -131,12 +140,17 @@ describe('HttpAdminRepository — contract', () => {
   });
 
   it('returns payload data for users list', async () => {
+    const initiateSpy = jest.spyOn(adminApi.endpoints.getAdminUsers, 'initiate');
     const payload: AdminUser[] = [MOCK_ADMIN_USERS[0]];
 
     mockStoreDispatch.mockResolvedValueOnce({ data: payload });
 
     await expect(repository.getUsers({ role: 'normal_user', search: 'alice' })).resolves.toEqual(
       payload,
+    );
+    expect(initiateSpy).toHaveBeenCalledWith(
+      { role: 'normal_user', search: 'alice' },
+      expect.objectContaining({ forceRefetch: true, subscribe: false }),
     );
   });
 

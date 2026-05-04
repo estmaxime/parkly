@@ -16,10 +16,14 @@ jest.mock('@/services/admin', () => ({
 }));
 
 jest.mock('expo-router', () => {
+  const React = jest.requireActual('react') as typeof import('react');
   const { Text } = jest.requireActual('react-native') as typeof import('react-native');
 
   return {
     Redirect: ({ href }: { href: string }) => <Text testID="admin-users-redirect">{href}</Text>,
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      React.useEffect(() => callback(), [callback]);
+    },
     useRouter: () => ({ back: mockBack }),
   };
 });

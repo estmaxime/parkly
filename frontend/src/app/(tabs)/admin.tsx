@@ -1,7 +1,7 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { type Href, Redirect, useRouter } from 'expo-router';
+import { type Href, Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -31,9 +31,9 @@ export default function AdminScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasMetricError, setHasMetricError] = useState(false);
 
-  useEffect(() => {
+  const loadSummary = useCallback(() => {
     if (!isAdmin) {
-      return;
+      return () => undefined;
     }
 
     let isCancelled = false;
@@ -62,6 +62,8 @@ export default function AdminScreen() {
       isCancelled = true;
     };
   }, [isAdmin]);
+
+  useFocusEffect(loadSummary);
 
   if (!isAdmin) {
     return <Redirect href="/profile" />;
