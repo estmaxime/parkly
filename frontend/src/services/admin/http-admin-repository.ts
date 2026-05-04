@@ -1,9 +1,7 @@
 import { assertApiSuccess, unwrapApiData } from '@/services/utils';
 import { adminApi } from '@/store/api/admin-api';
 import type { AppDispatch } from '@/store/store';
-import { AppError, toAppError } from '@/utils/error';
 
-import { ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE } from './constants';
 import type {
   AdminCount,
   AdminDashboardSummary,
@@ -11,6 +9,7 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -52,23 +51,15 @@ export class HttpAdminRepository implements AdminRepository {
     return unwrapApiData(result, 'Admin users fetch failed');
   }
 
-  async deleteUser(userId: string): Promise<void> {
-    const result = await this.dispatch(adminApi.endpoints.deleteAdminUser.initiate(userId));
+  async deleteUser(userId: string, options?: DeleteAdminUserOptions): Promise<void> {
+    const result = await this.dispatch(
+      adminApi.endpoints.deleteAdminUser.initiate({
+        userId,
+        ...options,
+      }),
+    );
 
-    if ('error' in result) {
-      const error = toAppError(result.error, 'Admin user delete failed');
-
-      if (error.status === 403) {
-        throw new AppError({
-          code: error.code,
-          message: ADMIN_USER_DELETE_UNAVAILABLE_MESSAGE,
-          originalError: error,
-          status: error.status,
-        });
-      }
-
-      throw error;
-    }
+    assertApiSuccess(result, 'Admin user delete failed');
   }
 
   async getParkingCount(): Promise<AdminCount> {
