@@ -17,6 +17,8 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+google-services.json
+GoogleService-Info.plist
 
 # Metro
 .metro-health-check*
@@ -25,6 +27,7 @@ expo-env.d.ts
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+.security-reports/
 
 # macOS
 .DS_Store
@@ -39,7 +42,9 @@ yarn-error.*
 app-example
 
 # generated native folders
-/ios
 /android
+/ios
 
 .vscode/
+
+swagger.json

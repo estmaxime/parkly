@@ -1,0 +1,16 @@
+# Maestro E2E Test Configuration for Parkly
+# Docs: https://maestro.mobile.dev/
+
+# App identifiers (update these when you set a custom bundle ID)
+# Default bundle identifier for EAS-built app binary
+# For Expo Go development, pass MAESTRO_APP_ID and EXPO_DEEPLINK when running tests
+appId: com.dimondev.parkly
+
+# Tags for organizing and filtering tests
+tags:
+  - parkly
+  - mobile
+
+# Default flow execution settings
+flows:
+  - '.maestro/flows/**'

@@ -1,0 +1,126 @@
+# Flow: Tab Navigation
+# Scenario G — Verify bottom tabs work after login
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
+tags:
+  - smoke
+  - navigation
+
+---
+# Launch fresh and log in
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+# Optional Expo Go bootstrap for local development runs
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 15000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+- extendedWaitUntil:
+    visible:
+      id: 'tab-bookings'
+    timeout: 10000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+# Verify we land on the Explore tab
+- assertVisible:
+    id: 'explore-screen'
+
+# Navigate to Bookings tab
+- tapOn:
+    id: 'tab-bookings'
+- waitForAnimationToEnd
+
+# Verify Bookings screen renders
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'bookings-screen'
+- assertVisible:
+    id: 'bookings-placeholder'
+
+# Navigate to Inbox tab
+- tapOn:
+    id: 'tab-inbox'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'inbox-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'inbox-screen'
+- assertVisible:
+    id: 'inbox-placeholder'
+
+# Navigate to Profile tab
+- tapOn:
+    id: 'tab-profile'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'profile-screen'
+- assertVisible:
+    id: 'profile-placeholder'
+
+# Navigate back to Explore tab
+- tapOn:
+    id: 'tab-explore'
+- waitForAnimationToEnd
+
+# Verify Explore screen is back
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'explore-screen'

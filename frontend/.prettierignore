@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Expo build output
+dist/
+.expo/
+
+# Auto-generated files
+expo-env.d.ts
+
+# Lock files (formatting these causes unnecessary diffs)
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Platform-specific generated directories
+ios/
+android/
+
+# Assets
+assets/
+
+# Coverage & test output
+coverage/
+
+# Environment files
+.env
+.env.*

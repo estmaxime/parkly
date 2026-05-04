@@ -1,0 +1,60 @@
+# Flow: App Launch
+# Scenario A — Verify the app launches and lands on the login screen when unauthenticated
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
+tags:
+  - smoke
+  - launch
+
+---
+# Launch app (clears state so we start unauthenticated)
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+# Optional Expo Go bootstrap for local development runs
+- runFlow:
+    when:
+      true: ${EXPO_DEEPLINK != ""}
+    commands:
+      - openLink: ${EXPO_DEEPLINK}
+      - tapOn:
+          text: 'Open'
+          optional: true
+      - extendedWaitUntil:
+          visible: 'frontend'
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: 'frontend'
+          optional: true
+          index: 0
+
+# Verify the login screen is shown for an unauthenticated user
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-email-input'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: 'auth-password-input'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: 'auth-submit-button'
+    timeout: 5000
+
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'auth-sign-up'

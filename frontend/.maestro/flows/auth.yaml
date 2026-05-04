@@ -1,0 +1,70 @@
+# Flow: Authentication
+# Covers: invalid credentials error and valid normal-user login → tabs
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
+tags:
+  - smoke
+  - auth
+
+---
+# ── Scenario 1: Invalid credentials show error ─────────────────────────────
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: 'bad@test.com'
+- tapOn:
+    id: 'auth-password-input'
+- inputText: 'wrongpassword'
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-error-message'
+    timeout: 10000
+- assertVisible:
+    id: 'auth-error-message'
+
+# ── Scenario 2: Valid login transitions to tabs ────────────────────────────
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'auth-submit-button'
+
+# After successful login the normal user should redirect to the explore tab
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'tab-explore'
+- assertVisible:
+    id: 'tab-bookings'

@@ -1,0 +1,141 @@
+# Flow: Explore Screen — critical-path smoke test
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
+tags:
+  - smoke
+  - explore
+
+---
+# ── 1. Launch and log in ────────────────────────────────────────────────────
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: "auth-login-screen"
+    timeout: 60000
+
+- tapOn:
+    id: "auth-email-input"
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: "auth-password-input"
+- inputText: ${MOCK_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "auth-submit-button"
+
+- extendedWaitUntil:
+    visible:
+      id: "tab-explore"
+    timeout: 15000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+# ── 2. Open Explore ──────────────────────────────────────────────────────────
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+- tapOn:
+    id: "tab-explore"
+- waitForAnimationToEnd
+
+# ── 3. Assert map mode is the default ───────────────────────────────────────
+- assertVisible:
+    id: "explore-screen"
+- assertVisible:
+    id: "explore-map-mode"
+- assertNotVisible:
+    id: "explore-list-mode"
+
+# ── 4. Switch to list mode ───────────────────────────────────────────────────
+- tapOn:
+    id: "explore-list-mode-button"
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "explore-list-mode"
+- assertNotVisible:
+    id: "explore-map-mode"
+- assertVisible:
+    id: "explore-title"
+- assertVisible:
+    id: "explore-search-input"
+
+# ── 5. Search to a known result ──────────────────────────────────────────────
+- tapOn:
+    id: "explore-search-input"
+- inputText: "Mission"
+- hideKeyboard
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "explore-list-card-4"
+- assertNotVisible:
+    id: "explore-list-card-1"
+
+# ── 6. Clear search and change price sort ────────────────────────────────────
+- tapOn:
+    id: "explore-search-input"
+- eraseText: 100
+- hideKeyboard
+- waitForAnimationToEnd
+
+- tapOn:
+    id: "explore-price-filter-button"
+
+# Lowest-first chip label should now appear
+- extendedWaitUntil:
+    visible:
+      id: "explore-price-sort-label"
+      text: "Lowest first"
+    timeout: 5000
+
+- tapOn:
+    id: "explore-price-filter-button"
+
+- extendedWaitUntil:
+    visible:
+      id: "explore-price-sort-label"
+      text: "Highest first"
+    timeout: 5000
+
+# Reset sort
+- tapOn:
+    id: "explore-price-filter-button"
+- waitForAnimationToEnd
+
+# ── 7. Switch back to map mode ───────────────────────────────────────────────
+- tapOn:
+    id: "explore-map-mode-button"
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "explore-map-mode"
+- assertNotVisible:
+    id: "explore-list-mode"
+
+# ── 8. Tap a known marker and assert selected preview card ───────────────────
+- extendedWaitUntil:
+    visible:
+      id: "explore-marker-1"
+    timeout: 30000
+
+- tapOn:
+    id: "explore-marker-1"
+- waitForAnimationToEnd
+
+- assertVisible:
+    id: "explore-selected-parking-card"
+
+# ── 9. Tap recenter and assert selection clears ──────────────────────────────
+- tapOn:
+    id: "explore-recenter-button"
+- waitForAnimationToEnd
+
+- assertNotVisible:
+    id: "explore-selected-parking-card"

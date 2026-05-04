@@ -1,0 +1,97 @@
+# Flow: Registration Screen
+# Covers: login -> register navigation, validation errors, and back navigation to login
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - smoke
+  - auth
+  - register
+
+---
+# Launch app and verify login screen
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+# Navigate to register
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-sign-up'
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-register-screen'
+    timeout: 10000
+
+# Validate register form controls exist
+- assertVisible:
+    id: 'auth-register-full-name-input'
+- assertVisible:
+    id: 'auth-register-email-input'
+- assertVisible:
+    id: 'auth-register-password-input'
+- assertVisible:
+    id: 'auth-register-confirm-password-input'
+- assertVisible:
+    id: 'auth-register-submit-button'
+
+# Empty submit should show required/format validation
+- tapOn:
+    id: 'auth-register-submit-button'
+- assertVisible: 'Full name must be at least 2 characters'
+- assertVisible: 'Enter a valid email address'
+
+# Password mismatch scenario
+- tapOn:
+    id: 'auth-register-full-name-input'
+- eraseText
+- inputText: 'Test User'
+
+- tapOn:
+    id: 'auth-register-email-input'
+- eraseText
+- inputText: 'user@test.com'
+
+- tapOn:
+    id: 'auth-register-password-input'
+- eraseText
+- inputText: 'password123'
+
+- tapOn:
+    id: 'auth-register-confirm-password-input'
+- eraseText
+- inputText: 'different123'
+
+- tapOn:
+    id: 'auth-register-submit-button'
+- assertVisible: 'Passwords do not match'
+
+# Footer link should navigate back to login
+- tapOn:
+    id: 'auth-register-screen'
+    optional: true
+- tapOn:
+    text: 'Create account'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'auth-go-login'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-go-login'
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 10000

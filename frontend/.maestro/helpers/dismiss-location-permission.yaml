@@ -1,0 +1,32 @@
+# Helper: Dismiss the native location permission prompt when it appears
+# Safe to call even when no prompt is visible.
+
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+
+---
+- tapOn:
+    text: 'Allow While Using App'
+    optional: true
+- tapOn:
+    text: 'Allow Once'
+    optional: true
+- tapOn:
+    text: "Don’t Allow"
+    optional: true
+- tapOn:
+    text: "Don't Allow"
+    optional: true
+- tapOn:
+    text: 'While using the app'
+    optional: true
+- tapOn:
+    text: 'Only this time'
+    optional: true
+- tapOn:
+    text: "Don’t allow"
+    optional: true
+- tapOn:
+    text: "Don't allow"
+    optional: true
