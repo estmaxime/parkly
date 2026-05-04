@@ -10,7 +10,7 @@ export type BookingStatus =
   | (string & {});
 export type OwnerBookingStatus = 'pending' | 'confirmed' | 'completed' | 'canceled' | 'rejected';
 
-export interface ActiveBooking {
+export type ActiveBooking = {
   id: string;
   parkingId: string;
   parkingTitle: string;
@@ -21,7 +21,11 @@ export interface ActiveBooking {
   latitude: number | null;
   longitude: number | null;
   thumbnailUrl: string | null;
-}
+  hostId: string | null;
+  hostName: string;
+  hostAvatarUrl: string | null;
+  hostIsOnline: boolean;
+};
 
 export interface BookingDetails {
   id: string;
