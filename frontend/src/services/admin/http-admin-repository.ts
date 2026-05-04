@@ -20,7 +20,10 @@ export class HttpAdminRepository implements AdminRepository {
 
   async getParkingListings(params?: GetAdminParkingListingsParams): Promise<AdminParkingListing[]> {
     const result = await this.dispatch(
-      adminApi.endpoints.getAdminParkingListings.initiate(params, { subscribe: false }),
+      adminApi.endpoints.getAdminParkingListings.initiate(params, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
     );
 
     return unwrapApiData(result, 'Admin parking listings fetch failed');
@@ -37,7 +40,10 @@ export class HttpAdminRepository implements AdminRepository {
 
   async getUsersCount(params?: GetAdminUsersSummaryParams): Promise<AdminCount> {
     const result = await this.dispatch(
-      adminApi.endpoints.getAdminUsersCount.initiate(params, { subscribe: false }),
+      adminApi.endpoints.getAdminUsersCount.initiate(params, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
     );
 
     return unwrapApiData(result, 'Admin users count fetch failed');
@@ -45,7 +51,10 @@ export class HttpAdminRepository implements AdminRepository {
 
   async getUsers(params?: GetAdminUsersParams): Promise<AdminUser[]> {
     const result = await this.dispatch(
-      adminApi.endpoints.getAdminUsers.initiate(params, { subscribe: false }),
+      adminApi.endpoints.getAdminUsers.initiate(params, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
     );
 
     return unwrapApiData(result, 'Admin users fetch failed');
@@ -64,7 +73,10 @@ export class HttpAdminRepository implements AdminRepository {
 
   async getParkingCount(): Promise<AdminCount> {
     const result = await this.dispatch(
-      adminApi.endpoints.getAdminParkingCount.initiate(undefined, { subscribe: false }),
+      adminApi.endpoints.getAdminParkingCount.initiate(undefined, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
     );
 
     return unwrapApiData(result, 'Admin parking count fetch failed');

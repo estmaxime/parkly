@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -136,9 +136,11 @@ export default function AdminManageUsersScreen() {
     [loadMoreUsers],
   );
 
-  useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadUsers();
+    }, [loadUsers]),
+  );
 
   const openDeleteModal = (user: AdminUser) => {
     setDeleteTarget(user);
