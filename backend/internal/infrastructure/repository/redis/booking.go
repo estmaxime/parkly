@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	bookingKeyPrefix        = "booking:"
-	bookingsByUserKeyPrefix = "bookings:user:"
-	bookingEndNotifPrefix   = "booking_end_notif:"
+	bookingKeyPrefix         = "booking:"
+	bookingsByUserKeyPrefix  = "bookings:user:"
+	bookingReviewNotifPrefix = "booking_review_notif:"
 )
 
 type BookingRepository struct {
@@ -83,21 +83,20 @@ func (r *BookingRepository) InvalidateBooking(ctx context.Context, bookingID uui
 	return nil
 }
 
-// IsEndNotified reports whether the ending notification has already been sent for bookingID.
-func (r *BookingRepository) IsEndNotified(ctx context.Context, bookingID uuid.UUID) (bool, error) {
-	const op = "redis.(BookingRepository).IsEndNotified"
-	ok, err := r.rds.Exists(ctx, bookingEndNotifPrefix+bookingID.String())
+// IsReviewNotified reports whether the review notification has already been sent for bookingID.
+func (r *BookingRepository) IsReviewNotified(ctx context.Context, bookingID uuid.UUID) (bool, error) {
+	const op = "redis.(BookingRepository).IsReviewNotified"
+	ok, err := r.rds.Exists(ctx, bookingReviewNotifPrefix+bookingID.String())
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", op, err)
 	}
 	return ok, nil
 }
 
-// MarkEndNotified records that the ending notification has been dispatched for bookingID.
-// ttl should be set to time-until-end + one check interval so the key expires naturally.
-func (r *BookingRepository) MarkEndNotified(ctx context.Context, bookingID uuid.UUID, ttl time.Duration) error {
-	const op = "redis.(BookingRepository).MarkEndNotified"
-	if err := r.rds.Set(ctx, bookingEndNotifPrefix+bookingID.String(), "1", ttl); err != nil {
+// MarkReviewNotified records that the review notification has been dispatched for bookingID.
+func (r *BookingRepository) MarkReviewNotified(ctx context.Context, bookingID uuid.UUID, ttl time.Duration) error {
+	const op = "redis.(BookingRepository).MarkReviewNotified"
+	if err := r.rds.Set(ctx, bookingReviewNotifPrefix+bookingID.String(), "1", ttl); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil

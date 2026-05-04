@@ -42,9 +42,10 @@ type Config struct {
 }
 
 type BookingReminderConfig struct {
-	Enabled       bool          `yaml:"enabled"         env:"BOOKING_REMINDER_ENABLED"         env-default:"true"`
-	NotifyBefore  time.Duration `yaml:"notify_before"   env:"BOOKING_REMINDER_NOTIFY_BEFORE"   env-default:"15m"  validate:"omitempty,gt=0"`
-	CheckInterval time.Duration `yaml:"check_interval"  env:"BOOKING_REMINDER_CHECK_INTERVAL"  env-default:"1m"   validate:"omitempty,gt=0"`
+	Enabled         bool          `yaml:"enabled"          env:"BOOKING_REMINDER_ENABLED"           env-default:"true"`
+	NotificationTTL time.Duration `yaml:"notification_ttl" env:"BOOKING_REMINDER_NOTIFICATION_TTL"  env-default:"720h" validate:"omitempty,gt=0"`
+	CheckInterval   time.Duration `yaml:"check_interval"   env:"BOOKING_REMINDER_CHECK_INTERVAL"    env-default:"1m"   validate:"omitempty,gt=0"`
+	NotifyBefore    time.Duration `yaml:"notify_before"    env:"BOOKING_REMINDER_NOTIFY_BEFORE"     env-default:"15m"  validate:"omitempty,gt=0"`
 }
 
 type AdminCreds struct {
