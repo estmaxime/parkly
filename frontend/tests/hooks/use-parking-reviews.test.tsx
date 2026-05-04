@@ -87,9 +87,8 @@ function createHookWrapper() {
   const store = configureStore({
     reducer: (state = {}) => state,
   });
-
   return function Wrapper({ children }: PropsWithChildren) {
-    return React.createElement(Provider, { store }, children);
+    return <Provider store={store}>{children}</Provider>;
   };
 }
 
