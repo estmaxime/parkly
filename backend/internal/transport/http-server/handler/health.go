@@ -2,38 +2,76 @@ package handler
 
 import (
 	"context"
+	"fmt"
+	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
+	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"net/http"
-	"sync"
 	"time"
 
+	healthlib "github.com/hellofresh/health-go/v5"
+	healthPg "github.com/hellofresh/health-go/v5/checks/postgres"
+	heatlhRedis "github.com/hellofresh/health-go/v5/checks/redis"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
 
 const readinessTimeout = 3 * time.Second
 
-// Pinger is implemented by any dependency that can report its liveness.
-type Pinger interface {
-	Ping(ctx context.Context) error
-}
-
-type namedPinger struct {
-	name   string
-	pinger Pinger
-}
-
 // HealthHandler serves /health (liveness) and /ready (readiness).
 type HealthHandler struct {
-	pingers []namedPinger
-	l       *zap.Logger
+	l        *zap.Logger
+	registry *healthlib.Health
 }
 
-func NewHealthHandler(l *zap.Logger, deps map[string]Pinger) *HealthHandler {
-	pingers := make([]namedPinger, 0, len(deps))
-	for name, p := range deps {
-		pingers = append(pingers, namedPinger{name: name, pinger: p})
+func NewHealthHandler(l *zap.Logger, cfg *config.Config, s3Client *s3.S3Client, stripeClient *stripe.Client) (*HealthHandler, error) {
+	h, err := healthlib.New(healthlib.WithComponent(healthlib.Component{
+		Name:    "parkly-app",
+		Version: "v1.0",
+	}), healthlib.WithSystemInfo())
+	if err != nil {
+		return nil, fmt.Errorf("failed to create health handler: %w", err)
 	}
-	return &HealthHandler{pingers: pingers, l: l}
+
+	_ = h.Register(healthlib.Config{
+		Name:      "postgresql",
+		Timeout:   readinessTimeout,
+		SkipOnErr: false,
+		Check: healthPg.New(healthPg.Config{
+			DSN: fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
+				cfg.DB.Username, cfg.DB.Password, cfg.DB.Host, cfg.DB.Port, cfg.DB.Database),
+		}),
+	})
+
+	_ = h.Register(healthlib.Config{
+		Name:      "redis",
+		Timeout:   readinessTimeout,
+		SkipOnErr: true,
+		Check: heatlhRedis.New(heatlhRedis.Config{
+			DSN: fmt.Sprintf("redis://%s:%s@%s:%d/%d",
+				cfg.RedisConfig.Username, cfg.RedisConfig.Password, cfg.RedisConfig.Host, cfg.RedisConfig.Port, cfg.RedisConfig.Database),
+		}),
+	})
+
+	_ = h.Register(healthlib.Config{
+		Name:      "s3",
+		Timeout:   readinessTimeout,
+		SkipOnErr: false,
+		Check: func(ctx context.Context) error {
+			return s3Client.TestConnection(ctx)
+		},
+	})
+
+	_ = h.Register(healthlib.Config{
+		Name:      "stripe",
+		Timeout:   readinessTimeout,
+		SkipOnErr: false,
+		Check: func(ctx context.Context) error {
+			return stripeClient.TestConnection(ctx)
+		},
+	})
+
+	return &HealthHandler{registry: h, l: l}, nil
 }
 
 // Health is the liveness probe. The process is alive if it can serve HTTP —
@@ -42,51 +80,7 @@ func (h *HealthHandler) Health(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// Ready is the readiness probe. Pings all registered dependencies concurrently
-// and returns 200 only when every check passes; 503 otherwise.
 func (h *HealthHandler) Ready(c echo.Context) error {
-	ctx, cancel := context.WithTimeout(c.Request().Context(), readinessTimeout)
-	defer cancel()
-
-	type result struct {
-		name string
-		err  error
-	}
-
-	results := make([]result, len(h.pingers))
-	var wg sync.WaitGroup
-
-	for i, np := range h.pingers {
-		wg.Add(1)
-		go func(idx int, np namedPinger) {
-			defer wg.Done()
-			results[idx] = result{name: np.name, err: np.pinger.Ping(ctx)}
-		}(i, np)
-	}
-
-	wg.Wait()
-
-	checks := make(map[string]string, len(results))
-	allOK := true
-	for _, r := range results {
-		if r.err != nil {
-			checks[r.name] = r.err.Error()
-			allOK = false
-			h.l.Warn("readiness check failed", zap.String("dep", r.name), zap.Error(r.err))
-		} else {
-			checks[r.name] = "ok"
-		}
-	}
-
-	status := "ok"
-	code := http.StatusOK
-	if !allOK {
-		status = "degraded"
-		code = http.StatusServiceUnavailable
-	}
-
-	return c.JSON(code, map[string]any{
-		"status": status,
-		"checks": checks,
-	})
+	h.registry.HandlerFunc(c.Response().Writer, c.Request())
+	return nil
 }

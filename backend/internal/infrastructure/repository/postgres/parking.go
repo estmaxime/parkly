@@ -5,8 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
+
+	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -38,6 +39,9 @@ func (r *ParkingRepository) CreateParking(ctx context.Context, parking *aggregat
 	}
 
 	if _, err = r.db.Exec(ctx, parkingQuery, parkingArgs...); err != nil {
+		if translated := errs.TranslatePG(err); translated != err {
+			return translated
+		}
 		return fmt.Errorf("%s: insert parking %s: %w", op, parking.ID, err)
 	}
 
@@ -111,6 +115,27 @@ func (r *ParkingRepository) ListParking(ctx context.Context, ownerID uuid.UUID, 
 		return nil, fmt.Errorf("%s: iterate parkings: %w", op, err)
 	}
 	return out, nil
+}
+
+func (r *ParkingRepository) CountParkings(ctx context.Context) (int64, error) {
+	const op = "postgres.(ParkingRepositorysitory).CountParkings"
+
+	query, args, err := r.db.Builder.
+		Select("COUNT(*)").
+		From(parkingTable).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	var count int64
+	err = r.db.QueryRow(ctx, query, args...).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("%s: execute query: %w", op, err)
+	}
+
+	return count, nil
 }
 
 func (r *ParkingRepository) UpdateParking(ctx context.Context, parking *aggregate.Parking) error {
@@ -252,16 +277,7 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 		).
 		Column("COALESCE(ST_Distance(p.location_point::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography), 0) AS distance_m", filter.Lng, filter.Lat).
 		From("parkings p").
-		Where(sq.Expr("p.deleted_at IS NULL")).
-		// Exclude parkings that have an active booking occupying the spot right now.
-		Where(sq.Expr(`NOT EXISTS (
-			SELECT 1 FROM bookings b
-			WHERE b.parking_id = p.id
-			  AND b.deleted_at IS NULL
-			  AND b.status NOT IN ('cancelled')
-			  AND b.start_time <= NOW()
-			  AND b.end_time >= NOW()
-		)`))
+		Where(sq.Expr("p.deleted_at IS NULL"))
 
 	orderBy := "e.created_at"
 	if filter.SortBy != "" {
@@ -304,7 +320,7 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 		filteredParkings = filteredParkings.Offset(offset)
 	}
 
-	photoJoin := "parking_photos pp_cover ON pp_cover.parking_id = fp.id AND pp_cover.is_cover = true"
+	photoJoin := "LATERAL (SELECT pp.id FROM parking_photos pp INNER JOIN photos ph ON ph.id = pp.photo_id AND ph.deleted_at IS NULL WHERE pp.parking_id = fp.id ORDER BY pp.is_cover DESC, pp.sort_order ASC, pp.id ASC LIMIT 1) pp_cover ON true"
 	reviewsJoin := "(SELECT parking_id, AVG(rating)::numeric(10,2) AS avg_rating, COUNT(*)::int AS ratings_count, bool_or(easy_access) as easy_access, bool_or(safe) as safe, bool_or(accurate_listing) as accurate_listing, bool_or(great_host) as great_host, bool_or(clean) as clean FROM reviews WHERE deleted_at IS NULL GROUP BY parking_id) r ON r.parking_id = fp.id"
 	bookingsJoin := "(SELECT parking_id, COUNT(*)::int AS total_bookings FROM bookings WHERE deleted_at IS NULL GROUP BY parking_id) b ON b.parking_id = fp.id"
 
@@ -319,6 +335,7 @@ func listExploreBuilder(builder sq.StatementBuilderType, filter *appdto.ExploreP
 			"fp.daily_rate",
 			"fp.minimum_booking_duration_hours",
 			"fp.distance_m",
+			"pp_cover.id::text AS cover_photo_id",
 			"COALESCE(r.avg_rating, 0) AS avg_rating",
 			"COALESCE(r.ratings_count, 0) AS ratings_count",
 			"COALESCE(b.total_bookings, 0) AS total_bookings",
@@ -374,6 +391,10 @@ func buildListFilter(filter *appdto.ExploreParkingFilter) sq.And {
 			filter.Lng, filter.Lat, *filter.RadiusM))
 	}
 
+	if len(filter.ExcludedParkingIDs) > 0 {
+		where = append(where, sq.NotEq{"id": filter.ExcludedParkingIDs})
+	}
+
 	return where
 }
 
@@ -393,6 +414,7 @@ func scanExploreParkingRow(s parkingScanner) (*dto.ExploreParking, error) {
 		&parkingDTO.DailyRate,
 		&parkingDTO.MinimumBookingHours,
 		&parkingDTO.DistanceM,
+		&parkingDTO.CoverPhotoID,
 		&parkingDTO.AvgRating,
 		&parkingDTO.RatingsCount,
 		&parkingDTO.TotalBookings,
@@ -413,6 +435,9 @@ func scanFullParkingRow(s parkingScanner) (*dto.Parking, error) {
 	err := s.Scan(
 		&parkingDTO.ID,
 		&parkingDTO.OwnerID,
+		&parkingDTO.OwnerFirstName,
+		&parkingDTO.OwnerLastName,
+		&parkingDTO.OwnerPhotoID,
 		&parkingDTO.Title,
 		&parkingDTO.Description,
 		&parkingDTO.Address,

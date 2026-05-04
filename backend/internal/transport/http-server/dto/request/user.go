@@ -2,6 +2,10 @@ package request
 
 import "github.com/google/uuid"
 
+type UserIDParam struct {
+	ID string `param:"id" validate:"required,uuid"`
+}
+
 type Register struct {
 	Firstname string `json:"firstname" validate:"required,min=2,max=50"`
 	Lastname  string `json:"lastname"  validate:"required,min=2,max=50"`
@@ -18,13 +22,14 @@ type Login struct {
 }
 
 type GetAllUsers struct {
-	Limit  uint64  `json:"limit"  validate:"required,gte=1"`
-	Offset uint64  `json:"offset" validate:"gte=0"`
-	Search *string `json:"search" validate:"omitempty,max=255"`
-	Role   *string `json:"role"   validate:"omitempty,oneof=normal_user parking_owner admin"`
+	Limit  uint64  `query:"limit"  validate:"omitempty,gte=1"`
+	Offset uint64  `query:"offset" validate:"omitempty,gte=0"`
+	Search *string `query:"search" validate:"omitempty,max=255"`
+	Role   *string `query:"role"   validate:"omitempty,oneof=normal_user parking_owner admin"`
 }
 
 type UpdateName struct {
+	ID        string `param:"id"       validate:"required,uuid"`
 	Firstname string `json:"firstname" validate:"required,min=2,max=50"`
 	Lastname  string `json:"lastname"  validate:"required,min=2,max=50"`
 }
@@ -32,6 +37,11 @@ type UpdateName struct {
 type DeleteUser struct {
 	ID       uuid.UUID `json:"id"       validate:"required"`
 	Password string    `json:"password" validate:"required,min=8,max=72"`
+}
+
+type AdminDeleteUser struct {
+	ID                         string `param:"id" validate:"required,uuid"`
+	DeleteListingsWithBookings bool   `query:"delete_listings_with_bookings" json:"delete_listings_with_bookings"`
 }
 
 type RefreshTokens struct {
@@ -45,13 +55,20 @@ type Logout struct {
 }
 
 type UpdateUserRole struct {
+	ID   string `param:"id"  validate:"required,uuid"`
 	Role string `json:"role" validate:"required,oneof=normal_user parking_owner"`
 }
 
+type UpdateAvatar struct {
+	ID string `param:"id" validate:"required,uuid"`
+}
+
 type CreateAvatarUploadURL struct {
+	ID          string `param:"id"          validate:"required,uuid"`
 	ContentType string `json:"content_type" validate:"required"`
 }
 
 type ConfirmAvatarUpload struct {
+	ID          string `param:"id"          validate:"required,uuid"`
 	ContentType string `json:"content_type" validate:"required"`
 }

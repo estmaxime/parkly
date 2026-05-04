@@ -47,6 +47,9 @@ func (r *ReviewRepository) Create(ctx context.Context, review *aggregate.Review)
 		if pg.UniqueConstraintViolation(err) {
 			return uuid.Nil, repoerrs.ErrReviewAlreadyExists
 		}
+		if translated := repoerrs.TranslatePG(err); translated != err {
+			return uuid.Nil, translated
+		}
 		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 

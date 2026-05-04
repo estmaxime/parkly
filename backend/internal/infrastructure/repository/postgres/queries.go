@@ -15,7 +15,7 @@ const (
 		GROUP BY parking_id
 	)
 	SELECT
-		p.id, p.owner_id, p.title, p.description, p.address, p.latitude, p.longitude,
+		p.id, p.owner_id, u.first_name, u.last_name, u.photo_id, p.title, p.description, p.address, p.latitude, p.longitude,
 		p.spot_type, p.max_vehicle_size, p.hourly_rate, p.daily_rate,
 		p.minimum_booking_duration_hours, p.entry_instructions,
 		p.no_overnight_parking, p.overnight_removal_time,
@@ -27,6 +27,7 @@ const (
 	FROM parkings p
 	LEFT JOIN total_bookings tb ON p.id = tb.parking_id
 	LEFT JOIN rating_agg     ra ON p.id = ra.parking_id
+	INNER JOIN users u ON u.id = p.owner_id AND u.deleted_at IS NULL
 	WHERE p.id = $1 AND p.deleted_at IS NULL`
 
 	ListOwnerFullParkingQuery = `
@@ -43,7 +44,7 @@ const (
 	    GROUP BY parking_id
 	)
 	SELECT
-	    p.id, p.owner_id, p.title, p.description, p.address, p.latitude, p.longitude,
+	    p.id, p.owner_id, u.first_name, u.last_name, u.photo_id, p.title, p.description, p.address, p.latitude, p.longitude,
 	    p.spot_type, p.max_vehicle_size, p.hourly_rate, p.daily_rate,
 	    p.minimum_booking_duration_hours, p.entry_instructions,
 	    p.no_overnight_parking, p.overnight_removal_time,
@@ -55,6 +56,7 @@ const (
 	FROM parkings p
 	LEFT JOIN total_bookings tb ON p.id = tb.parking_id
 	LEFT JOIN rating_agg     ra ON p.id = ra.parking_id
+	INNER JOIN users u ON u.id = p.owner_id AND u.deleted_at IS NULL
 	WHERE p.owner_id = $1 AND p.deleted_at IS NULL
 	ORDER BY p.created_at DESC
 	LIMIT $2 OFFSET $3`

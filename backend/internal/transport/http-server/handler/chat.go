@@ -40,17 +40,28 @@ type MessageService interface {
 	GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error)
 }
 
-type ChatHandler struct {
-	msgSvc  MessageService
-	convSvc ConversationService
-	l       *zap.Logger
+type ChatPresenceNotifier interface {
+	NotifyConversationPresence(conv *aggregate.Conversation)
 }
 
-func NewChatHandler(convSvc ConversationService, msgSvc MessageService, l *zap.Logger) *ChatHandler {
+type ChatHandler struct {
+	msgSvc           MessageService
+	convSvc          ConversationService
+	presenceNotifier ChatPresenceNotifier
+	l                *zap.Logger
+}
+
+func NewChatHandler(
+	convSvc ConversationService,
+	msgSvc MessageService,
+	presenceNotifier ChatPresenceNotifier,
+	l *zap.Logger,
+) *ChatHandler {
 	return &ChatHandler{
-		msgSvc:  msgSvc,
-		convSvc: convSvc,
-		l:       l,
+		msgSvc:           msgSvc,
+		convSvc:          convSvc,
+		presenceNotifier: presenceNotifier,
+		l:                l,
 	}
 }
 
@@ -59,12 +70,15 @@ func (h *ChatHandler) GetInbox(e echo.Context) error {
 
 	userID, ok := utils.GetUserID(e.Request().Context())
 	if !ok {
-		return e.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(e, logging)
 	}
 
 	var q request.GetInbox
 	if err := e.Bind(&q); err != nil {
-		return badRequest(e, logging, err, "invalid inbox query")
+		return badRequest(e, logging, err, "invalid query params")
+	}
+	if err := e.Validate(&q); err != nil {
+		return validationError(e, logging, err)
 	}
 
 	convs, err := h.convSvc.GetInbox(e.Request().Context(), userID, q.Limit, q.Offset)
@@ -81,18 +95,17 @@ func (h *ChatHandler) GetConversation(e echo.Context) error {
 
 	userID, ok := utils.GetUserID(e.Request().Context())
 	if !ok {
-		return e.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
-	}
-
-	convID, err := parseUUIDParam(e, "conversation_id")
-	if err != nil {
-		return badRequest(e, logging, err, "invalid conversation id")
+		return unauthorized(e, logging)
 	}
 
 	var q request.GetConversationMessages
-	if err = e.Bind(&q); err != nil {
-		return badRequest(e, logging, err, "invalid conversation query")
+	if err := e.Bind(&q); err != nil {
+		return badRequest(e, logging, err, "invalid request")
 	}
+	if err := e.Validate(&q); err != nil {
+		return validationError(e, logging, err)
+	}
+	convID, _ := uuid.Parse(q.ConversationID)
 
 	conv, err := h.convSvc.GetConversation(e.Request().Context(), convID, userID)
 	if err != nil {
@@ -106,7 +119,7 @@ func (h *ChatHandler) GetConversation(e echo.Context) error {
 
 	logging.Info("conversation fetched",
 		zap.String("user_id", userID.String()),
-		zap.String("conversation_id", convID.String()),
+		zap.String("conversation_id", q.ConversationID),
 		zap.Int("message_count", len(messages)),
 	)
 	return e.JSON(http.StatusOK, response.NewOkResponse(
@@ -120,21 +133,17 @@ func (h *ChatHandler) SendMessage(e echo.Context) error {
 
 	userID, ok := utils.GetUserID(e.Request().Context())
 	if !ok {
-		return e.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
-	}
-
-	convID, err := parseUUIDParam(e, "conversation_id")
-	if err != nil {
-		return badRequest(e, logging, err, "invalid conversation id")
+		return unauthorized(e, logging)
 	}
 
 	var req request.SendMessage
-	if err = e.Bind(&req); err != nil {
+	if err := e.Bind(&req); err != nil {
 		return badRequest(e, logging, err, "invalid send message request")
 	}
-	if err = e.Validate(&req); err != nil {
-		return badRequest(e, logging, err, "invalid send message request")
+	if err := e.Validate(&req); err != nil {
+		return validationError(e, logging, err)
 	}
+	convID, _ := uuid.Parse(req.ConversationID)
 
 	msg, err := h.msgSvc.SendMessage(e.Request().Context(), convID, userID, req.Content)
 	if err != nil {
@@ -143,7 +152,7 @@ func (h *ChatHandler) SendMessage(e echo.Context) error {
 
 	logging.Info("message sent",
 		zap.String("user_id", userID.String()),
-		zap.String("conversation_id", convID.String()),
+		zap.String("conversation_id", req.ConversationID),
 		zap.String("message_id", msg.ID.String()),
 	)
 	return e.JSON(http.StatusCreated, response.NewOkResponse("message sent", response.MessageFromEntity(msg)))
@@ -154,7 +163,7 @@ func (h *ChatHandler) CreateConversation(e echo.Context) error {
 
 	userID, ok := utils.GetUserID(e.Request().Context())
 	if !ok {
-		return e.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(e, logging)
 	}
 
 	var req request.CreateConversation
@@ -180,6 +189,11 @@ func (h *ChatHandler) CreateConversation(e echo.Context) error {
 		zap.String("conversation_id", conv.ID.String()),
 		zap.String("recipient_id", recipientID.String()),
 	)
+
+	if h.presenceNotifier != nil {
+		h.presenceNotifier.NotifyConversationPresence(conv)
+	}
+
 	return e.JSON(http.StatusCreated, response.NewOkResponse("conversation ready", response.ConversationFromEntity(conv)))
 }
 
@@ -190,27 +204,31 @@ func (h *ChatHandler) DeleteConversationForAll(c echo.Context) error {
 
 	userID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(c, logging)
 	}
 
-	convID, err := parseUUIDParam(c, "conversation_id")
-	if err != nil {
+	var cp request.ConversationParam
+	if err := c.Bind(&cp); err != nil {
 		return badRequest(c, logging, err, "invalid conversation_id")
 	}
+	if err := c.Validate(&cp); err != nil {
+		return validationError(c, logging, err)
+	}
+	convID, _ := uuid.Parse(cp.ConversationID)
 
 	role, _ := utils.GetUserRole(c.Request().Context())
 	if role != string(entity.AdminRole) {
-		if _, err = h.convSvc.GetConversation(c.Request().Context(), convID, userID); err != nil {
+		if _, err := h.convSvc.GetConversation(c.Request().Context(), convID, userID); err != nil {
 			return handleError(c, err, logging)
 		}
 	}
 
-	if err = h.convSvc.DeleteConversation(c.Request().Context(), convID); err != nil {
+	if err := h.convSvc.DeleteConversation(c.Request().Context(), convID); err != nil {
 		return handleError(c, err, logging)
 	}
 
 	logging.Info("conversation deleted for all",
-		zap.String("conversation_id", convID.String()),
+		zap.String("conversation_id", cp.ConversationID),
 		zap.String("user_id", userID.String()),
 		zap.String("role", role),
 	)
@@ -223,20 +241,24 @@ func (h *ChatHandler) DeleteConversationForMe(c echo.Context) error {
 
 	userID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(c, logging)
 	}
 
-	convID, err := parseUUIDParam(c, "conversation_id")
-	if err != nil {
+	var cp request.ConversationParam
+	if err := c.Bind(&cp); err != nil {
 		return badRequest(c, logging, err, "invalid conversation_id")
 	}
+	if err := c.Validate(&cp); err != nil {
+		return validationError(c, logging, err)
+	}
+	convID, _ := uuid.Parse(cp.ConversationID)
 
-	if err = h.convSvc.DeleteConversationForUser(c.Request().Context(), convID, userID); err != nil {
+	if err := h.convSvc.DeleteConversationForUser(c.Request().Context(), convID, userID); err != nil {
 		return handleError(c, err, logging)
 	}
 
 	logging.Info("conversation deleted for user",
-		zap.String("conversation_id", convID.String()),
+		zap.String("conversation_id", cp.ConversationID),
 		zap.String("user_id", userID.String()),
 	)
 	return c.JSON(http.StatusOK, response.NewOkResponse("conversation deleted for you", nil))
@@ -248,20 +270,24 @@ func (h *ChatHandler) DeleteMessage(c echo.Context) error {
 
 	userID, ok := utils.GetUserID(c.Request().Context())
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, response.NewErrorResponse(nil, "missing authentication"))
+		return unauthorized(c, logging)
 	}
 
-	msgID, err := parseUUIDParam(c, "message_id")
-	if err != nil {
+	var mp request.MessageParam
+	if err := c.Bind(&mp); err != nil {
 		return badRequest(c, logging, err, "invalid message_id")
 	}
+	if err := c.Validate(&mp); err != nil {
+		return validationError(c, logging, err)
+	}
+	msgID, _ := uuid.Parse(mp.MessageID)
 
-	if err = h.msgSvc.DeleteMessage(c.Request().Context(), msgID, userID); err != nil {
+	if err := h.msgSvc.DeleteMessage(c.Request().Context(), msgID, userID); err != nil {
 		return handleError(c, err, logging)
 	}
 
 	logging.Info("message deleted",
-		zap.String("message_id", msgID.String()),
+		zap.String("message_id", mp.MessageID),
 		zap.String("user_id", userID.String()),
 	)
 	return c.JSON(http.StatusOK, response.NewOkResponse("message deleted", nil))

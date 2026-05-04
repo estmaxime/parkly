@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"io"
 	"os"
+
+	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/utils"
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -60,7 +62,7 @@ func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCac
 func (s *ParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
 	const op = "ParkingPhotoService.UploadPhotoWithFile"
 
-	ext, ok := avatarMIMEToExt[contentType]
+	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return nil, errs.NewAppError(
 			fmt.Sprintf("unsupported content type: %s", contentType),
@@ -109,7 +111,7 @@ func (s *ParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID
 func (s *ParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (presignedURL string, photoID uuid.UUID, err error) {
 	const op = "ParkingPhotoService.UploadPhotoURL"
 
-	ext, ok := avatarMIMEToExt[contentType]
+	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return "", uuid.Nil, errs.NewAppError(
 			fmt.Sprintf("unsupported content type: %s", contentType),
@@ -142,7 +144,7 @@ func (s *ParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid
 func (s *ParkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error) {
 	const op = "ParkingPhotoService.ConfirmPhotoUpload"
 
-	ext, ok := avatarMIMEToExt[contentType]
+	ext, ok := utils.AvatarMIMEToExt(contentType)
 	if !ok {
 		return nil, errs.NewAppError(
 			fmt.Sprintf("unsupported content type: %s", contentType),
@@ -213,7 +215,7 @@ func (s *ParkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uui
 		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: open downloaded file", op), err)
 	}
 
-	return &tempFileCloser{File: f, path: tmpName}, pp.Photo.ContentType, nil
+	return f, pp.Photo.ContentType, nil
 }
 
 // DownloadPhotoURL returns a short-lived presigned GET URL for a parking photo.
@@ -306,21 +308,21 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoI
 		return errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
 	}
 
-	wasCover := photo.IsCover
-
 	if err = s.photos.Delete(ctx, photoID); err != nil {
 		return errs.MapRepoError(err)
 	}
 	// Evict the deleted photo and the stale parking list in one call.
 	_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
 
-	if wasCover {
-		// List is already evicted by InvalidatePhoto above — go straight to DB.
-		remaining, listErr := s.photos.GetByParkingID(ctx, parkingID)
-		if listErr == nil && len(remaining) > 0 {
-			remaining[0].IsCover = true
-			_ = s.photos.Update(ctx, remaining[0])
-			_ = s.cache.SetPhoto(ctx, remaining[0])
+	remaining, listErr := s.photos.GetByParkingID(ctx, parkingID)
+	if listErr == nil && len(remaining) > 0 {
+		for i, remainingPhoto := range remaining {
+			remainingPhoto.SortOrder = i + 1
+			remainingPhoto.IsCover = i == 0
+		}
+		_ = s.photos.UpdateAll(ctx, remaining)
+		for _, remainingPhoto := range remaining {
+			_  = s.cache.SetPhoto(ctx, remainingPhoto)
 		}
 	}
 
@@ -393,7 +395,7 @@ func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uu
 	// Validate all MIME types up front before touching S3.
 	exts := make([]string, len(inputs))
 	for i, in := range inputs {
-		ext, ok := avatarMIMEToExt[in.ContentType]
+		ext, ok := utils.AvatarMIMEToExt(in.ContentType)
 		if !ok {
 			return nil, errs.NewAppError(
 				fmt.Sprintf("input[%d]: unsupported content type: %s", i, in.ContentType),
@@ -503,7 +505,7 @@ func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, park
 					SortOrder:   pp.SortOrder,
 					IsCover:     pp.IsCover,
 					ContentType: pp.Photo.ContentType,
-					Body:        &tempFileCloser{File: f, path: tmpName},
+					Body:        f,
 				},
 			}
 		}(i, pp)

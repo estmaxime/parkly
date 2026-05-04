@@ -20,8 +20,8 @@ type ReviewRepository struct {
 	ttl time.Duration
 }
 
-func NewReviewRepository(rds *pkgredis.RedisClient, ttl time.Duration) *ReviewRepository {
-	return &ReviewRepository{rds: rds, ttl: ttl}
+func NewReviewRepository(rds *pkgredis.RedisClient) *ReviewRepository {
+	return &ReviewRepository{rds: rds, ttl: reviewTTL}
 }
 
 func (r *ReviewRepository) SetReview(ctx context.Context, review *aggregate.Review) error {

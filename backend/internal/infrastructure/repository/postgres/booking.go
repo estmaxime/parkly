@@ -45,6 +45,9 @@ func (r *BookingRepository) Create(ctx context.Context, booking *aggregate.Booki
 	row := r.db.QueryRow(ctx, query, args...)
 	err = row.Scan(&id)
 	if err != nil {
+		if translated := repoerrs.TranslatePG(err); translated != err {
+			return uuid.Nil, translated
+		}
 		return uuid.Nil, fmt.Errorf("%s: failed to execute query: %w", op, err)
 	}
 
@@ -191,6 +194,138 @@ func (r *BookingRepository) ChangeStatus(ctx context.Context, bookingID entity.B
 		return repoerrs.ErrBookingNotFound
 	}
 	return nil
+}
+
+// GetPendingOverlappingBookings returns all pending bookings for parkingID whose
+// time window overlaps [start, end), excluding excludeID. Used to pre-compute
+// which bookings the DB trigger will reject when a booking is confirmed.
+func (r *BookingRepository) GetPendingOverlappingBookings(ctx context.Context, parkingID entity.ParkingID, start, end time.Time, excludeID entity.BookingID) ([]*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetPendingOverlappingBookings"
+
+	query, args, err := r.db.Builder.
+		Select(idColumn, parkingIDColumn, userIDColumn,
+			statusColumn, startTimeColumn, endTimeColumn,
+			totalPriceColumn, createdAtColumn, updatedAtColumn).
+		From(bookingTable).
+		Where(sq.And{
+			sq.Eq{parkingIDColumn: parkingID.UUID()},
+			sq.Eq{statusColumn: string(entity.BookingStatusPending)},
+			sq.NotEq{idColumn: excludeID.UUID()},
+			sq.Expr(deletedAtColumn + " IS NULL"),
+			sq.Expr(startTimeColumn+" < ? AND "+endTimeColumn+" > ?", end, start),
+		}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	var bookings []*aggregate.Booking
+	for rows.Next() {
+		var d dto.BookingDTO
+		if err = rows.Scan(&d.ID, &d.ParkingID, &d.UserID,
+			&d.Status, &d.StartTime, &d.EndTime,
+			&d.TotalPrice, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+		b, toErr := d.ToEntity()
+		if toErr != nil {
+			return nil, fmt.Errorf("%s: to entity: %w", op, toErr)
+		}
+		bookings = append(bookings, b)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
+	}
+	return bookings, nil
+}
+
+// GetBookedParkingIDsInRange returns IDs of parkings that have at least one
+// confirmed (active) booking overlapping [start, end). Pending bookings do not
+// occupy a slot until the owner confirms one.
+func (r *BookingRepository) GetBookedParkingIDsInRange(ctx context.Context, start, end time.Time) ([]uuid.UUID, error) {
+	const op = "postgres.(BookingRepository).GetBookedParkingIDsInRange"
+
+	query, args, err := r.db.Builder.
+		Select("DISTINCT " + parkingIDColumn).
+		From(bookingTable).
+		Where(sq.Expr(deletedAtColumn + " IS NULL")).
+		Where(sq.Eq{statusColumn: string(entity.BookingStatusActive)}).
+		Where(sq.Expr(startTimeColumn+" < ? AND "+endTimeColumn+" > ?", end, start)).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
+	}
+	return ids, nil
+}
+
+// GetActiveEndedBefore returns active bookings whose end_time is at or before cutoff.
+// Used by the booking reminder job to find sessions that have already ended.
+func (r *BookingRepository) GetActiveEndedBefore(ctx context.Context, cutoff time.Time) ([]*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetActiveEndedBefore"
+
+	query, args, err := r.db.Builder.
+		Select(idColumn, parkingIDColumn, userIDColumn,
+			statusColumn, startTimeColumn, endTimeColumn,
+			totalPriceColumn, createdAtColumn, updatedAtColumn).
+		From(bookingTable).
+		Where(sq.And{
+			sq.Eq{statusColumn: string(entity.BookingStatusActive)},
+			sq.Expr(deletedAtColumn + " IS NULL"),
+			sq.Expr(endTimeColumn+" <= ?", cutoff),
+		}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	var bookings []*aggregate.Booking
+	for rows.Next() {
+		var d dto.BookingDTO
+		if err = rows.Scan(&d.ID, &d.ParkingID, &d.UserID,
+			&d.Status, &d.StartTime, &d.EndTime,
+			&d.TotalPrice, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+		b, toErr := d.ToEntity()
+		if toErr != nil {
+			return nil, fmt.Errorf("%s: to entity: %w", op, toErr)
+		}
+		bookings = append(bookings, b)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
+	}
+	return bookings, nil
 }
 
 func buildBookingSQLFilter(f *application.BookingFilter) sq.And {

@@ -21,8 +21,8 @@ type ParkingRepository struct {
 	ttl time.Duration
 }
 
-func NewParkingRepository(rds *pkgredis.RedisClient, ttl time.Duration) *ParkingRepository {
-	return &ParkingRepository{rds: rds, ttl: ttl}
+func NewParkingRepository(rds *pkgredis.RedisClient) *ParkingRepository {
+	return &ParkingRepository{rds: rds, ttl: parkingTTL}
 }
 
 func (r *ParkingRepository) SetParking(ctx context.Context, parking *application.Parking) error {

@@ -2,11 +2,21 @@ package dto
 
 import (
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/google/uuid"
 )
 
 type Parking struct {
-	Parking *aggregate.Parking
-	Stats   *ParkingStats
+	Parking  *aggregate.Parking
+	Owner    *ParkingOwner
+	Stats    *ParkingStats
+	PhotoIDs []uuid.UUID
+}
+
+type ParkingOwner struct {
+	ID        uuid.UUID
+	Firstname string
+	Lastname  string
+	PhotoID   *uuid.UUID
 }
 
 type CreateListingInput struct {

@@ -1,8 +1,9 @@
 package response
 
 import (
-	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"math"
+
+	"github.com/PureTeamLead/parkly/internal/application/dto"
 )
 
 type ExploreParking struct {
@@ -11,6 +12,7 @@ type ExploreParking struct {
 	Address             string   `json:"address_short"`
 	Lat                 float64  `json:"lat"`
 	Lng                 float64  `json:"lng"`
+	CoverPhotoID        *string  `json:"cover_photo_id,omitempty"`
 	Daily               *float64 `json:"daily,omitempty"`
 	Hourly              *float64 `json:"hourly,omitempty"`
 	MinimumBookingHours int      `json:"minimum_booking_duration_hours"`
@@ -31,6 +33,7 @@ func ExploreParkingFromService(item *dto.ExploreParking) *ExploreParking {
 		Address:             item.Address,
 		Lat:                 item.Lat,
 		Lng:                 item.Lng,
+		CoverPhotoID:        item.CoverPhotoID,
 		Daily:               item.Price.DailyRate,
 		Hourly:              item.Price.HourlyRate,
 		MinimumBookingHours: item.Price.MinimumBookingDurationHours,

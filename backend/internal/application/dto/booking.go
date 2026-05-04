@@ -1,6 +1,10 @@
 package dto
 
-import "time"
+import (
+	"time"
+
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+)
 
 type CreateBookingInput struct {
 	ParkingID  string
@@ -12,4 +16,13 @@ type CreateBookingInput struct {
 
 type ChangeBookingStatusInput struct {
 	Status string
+}
+
+// BookingInfo enriches a booking with parking location and access data.
+type BookingInfo struct {
+	Booking    *aggregate.Booking
+	EntryCode  *string
+	Latitude   float64
+	Longitude  float64
+	RenterName *string
 }

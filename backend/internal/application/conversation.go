@@ -6,6 +6,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
 )
@@ -29,13 +30,20 @@ type ConversationCache interface {
 	InvalidateInbox(ctx context.Context, userID uuid.UUID) error
 }
 
-type ConversationService struct {
-	repo  ConversationRepository
-	cache ConversationCache
+// ConversationUserRepository is the narrow user-repo slice ConversationService needs
+// to verify that a recipient exists before creating a conversation.
+type ConversationUserRepository interface {
+	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 }
 
-func NewConversationService(repo ConversationRepository, cache ConversationCache) *ConversationService {
-	return &ConversationService{repo: repo, cache: cache}
+type ConversationService struct {
+	repo     ConversationRepository
+	cache    ConversationCache
+	userRepo ConversationUserRepository
+}
+
+func NewConversationService(repo ConversationRepository, cache ConversationCache, userRepo ConversationUserRepository) *ConversationService {
+	return &ConversationService{repo: repo, cache: cache, userRepo: userRepo}
 }
 
 // GetOrCreate returns an existing conversation between two users or creates a new one.
@@ -43,6 +51,13 @@ func NewConversationService(repo ConversationRepository, cache ConversationCache
 func (s *ConversationService) GetOrCreate(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error) {
 	if senderID == recipientID {
 		return nil, errs.ErrSelfConversation("cannot start a conversation with yourself")
+	}
+
+	if _, err := s.userRepo.GetByID(ctx, entity.UserID(recipientID)); err != nil {
+		if errors.Is(err, repoerrs.ErrUserNotFound) {
+			return nil, errs.ErrUserNotFound("recipient not found")
+		}
+		return nil, errs.ErrInternal("failed to verify recipient", err)
 	}
 
 	conv, err := s.repo.GetOrCreate(ctx, senderID, recipientID)

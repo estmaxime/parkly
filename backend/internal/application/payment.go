@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
@@ -139,20 +138,17 @@ func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte,
 	}
 
 	if event.IntentID == "" {
-		log.Println("webhook event does not have intent id", event.ID)
 		return nil
 	}
 
 	payment, err := s.payments.GetByStripePaymentIntentID(ctx, event.IntentID)
 	if err != nil {
 		if errors.Is(err, repoerrs.ErrPaymentNotFound) {
-			log.Println("payment not found for intent id", event.IntentID)
 			return nil
 		}
 		return errs.ErrInternal("failed to retrieve payment by intent id", err)
 	}
 
-	log.Println("handling webhook event", event.Type, "for payment", payment.ID)
 	switch event.Type {
 	case stripepkg.EventPaymentIntentSucceeded:
 		return s.setStatus(ctx, payment.ID, entity.PaymentStatusPaid)
