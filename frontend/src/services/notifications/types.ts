@@ -15,6 +15,34 @@ export type ChatNotificationData = {
   senderId: string;
 };
 
+export type BookingOverReviewNotificationData = {
+  type: 'booking_over_review';
+  bookingId: string;
+  parkingId: string;
+  title?: string;
+  photoUrl?: string;
+};
+
+export type NotificationData = ChatNotificationData | BookingOverReviewNotificationData;
+
+export type NotificationNavigationTarget =
+  | {
+      type: 'chat_message';
+      pathname: '/chat/[conversationId]';
+      params: {
+        conversationId: string;
+      };
+    }
+  | {
+      type: 'booking_over_review';
+      pathname: '/parking/reviews/leave/[id]';
+      params: {
+        id: string;
+        title?: string;
+        photoUrl?: string;
+      };
+    };
+
 export type NotificationResponseLike = {
   notification: {
     request: {
@@ -53,7 +81,7 @@ export type NotificationsModule = {
   scheduleNotificationAsync: (input: {
     content: {
       body: string;
-      data: ChatNotificationData;
+      data: NotificationData;
       sound: string;
       title: string;
     };
