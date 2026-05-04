@@ -31,8 +31,8 @@ import { useAppSelector } from '@/store/hooks';
 import { isNearScrollEnd } from '@/utils/scroll';
 
 export default function AdminManageUsersScreen() {
-  const router = useRouter();
   const { theme } = useParklyTheme();
+  const router = useRouter();
   const isAdmin = useAppSelector((state) => state.auth.user?.role === 'admin');
 
   const [activeFilter, setActiveFilter] = useState<UserFilter>('all');

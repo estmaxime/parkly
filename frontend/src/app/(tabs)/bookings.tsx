@@ -43,6 +43,15 @@ const PAST_FILTERS: { label: string; value: PastFilter }[] = [
   { label: 'Rejected', value: 'rejected' },
 ];
 
+function readBookingHostId(booking: ActiveBooking | null): string | null {
+  if (!booking) {
+    return null;
+  }
+
+  const hostId = 'hostId' in booking ? booking.hostId : null;
+  return typeof hostId === 'string' && hostId.trim().length > 0 ? hostId : null;
+}
+
 export default function BookingsScreen() {
   const router = useRouter();
   const { theme } = useParklyTheme();
@@ -60,6 +69,7 @@ export default function BookingsScreen() {
   const [ownerBookings, setOwnerBookings] = useState<OwnerBooking[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isContactLoading, setIsContactLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ownerActionError, setOwnerActionError] = useState<string | null>(null);
 
@@ -133,6 +143,7 @@ export default function BookingsScreen() {
     setIsLoading(true);
     setError(null);
     setOwnerActionError(null);
+
     try {
       if (isOwnerMode) {
         const all = await getOwnerBookings();
@@ -201,7 +212,9 @@ export default function BookingsScreen() {
 
   const handleMessageDriver = useCallback(
     async (booking: OwnerBooking) => {
-      if (!booking.renterId) return;
+      if (!booking.renterId) {
+        return;
+      }
 
       try {
         const conversation = await getChatRepository().getOrCreateConversation(booking.renterId);
@@ -211,6 +224,29 @@ export default function BookingsScreen() {
       }
     },
     [router],
+  );
+
+  const handleContactOwner = useCallback(
+    async (booking: ActiveBooking) => {
+      const hostId = readBookingHostId(booking);
+
+      if (!hostId || isContactLoading) {
+        Alert.alert('Unable to open chat', 'Owner information is unavailable for this booking.');
+        return;
+      }
+
+      setIsContactLoading(true);
+
+      try {
+        const conversation = await getChatRepository().getOrCreateConversation(hostId);
+        router.push(`/chat/${conversation.id}` as Href);
+      } catch {
+        Alert.alert('Unable to open chat', 'Please try again in a moment.');
+      } finally {
+        setIsContactLoading(false);
+      }
+    },
+    [isContactLoading, router],
   );
 
   const ownerRequests = ownerBookings.filter((b) => b.status === 'pending');
@@ -264,6 +300,7 @@ export default function BookingsScreen() {
     >
       {(['upcoming', 'past'] as Tab[]).map((tab) => {
         const isActive = activeTab === tab;
+
         return (
           <Pressable
             key={tab}
@@ -303,7 +340,6 @@ export default function BookingsScreen() {
     </View>
   );
 
-  // ── Shared loading / error state ────────────────────────────────────────────
   const sharedLoadingView = (
     <View testID="bookings-loading" className="flex-1 items-center justify-center">
       <ActivityIndicator size="large" color={theme.accent} />
@@ -324,7 +360,6 @@ export default function BookingsScreen() {
     />
   );
 
-  // ── Owner mode ───────────────────────────────────────────────────────────────
   if (isOwnerMode) {
     const ownerTabList: { key: OwnerTab; label: string }[] = [
       {
@@ -347,7 +382,6 @@ export default function BookingsScreen() {
       >
         <StatusBar style={theme.statusBarStyle} />
 
-        {/* Owner header */}
         <View
           style={{
             backgroundColor: theme.background,
@@ -372,13 +406,13 @@ export default function BookingsScreen() {
             Bookings
           </Text>
 
-          {/* 3-tab segmented control */}
           <View
             className="flex-row rounded-[12px]"
             style={{ backgroundColor: theme.surface, padding: 4 }}
           >
             {ownerTabList.map(({ key, label }) => {
               const isActive = ownerTab === key;
+
               return (
                 <Pressable
                   key={key}
@@ -449,6 +483,7 @@ export default function BookingsScreen() {
                 onDismiss={() => setOwnerActionError(null)}
               />
             ) : null}
+
             {ownerDisplayed.map((booking) => (
               <BookingsOwnerItem
                 key={booking.id}
@@ -467,7 +502,6 @@ export default function BookingsScreen() {
     );
   }
 
-  // ── Driver mode ──────────────────────────────────────────────────────────────
   return (
     <SafeAreaView
       testID="bookings-screen"
@@ -522,7 +556,7 @@ export default function BookingsScreen() {
               paddingTop: 24,
             }}
           >
-            {activeBooking && (
+            {activeBooking ? (
               <View style={{ gap: 12 }}>
                 <View className="flex-row items-center justify-between px-1">
                   <Text
@@ -553,6 +587,7 @@ export default function BookingsScreen() {
                     />
                   </View>
                 </View>
+
                 <BookingsActiveHeroCard
                   booking={{
                     ...activeBooking,
@@ -560,11 +595,14 @@ export default function BookingsScreen() {
                       bookingPhotoUrlMap[activeBooking.id] ?? activeBooking.thumbnailUrl,
                   }}
                   onDetailsPress={() => handleOpenBookingDetails(activeBooking)}
+                  onContactPress={() => {
+                    void handleContactOwner(activeBooking);
+                  }}
                 />
               </View>
-            )}
+            ) : null}
 
-            {upcomingBookings.length > 0 && (
+            {upcomingBookings.length > 0 ? (
               <View style={{ gap: 12 }}>
                 <Text
                   className="px-1 font-bold uppercase"
@@ -577,6 +615,7 @@ export default function BookingsScreen() {
                 >
                   Upcoming
                 </Text>
+
                 {upcomingBookings.map((booking) => (
                   <BookingsUpcomingItem
                     key={booking.id}
@@ -588,7 +627,7 @@ export default function BookingsScreen() {
                   />
                 ))}
               </View>
-            )}
+            ) : null}
           </ScrollView>
         ) : (
           <BookingsEmptyState />
@@ -612,6 +651,7 @@ export default function BookingsScreen() {
           >
             {PAST_FILTERS.map((filter) => {
               const isActive = pastFilter === filter.value;
+
               return (
                 <Pressable
                   key={filter.value}

@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import * as Device from 'expo-device';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
 
 import { logger } from '@/utils/logger';
@@ -11,6 +11,39 @@ import type { NotificationsModule } from './types';
 let didConfigureNotifications = false;
 let notificationsModule: NotificationsModule | null | undefined;
 let didWarnUnsupportedNotifications = false;
+
+// expo-device is a native module — lazy-load it so a missing native binary
+// (simulator rebuild, Expo Go, bare workflow before pod install) doesn't crash
+// the entire module graph at import time.
+let deviceModule: { isDevice: boolean } | null | undefined;
+
+function hasExpoNativeModule(moduleName: string) {
+  try {
+    return Boolean(requireOptionalNativeModule(moduleName));
+  } catch {
+    return false;
+  }
+}
+
+function getDeviceModule(): { isDevice: boolean } | null {
+  if (deviceModule !== undefined) {
+    return deviceModule;
+  }
+  // Guard: expo-device requires the ExpoDevice native module.
+  // Probe through expo-modules-core first so modern JSI-backed modules are
+  // detected without relying on react-native NativeModules.
+  try {
+    if (!hasExpoNativeModule('ExpoDevice')) {
+      deviceModule = null;
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    deviceModule = require('expo-device') as { isDevice: boolean };
+  } catch {
+    deviceModule = null;
+  }
+  return deviceModule;
+}
 
 function getProjectId() {
   return (
@@ -27,13 +60,28 @@ function isExpoGoAndroid() {
   return Platform.OS === 'android' && Constants.executionEnvironment === 'storeClient';
 }
 
+// Check native module availability without touching expo-notifications at all.
+// expo-notifications resolves through expo-modules-core in modern Expo runtimes,
+// so probing NativeModules would incorrectly report "missing" even when the
+// module is installed.
+function isNotificationNativeModuleAvailable(): boolean {
+  return hasExpoNativeModule('ExpoPushTokenManager');
+}
+
 export function getNotificationsModule() {
   if (notificationsModule !== undefined) {
     return notificationsModule;
   }
 
-  if (isExpoGoAndroid()) {
+  if (isExpoGoAndroid() || !isNotificationNativeModuleAvailable()) {
     notificationsModule = null;
+    if (!didWarnUnsupportedNotifications) {
+      didWarnUnsupportedNotifications = true;
+      logger.warn(
+        'Notifications are unavailable in this runtime (native module not linked). ' +
+          'Push notifications and in-app alerts will be silently skipped.',
+      );
+    }
     return notificationsModule;
   }
 
@@ -92,7 +140,8 @@ export async function initializeNotificationsAsync() {
 export async function registerForPushNotificationsAsync() {
   await initializeNotificationsAsync();
 
-  if (!Device.isDevice) {
+  const device = getDeviceModule();
+  if (!device?.isDevice) {
     logger.info('Skipping push token registration on simulator/emulator.');
     return null;
   }

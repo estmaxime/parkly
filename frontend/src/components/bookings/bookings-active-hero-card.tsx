@@ -111,7 +111,7 @@ export function BookingsActiveHeroCard({
 
       <View
         className="absolute bottom-0 left-0 right-0"
-        style={{ backgroundColor: 'rgba(10, 15, 10, 0.5)', height: 76 }}
+        style={{ backgroundColor: theme.overlayScrim, height: 76 }}
       />
 
       {booking.entryCode ? (
@@ -135,7 +135,7 @@ export function BookingsActiveHeroCard({
         <Text
           numberOfLines={1}
           className="font-bold"
-          style={{ color: '#ffffff', fontSize: 20, lineHeight: 25 }}
+          style={{ color: theme.textPrimary, fontSize: 20, lineHeight: 25 }}
         >
           {booking.parkingTitle}
         </Text>
@@ -197,7 +197,7 @@ export function BookingsActiveHeroCard({
           </View>
           <View
             className="items-center justify-center rounded-full"
-            style={{ backgroundColor: theme.inputBackground, height: 40, width: 40 }}
+            style={{ backgroundColor: theme.menuSelectedBackground, height: 40, width: 40 }}
           >
             <Feather name="clock" size={20} color={theme.accent} />
           </View>
@@ -263,7 +263,7 @@ export function BookingsActiveHeroCard({
               <View
                 style={{
                   alignItems: 'center',
-                  backgroundColor: theme.inputBackground,
+                  backgroundColor: theme.menuSelectedBackground,
                   borderColor: theme.surfaceBorder,
                   borderRadius: HERO_BUTTON_RADIUS,
                   borderWidth: 1,

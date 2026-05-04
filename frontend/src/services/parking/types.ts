@@ -164,6 +164,21 @@ export interface CreateParkingListingResult {
   parkingId: string | null;
 }
 
+export interface CreateReviewInput {
+  parkingId: string;
+  rating: number;
+  reviewText?: string;
+  easyAccess: boolean;
+  safe: boolean;
+  accurateListing: boolean;
+  greatHost: boolean;
+  clean: boolean;
+}
+
+export interface CreateReviewResult {
+  reviewId: string | null;
+}
+
 export interface PaginationParams {
   limit?: number;
   offset?: number;
@@ -182,6 +197,7 @@ export type ListOwnerParkingSpotsParams = PaginationParams;
 
 export interface ParkingRepository {
   createParkingListing(input: CreateParkingListingInput): Promise<CreateParkingListingResult>;
+  createReview(input: CreateReviewInput): Promise<CreateReviewResult>;
   deleteOwnerParkingListing(parkingId: string): Promise<void>;
   deleteParkingPhoto(parkingId: string, photoId: string): Promise<void>;
   getOwnerParkingSpotDetails(parkingId: string): Promise<OwnerParkingSpotDetails>;

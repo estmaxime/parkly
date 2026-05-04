@@ -10,15 +10,6 @@ function isDevRuntime(): boolean {
   return process.env.NODE_ENV === 'development';
 }
 
-function loadAnalyticsSdk(): typeof import('firebase/analytics') | null {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('firebase/analytics') as typeof import('firebase/analytics');
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Log a custom event to Firebase Analytics.
  */
@@ -31,18 +22,11 @@ export function logCustomEvent(eventName: string, eventParams?: Record<string, u
     return;
   }
 
-  const sdk = loadAnalyticsSdk();
-  if (!sdk) {
-    return;
-  }
-
-  try {
-    sdk.logEvent(analytics, eventName, eventParams);
-  } catch (error) {
+  void Promise.resolve(analytics.logEvent(eventName, eventParams)).catch((error) => {
     if (isDevRuntime()) {
       console.warn('Failed to log custom event to Firebase Analytics:', error);
     }
-  }
+  });
 }
 
 /**
@@ -57,18 +41,11 @@ export function setCurrentScreenName(screenName: string) {
     return;
   }
 
-  const sdk = loadAnalyticsSdk();
-  if (!sdk) {
-    return;
-  }
-
-  try {
-    sdk.setCurrentScreen(analytics, screenName);
-  } catch (error) {
+  void Promise.resolve(analytics.logScreenView(screenName)).catch((error) => {
     if (isDevRuntime()) {
       console.warn('Failed to set current screen in Firebase Analytics:', error);
     }
-  }
+  });
 }
 
 export function trackLogin() {

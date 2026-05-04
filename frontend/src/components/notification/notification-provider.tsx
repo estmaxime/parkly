@@ -4,10 +4,11 @@ import { useEffect, useRef } from 'react';
 
 import { config } from '@/config/env';
 import { getChatRepository } from '@/services/chat';
+import type { NotificationNavigationTarget } from '@/services/notifications';
 import {
-  addChatNotificationResponseReceivedListener,
-  getConversationIdFromNotificationResponse,
-  getLastChatNotificationResponseAsync,
+  addPushNotificationResponseReceivedListener,
+  getLastPushNotificationResponseAsync,
+  getNotificationNavigationTarget,
   getNotificationResponseIdentifier,
   registerDevicePushTokenAsync,
   scheduleChatMessageNotificationAsync,
@@ -17,6 +18,42 @@ import { logger } from '@/utils/logger';
 
 function isConversationRoute(pathname: string, conversationId: string) {
   return pathname === `/chat/${conversationId}`;
+}
+
+function isLeaveReviewRoute(pathname: string, parkingId: string) {
+  return pathname === `/parking/reviews/leave/${parkingId}`;
+}
+
+function isNotificationTargetRoute(pathname: string, target: NotificationNavigationTarget) {
+  if (target.type === 'chat_message') {
+    return isConversationRoute(pathname, target.params.conversationId);
+  }
+
+  return isLeaveReviewRoute(pathname, target.params.id);
+}
+
+function pushNotificationTarget(
+  router: ReturnType<typeof useRouter>,
+  target: NotificationNavigationTarget,
+) {
+  if (target.type === 'chat_message') {
+    router.push({
+      pathname: target.pathname,
+      params: {
+        conversationId: target.params.conversationId,
+      },
+    });
+    return;
+  }
+
+  router.push({
+    pathname: target.pathname,
+    params: {
+      id: target.params.id,
+      ...(target.params.title ? { title: target.params.title } : {}),
+      ...(target.params.photoUrl ? { photoUrl: target.params.photoUrl } : {}),
+    },
+  });
 }
 
 export function NotificationProvider({ children }: PropsWithChildren) {
@@ -30,7 +67,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
   const backendPushRegisteredRef = useRef(false);
   const readyToNavigateRef = useRef(false);
   const pathnameRef = useRef(pathname);
-  const pendingConversationIdRef = useRef<string | null>(null);
+  const pendingNavigationTargetRef = useRef<NotificationNavigationTarget | null>(null);
   const handledResponseIdRef = useRef<string | null>(null);
   const notifiedMessageIdsRef = useRef(new Set<string>());
 
@@ -38,27 +75,22 @@ export function NotificationProvider({ children }: PropsWithChildren) {
   readyToNavigateRef.current = isHydrated && authStatus === 'authenticated';
 
   useEffect(() => {
-    if (!readyToNavigateRef.current || !pendingConversationIdRef.current) {
+    if (!readyToNavigateRef.current || !pendingNavigationTargetRef.current) {
       return;
     }
 
-    const conversationId = pendingConversationIdRef.current;
-    pendingConversationIdRef.current = null;
+    const target = pendingNavigationTargetRef.current;
+    pendingNavigationTargetRef.current = null;
 
-    if (isConversationRoute(pathnameRef.current, conversationId)) {
+    if (isNotificationTargetRoute(pathnameRef.current, target)) {
       return;
     }
 
-    router.push({
-      params: { conversationId },
-      pathname: '/chat/[conversationId]',
-    });
+    pushNotificationTarget(router, target);
   }, [authStatus, isHydrated, router]);
 
   useEffect(() => {
-    const handleResponse = (
-      response: Parameters<typeof getConversationIdFromNotificationResponse>[0],
-    ) => {
+    const handleResponse = (response: Parameters<typeof getNotificationNavigationTarget>[0]) => {
       const responseId = getNotificationResponseIdentifier(response);
       if (responseId && handledResponseIdRef.current === responseId) {
         return;
@@ -66,35 +98,32 @@ export function NotificationProvider({ children }: PropsWithChildren) {
 
       handledResponseIdRef.current = responseId;
 
-      const conversationId = getConversationIdFromNotificationResponse(response);
-      if (!conversationId) {
+      const target = getNotificationNavigationTarget(response);
+      if (!target) {
         return;
       }
 
       if (!readyToNavigateRef.current) {
-        pendingConversationIdRef.current = conversationId;
+        pendingNavigationTargetRef.current = target;
         return;
       }
 
-      if (isConversationRoute(pathnameRef.current, conversationId)) {
+      if (isNotificationTargetRoute(pathnameRef.current, target)) {
         return;
       }
 
-      router.push({
-        params: { conversationId },
-        pathname: '/chat/[conversationId]',
-      });
+      pushNotificationTarget(router, target);
     };
 
     let isMounted = true;
 
-    void getLastChatNotificationResponseAsync().then((response) => {
+    void getLastPushNotificationResponseAsync().then((response) => {
       if (response && isMounted) {
         handleResponse(response);
       }
     });
 
-    const subscription = addChatNotificationResponseReceivedListener(handleResponse);
+    const subscription = addPushNotificationResponseReceivedListener(handleResponse);
 
     return () => {
       isMounted = false;
@@ -105,19 +134,41 @@ export function NotificationProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (authStatus !== 'authenticated') {
       backendPushRegisteredRef.current = false;
-      pendingConversationIdRef.current = null;
+      if (isHydrated) {
+        pendingNavigationTargetRef.current = null;
+      }
       notifiedMessageIdsRef.current.clear();
       return;
     }
 
-    if (!isHydrated || !currentUserId || !accessToken || config.EXPO_PUBLIC_CHAT_MODE !== 'http') {
+    if (!isHydrated || !currentUserId || !accessToken) {
       return;
     }
 
+    let isCancelled = false;
+
     backendPushRegisteredRef.current = false;
     void registerDevicePushTokenAsync(accessToken).then((isRegistered) => {
-      backendPushRegisteredRef.current = isRegistered;
+      if (!isCancelled) {
+        backendPushRegisteredRef.current = isRegistered;
+      }
     });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [accessToken, authStatus, currentUserId, isHydrated]);
+
+  useEffect(() => {
+    if (
+      !isHydrated ||
+      authStatus !== 'authenticated' ||
+      !currentUserId ||
+      !accessToken ||
+      config.EXPO_PUBLIC_CHAT_MODE !== 'http'
+    ) {
+      return;
+    }
 
     const unsubscribe = getChatRepository().subscribe((event) => {
       if (event.type !== 'message_received') {
