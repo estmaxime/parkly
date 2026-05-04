@@ -63,6 +63,7 @@ function renderCreateListingScreen() {
     preloadedState: {
       theme: {
         appearancePreference: 'dark' as const,
+        hasCustomAppearancePreference: false,
       },
     },
   });

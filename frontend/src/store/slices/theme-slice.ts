@@ -4,10 +4,17 @@ import { type AppearancePreference, DEFAULT_APPEARANCE_PREFERENCE } from '@/cons
 
 export interface ThemeState {
   appearancePreference: AppearancePreference;
+  hasCustomAppearancePreference: boolean;
 }
 
 const initialState: ThemeState = {
   appearancePreference: DEFAULT_APPEARANCE_PREFERENCE,
+  hasCustomAppearancePreference: false,
+};
+
+const resetToSystemAppearance = (state: ThemeState) => {
+  state.appearancePreference = DEFAULT_APPEARANCE_PREFERENCE;
+  state.hasCustomAppearancePreference = false;
 };
 
 const themeSlice = createSlice({
@@ -16,9 +23,18 @@ const themeSlice = createSlice({
   reducers: {
     setAppearancePreference(state, action: PayloadAction<AppearancePreference>) {
       state.appearancePreference = action.payload;
+      state.hasCustomAppearancePreference = true;
     },
+    resetAppearancePreference(state) {
+      resetToSystemAppearance(state);
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase('auth/signOut/fulfilled', resetToSystemAppearance)
+      .addCase('auth/sessionExpired', resetToSystemAppearance);
   },
 });
 
-export const { setAppearancePreference } = themeSlice.actions;
+export const { resetAppearancePreference, setAppearancePreference } = themeSlice.actions;
 export const themeReducer = themeSlice.reducer;

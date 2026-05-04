@@ -13,6 +13,10 @@ import type {
 export class HttpProfileRepository implements ProfileRepository {
   constructor(private readonly dispatch: AppDispatch) {}
 
+  private upsertCachedProfile(userId: string, profile: ProfileUser): void {
+    this.dispatch(profileApi.util.upsertQueryData('getProfile', userId, profile));
+  }
+
   async getProfile(userId: string, forceRefetch = false): Promise<ProfileUser> {
     const result = await this.dispatch(
       profileApi.endpoints.getProfile.initiate(userId, {
@@ -64,7 +68,14 @@ export class HttpProfileRepository implements ProfileRepository {
 
     assertApiSuccess(result, 'Profile update failed');
 
-    return { ...currentProfile, firstname: input.firstname, lastname: input.lastname };
+    const updatedProfile = {
+      ...currentProfile,
+      firstname: input.firstname,
+      lastname: input.lastname,
+    };
+    this.upsertCachedProfile(userId, updatedProfile);
+
+    return updatedProfile;
   }
 
   async updateAvatar(userId: string, input: UpdateProfileAvatarInput): Promise<ProfileUser> {
@@ -77,7 +88,10 @@ export class HttpProfileRepository implements ProfileRepository {
 
     assertApiSuccess(result, 'Avatar update failed');
 
-    return this.getProfile(userId, true);
+    const updatedProfile = await this.getProfile(userId, true);
+    this.upsertCachedProfile(userId, updatedProfile);
+
+    return updatedProfile;
   }
 
   async updateRole(
@@ -94,6 +108,9 @@ export class HttpProfileRepository implements ProfileRepository {
 
     assertApiSuccess(result, 'Role update failed');
 
-    return { ...currentProfile, role: input.role };
+    const updatedProfile = { ...currentProfile, role: input.role };
+    this.upsertCachedProfile(userId, updatedProfile);
+
+    return updatedProfile;
   }
 }

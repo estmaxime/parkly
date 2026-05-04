@@ -49,6 +49,7 @@ function pushNotificationTarget(
   router.push({
     pathname: target.pathname,
     params: {
+      bookingId: target.params.bookingId,
       id: target.params.id,
       ...(target.params.title ? { title: target.params.title } : {}),
       ...(target.params.photoUrl ? { photoUrl: target.params.photoUrl } : {}),

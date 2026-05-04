@@ -468,14 +468,19 @@ export default function ChatScreen() {
                       {isOwnMessage && isSelected ? (
                         <View
                           className="mt-2 w-40 overflow-hidden rounded-xl"
-                          style={{ backgroundColor: theme.surface }}
+                          style={{
+                            backgroundColor: theme.surface,
+                            borderColor: theme.surfaceBorder,
+                            borderWidth: 1,
+                          }}
                         >
                           <Pressable
                             onPress={() => handleEditMessage(message)}
-                            className="mb-6 self-center rounded-full px-4 py-[9px] active:opacity-85"
+                            className="flex-row items-center gap-3 px-4 py-3 active:opacity-85"
                             style={{
                               backgroundColor: theme.surface,
-                              opacity: isLoadingOlderMessages ? 0.6 : 1,
+                              borderBottomColor: theme.surfaceBorder,
+                              borderBottomWidth: 1,
                             }}
                           >
                             <MaterialCommunityIcons
@@ -494,7 +499,6 @@ export default function ChatScreen() {
                           <Pressable
                             onPress={() => void handleDeleteMessage(message.id)}
                             className="flex-row items-center gap-3 px-4 py-3 active:opacity-85"
-                            style={{ borderBottomColor: theme.surfaceBorder, borderBottomWidth: 1 }}
                           >
                             <MaterialCommunityIcons
                               name="delete-outline"

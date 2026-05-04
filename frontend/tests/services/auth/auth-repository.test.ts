@@ -70,9 +70,14 @@ function createMockState(): RootState {
       user: null,
     },
     api: {} as RootState['api'],
+    bookingReviews: {
+      _persist: { rehydrated: true, version: -1 },
+      reviewedBookingIdsByUser: {},
+    },
     theme: {
       _persist: { rehydrated: true, version: -1 },
       appearancePreference: 'dark',
+      hasCustomAppearancePreference: false,
     },
   };
 }

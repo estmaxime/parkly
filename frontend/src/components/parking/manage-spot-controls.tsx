@@ -294,7 +294,15 @@ export function DeleteListingModal({
               style={({ pressed }) => ({ opacity: pressed || isDeleting ? 0.72 : 1 })}
               onPress={onCancel}
             >
-              <View className="h-[52px] items-center justify-center rounded-full">
+              <View
+                testID="delete-listing-cancel-button-surface"
+                className="h-[52px] items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: theme.inputBackground,
+                  borderColor: theme.surfaceBorder,
+                  borderWidth: 1,
+                }}
+              >
                 <Text
                   className="font-medium"
                   style={{ color: theme.textPrimary, fontSize: 16, lineHeight: 24 }}

@@ -128,6 +128,7 @@ describe('NotificationProvider', () => {
       expect(mockPush).toHaveBeenCalledWith({
         pathname: '/parking/reviews/leave/[id]',
         params: {
+          bookingId: 'booking-1',
           id: 'parking-1',
           photoUrl: 'https://cdn.parkly.test/parking.jpg',
           title: 'Central Garage',
@@ -186,6 +187,7 @@ describe('NotificationProvider', () => {
       expect(mockPush).toHaveBeenCalledWith({
         pathname: '/parking/reviews/leave/[id]',
         params: {
+          bookingId: 'booking-2',
           id: 'parking-2',
         },
       });

@@ -1,3 +1,4 @@
+import { resolveBookingHasUserReview } from './review-state';
 import type {
   ActiveBooking,
   BookingDetails,
@@ -61,6 +62,7 @@ export class MockBookingRepository implements BookingRepository {
         hostIsOnline: true,
         hostStatusLabel: 'Online Now',
         distanceMeters: 644,
+        hasUserReview: resolveBookingHasUserReview(active.id, false),
       };
     }
 
@@ -87,6 +89,7 @@ export class MockBookingRepository implements BookingRepository {
         hostIsOnline: true,
         hostStatusLabel: 'Online Now',
         distanceMeters: 644,
+        hasUserReview: resolveBookingHasUserReview(upcoming.id, false),
       };
     }
 
@@ -119,6 +122,10 @@ export class MockBookingRepository implements BookingRepository {
         hostIsOnline: false,
         hostStatusLabel: 'Offline',
         distanceMeters: 644,
+        hasUserReview: resolveBookingHasUserReview(
+          past.id,
+          status === 'completed' && past.id === 'past-3',
+        ),
       };
     }
 
@@ -149,12 +156,24 @@ export class MockBookingRepository implements BookingRepository {
     await delay(MOCK_DELAY_MS);
     return [
       {
+        id: 'active-2',
+        parkingId: 'parking-9',
+        parkingTitle: 'Marina Long-Term Garage',
+        addressShort: '450 Harbor Blvd',
+        status: 'active',
+        startTime: hoursFromNow(-24),
+        endTime: hoursFromNow(24 * 180),
+        price: 299,
+        thumbnailUrl: null,
+      },
+      {
         id: 'upcoming-1',
         parkingId: 'parking-2',
         parkingTitle: 'Financial District Garage',
         addressShort: '555 California St',
         status: 'confirmed',
         startTime: hoursFromNow(26),
+        endTime: hoursFromNow(28),
         price: 15.0,
         thumbnailUrl: null,
       },
@@ -165,6 +184,7 @@ export class MockBookingRepository implements BookingRepository {
         addressShort: 'John F Kennedy Dr',
         status: 'pending',
         startTime: hoursFromNow(50),
+        endTime: hoursFromNow(52),
         price: 22.5,
         thumbnailUrl: null,
       },

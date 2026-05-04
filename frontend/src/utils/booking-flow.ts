@@ -2,7 +2,7 @@ import type { RawBackendBooking } from '@/store/api/booking-api';
 
 export const BOOKING_SLOT_MINUTES = 30;
 export const BOOKING_DAY_START_MINUTES = 9 * 60;
-export const BOOKING_DAY_END_MINUTES = 18 * 60;
+export const BOOKING_DAY_END_MINUTES = 23 * 60;
 export const DEFAULT_BOOKING_START_MINUTES = 10 * 60;
 export const DEFAULT_BOOKING_END_MINUTES = 12 * 60;
 
@@ -104,6 +104,19 @@ export function buildLocalDateTime(date: Date, minutesFromMidnight: number): Dat
   const next = startOfLocalDay(date);
   next.setHours(Math.floor(minutesFromMidnight / 60), minutesFromMidnight % 60, 0, 0);
   return next;
+}
+
+export function roundDateUpToBookingSlotMinutes(value: Date): number {
+  const elapsedMs = value.getTime() - startOfLocalDay(value).getTime();
+  return Math.ceil(elapsedMs / (BOOKING_SLOT_MINUTES * 60 * 1000)) * BOOKING_SLOT_MINUTES;
+}
+
+export function getEarliestSelectableStartMinutes(date: Date, now = new Date()): number {
+  if (!isSameLocalDay(date, now)) {
+    return BOOKING_DAY_START_MINUTES;
+  }
+
+  return Math.max(BOOKING_DAY_START_MINUTES, roundDateUpToBookingSlotMinutes(now));
 }
 
 export function formatBackendTimestamp(value: Date): string {

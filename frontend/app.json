@@ -90,7 +90,8 @@
           "cameraPermission": "Allow Parkly to access your camera for video calls.",
           "microphonePermission": "Allow Parkly to access your microphone for calls."
         }
-      ]
+      ],
+      "./plugins/with-expo-constants-path-fix"
     ],
     "experiments": {
       "typedRoutes": true,

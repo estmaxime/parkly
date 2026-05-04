@@ -1,4 +1,7 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import React, { type PropsWithChildren } from 'react';
+import { Provider } from 'react-redux';
 
 import { useParkingReviews } from '@/hooks/use-parking-reviews';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
@@ -10,6 +13,22 @@ const mockGetParkingSpotDetail = jest.fn();
 jest.mock('@/services/parking', () => ({
   getParkingReviews: (...args: unknown[]) => mockGetParkingReviews(...args),
   getParkingSpotDetail: (...args: unknown[]) => mockGetParkingSpotDetail(...args),
+}));
+
+const mockGetProfileInitiate = jest.fn(() => async () => ({ data: null }));
+const mockGetAvatarDownloadUrlInitiate = jest.fn(() => async () => ({ data: '' }));
+
+jest.mock('@/store/api/profile-api', () => ({
+  profileApi: {
+    endpoints: {
+      getProfile: {
+        initiate: mockGetProfileInitiate,
+      },
+      getAvatarDownloadUrl: {
+        initiate: mockGetAvatarDownloadUrlInitiate,
+      },
+    },
+  },
 }));
 
 const detail: ParkingSpotDetail = {
@@ -64,9 +83,20 @@ const reviews = [
   makeReview('review-5', 4, '2026-04-20T10:00:00.000Z'),
 ];
 
+function createHookWrapper() {
+  const store = configureStore({
+    reducer: (state = {}) => state,
+  });
+  return function Wrapper({ children }: PropsWithChildren) {
+    return <Provider store={store}>{children}</Provider>;
+  };
+}
+
 describe('parking hooks', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetProfileInitiate.mockImplementation(() => async () => ({ data: null }));
+    mockGetAvatarDownloadUrlInitiate.mockImplementation(() => async () => ({ data: '' }));
   });
 
   it('loads parking spot detail by id', async () => {
@@ -111,8 +141,9 @@ describe('parking hooks', () => {
 
   it('loads, filters, sorts, and paginates parking reviews', async () => {
     mockGetParkingReviews.mockResolvedValue(reviews);
+    const wrapper = createHookWrapper();
 
-    const { result } = renderHook(() => useParkingReviews('spot-1'));
+    const { result } = renderHook(() => useParkingReviews('spot-1'), { wrapper });
 
     await waitFor(() => {
       expect(result.current.reviewCount).toBe(5);
@@ -160,8 +191,9 @@ describe('parking hooks', () => {
     mockGetParkingReviews
       .mockResolvedValueOnce(reviews)
       .mockRejectedValueOnce(new Error('Reviews failed'));
+    const wrapper = createHookWrapper();
 
-    const { result } = renderHook(() => useParkingReviews('spot-1'));
+    const { result } = renderHook(() => useParkingReviews('spot-1'), { wrapper });
 
     await waitFor(() => {
       expect(result.current.reviewCount).toBe(5);

@@ -42,6 +42,7 @@ describe('notification response parsing', () => {
       type: 'booking_over_review',
       pathname: '/parking/reviews/leave/[id]',
       params: {
+        bookingId: 'booking-1',
         id: 'parking-1',
         photoUrl: 'https://cdn.parkly.test/parking.jpg',
         title: 'Central Garage',

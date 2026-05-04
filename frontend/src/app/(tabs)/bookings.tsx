@@ -182,33 +182,50 @@ export default function BookingsScreen() {
     }, [loadBookings]),
   );
 
-  const handleConfirmBooking = useCallback(async (bookingId: string) => {
-    try {
-      setOwnerActionError(null);
-      await confirmOwnerBooking(bookingId);
-      setOwnerBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' as const } : b)),
-      );
-    } catch (nextError) {
-      setOwnerActionError(
-        normalizeError(nextError, 'Booking request could not be updated.').message,
-      );
-    }
-  }, []);
+  const handleConfirmBooking = useCallback(
+    async (bookingId: string) => {
+      const booking = ownerBookings.find((item) => item.id === bookingId);
+      if (!booking || booking.status !== 'pending') {
+        await loadBookings();
+        return;
+      }
+      try {
+        setOwnerActionError(null);
+        await confirmOwnerBooking(bookingId);
+        await loadBookings();
+        setOwnerTab('upcoming');
+      } catch (nextError) {
+        setOwnerActionError(
+          normalizeError(nextError, 'Booking request could not be updated.').message,
+        );
+        await loadBookings();
+      }
+    },
+    [loadBookings, ownerBookings],
+  );
 
-  const handleRejectBooking = useCallback(async (bookingId: string) => {
-    try {
-      setOwnerActionError(null);
-      await rejectOwnerBooking(bookingId);
-      setOwnerBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: 'rejected' as const } : b)),
-      );
-    } catch (nextError) {
-      setOwnerActionError(
-        normalizeError(nextError, 'Booking request could not be updated.').message,
-      );
-    }
-  }, []);
+  const handleRejectBooking = useCallback(
+    async (bookingId: string) => {
+      const booking = ownerBookings.find((item) => item.id === bookingId);
+
+      if (!booking || booking.status !== 'pending') {
+        await loadBookings();
+        return;
+      }
+      try {
+        setOwnerActionError(null);
+        await rejectOwnerBooking(bookingId);
+        await loadBookings();
+        setOwnerTab('past');
+      } catch (nextError) {
+        setOwnerActionError(
+          normalizeError(nextError, 'Booking request could not be updated.').message,
+        );
+        await loadBookings();
+      }
+    },
+    [loadBookings, ownerBookings],
+  );
 
   const handleMessageDriver = useCallback(
     async (booking: OwnerBooking) => {
@@ -259,6 +276,8 @@ export default function BookingsScreen() {
     pastFilter === 'all' ? pastBookings : pastBookings.filter((b) => b.status === pastFilter);
 
   const hasUpcomingContent = activeBooking !== null || upcomingBookings.length > 0;
+  const hasSecondaryActiveBooking = upcomingBookings.some((booking) => booking.status === 'active');
+  const secondaryBookingsTitle = hasSecondaryActiveBooking ? 'More Bookings' : 'Upcoming';
 
   const handleBookAgain = useCallback(
     (booking: PastBooking) => {
@@ -613,7 +632,7 @@ export default function BookingsScreen() {
                     lineHeight: 20,
                   }}
                 >
-                  Upcoming
+                  {secondaryBookingsTitle}
                 </Text>
 
                 {upcomingBookings.map((booking) => (
