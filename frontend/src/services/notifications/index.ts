@@ -1,10 +1,16 @@
-export {
-  addChatNotificationResponseReceivedListener,
-  getConversationIdFromNotificationResponse,
-  getLastChatNotificationResponseAsync,
-  getNotificationResponseIdentifier,
-  scheduleChatMessageNotificationAsync,
-} from './chat';
+export { scheduleChatMessageNotificationAsync } from './chat';
 export { initializeNotificationsAsync, registerForPushNotificationsAsync } from './native';
 export { registerDevicePushTokenAsync, unregisterDevicePushTokenAsync } from './push-token-api';
-export type { ChatNotificationPayload, NotificationResponseLike } from './types';
+export {
+  addPushNotificationResponseReceivedListener,
+  getLastPushNotificationResponseAsync,
+  getNotificationNavigationTarget,
+  getNotificationResponseIdentifier,
+  parseNotificationData,
+} from './response';
+export type {
+  ChatNotificationPayload,
+  NotificationData,
+  NotificationNavigationTarget,
+  NotificationResponseLike,
+} from './types';
