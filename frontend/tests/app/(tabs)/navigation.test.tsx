@@ -112,6 +112,7 @@ function renderWithRole(children: React.ReactNode, role: AuthUserRole | null = '
       auth: makeAuthState(role),
       theme: {
         appearancePreference: DEFAULT_APPEARANCE_PREFERENCE,
+        hasCustomAppearancePreference: false,
       },
     },
   });

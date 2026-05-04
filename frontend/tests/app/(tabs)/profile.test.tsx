@@ -73,6 +73,7 @@ function makeStore(
       },
       theme: {
         appearancePreference: 'dark' as const,
+        hasCustomAppearancePreference: false,
       },
     },
   });

@@ -149,6 +149,7 @@ function renderScreen(options?: { locallyReviewedBookingIds?: string[] }) {
       },
       theme: {
         appearancePreference: 'dark' as const,
+        hasCustomAppearancePreference: false,
       },
     },
   });
