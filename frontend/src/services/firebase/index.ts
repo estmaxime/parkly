@@ -50,6 +50,17 @@ type WebAnalyticsSdk = {
   logEvent: (analytics: unknown, eventName: string, eventParams?: AnalyticsEventParams) => void;
 };
 
+type WebFirebaseConfig = Record<
+  | 'apiKey'
+  | 'authDomain'
+  | 'projectId'
+  | 'storageBucket'
+  | 'messagingSenderId'
+  | 'appId'
+  | 'measurementId',
+  string
+>;
+
 const webFirebaseConfig = {
   apiKey: config.EXPO_PUBLIC_FIREBASE_API_KEY,
   authDomain: config.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -68,15 +79,17 @@ function isNativePlatform(): boolean {
   return Platform.OS === 'ios' || Platform.OS === 'android';
 }
 
-function hasWebFirebaseConfig(): boolean {
+function hasWebFirebaseConfig(
+  firebaseConfig: typeof webFirebaseConfig,
+): firebaseConfig is WebFirebaseConfig {
   return (
-    isNonEmpty(webFirebaseConfig.apiKey) &&
-    isNonEmpty(webFirebaseConfig.authDomain) &&
-    isNonEmpty(webFirebaseConfig.projectId) &&
-    isNonEmpty(webFirebaseConfig.storageBucket) &&
-    isNonEmpty(webFirebaseConfig.messagingSenderId) &&
-    isNonEmpty(webFirebaseConfig.appId) &&
-    isNonEmpty(webFirebaseConfig.measurementId)
+    isNonEmpty(firebaseConfig.apiKey) &&
+    isNonEmpty(firebaseConfig.authDomain) &&
+    isNonEmpty(firebaseConfig.projectId) &&
+    isNonEmpty(firebaseConfig.storageBucket) &&
+    isNonEmpty(firebaseConfig.messagingSenderId) &&
+    isNonEmpty(firebaseConfig.appId) &&
+    isNonEmpty(firebaseConfig.measurementId)
   );
 }
 
@@ -208,7 +221,7 @@ function initializeWebFirebase(): unknown | null {
     return app;
   }
 
-  if (!hasWebFirebaseConfig()) {
+  if (!hasWebFirebaseConfig(webFirebaseConfig)) {
     warnOnce(
       'Firebase web analytics config is incomplete. Set the EXPO_PUBLIC_FIREBASE_* web app values if you want analytics on web.',
       webConfigWarningLogged,
@@ -344,14 +357,16 @@ function createNativeCrashlyticsClient(): FirebaseCrashlyticsClient | null {
 
   try {
     const currentCrashlytics = sdk.getCrashlytics();
+    const wrapNativeCrashlyticsCall = (operation: Promise<void> | Promise<null>) =>
+      Promise.resolve(operation).then(() => undefined);
 
     return {
       recordError: (error, jsErrorName) => {
         sdk.recordError(currentCrashlytics, error, jsErrorName);
       },
       setCollectionEnabled: (enabled) =>
-        sdk.setCrashlyticsCollectionEnabled(currentCrashlytics, enabled),
-      setUserId: (userId) => sdk.setUserId(currentCrashlytics, userId),
+        wrapNativeCrashlyticsCall(sdk.setCrashlyticsCollectionEnabled(currentCrashlytics, enabled)),
+      setUserId: (userId) => wrapNativeCrashlyticsCall(sdk.setUserId(currentCrashlytics, userId)),
     };
   } catch (error) {
     if (!crashlyticsWarningLogged) {
