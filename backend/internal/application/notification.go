@@ -21,14 +21,15 @@ const (
 	PlatformIOS      = "ios"
 	PlatformAndroid  = "android"
 
-	chatNotificationType    = "chat_message"
-	chatPushTitle           = "New message"
-	bookingEndingType       = "booking_ending"
-	bookingEndingPushTitle  = "Your parking session is ending soon"
-	chatPushTimeout         = 15 * time.Second
-	bookingEndingPushTimout = 15 * time.Second
-	pushResultTimeout       = 5 * time.Second
-	maxPushBodyRunes        = 180
+	chatNotificationType         = "chat_message"
+	chatPushTitle                = "New message"
+	bookingOverReviewType        = "booking_over_review"
+	bookingOverReviewPushTitle   = "Booking ended"
+	bookingOverReviewPushBody    = "Your booking has ended. Leave a review for this parking spot."
+	chatPushTimeout              = 15 * time.Second
+	bookingOverReviewPushTimeout = 15 * time.Second
+	pushResultTimeout            = 5 * time.Second
+	maxPushBodyRunes             = 180
 )
 
 var expoPushTokenPattern = regexp.MustCompile(`^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$`)
@@ -235,23 +236,23 @@ func isExpoPushToken(token string) bool {
 	return expoPushTokenPattern.MatchString(strings.TrimSpace(token))
 }
 
-// NotifyBookingEnding fires an asynchronous push notification to the booking owner
-// telling them their session is about to end.
-func (s *NotificationService) NotifyBookingEnding(ctx context.Context, userID, bookingID, parkingID uuid.UUID, endTime time.Time) {
+// NotifyBookingOverReview fires an asynchronous push notification to the booking owner
+// telling them their booking has ended and inviting them to leave a review.
+func (s *NotificationService) NotifyBookingOverReview(ctx context.Context, userID, bookingID, parkingID uuid.UUID) {
 	if s == nil || s.tokenRepo == nil || s.sender == nil {
 		return
 	}
 	pushCtx := context.WithoutCancel(ctx)
-	go s.sendBookingEndingNotification(pushCtx, userID, bookingID, parkingID, endTime)
+	go s.sendBookingOverReviewNotification(pushCtx, userID, bookingID, parkingID)
 }
 
-func (s *NotificationService) sendBookingEndingNotification(ctx context.Context, userID, bookingID, parkingID uuid.UUID, endTime time.Time) {
-	sendCtx, cancel := context.WithTimeout(ctx, bookingEndingPushTimout)
+func (s *NotificationService) sendBookingOverReviewNotification(ctx context.Context, userID, bookingID, parkingID uuid.UUID) {
+	sendCtx, cancel := context.WithTimeout(ctx, bookingOverReviewPushTimeout)
 
 	tokens, err := s.tokenRepo.ListEnabledByUser(sendCtx, userID, PushProviderExpo)
 	if err != nil {
 		cancel()
-		s.l.Warn("booking ending notification: failed to load push tokens",
+		s.l.Warn("booking over review notification: failed to load push tokens",
 			zap.Error(err), zap.String("user_id", userID.String()))
 		return
 	}
@@ -260,22 +261,16 @@ func (s *NotificationService) sendBookingEndingNotification(ctx context.Context,
 		return
 	}
 
-	minutesLeft := int(time.Until(endTime).Minutes())
-	if minutesLeft < 1 {
-		minutesLeft = 1
-	}
-	body := fmt.Sprintf("Your booking ends in about %d minutes. Please vacate the spot on time.", minutesLeft)
-
 	messages := make([]appdto.PushMessage, 0, len(tokens))
 	for _, t := range tokens {
 		messages = append(messages, appdto.PushMessage{
 			To:       t.Token,
 			Sound:    "default",
-			Title:    bookingEndingPushTitle,
-			Body:     body,
+			Title:    bookingOverReviewPushTitle,
+			Body:     bookingOverReviewPushBody,
 			Priority: "high",
 			Data: map[string]string{
-				"type":      bookingEndingType,
+				"type":      bookingOverReviewType,
 				"bookingId": bookingID.String(),
 				"parkingId": parkingID.String(),
 			},
