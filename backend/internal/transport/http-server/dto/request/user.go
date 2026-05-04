@@ -39,6 +39,11 @@ type DeleteUser struct {
 	Password string    `json:"password" validate:"required,min=8,max=72"`
 }
 
+type AdminDeleteUser struct {
+	ID                         string `param:"id" validate:"required,uuid"`
+	DeleteListingsWithBookings bool   `query:"delete_listings_with_bookings" json:"delete_listings_with_bookings"`
+}
+
 type RefreshTokens struct {
 	RefreshToken string `json:"refresh_token" validate:"required"`
 	DeviceID     string `json:"device_id"     validate:"required,max=255"`

@@ -26,6 +26,7 @@ type UserService interface {
 	RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*appdto.AuthResult, error)
 	Logout(ctx context.Context, refreshToken, deviceID string) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
+	AdminDeleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error
 	GetUserByID(ctx context.Context, id uuid.UUID) (*appdto.User, error)
 	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
 	CountUsers(ctx context.Context) (int64, error)
@@ -249,6 +250,43 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	}
 
 	logging.Info("deleted user", zap.String("id", id.String()))
+	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
+}
+
+// AdminDeleteUser godoc
+//
+//	@Summary		Delete user (admin)
+//	@Description	Deletes any user by ID. Optionally also soft-deletes all of the user's listings and the bookings attached to those listings.
+//	@Tags			Users
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id								path		string					true	"User ID (UUID)"
+//	@Param			delete_listings_with_bookings	query		boolean					false	"Also delete the user's listings and bookings on those listings"
+//	@Success		200								{object}	response.Response		"User deleted"
+//	@Failure		400								{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		404								{object}	response.APIErrorResponse	"User not found"
+//	@Failure		500								{object}	response.APIErrorResponse	"Internal server error"
+//	@Router			/admin/users/{id} [delete]
+func (h *UserHandler) AdminDeleteUser(c echo.Context) error {
+	logging := loggerWithUsecase(h.l, "AdminDeleteUser")
+
+	var req request.AdminDeleteUser
+	if err := c.Bind(&req); err != nil {
+		return badRequest(c, logging, err, "invalid user delete request")
+	}
+	if err := c.Validate(&req); err != nil {
+		return validationError(c, logging, err)
+	}
+	id, _ := uuid.Parse(req.ID)
+
+	if err := h.service.AdminDeleteUser(c.Request().Context(), id, req.DeleteListingsWithBookings); err != nil {
+		return handleError(c, err, logging)
+	}
+
+	logging.Info("admin deleted user",
+		zap.String("id", id.String()),
+		zap.Bool("delete_listings_with_bookings", req.DeleteListingsWithBookings),
+	)
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
 }
 

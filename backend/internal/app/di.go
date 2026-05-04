@@ -350,6 +350,8 @@ func (d *diContainer) UserService(ctx context.Context) *application.UserService 
 			d.SessionRepo(ctx),
 			d.OAuthRepo(ctx),
 			d.UserCache(),
+			d.ParkingCache(),
+			d.BookingCache(),
 			d.S3(),
 			d.cfg.SigningKey,
 			d.cfg.AccessTokenDuration,
