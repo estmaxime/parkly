@@ -29,6 +29,8 @@ type ManageRouteParams = {
   id?: string | string[];
 };
 
+const DEFAULT_OVERNIGHT_REMOVAL_TIME = '08:00';
+
 function readParkingId(value: string | string[] | undefined): string | null {
   if (Array.isArray(value)) {
     return value[0] ?? null;
@@ -108,7 +110,7 @@ export default function EditSpotRulesScreen() {
         entryCode: requiresEntryCode ? entryCode.trim() : null,
         entryInstructions,
         noOvernightParking,
-        overnightRemovalTime: noOvernightParking ? '08:00:00' : null,
+        overnightRemovalTime: noOvernightParking ? DEFAULT_OVERNIGHT_REMOVAL_TIME : null,
         requiresCallBeforeArrival,
         requiresEntryCode,
       });

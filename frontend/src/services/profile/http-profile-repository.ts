@@ -68,7 +68,11 @@ export class HttpProfileRepository implements ProfileRepository {
 
     assertApiSuccess(result, 'Profile update failed');
 
-    const updatedProfile = { ...currentProfile, firstname: input.firstname, lastname: input.lastname };
+    const updatedProfile = {
+      ...currentProfile,
+      firstname: input.firstname,
+      lastname: input.lastname,
+    };
     this.upsertCachedProfile(userId, updatedProfile);
 
     return updatedProfile;

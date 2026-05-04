@@ -140,6 +140,20 @@ function readStringField(record: ApiRecord, keys: string[]): string | null {
   return null;
 }
 
+function normalizeOvernightRemovalTime(value: string | null | undefined): string | null {
+  const trimmedValue = value?.trim();
+  if (!trimmedValue) {
+    return null;
+  }
+
+  const hhMmSsMatch = trimmedValue.match(/^(\d{2}:\d{2})(:\d{2})$/);
+  if (hhMmSsMatch) {
+    return hhMmSsMatch[1];
+  }
+
+  return trimmedValue;
+}
+
 function readPhotoDownloadUrl(payload: unknown): string {
   if (typeof payload === 'string' && payload.trim()) {
     return payload;
@@ -261,7 +275,7 @@ export function buildCreateParkingListingRequestBody(
     body.entry_instructions = entryInstructions;
   }
 
-  const overnightRemovalTime = input.overnightRemovalTime?.trim();
+  const overnightRemovalTime = normalizeOvernightRemovalTime(input.overnightRemovalTime);
   if (overnightRemovalTime) {
     body.overnight_removal_time = overnightRemovalTime;
   }
@@ -337,7 +351,7 @@ export function buildUpdateOwnerParkingRulesRequestBody(
   }
 
   if (input.overnightRemovalTime !== undefined) {
-    body.overnight_removal_time = input.overnightRemovalTime?.trim() || null;
+    body.overnight_removal_time = normalizeOvernightRemovalTime(input.overnightRemovalTime);
   }
 
   if (input.requiresCallBeforeArrival !== undefined) {
