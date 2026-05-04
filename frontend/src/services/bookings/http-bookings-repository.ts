@@ -5,6 +5,7 @@ import { parkingApi } from '@/store/api/parking-api';
 import { profileApi } from '@/store/api/profile-api';
 import type { AppDispatch } from '@/store/store';
 
+import { resolveBookingHasUserReview } from './review-state';
 import type {
   ActiveBooking,
   BookingDetails,
@@ -76,6 +77,25 @@ export function mapBackendUpcomingStatus(
   return status.toLowerCase() === 'pending' ? 'pending' : 'confirmed';
 }
 
+function getTimeOrFallback(value: string, fallback: number): number {
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : fallback;
+}
+
+function compareBookingsByEndTimeAscending(a: RawBackendBooking, b: RawBackendBooking): number {
+  return (
+    getTimeOrFallback(a.end_time, Number.MAX_SAFE_INTEGER) -
+    getTimeOrFallback(b.end_time, Number.MAX_SAFE_INTEGER)
+  );
+}
+
+function compareBookingsByStartTimeAscending(a: RawBackendBooking, b: RawBackendBooking): number {
+  return (
+    getTimeOrFallback(a.start_time, Number.MAX_SAFE_INTEGER) -
+    getTimeOrFallback(b.start_time, Number.MAX_SAFE_INTEGER)
+  );
+}
+
 function resolveCoordinate(
   bookingCoordinate: number | null | undefined,
   parkingCoordinate: number | null | undefined,
@@ -103,6 +123,11 @@ function mapBookingDetails(
   raw: RawBackendBooking,
   parking: ParkingSpotDetail | null,
 ): BookingDetails {
+  const hasUserReview = resolveBookingHasUserReview(
+    raw.id,
+    raw.has_user_review === true || typeof raw.review_id === 'string',
+  );
+
   return {
     id: raw.id,
     parkingId: raw.parking_id,
@@ -124,6 +149,47 @@ function mapBookingDetails(
     hostIsOnline: parking?.owner.isOnline ?? false,
     hostStatusLabel: parking?.owner.statusLabel ?? 'Host',
     distanceMeters: parking?.distanceMeters ?? 0,
+    hasUserReview,
+  };
+}
+
+function mapActiveBookingSummary(
+  raw: RawBackendBooking,
+  parking: ParkingSpotDetail | null,
+): ActiveBooking {
+  return {
+    id: raw.id,
+    parkingId: raw.parking_id,
+    parkingTitle: parking?.title ?? 'Parking spot',
+    addressShort: parking?.addressShort ?? '',
+    addressDetail: '',
+    entryCode: raw.entry_code ?? '',
+    endTime: raw.end_time,
+    latitude: resolveCoordinate(raw.latitude, parking?.latitude),
+    longitude: resolveCoordinate(raw.longitude, parking?.longitude),
+    thumbnailUrl: parking?.photoUrls[0] ?? null,
+    hostId: parking?.owner.id ?? null,
+    hostName: parking?.owner.name ?? 'Host',
+    hostAvatarUrl: parking?.owner.avatarUrl ?? null,
+    hostIsOnline: parking?.owner.isOnline ?? false,
+  };
+}
+
+function mapUpcomingBookingSummary(
+  raw: RawBackendBooking,
+  parking: ParkingSpotDetail | null,
+  status: UpcomingBookingStatus,
+): UpcomingBooking {
+  return {
+    id: raw.id,
+    parkingId: raw.parking_id,
+    parkingTitle: parking?.title ?? 'Parking spot',
+    addressShort: parking?.addressShort ?? '',
+    status,
+    startTime: raw.start_time,
+    endTime: raw.end_time,
+    price: raw.total_price,
+    thumbnailUrl: parking?.photoUrls[0] ?? null,
   };
 }
 
@@ -233,53 +299,66 @@ export class HttpBookingRepository implements BookingRepository {
   async getActiveBooking(): Promise<ActiveBooking | null> {
     const now = new Date();
     const bookings = await this.fetchAllUserBookings();
-    const raw = bookings.find((b) => classifyBooking(b, now) === 'active') ?? null;
+    const raw =
+      bookings
+        .filter((b) => classifyBooking(b, now) === 'active')
+        .sort(compareBookingsByEndTimeAscending)[0] ?? null;
     if (!raw) return null;
 
     // The booking endpoint already returns entry_code, latitude, longitude.
     // We still fetch parking details for title, address and thumbnail.
     const parking = await this.fetchParkingDetails(raw.parking_id);
 
-    return {
-      id: raw.id,
-      parkingId: raw.parking_id,
-      parkingTitle: parking?.title ?? 'Parking spot',
-      addressShort: parking?.addressShort ?? '',
-      addressDetail: '',
-      entryCode: raw.entry_code ?? '',
-      endTime: raw.end_time,
-      latitude: resolveCoordinate(raw.latitude, parking?.latitude),
-      longitude: resolveCoordinate(raw.longitude, parking?.longitude),
-      thumbnailUrl: parking?.photoUrls[0] ?? null,
-      hostId: parking?.owner.id ?? null,
-      hostName: parking?.owner.name ?? 'Host',
-      hostAvatarUrl: parking?.owner.avatarUrl ?? null,
-      hostIsOnline: parking?.owner.isOnline ?? false,
-    };
+    return mapActiveBookingSummary(raw, parking);
   }
 
   async getUpcomingBookings(): Promise<UpcomingBooking[]> {
     const now = new Date();
     const bookings = await this.fetchAllUserBookings();
-    const upcoming = bookings.filter((b) => classifyBooking(b, now) === 'upcoming');
-    if (upcoming.length === 0) return [];
+    const active = bookings
+      .filter((b) => classifyBooking(b, now) === 'active')
+      .sort(compareBookingsByEndTimeAscending);
+    const primaryActiveId = active[0]?.id ?? null;
+    const visible = bookings.filter((booking) => {
+      const bookingType = classifyBooking(booking, now);
 
-    const parkingMap = await this.fetchParkingMap(upcoming.map((b) => b.parking_id));
+      if (bookingType === 'active') {
+        return booking.id !== primaryActiveId;
+      }
 
-    return upcoming
-      .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+      return bookingType === 'upcoming';
+    });
+
+    if (visible.length === 0) return [];
+
+    const parkingMap = await this.fetchParkingMap(visible.map((b) => b.parking_id));
+
+    return visible
+      .sort((a, b) => {
+        const aType = classifyBooking(a, now);
+        const bType = classifyBooking(b, now);
+
+        if (aType === 'active' && bType !== 'active') {
+          return -1;
+        }
+
+        if (aType !== 'active' && bType === 'active') {
+          return 1;
+        }
+
+        return aType === 'active'
+          ? compareBookingsByEndTimeAscending(a, b)
+          : compareBookingsByStartTimeAscending(a, b);
+      })
       .map((b) => {
         const parking = parkingMap[b.parking_id];
-        return {
-          id: b.id,
-          parkingId: b.parking_id,
-          parkingTitle: parking?.title ?? 'Parking spot',
-          addressShort: parking?.addressShort ?? '',
-          status: mapBackendUpcomingStatus(b.status),
-          startTime: b.start_time,
-          price: b.total_price,
-          thumbnailUrl: parking?.photoUrls[0] ?? null,
-        };
+        const bookingType = classifyBooking(b, now);
+
+        return mapUpcomingBookingSummary(
+          b,
+          parking,
+          bookingType === 'active' ? 'active' : mapBackendUpcomingStatus(b.status),
+        );
       });
   }
 

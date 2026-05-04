@@ -566,6 +566,7 @@ function readTagLabels(record: Record<string, unknown>): string[] {
 
 function buildReviewAuthor(record: Record<string, unknown>): ParkingReviewAuthor {
   const authorRecord = readNestedRecord(record, ['author', 'reviewer', 'user', 'guest']) ?? record;
+  const isNestedAuthorRecord = authorRecord !== record;
   const firstname = readString(authorRecord, ['firstname', 'first_name']);
   const lastname = readString(authorRecord, ['lastname', 'last_name']);
   const fallbackName = [firstname, lastname].filter(Boolean).join(' ').trim();
@@ -575,7 +576,25 @@ function buildReviewAuthor(record: Record<string, unknown>): ParkingReviewAuthor
     'Parkly user';
 
   return {
-    id: readString(authorRecord, ['id', 'user_id', 'author_id', 'reviewer_id']),
+    id: isNestedAuthorRecord
+      ? readString(authorRecord, [
+          'id',
+          'user_id',
+          'userId',
+          'author_id',
+          'authorId',
+          'reviewer_id',
+          'reviewerId',
+        ])
+      : readString(authorRecord, [
+          'user_id',
+          'userId',
+          'author_id',
+          'authorId',
+          'reviewer_id',
+          'reviewerId',
+          'id',
+        ]),
     name: name || 'Parkly user',
     avatarUrl:
       readString(authorRecord, ['avatar_url', 'avatarUrl', 'photo_url', 'photoUrl', 'image_url']) ??

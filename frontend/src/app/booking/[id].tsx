@@ -1,8 +1,8 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { FALLBACK_THUMBNAIL } from '@/constants/booking-details';
 import { useBookingDetails } from '@/hooks/use-booking-details';
+import { useLocation } from '@/hooks/use-location';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { type BookingDetails } from '@/services/bookings';
 import { getChatRepository } from '@/services/chat';
@@ -24,7 +25,8 @@ import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
 import { parkingApi } from '@/store/api/parking-api';
 import { profileApi } from '@/store/api/profile-api';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { selectHasReviewedBooking } from '@/store/slices/booking-review-slice';
 import { type BookingDetailsRouteParams } from '@/types/booking-details';
 import {
   formatBookingWindow,
@@ -37,6 +39,7 @@ import {
 } from '@/utils/booking-details';
 import { readRouteStringParam } from '@/utils/booking-flow';
 import { openParkingDirections } from '@/utils/bookings';
+import { distanceMeters } from '@/utils/geo';
 import { formatDistanceLabel, getOwnerInitials } from '@/utils/parking-detail';
 
 function isRemoteUrl(value: string): boolean {
@@ -51,13 +54,18 @@ export default function BookingDetailsScreen() {
   const bookingId =
     readRouteStringParam(params.id) ?? readRouteStringParam(params.bookingId) ?? null;
   const { theme } = useParklyTheme();
+  const { location } = useLocation();
   const { detail, isLoading, errorMessage, retry } = useBookingDetails(bookingId);
+  const hasLocallyReviewedBooking = useAppSelector((state) =>
+    selectHasReviewedBooking(state, bookingId),
+  );
   const [cancelBooking, cancelState] = bookingApi.useCancelBookingMutation();
   const [changeBookingStatus, changeStatusState] = bookingApi.useChangeBookingStatusMutation();
   const [nowMs, setNowMs] = useState(Date.now());
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [resolvedThumbnailUrl, setResolvedThumbnailUrl] = useState<string | null>(null);
   const [resolvedHostAvatarUrl, setResolvedHostAvatarUrl] = useState<string | null>(null);
+  const hasFocusedOnceRef = useRef(false);
 
   useEffect(() => {
     if (!detail) {
@@ -69,21 +77,50 @@ export default function BookingDetailsScreen() {
     return () => clearInterval(interval);
   }, [detail]);
 
-  const effectiveStatus = detail ? getEffectiveStatus(detail, nowMs) : 'unknown';
-  const statusMeta = detail
-    ? getStatusMeta(detail, effectiveStatus)
+  const resolvedDetail =
+    detail && hasLocallyReviewedBooking && !detail.hasUserReview
+      ? { ...detail, hasUserReview: true }
+      : detail;
+  const effectiveStatus = resolvedDetail ? getEffectiveStatus(resolvedDetail, nowMs) : 'unknown';
+  const statusMeta = resolvedDetail
+    ? getStatusMeta(resolvedDetail, effectiveStatus)
     : getStatusMeta(
         {
           status: 'unknown',
         } as BookingDetails,
         'unknown',
       );
-  const timerDisplay = detail
-    ? getTimerDisplay(detail, effectiveStatus, nowMs)
+  const timerDisplay = resolvedDetail
+    ? getTimerDisplay(resolvedDetail, effectiveStatus, nowMs)
     : { isCountdown: true, label: 'Loading', value: '--:--:--' };
-  const accessCopy = detail ? getAccessCopy(detail, effectiveStatus) : null;
-  const primaryAction = getPrimaryAction(effectiveStatus);
+  const accessCopy = resolvedDetail ? getAccessCopy(resolvedDetail, effectiveStatus) : null;
+  const primaryAction = resolvedDetail ? getPrimaryAction(resolvedDetail, effectiveStatus) : null;
   const isMutating = cancelState.isLoading || changeStatusState.isLoading;
+  const displayedDistanceMeters =
+    location &&
+    resolvedDetail &&
+    resolvedDetail.latitude != null &&
+    resolvedDetail.longitude != null
+      ? distanceMeters(location, {
+          latitude: resolvedDetail.latitude,
+          longitude: resolvedDetail.longitude,
+        })
+      : (resolvedDetail?.distanceMeters ?? 0);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!bookingId) {
+        return;
+      }
+
+      if (hasFocusedOnceRef.current) {
+        retry();
+        return;
+      }
+
+      hasFocusedOnceRef.current = true;
+    }, [bookingId, retry]),
+  );
 
   useEffect(() => {
     let isActive = true;
@@ -201,6 +238,19 @@ export default function BookingDetailsScreen() {
       return;
     }
 
+    if (primaryAction.mode === 'review') {
+      router.push({
+        pathname: '/parking/reviews/leave/[id]',
+        params: {
+          id: detail.parkingId,
+          bookingId: detail.id,
+          photoUrl: resolvedThumbnailUrl ?? '',
+          title: detail.parkingTitle,
+        },
+      } as unknown as Href);
+      return;
+    }
+
     const runAction = async () => {
       try {
         if (primaryAction.mode === 'complete') {
@@ -228,7 +278,16 @@ export default function BookingDetailsScreen() {
         },
       },
     ]);
-  }, [cancelBooking, changeBookingStatus, detail, isMutating, primaryAction, retry]);
+  }, [
+    cancelBooking,
+    changeBookingStatus,
+    detail,
+    isMutating,
+    primaryAction,
+    resolvedThumbnailUrl,
+    retry,
+    router,
+  ]);
 
   const renderContent = () => {
     if (isLoading) {
@@ -330,7 +389,7 @@ export default function BookingDetailsScreen() {
             <View style={styles.distanceRow}>
               <Feather name="navigation" size={13} color={theme.accent} />
               <Text numberOfLines={1} style={[styles.distanceText, { color: theme.accent }]}>
-                {formatDistanceLabel(detail.distanceMeters)}
+                {formatDistanceLabel(displayedDistanceMeters)}
               </Text>
             </View>
           </View>
@@ -535,6 +594,7 @@ export default function BookingDetailsScreen() {
           ]}
         >
           <Pressable
+            testID="booking-details-primary-action"
             accessibilityRole="button"
             disabled={isMutating}
             style={({ pressed }) => ({
@@ -546,17 +606,33 @@ export default function BookingDetailsScreen() {
             <View
               style={[
                 styles.destructiveButton,
-                {
-                  backgroundColor: theme.dangerBackground,
-                  borderColor: theme.dangerBorder,
-                  borderWidth: 1,
-                },
+                primaryAction.mode === 'review'
+                  ? {
+                      backgroundColor: theme.accent,
+                      borderColor: theme.accent,
+                      borderWidth: 1,
+                    }
+                  : {
+                      backgroundColor: theme.dangerBackground,
+                      borderColor: theme.dangerBorder,
+                      borderWidth: 1,
+                    },
               ]}
             >
               {isMutating ? (
-                <ActivityIndicator size="small" color={theme.dangerText} />
+                <ActivityIndicator
+                  size="small"
+                  color={primaryAction.mode === 'review' ? theme.accentText : theme.dangerText}
+                />
               ) : (
-                <Text style={[styles.destructiveButtonText, { color: theme.dangerText }]}>
+                <Text
+                  style={[
+                    styles.destructiveButtonText,
+                    {
+                      color: primaryAction.mode === 'review' ? theme.accentText : theme.dangerText,
+                    },
+                  ]}
+                >
                   {primaryAction.label}
                 </Text>
               )}

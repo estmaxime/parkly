@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { ParklyThemePalette } from '@/constants/theme';
+import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { readRouteNumberParam, readRouteStringParam } from '@/utils/booking-flow';
 import { openParkingDirections } from '@/utils/bookings';
 
@@ -21,6 +23,8 @@ type FinishBookingRouteParams = {
 export default function FinishBookingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<FinishBookingRouteParams>();
+  const { theme } = useParklyTheme();
+  const themeStyles = getFinishBookingThemeStyles(theme);
   const title = readRouteStringParam(params.title) ?? 'Parking spot';
   const addressShort = readRouteStringParam(params.addressShort) ?? 'Parking address';
   const dateLabel = readRouteStringParam(params.dateLabel) ?? '';
@@ -51,55 +55,62 @@ export default function FinishBookingScreen() {
   };
 
   return (
-    <SafeAreaView testID="finish-booking-screen" style={styles.screen} edges={['top', 'bottom']}>
+    <SafeAreaView
+      testID="finish-booking-screen"
+      style={[styles.screen, themeStyles.screen]}
+      edges={['top', 'bottom']}
+    >
       <Stack.Screen options={{ headerShown: false }} />
-      <StatusBar style="light" />
+      <StatusBar style={theme.statusBarStyle} />
 
       <View style={styles.content}>
-        <View style={styles.successBadge}>
-          <Feather name="check" size={40} color="#38FF14" />
+        <View style={[styles.successBadge, themeStyles.successBadge]}>
+          <Feather name="check" size={40} color={theme.accent} />
         </View>
 
-        <Text style={styles.title}>Booking waiting for approval</Text>
+        <Text style={[styles.title, themeStyles.title]}>Booking waiting for approval</Text>
 
-        <View style={styles.summaryCard}>
+        <View
+          testID="finish-booking-summary-card"
+          style={[styles.summaryCard, themeStyles.summaryCard]}
+        >
           <View style={styles.parkingRow}>
-            <View style={styles.parkingIcon}>
-              <Text style={styles.parkingIconText}>P</Text>
+            <View style={[styles.parkingIcon, themeStyles.parkingIcon]}>
+              <Text style={[styles.parkingIconText, themeStyles.parkingIconText]}>P</Text>
             </View>
 
             <View style={styles.parkingCopy}>
-              <Text numberOfLines={1} style={styles.parkingTitle}>
+              <Text numberOfLines={1} style={[styles.parkingTitle, themeStyles.parkingTitle]}>
                 {title}
               </Text>
               <View style={styles.addressRow}>
-                <Feather name="map-pin" size={12} color="#8fa890" />
-                <Text numberOfLines={1} style={styles.addressText}>
+                <Feather name="map-pin" size={12} color={theme.textSecondary} />
+                <Text numberOfLines={1} style={[styles.addressText, themeStyles.addressText]}>
                   {addressShort}
                 </Text>
               </View>
             </View>
           </View>
 
-          <View style={styles.divider} />
+          <View style={[styles.divider, themeStyles.divider]} />
 
           <View style={styles.detailRows}>
             <View style={styles.detailRow}>
               <View style={styles.detailLabelRow}>
-                <Feather name="calendar" size={15} color="#8fa890" />
-                <Text style={styles.detailLabel}>Date</Text>
+                <Feather name="calendar" size={15} color={theme.textSecondary} />
+                <Text style={[styles.detailLabel, themeStyles.detailLabel]}>Date</Text>
               </View>
-              <Text numberOfLines={1} style={styles.detailValue}>
+              <Text numberOfLines={1} style={[styles.detailValue, themeStyles.detailValue]}>
                 {dateLabel}
               </Text>
             </View>
 
             <View style={styles.detailRow}>
               <View style={styles.detailLabelRow}>
-                <Feather name="clock" size={15} color="#8fa890" />
-                <Text style={styles.detailLabel}>Time</Text>
+                <Feather name="clock" size={15} color={theme.textSecondary} />
+                <Text style={[styles.detailLabel, themeStyles.detailLabel]}>Time</Text>
               </View>
-              <Text numberOfLines={1} style={styles.detailValue}>
+              <Text numberOfLines={1} style={[styles.detailValue, themeStyles.detailValue]}>
                 {timeRange}
               </Text>
             </View>
@@ -108,37 +119,104 @@ export default function FinishBookingScreen() {
 
         <View style={styles.actions}>
           <TouchableOpacity
+            testID="finish-booking-navigate-button"
             accessibilityRole="button"
             activeOpacity={0.82}
             disabled={!canNavigate}
             onPress={handleNavigate}
-            style={[styles.primaryButton, !canNavigate && styles.disabledButton]}
+            style={[
+              styles.primaryButton,
+              themeStyles.primaryButton,
+              !canNavigate && styles.disabledButton,
+            ]}
           >
-            <Feather name="navigation" size={18} color="#0a0f0a" />
-            <Text style={styles.primaryButtonText}>Navigate</Text>
+            <Feather name="navigation" size={18} color={theme.accentText} />
+            <Text style={[styles.primaryButtonText, themeStyles.primaryButtonText]}>Navigate</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
+            testID="finish-booking-details-button"
             accessibilityRole="button"
             activeOpacity={0.75}
             onPress={handleViewDetails}
-            style={styles.secondaryButton}
+            style={[styles.secondaryButton, themeStyles.secondaryButton]}
           >
-            <Text style={styles.secondaryButtonText}>View booking details</Text>
+            <Text style={[styles.secondaryButtonText, themeStyles.secondaryButtonText]}>
+              View booking details
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
+            testID="finish-booking-done-button"
             accessibilityRole="button"
             activeOpacity={0.75}
             onPress={() => router.replace('/(tabs)/bookings' as Href)}
             style={styles.doneButton}
           >
-            <Text style={styles.doneButtonText}>Done</Text>
+            <Text style={[styles.doneButtonText, themeStyles.doneButtonText]}>Done</Text>
           </TouchableOpacity>
         </View>
       </View>
     </SafeAreaView>
   );
+}
+
+function getFinishBookingThemeStyles(theme: ParklyThemePalette) {
+  return {
+    addressText: {
+      color: theme.textSecondary,
+    },
+    detailLabel: {
+      color: theme.textSecondary,
+    },
+    detailValue: {
+      color: theme.textPrimary,
+    },
+    divider: {
+      backgroundColor: theme.surfaceBorder,
+    },
+    doneButtonText: {
+      color: theme.accent,
+    },
+    parkingIcon: {
+      backgroundColor: theme.inputBackground,
+      borderColor: theme.surfaceBorder,
+    },
+    parkingIconText: {
+      color: theme.accent,
+    },
+    parkingTitle: {
+      color: theme.textPrimary,
+    },
+    primaryButton: {
+      backgroundColor: theme.accent,
+      shadowColor: theme.accent,
+    },
+    primaryButtonText: {
+      color: theme.accentText,
+    },
+    screen: {
+      backgroundColor: theme.background,
+    },
+    secondaryButton: {
+      backgroundColor: theme.inputBackground,
+      borderColor: theme.surfaceBorder,
+    },
+    secondaryButtonText: {
+      color: theme.textPrimary,
+    },
+    successBadge: {
+      backgroundColor: theme.accentSoft,
+      borderColor: theme.accent,
+    },
+    summaryCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.surfaceBorder,
+    },
+    title: {
+      color: theme.textPrimary,
+    },
+  };
 }
 
 const styles = StyleSheet.create({
@@ -218,7 +296,7 @@ const styles = StyleSheet.create({
   },
   parkingIcon: {
     alignItems: 'center',
-    backgroundColor: '#082614',
+    borderWidth: 1,
     borderRadius: 12,
     height: 64,
     justifyContent: 'center',
@@ -266,6 +344,8 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
     height: 56,
     justifyContent: 'center',
   },

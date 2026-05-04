@@ -32,7 +32,7 @@ export function buildSummary(
     id: detail.id,
     title: detail.title,
     addressShort: detail.addressShort,
-    photoUrl: detail.photoUrls[0] ?? null,
+    photoUrl: detail.coverPhotoId ?? detail.photoUrls[0] ?? null,
     ratingAvg: detail.ratingAvg,
     ratingCount: detail.ratingCount,
   };

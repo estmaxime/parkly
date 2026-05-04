@@ -221,21 +221,27 @@ export function DeleteUserModal({
                 <Pressable
                   testID="admin-delete-cancel"
                   accessibilityRole="button"
-                  className="h-16 flex-1 items-center justify-center rounded-[12px] border"
+                  className="flex-1"
                   disabled={isDeleting}
                   onPress={onCancel}
-                  style={({ pressed }) => ({
-                    backgroundColor: theme.inputBackground,
-                    borderColor: theme.surfaceBorder,
-                    opacity: isDeleting ? 0.55 : pressed ? 0.78 : 1,
-                  })}
+                  style={({ pressed }) => ({ opacity: isDeleting ? 0.55 : pressed ? 0.78 : 1 })}
                 >
-                  <Text
-                    className="font-semibold"
-                    style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+                  <View
+                    testID="admin-delete-user-cancel-surface"
+                    className="h-16 items-center justify-center rounded-[12px] border"
+                    style={{
+                      backgroundColor: theme.inputBackground,
+                      borderColor: theme.surfaceBorder,
+                      borderWidth: 1,
+                    }}
                   >
-                    Cancel
-                  </Text>
+                    <Text
+                      className="font-semibold"
+                      style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
+                    >
+                      Cancel
+                    </Text>
+                  </View>
                 </Pressable>
 
                 <Pressable

@@ -84,6 +84,7 @@ export function getNotificationNavigationTarget(
         type: 'booking_over_review',
         pathname: '/parking/reviews/leave/[id]',
         params: {
+          bookingId: data.bookingId,
           id: data.parkingId,
           photoUrl: data.photoUrl,
           title: data.title,
