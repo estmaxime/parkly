@@ -67,7 +67,9 @@ export default function ExploreScreen() {
   }>();
   const { theme } = useParklyTheme();
   const { isLandscape, isTablet, screenWidth } = useDevice();
-  const { location, hasCheckedPermission } = useLocation({ autoRequestPermission: true });
+  const { location, permissionStatus, hasCheckedPermission, requestPermission } = useLocation({
+    autoRequestPermission: true,
+  });
   const mapRegionDelta = getExploreRegionDelta(isTablet);
   const searchRadiusMeters = getExploreSearchRadiusMeters(isTablet);
 
@@ -166,6 +168,7 @@ export default function ExploreScreen() {
       : selectedPriceSort === 'highToLow'
         ? 'arrow-down'
         : 'dollar-sign';
+  const canShowNativeUserLocation = permissionStatus === 'granted';
 
   useEffect(() => {
     const requestedMode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
@@ -279,6 +282,31 @@ export default function ExploreScreen() {
     handleRegionChangeComplete(region);
   };
 
+  const handleRecenterPress = useCallback(async () => {
+    if (location) {
+      recenterMap();
+      return;
+    }
+
+    const currentLocation = await requestPermission();
+    if (!currentLocation) {
+      return;
+    }
+
+    const targetRegion = regionFromCoordinate(currentLocation, mapRegionDelta);
+    setSelectedParkingId(null);
+    mapRef.current?.animateToRegion(targetRegion, 350);
+    handleRegionChangeComplete(targetRegion);
+  }, [
+    handleRegionChangeComplete,
+    location,
+    mapRef,
+    mapRegionDelta,
+    recenterMap,
+    requestPermission,
+    setSelectedParkingId,
+  ]);
+
   const toggleVehicleType = (vehicleType: VehicleType) => {
     setSelectedVehicleType((prev) => (prev === vehicleType ? null : vehicleType));
   };
@@ -374,6 +402,10 @@ export default function ExploreScreen() {
               style={{ flex: 1 }}
               initialRegion={currentRegion}
               showsCompass={false}
+              showsUserLocation={canShowNativeUserLocation}
+              followsUserLocation={canShowNativeUserLocation && !hasInteractedWithMap}
+              tintColor={theme.mapUserDot}
+              userLocationAnnotationTitle="Your location"
               toolbarEnabled={false}
               rotateEnabled={false}
               pitchEnabled={false}
@@ -436,13 +468,16 @@ export default function ExploreScreen() {
               );
             })}
 
-            {location && (
+            {userPoint ? (
               <View
+                testID="explore-user-marker"
                 className="absolute size-12 items-center justify-center rounded-full"
+                pointerEvents="none"
                 style={{
                   backgroundColor: theme.mapUserDot,
-                  left: userPoint ? userPoint.x - 24 : 0,
-                  top: userPoint ? userPoint.y - 24 : 0,
+                  left: userPoint.x,
+                  top: userPoint.y,
+                  transform: [{ translateX: -24 }, { translateY: -24 }],
                 }}
               >
                 <View
@@ -450,7 +485,7 @@ export default function ExploreScreen() {
                   style={{ backgroundColor: theme.mapUserDotInner }}
                 />
               </View>
-            )}
+            ) : null}
           </View>
 
           {!!selectedParking && (
@@ -545,7 +580,9 @@ export default function ExploreScreen() {
             isTablet={isTablet}
             onListPress={switchToListMode}
             onLoadMorePress={loadMoreParkingSpots}
-            onRecenterPress={recenterMap}
+            onRecenterPress={() => {
+              void handleRecenterPress();
+            }}
           />
         </View>
       ) : (

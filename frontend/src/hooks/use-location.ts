@@ -82,9 +82,9 @@ export function useLocation({ autoRequestPermission = false }: UseLocationOption
     };
   }, []);
 
-  const requestPermission = useCallback(async () => {
+  const requestPermission = useCallback(async (): Promise<LocationData | null> => {
     if (requestInFlightRef.current) {
-      return;
+      return null;
     }
 
     requestInFlightRef.current = true;
@@ -95,7 +95,7 @@ export function useLocation({ autoRequestPermission = false }: UseLocationOption
 
       const currentPermission = await Location.getForegroundPermissionsAsync();
       if (!isMountedRef.current) {
-        return;
+        return null;
       }
 
       setPermissionStatus(currentPermission.status);
@@ -104,26 +104,27 @@ export function useLocation({ autoRequestPermission = false }: UseLocationOption
         try {
           const currentLocation = await readCurrentLocation();
           if (!isMountedRef.current) {
-            return;
+            return null;
           }
 
           setLocation(currentLocation);
+          return currentLocation;
         } catch {
           if (isMountedRef.current) {
             setError('Failed to get location');
           }
         }
 
-        return;
+        return null;
       }
 
       if (currentPermission.status !== 'undetermined') {
-        return;
+        return null;
       }
 
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (!isMountedRef.current) {
-        return;
+        return null;
       }
 
       setPermissionStatus(status);
@@ -132,21 +133,26 @@ export function useLocation({ autoRequestPermission = false }: UseLocationOption
         try {
           const currentLocation = await readCurrentLocation();
           if (!isMountedRef.current) {
-            return;
+            return null;
           }
 
           setLocation(currentLocation);
+          return currentLocation;
         } catch {
           if (isMountedRef.current) {
             setError('Failed to get location');
           }
         }
       }
+
+      return null;
     } catch {
       if (isMountedRef.current) {
         setError('Failed to request location permission');
         setPermissionStatus('denied');
       }
+
+      return null;
     } finally {
       requestInFlightRef.current = false;
 

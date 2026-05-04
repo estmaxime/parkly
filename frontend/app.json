@@ -106,7 +106,8 @@
           "microphonePermission": "Allow Parkly to access your microphone for calls."
         }
       ],
-      "./plugins/with-expo-constants-path-fix"
+      "./plugins/with-expo-constants-path-fix",
+      "./plugins/with-carplay"
     ],
     "experiments": {
       "typedRoutes": true,

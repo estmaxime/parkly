@@ -11,6 +11,7 @@ import { View } from 'react-native';
 
 import { AuthGate } from '@/components/auth-gate';
 import { CallProvider } from '@/components/call/call-provider';
+import { CarPlayBootstrap } from '@/components/carplay-bootstrap';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { NotificationProvider } from '@/components/notification/notification-provider';
 import { PaymentProvider } from '@/components/payment-provider';
@@ -44,6 +45,7 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <StoreProvider>
+        <CarPlayBootstrap />
         <RootLayoutNav />
       </StoreProvider>
     </ErrorBoundary>

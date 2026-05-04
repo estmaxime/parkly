@@ -454,6 +454,8 @@ describe('HttpParkingRepository — contract', () => {
     });
 
     expect(spots.map((spot) => spot.id)).toEqual(['a', 'b']);
+    expect(spots[0]?.distanceMeters).toBeCloseTo(111, 0);
+    expect(spots[1]?.distanceMeters).toBeCloseTo(556, 0);
   });
 });
 

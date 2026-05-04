@@ -236,6 +236,11 @@ describe('ExploreScreenRoute', () => {
       error: null,
       requestPermission: jest.fn(),
     });
+    mockUseExploreMapState.mockReturnValueOnce(
+      makeExploreMapState({
+        userPoint: { x: 120, y: 220 },
+      }),
+    );
 
     renderExplore();
 
@@ -245,6 +250,14 @@ describe('ExploreScreenRoute', () => {
       latitudeDelta: 0.012,
       longitudeDelta: 0.012,
     });
+    expect(screen.getByTestId('explore-map-view').props.showsUserLocation).toBe(true);
+    expect(screen.getByTestId('explore-map-view').props.followsUserLocation).toBe(true);
+    expect(StyleSheet.flatten(screen.getByTestId('explore-user-marker').props.style)).toEqual(
+      expect.objectContaining({
+        left: 120,
+        top: 220,
+      }),
+    );
   });
 
   it('passes a wider search radius and viewport to the map hook on tablets', () => {
@@ -445,6 +458,56 @@ describe('ExploreScreenRoute', () => {
         }),
         false,
       );
+    });
+  });
+
+  it('requests location and recenters when the recenter button is pressed without a loaded location', async () => {
+    const requestPermission = jest.fn().mockResolvedValue({
+      latitude: 48.1486,
+      longitude: 17.1077,
+      accuracy: 12,
+    });
+    const animateToRegion = jest.fn();
+    const handleRegionChangeComplete = jest.fn();
+    const setSelectedParkingId = jest.fn();
+
+    mockUseLocation.mockReturnValueOnce({
+      location: null,
+      permissionStatus: 'undetermined',
+      hasCheckedPermission: true,
+      isLoading: false,
+      error: null,
+      requestPermission,
+    });
+    mockUseExploreMapState.mockReturnValueOnce(
+      makeExploreMapState({
+        mapRef: { current: { animateToRegion } as never },
+        handleRegionChangeComplete,
+        setSelectedParkingId,
+      }),
+    );
+
+    renderExplore();
+    fireEvent.press(screen.getByTestId('explore-recenter-button'));
+
+    await waitFor(() => {
+      expect(requestPermission).toHaveBeenCalledTimes(1);
+      expect(animateToRegion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          latitude: 48.1486,
+          longitude: 17.1077,
+          latitudeDelta: 0.012,
+          longitudeDelta: 0.012,
+        }),
+        350,
+      );
+      expect(handleRegionChangeComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          latitude: 48.1486,
+          longitude: 17.1077,
+        }),
+      );
+      expect(setSelectedParkingId).toHaveBeenCalledWith(null);
     });
   });
 
