@@ -44,10 +44,10 @@ jest.mock('@/store/api/profile-api', () => ({
   profileApi: {
     endpoints: {
       getProfile: {
-        initiate: (...args: unknown[]) => mockGetProfileInitiate(...args),
+        initiate: mockGetProfileInitiate,
       },
       getAvatarDownloadUrl: {
-        initiate: (...args: unknown[]) => mockGetAvatarDownloadUrlInitiate(...args),
+        initiate: mockGetAvatarDownloadUrlInitiate,
       },
     },
   },
