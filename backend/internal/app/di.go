@@ -474,7 +474,7 @@ func (d *diContainer) BookingReminderJob(ctx context.Context) *application.Booki
 			d.BookingRepo(ctx),
 			d.BookingCache(),
 			d.NotificationService(ctx),
-			d.cfg.BookingReminder.NotifyBefore,
+			d.cfg.BookingReminder.NotificationTTL,
 			d.cfg.BookingReminder.CheckInterval,
 			d.Logger(),
 		)

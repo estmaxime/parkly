@@ -282,12 +282,11 @@ func (r *BookingRepository) GetBookedParkingIDsInRange(ctx context.Context, star
 	return ids, nil
 }
 
-// GetActiveEndingBefore returns active bookings whose end_time is in (now, cutoff].
-// Used by the booking reminder job to find sessions that are about to expire.
-func (r *BookingRepository) GetActiveEndingBefore(ctx context.Context, cutoff time.Time) ([]*aggregate.Booking, error) {
-	const op = "postgres.(BookingRepository).GetActiveEndingBefore"
+// GetActiveEndedBefore returns active bookings whose end_time is at or before cutoff.
+// Used by the booking reminder job to find sessions that have already ended.
+func (r *BookingRepository) GetActiveEndedBefore(ctx context.Context, cutoff time.Time) ([]*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetActiveEndedBefore"
 
-	now := time.Now()
 	query, args, err := r.db.Builder.
 		Select(idColumn, parkingIDColumn, userIDColumn,
 			statusColumn, startTimeColumn, endTimeColumn,
@@ -296,7 +295,6 @@ func (r *BookingRepository) GetActiveEndingBefore(ctx context.Context, cutoff ti
 		Where(sq.And{
 			sq.Eq{statusColumn: string(entity.BookingStatusActive)},
 			sq.Expr(deletedAtColumn + " IS NULL"),
-			sq.Expr(endTimeColumn+" > ?", now),
 			sq.Expr(endTimeColumn+" <= ?", cutoff),
 		}).
 		ToSql()

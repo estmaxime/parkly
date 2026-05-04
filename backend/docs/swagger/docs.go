@@ -447,6 +447,9 @@ const docTemplate = `{
                     "parking_id": {
                         "type": "string"
                     },
+                    "renter_name": {
+                        "type": "string"
+                    },
                     "start_time": {
                         "type": "string"
                     },
@@ -469,6 +472,23 @@ const docTemplate = `{
                 "properties": {
                     "count": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "response.ParkingOwnerResponse": {
+                "properties": {
+                    "firstname": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "lastname": {
+                        "type": "string"
+                    },
+                    "photo_id": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -519,6 +539,9 @@ const docTemplate = `{
                     },
                     "overnight_removal_time": {
                         "type": "string"
+                    },
+                    "owner": {
+                        "$ref": "#/components/schemas/response.ParkingOwnerResponse"
                     },
                     "owner_id": {
                         "type": "string"
