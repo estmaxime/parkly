@@ -1,6 +1,7 @@
 import { _resetProfileRepository, getProfileRepository } from '@/services/profile';
 import { HttpProfileRepository } from '@/services/profile/http-profile-repository';
 import { MockProfileRepository } from '@/services/profile/mock-profile-repository';
+import { profileApi } from '@/store/api/profile-api';
 
 jest.mock('@/config/env', () => ({
   config: {
@@ -51,6 +52,10 @@ const MOCK_CURRENT_PROFILE = {
 };
 
 describe('HttpProfileRepository', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('throws with the backend message when profile fetch fails', async () => {
     const mockDispatch = jest.fn().mockResolvedValue({
       error: { status: 404, data: { message: 'User not found' } },
@@ -71,6 +76,30 @@ describe('HttpProfileRepository', () => {
     await expect(
       repository.updateName('mock-user-1', { firstname: 'A', lastname: 'B' }, MOCK_CURRENT_PROFILE),
     ).rejects.toThrow('Invalid profile update');
+  });
+
+  it('updates the cached profile after a successful name change', async () => {
+    const mockDispatch = jest.fn().mockResolvedValue({});
+    const upsertQueryDataSpy = jest.spyOn(profileApi.util, 'upsertQueryData');
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(
+      repository.updateName(
+        'mock-user-1',
+        { firstname: 'Jordan', lastname: 'Miles' },
+        MOCK_CURRENT_PROFILE,
+      ),
+    ).resolves.toEqual({
+      ...MOCK_CURRENT_PROFILE,
+      firstname: 'Jordan',
+      lastname: 'Miles',
+    });
+
+    expect(upsertQueryDataSpy).toHaveBeenCalledWith('getProfile', 'mock-user-1', {
+      ...MOCK_CURRENT_PROFILE,
+      firstname: 'Jordan',
+      lastname: 'Miles',
+    });
   });
 
   it('throws with the backend message when avatar update fails', async () => {
@@ -113,6 +142,24 @@ describe('HttpProfileRepository', () => {
     });
   });
 
+  it('updates the cached profile after a successful role change', async () => {
+    const mockDispatch = jest.fn().mockResolvedValue({});
+    const upsertQueryDataSpy = jest.spyOn(profileApi.util, 'upsertQueryData');
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(
+      repository.updateRole('mock-user-1', { role: 'normal_user' }, MOCK_CURRENT_PROFILE),
+    ).resolves.toEqual({
+      ...MOCK_CURRENT_PROFILE,
+      role: 'normal_user',
+    });
+
+    expect(upsertQueryDataSpy).toHaveBeenCalledWith('getProfile', 'mock-user-1', {
+      ...MOCK_CURRENT_PROFILE,
+      role: 'normal_user',
+    });
+  });
+
   it('updates the avatar and returns the refreshed profile', async () => {
     const refreshedProfile = {
       id: 'mock-user-1',
@@ -144,7 +191,7 @@ describe('HttpProfileRepository', () => {
       }),
     ).resolves.toEqual(refreshedProfileWithAvatar);
 
-    expect(mockDispatch).toHaveBeenCalledTimes(3);
+    expect(mockDispatch).toHaveBeenCalledTimes(4);
   });
 });
 
