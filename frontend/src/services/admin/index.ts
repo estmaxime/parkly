@@ -9,6 +9,7 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -21,6 +22,7 @@ export type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
+  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -80,9 +82,12 @@ export async function getAdminUsers(params?: GetAdminUsersParams): Promise<Admin
   );
 }
 
-export async function deleteAdminUser(userId: string): Promise<void> {
+export async function deleteAdminUser(
+  userId: string,
+  options?: DeleteAdminUserOptions,
+): Promise<void> {
   return withReportedServiceError('admin/deleteAdminUser', () =>
-    getAdminRepository().deleteUser(userId),
+    getAdminRepository().deleteUser(userId, options),
   );
 }
 

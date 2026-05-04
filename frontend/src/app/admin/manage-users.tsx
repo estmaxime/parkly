@@ -164,7 +164,9 @@ export default function AdminManageUsersScreen() {
     setDeleteError(null);
 
     try {
-      await deleteAdminUser(deleteTarget.id);
+      await deleteAdminUser(deleteTarget.id, {
+        deleteListingsWithBookings: deleteMode === 'userWithListings',
+      });
       setUsers((currentUsers) => currentUsers.filter((user) => user.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (error) {
