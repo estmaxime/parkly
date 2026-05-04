@@ -1,7 +1,7 @@
 package request
 
 type CreateReview struct {
-	ParkingID       string  `json:"parking_id"       validate:"required,uuid4"`
+	ParkingID       string  `json:"parking_id"       validate:"required,uuid"`
 	Rating          int     `json:"rating"           validate:"required,gte=1,lte=5"`
 	ReviewText      *string `json:"review_text"`
 	EasyAccess      bool    `json:"easy_access"`

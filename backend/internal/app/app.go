@@ -31,11 +31,11 @@ const (
 )
 
 type App struct {
-	di            *diContainer
-	httpServer    *httpserver.Server
-	chatWSServer  *chatws.Server
-	callsWSServer *callsws.Server
-	l             *zap.Logger
+	di             *diContainer
+	httpServer     *httpserver.Server
+	chatWSServer   *chatws.Server
+	callsWSServer  *callsws.Server
+	l              *zap.Logger
 }
 
 func New(configPath string) *App {
@@ -82,6 +82,10 @@ func (a *App) Run() {
 			a.l.Error("http server error", zap.Error(err))
 		}
 	}()
+
+	if a.di.cfg.BookingReminder.Enabled {
+		go a.di.BookingReminderJob(ctx).Run(ctx)
+	}
 
 	a.l.Info("chat ws server ready")
 

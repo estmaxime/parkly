@@ -21,11 +21,14 @@ const (
 	PlatformIOS      = "ios"
 	PlatformAndroid  = "android"
 
-	chatNotificationType = "chat_message"
-	chatPushTitle        = "New message"
-	chatPushTimeout      = 15 * time.Second
-	pushResultTimeout    = 5 * time.Second
-	maxPushBodyRunes     = 180
+	chatNotificationType    = "chat_message"
+	chatPushTitle           = "New message"
+	bookingEndingType       = "booking_ending"
+	bookingEndingPushTitle  = "Your parking session is ending soon"
+	chatPushTimeout         = 15 * time.Second
+	bookingEndingPushTimout = 15 * time.Second
+	pushResultTimeout       = 5 * time.Second
+	maxPushBodyRunes        = 180
 )
 
 var expoPushTokenPattern = regexp.MustCompile(`^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$`)
@@ -230,6 +233,61 @@ func validatePushTokenInput(deviceID, token, provider, platform string) error {
 
 func isExpoPushToken(token string) bool {
 	return expoPushTokenPattern.MatchString(strings.TrimSpace(token))
+}
+
+// NotifyBookingEnding fires an asynchronous push notification to the booking owner
+// telling them their session is about to end.
+func (s *NotificationService) NotifyBookingEnding(ctx context.Context, userID, bookingID, parkingID uuid.UUID, endTime time.Time) {
+	if s == nil || s.tokenRepo == nil || s.sender == nil {
+		return
+	}
+	pushCtx := context.WithoutCancel(ctx)
+	go s.sendBookingEndingNotification(pushCtx, userID, bookingID, parkingID, endTime)
+}
+
+func (s *NotificationService) sendBookingEndingNotification(ctx context.Context, userID, bookingID, parkingID uuid.UUID, endTime time.Time) {
+	sendCtx, cancel := context.WithTimeout(ctx, bookingEndingPushTimout)
+
+	tokens, err := s.tokenRepo.ListEnabledByUser(sendCtx, userID, PushProviderExpo)
+	if err != nil {
+		cancel()
+		s.l.Warn("booking ending notification: failed to load push tokens",
+			zap.Error(err), zap.String("user_id", userID.String()))
+		return
+	}
+	if len(tokens) == 0 {
+		cancel()
+		return
+	}
+
+	minutesLeft := int(time.Until(endTime).Minutes())
+	if minutesLeft < 1 {
+		minutesLeft = 1
+	}
+	body := fmt.Sprintf("Your booking ends in about %d minutes. Please vacate the spot on time.", minutesLeft)
+
+	messages := make([]appdto.PushMessage, 0, len(tokens))
+	for _, t := range tokens {
+		messages = append(messages, appdto.PushMessage{
+			To:       t.Token,
+			Sound:    "default",
+			Title:    bookingEndingPushTitle,
+			Body:     body,
+			Priority: "high",
+			Data: map[string]string{
+				"type":      bookingEndingType,
+				"bookingId": bookingID.String(),
+				"parkingId": parkingID.String(),
+			},
+		})
+	}
+
+	tickets, sendErr := s.sender.SendPush(sendCtx, messages)
+	cancel()
+
+	resultCtx, resultCancel := context.WithTimeout(ctx, pushResultTimeout)
+	defer resultCancel()
+	s.recordPushResults(resultCtx, tokens, tickets, sendErr)
 }
 
 func truncatePushBody(body string) string {
