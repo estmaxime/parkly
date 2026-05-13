@@ -513,6 +513,37 @@ describe('ExploreScreenRoute', () => {
     expect(screen.getByTestId('explore-selected-parking-card')).toBeTruthy();
   });
 
+  it('clusters nearby parking markers and zooms into the cluster when pressed', () => {
+    const focusRegion = jest.fn();
+    const setSelectedParkingId = jest.fn();
+    mockUseExploreMapState.mockReturnValueOnce(
+      makeExploreMapState({
+        focusRegion,
+        markerPoints: {
+          '1': { x: 100, y: 100 },
+          '2': { x: 124, y: 112 },
+          '3': { x: 320, y: 280 },
+        },
+        setSelectedParkingId,
+      }),
+    );
+
+    renderExplore();
+
+    expect(screen.getByTestId('explore-cluster-1-2')).toBeTruthy();
+    expect(screen.queryByTestId('explore-marker-1')).toBeNull();
+    expect(screen.queryByTestId('explore-marker-2')).toBeNull();
+    expect(screen.getByTestId('explore-marker-3')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('explore-cluster-1-2'));
+
+    expect(setSelectedParkingId).toHaveBeenCalledWith(null);
+    expect(focusRegion).toHaveBeenCalledTimes(1);
+    const [targetRegion] = focusRegion.mock.calls[0];
+    expect(targetRegion.latitude).toBeCloseTo(37.7767);
+    expect(targetRegion.longitude).toBeCloseTo(-122.4174);
+  });
+
   it('shows empty state when no list items match the search query', () => {
     renderExplore();
 

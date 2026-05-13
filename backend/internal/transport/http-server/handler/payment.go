@@ -15,7 +15,7 @@ import (
 )
 
 type PaymentService interface {
-	CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error)
+	CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, bookingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error)
 	GetPayment(ctx context.Context, paymentID uuid.UUID) (*appdto.Payment, error)
 	HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error
 }
@@ -54,7 +54,16 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 		parkingID = &id
 	}
 
-	result, err := h.service.CreatePayment(c.Request().Context(), userID, parkingID, req.AmountCents, req.Currency)
+	var bookingID *uuid.UUID
+	if req.BookingID != "" {
+		id, err := uuid.Parse(req.BookingID)
+		if err != nil {
+			return badRequest(c, logging, err, "invalid booking_id")
+		}
+		bookingID = &id
+	}
+
+	result, err := h.service.CreatePayment(c.Request().Context(), userID, parkingID, bookingID, req.AmountCents, req.Currency)
 	if err != nil {
 		return handleError(c, err, logging)
 	}

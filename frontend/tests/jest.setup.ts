@@ -28,6 +28,16 @@ jest.mock('expo-device', () => ({
 
 jest.mock('expo-dev-client', () => ({}));
 
+jest.mock('@stripe/stripe-react-native/src/components/StripeProvider', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@stripe/stripe-react-native/jest/mock'),
+);
+
+jest.mock('@stripe/stripe-react-native/src/hooks/useStripe', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@stripe/stripe-react-native/jest/mock'),
+);
+
 jest.mock('react-native-incall-manager', () => ({
   __esModule: true,
   default: {

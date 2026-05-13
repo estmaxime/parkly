@@ -43,8 +43,8 @@ func (c *Client) CreateCustomer(ctx context.Context, email, userID string) (stri
 	return cust.ID, nil
 }
 
-func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amountCents int64, currency string) (*pkgpayment.CreatePaymentResult, error) {
-	intent, err := c.c.V1PaymentIntents.Create(ctx, &stripelib.PaymentIntentCreateParams{
+func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amountCents int64, currency string, options *pkgpayment.CreatePaymentIntentOptions) (*pkgpayment.CreatePaymentResult, error) {
+	params := &stripelib.PaymentIntentCreateParams{
 		Amount:   stripelib.Int64(amountCents),
 		Currency: stripelib.String(currency),
 		Customer: stripelib.String(customerID),
@@ -52,7 +52,15 @@ func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amo
 			Enabled:        stripelib.Bool(true),
 			AllowRedirects: stripelib.String("never"),
 		},
-	})
+	}
+	if options != nil {
+		params.Metadata = options.Metadata
+		if options.IdempotencyKey != "" {
+			params.IdempotencyKey = stripelib.String(options.IdempotencyKey)
+		}
+	}
+
+	intent, err := c.c.V1PaymentIntents.Create(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("stripe: create payment intent: %w", err)
 	}
@@ -71,6 +79,37 @@ func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amo
 		EphemeralKey: ephKey.Secret,
 		CustomerID:   customerID,
 	}, nil
+}
+
+func (c *Client) GetPaymentIntent(ctx context.Context, paymentIntentID string) (*pkgpayment.PaymentIntentDetails, error) {
+	intent, err := c.c.V1PaymentIntents.Retrieve(ctx, paymentIntentID, &stripelib.PaymentIntentRetrieveParams{})
+	if err != nil {
+		return nil, fmt.Errorf("stripe: retrieve payment intent: %w", err)
+	}
+
+	return &pkgpayment.PaymentIntentDetails{
+		IntentID:            intent.ID,
+		Metadata:            intent.Metadata,
+		Status:              string(intent.Status),
+		AmountCents:         intent.Amount,
+		AmountReceivedCents: intent.AmountReceived,
+	}, nil
+}
+
+func (c *Client) RefundPaymentIntent(ctx context.Context, paymentIntentID string, amountCents int64, idempotencyKey string) (*pkgpayment.RefundPaymentResult, error) {
+	params := &stripelib.RefundCreateParams{
+		Amount:        stripelib.Int64(amountCents),
+		PaymentIntent: stripelib.String(paymentIntentID),
+		Reason:        stripelib.String(string(stripelib.RefundReasonRequestedByCustomer)),
+	}
+	params.IdempotencyKey = stripelib.String(idempotencyKey)
+
+	refund, err := c.c.V1Refunds.Create(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("stripe: refund payment intent: %w", err)
+	}
+
+	return &pkgpayment.RefundPaymentResult{RefundID: refund.ID}, nil
 }
 
 func (c *Client) ParseWebhookEvent(payload []byte, signature string) (*pkgpayment.WebhookEvent, error) {

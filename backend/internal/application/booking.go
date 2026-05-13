@@ -47,12 +47,17 @@ type BookingUserReader interface {
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 }
 
+type BookingPaymentRefunder interface {
+	RefundBookingPayment(ctx context.Context, booking *aggregate.Booking) error
+}
+
 type BookingService struct {
 	repo               BookingRepository
 	cache              BookingCache
 	parkingInvalidator ParkingBookingInvalidatorCache
 	parkingRepo        ParkingReader
 	userRepo           BookingUserReader
+	paymentRefunder    BookingPaymentRefunder
 }
 
 func NewBookingService(
@@ -61,6 +66,7 @@ func NewBookingService(
 	parkingInvalidator ParkingBookingInvalidatorCache,
 	parkingRepo ParkingReader,
 	userRepo BookingUserReader,
+	paymentRefunder BookingPaymentRefunder,
 ) *BookingService {
 	return &BookingService{
 		repo:               repo,
@@ -68,6 +74,7 @@ func NewBookingService(
 		parkingInvalidator: parkingInvalidator,
 		parkingRepo:        parkingRepo,
 		userRepo:           userRepo,
+		paymentRefunder:    paymentRefunder,
 	}
 }
 
@@ -202,6 +209,12 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 
 	if !booking.Status.CanTransitionTo(bookingStatus) {
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
+	}
+
+	if bookingStatus == entity.BookingStatusCancelled && s.paymentRefunder != nil {
+		if err = s.paymentRefunder.RefundBookingPayment(ctx, booking); err != nil {
+			return err
+		}
 	}
 
 	// Pre-fetch pending bookings that the DB trigger will reject when confirming.

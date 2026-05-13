@@ -4,15 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"sort"
 	"time"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	pkgpayment "github.com/PureTeamLead/parkly/pkg/payment"
 	stripepkg "github.com/PureTeamLead/parkly/pkg/payment/stripe"
 	"github.com/google/uuid"
+)
+
+const (
+	legacyPaymentMatchWindow = 30 * time.Minute
+	paymentMetadataBookingID = "booking_id"
+	paymentMetadataSpotID    = "spot_id"
+	paymentMetadataUserID    = "user_id"
 )
 
 type UserPaymentRepository interface {
@@ -37,6 +47,11 @@ type PaymentService struct {
 	payments PaymentRepository
 }
 
+type refundCandidate struct {
+	hasBookingMetadata bool
+	payment            *appdto.Payment
+}
+
 func NewPaymentService(
 	gateway pkgpayment.Service,
 	users UserPaymentRepository,
@@ -49,7 +64,7 @@ func NewPaymentService(
 	}
 }
 
-func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error) {
+func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, bookingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error) {
 	const op = "PaymentService.CreatePayment"
 
 	if amountCents <= 0 {
@@ -78,9 +93,23 @@ func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, pa
 		customerID = cid
 	}
 
-	result, err := s.gateway.CreatePaymentIntent(ctx, customerID, amountCents, currency)
+	result, err := s.gateway.CreatePaymentIntent(ctx, customerID, amountCents, currency, createPaymentIntentOptions(userID, parkingID, bookingID))
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: create payment intent", op), err)
+	}
+
+	existing, err := s.payments.GetByStripePaymentIntentID(ctx, result.IntentID)
+	if err == nil {
+		return &appdto.CreatePaymentResponse{
+			PaymentID:    existing.ID,
+			IntentID:     result.IntentID,
+			ClientSecret: result.ClientSecret,
+			EphemeralKey: result.EphemeralKey,
+			CustomerID:   result.CustomerID,
+		}, nil
+	}
+	if !errors.Is(err, repoerrs.ErrPaymentNotFound) {
+		return nil, errs.ErrInternal(fmt.Sprintf("%s: find existing payment intent", op), err)
 	}
 
 	record := &appdto.Payment{
@@ -115,6 +144,119 @@ func (s *PaymentService) GetPayment(ctx context.Context, paymentID uuid.UUID) (*
 		return nil, errs.ErrInternal("failed to retrieve payment", err)
 	}
 	return record, nil
+}
+
+func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggregate.Booking) error {
+	const op = "PaymentService.RefundBookingPayment"
+
+	if booking == nil {
+		return errs.ErrValidationFailed("booking is required")
+	}
+
+	amountCents := bookingTotalCents(booking)
+	if amountCents <= 0 {
+		return errs.ErrValidationFailed("booking payment amount must be positive")
+	}
+
+	userPayments, err := s.payments.GetByUserID(ctx, booking.UserID.UUID())
+	if err != nil {
+		return errs.ErrInternal(fmt.Sprintf("%s: list user payments", op), err)
+	}
+
+	candidates := make([]refundCandidate, 0, 1)
+	for _, payment := range userPayments {
+		candidate, match, matchErr := s.verifiedRefundCandidate(ctx, payment, booking, amountCents)
+		if matchErr != nil {
+			return matchErr
+		}
+		if match {
+			candidates = append(candidates, candidate)
+		}
+	}
+
+	selected := selectRefundCandidates(candidates, booking)
+	if len(selected) == 0 {
+		return nil
+	}
+
+	for _, candidate := range selected {
+		payment := candidate.payment
+		if payment.Status == string(entity.PaymentStatusRefunded) {
+			continue
+		}
+
+		if payment.StripePaymentIntentID == nil || *payment.StripePaymentIntentID == "" {
+			return errs.ErrInternal("paid payment is missing stripe payment intent", fmt.Errorf("payment %s has no stripe payment intent", payment.ID))
+		}
+		if s.gateway == nil {
+			return errs.ErrInternal("payment gateway is not configured", fmt.Errorf("nil payment gateway"))
+		}
+
+		_, err = s.gateway.RefundPaymentIntent(
+			ctx,
+			*payment.StripePaymentIntentID,
+			amountCents,
+			"booking-refund-"+booking.ID.String()+"-"+payment.ID.String(),
+		)
+		if err != nil {
+			return errs.ErrInternal("failed to refund payment", err)
+		}
+
+		if err = s.setStatus(ctx, payment.ID, entity.PaymentStatusRefunded); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *PaymentService) verifiedRefundCandidate(ctx context.Context, payment *appdto.Payment, booking *aggregate.Booking, amountCents int64) (refundCandidate, bool, error) {
+	if !paymentBelongsToBooking(payment, booking, amountCents) {
+		return refundCandidate{}, false, nil
+	}
+
+	switch payment.Status {
+	case string(entity.PaymentStatusRefunded):
+		return refundCandidate{payment: payment}, true, nil
+	case string(entity.PaymentStatusPending), string(entity.PaymentStatusPaid):
+	default:
+		return refundCandidate{}, false, nil
+	}
+
+	if payment.StripePaymentIntentID == nil || *payment.StripePaymentIntentID == "" {
+		if payment.Status == string(entity.PaymentStatusPaid) {
+			return refundCandidate{}, false, errs.ErrInternal("paid payment is missing stripe payment intent", fmt.Errorf("payment %s has no stripe payment intent", payment.ID))
+		}
+		return refundCandidate{}, false, nil
+	}
+	if s.gateway == nil {
+		return refundCandidate{}, false, errs.ErrInternal("payment gateway is not configured", fmt.Errorf("nil payment gateway"))
+	}
+
+	intent, err := s.gateway.GetPaymentIntent(ctx, *payment.StripePaymentIntentID)
+	if err != nil {
+		return refundCandidate{}, false, errs.ErrInternal("failed to verify payment intent", err)
+	}
+
+	hasBookingMetadata, matchesMetadata := paymentIntentMatchesBookingMetadata(intent, booking)
+	if !matchesMetadata {
+		return refundCandidate{}, false, nil
+	}
+
+	if intent.Status != pkgpayment.PaymentIntentStatusSucceeded {
+		if payment.Status == string(entity.PaymentStatusPaid) {
+			return refundCandidate{}, false, errs.ErrInternal("paid payment did not verify with provider", fmt.Errorf("payment %s provider status is %q", payment.ID, intent.Status))
+		}
+		return refundCandidate{}, false, nil
+	}
+	if intent.AmountCents != amountCents || intent.AmountReceivedCents < amountCents {
+		return refundCandidate{}, false, errs.ErrInternal(
+			"paid payment amount did not match booking",
+			fmt.Errorf("payment %s intent amount=%d received=%d booking amount=%d", payment.ID, intent.AmountCents, intent.AmountReceivedCents, amountCents),
+		)
+	}
+
+	return refundCandidate{hasBookingMetadata: hasBookingMetadata, payment: payment}, true, nil
 }
 
 func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error {
@@ -166,4 +308,104 @@ func (s *PaymentService) setStatus(ctx context.Context, id uuid.UUID, status ent
 		return errs.ErrInternal("failed to update payment status", err)
 	}
 	return nil
+}
+
+func bookingTotalCents(booking *aggregate.Booking) int64 {
+	return int64(math.Round(booking.TotalPrice * 100))
+}
+
+func createPaymentIntentOptions(userID uuid.UUID, parkingID *uuid.UUID, bookingID *uuid.UUID) *pkgpayment.CreatePaymentIntentOptions {
+	metadata := map[string]string{
+		paymentMetadataUserID: userID.String(),
+	}
+	if parkingID != nil {
+		metadata[paymentMetadataSpotID] = parkingID.String()
+	}
+	if bookingID != nil {
+		metadata[paymentMetadataBookingID] = bookingID.String()
+	}
+
+	options := &pkgpayment.CreatePaymentIntentOptions{Metadata: metadata}
+	if bookingID != nil {
+		options.IdempotencyKey = "booking-payment-" + bookingID.String()
+	}
+	return options
+}
+
+func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Booking) []refundCandidate {
+	metadataMatches := make([]refundCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.hasBookingMetadata {
+			metadataMatches = append(metadataMatches, candidate)
+		}
+	}
+	if len(metadataMatches) > 0 {
+		return metadataMatches
+	}
+
+	legacyMatches := make([]refundCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if paymentFallsInLegacyBookingWindow(candidate.payment, booking) {
+			legacyMatches = append(legacyMatches, candidate)
+		}
+	}
+	if len(legacyMatches) == 0 {
+		return nil
+	}
+
+	sort.SliceStable(legacyMatches, func(i, j int) bool {
+		left := legacyMatches[i].payment
+		right := legacyMatches[j].payment
+		if left.CreatedAt.Equal(right.CreatedAt) {
+			return left.ID.String() < right.ID.String()
+		}
+		return left.CreatedAt.Before(right.CreatedAt)
+	})
+
+	return legacyMatches[:1]
+}
+
+func paymentIntentMatchesBookingMetadata(intent *pkgpayment.PaymentIntentDetails, booking *aggregate.Booking) (bool, bool) {
+	if intent == nil || len(intent.Metadata) == 0 {
+		return false, true
+	}
+
+	if userID := intent.Metadata[paymentMetadataUserID]; userID != "" && userID != booking.UserID.String() {
+		return false, false
+	}
+	if spotID := intent.Metadata[paymentMetadataSpotID]; spotID != "" && spotID != booking.ParkingID.String() {
+		return false, false
+	}
+
+	bookingID := intent.Metadata[paymentMetadataBookingID]
+	if bookingID == "" {
+		return false, true
+	}
+	return true, bookingID == booking.ID.String()
+}
+
+func paymentFallsInLegacyBookingWindow(payment *appdto.Payment, booking *aggregate.Booking) bool {
+	if payment == nil || payment.CreatedAt.IsZero() || booking == nil || booking.CreatedAt.IsZero() {
+		return true
+	}
+
+	earliestPaymentTime := booking.CreatedAt.Add(-1 * time.Minute)
+	latestPaymentTime := booking.CreatedAt.Add(legacyPaymentMatchWindow)
+	return !payment.CreatedAt.Before(earliestPaymentTime) && !payment.CreatedAt.After(latestPaymentTime)
+}
+
+func paymentBelongsToBooking(payment *appdto.Payment, booking *aggregate.Booking, amountCents int64) bool {
+	if payment == nil || payment.SpotID == nil {
+		return false
+	}
+	if payment.UserID != booking.UserID.UUID() {
+		return false
+	}
+	if *payment.SpotID != booking.ParkingID.UUID() {
+		return false
+	}
+	if payment.PriceCents != amountCents {
+		return false
+	}
+	return true
 }

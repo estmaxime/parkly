@@ -13,6 +13,7 @@ import { AuthGate } from '@/components/auth-gate';
 import { CallProvider } from '@/components/call/call-provider';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { NotificationProvider } from '@/components/notification/notification-provider';
+import { PaymentProvider } from '@/components/payment-provider';
 import { StoreProvider } from '@/components/store-provider';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { setCurrentScreenName } from '@/services/firebase/analytics';
@@ -56,25 +57,27 @@ function RootLayoutNav() {
     <ThemeProvider value={navigationTheme}>
       <View style={[{ flex: 1, backgroundColor: theme.background }, buildParklyThemeVars(theme)]}>
         <NotificationProvider>
-          <CallProvider>
-            <AuthGate />
-            <CrashlyticsTracker />
-            <AnalyticsRouteTracker />
-            <Stack>
-              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
-              <Stack.Screen name="personal-information" options={{ headerShown: false }} />
-              <Stack.Screen name="admin/manage-parkings" options={{ headerShown: false }} />
-              <Stack.Screen name="admin/manage-users" options={{ headerShown: false }} />
-              <Stack.Screen name="parking/create-listing" options={{ headerShown: false }} />
-              <Stack.Screen name="booking/book-now" options={{ headerShown: false }} />
-              <Stack.Screen name="booking/[id]" options={{ headerShown: false }} />
-              <Stack.Screen name="booking/finish" options={{ headerShown: false }} />
-              <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-            </Stack>
-            <StatusBar style={theme.statusBarStyle} />
-          </CallProvider>
+          <PaymentProvider>
+            <CallProvider>
+              <AuthGate />
+              <CrashlyticsTracker />
+              <AnalyticsRouteTracker />
+              <Stack>
+                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
+                <Stack.Screen name="personal-information" options={{ headerShown: false }} />
+                <Stack.Screen name="admin/manage-parkings" options={{ headerShown: false }} />
+                <Stack.Screen name="admin/manage-users" options={{ headerShown: false }} />
+                <Stack.Screen name="parking/create-listing" options={{ headerShown: false }} />
+                <Stack.Screen name="booking/book-now" options={{ headerShown: false }} />
+                <Stack.Screen name="booking/[id]" options={{ headerShown: false }} />
+                <Stack.Screen name="booking/finish" options={{ headerShown: false }} />
+                <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+              </Stack>
+              <StatusBar style={theme.statusBarStyle} />
+            </CallProvider>
+          </PaymentProvider>
         </NotificationProvider>
       </View>
     </ThemeProvider>
