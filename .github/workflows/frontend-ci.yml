@@ -93,10 +93,12 @@ jobs:
 
       # 3. Clean install — reproducible dependency tree.
       - name: Install dependencies
+        working-directory: frontend
         run: npm ci
 
       # 4. The main format check.
       - name: Check Prettier formatting
+        working-directory: frontend
         run: npm run format:check
 
       # 5. Write a human-readable summary to the workflow run page.
@@ -144,10 +146,12 @@ jobs:
 
       # 3. Clean install — reproducible dependency tree.
       - name: Install dependencies
+        working-directory: frontend
         run: npm ci
 
       # 4. Run the test suite.
       - name: Run unit tests
+        working-directory: frontend
         run: npm test -- --ci --coverage --coverageReporters=text-summary
 
       # 5. Write a human-readable summary to the workflow run page.
