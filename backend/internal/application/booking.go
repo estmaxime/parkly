@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const bookingCancellationCutoff = 2 * time.Hour
+
 type BookingRepository interface {
 	Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error)
 	GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error)
@@ -58,6 +60,10 @@ type BookingService struct {
 	parkingRepo        ParkingReader
 	userRepo           BookingUserReader
 	paymentRefunder    BookingPaymentRefunder
+<<<<<<< Updated upstream
+=======
+	now                func() time.Time
+>>>>>>> Stashed changes
 }
 
 func NewBookingService(
@@ -75,6 +81,10 @@ func NewBookingService(
 		parkingRepo:        parkingRepo,
 		userRepo:           userRepo,
 		paymentRefunder:    paymentRefunder,
+<<<<<<< Updated upstream
+=======
+		now:                time.Now,
+>>>>>>> Stashed changes
 	}
 }
 
@@ -194,6 +204,9 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		if !isAdmin && booking.UserID.UUID() != callerID {
 			return errs.ErrNotOwner("only the booking owner or admin can cancel a booking")
 		}
+		if !isAdmin && !canCancelBooking(booking, s.currentTime()) {
+			return errs.ErrValidationFailed("booking cannot be cancelled within two hours of start time")
+		}
 	case entity.BookingStatusActive, entity.BookingStatusRejected:
 		if !isAdmin {
 			parking, pErr := s.parkingRepo.GetParkingByID(ctx, booking.ParkingID.UUID())
@@ -243,6 +256,20 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	}
 
 	return nil
+}
+
+func (s *BookingService) currentTime() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func canCancelBooking(booking *aggregate.Booking, now time.Time) bool {
+	if booking == nil {
+		return false
+	}
+	return now.Before(booking.StartTime.Add(-bookingCancellationCutoff))
 }
 
 // enrichBooking decorates a booking with entry code and coordinates from the

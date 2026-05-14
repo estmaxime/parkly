@@ -23,6 +23,8 @@ type PaymentRepository struct {
 	db *postgres.DB
 }
 
+var paymentColumns = []string{"id", "user_id", "parking_id", "booking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at"}
+
 func NewPaymentRepository(db *postgres.DB) *PaymentRepository {
 	return &PaymentRepository{db: db}
 }
@@ -32,8 +34,8 @@ func (r *PaymentRepository) CreatePayment(ctx context.Context, payment *appdto.P
 
 	query, args, err := r.db.Builder.
 		Insert("parking_sessions").
-		Columns("id", "user_id", "parking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
-		Values(payment.ID, payment.UserID, payment.SpotID, payment.Status, payment.StripePaymentIntentID, payment.PriceCents, payment.CreatedAt).
+		Columns("id", "user_id", "parking_id", "booking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
+		Values(payment.ID, payment.UserID, payment.SpotID, payment.BookingID, payment.Status, payment.StripePaymentIntentID, payment.PriceCents, payment.CreatedAt).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build query: %w", op, err)
@@ -52,7 +54,7 @@ func (r *PaymentRepository) GetPaymentByID(ctx context.Context, id uuid.UUID) (*
 	const op = "postgres.(PaymentRepository).GetPaymentByID"
 
 	query, args, err := r.db.Builder.
-		Select("id", "user_id", "parking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
+		Select(paymentColumns...).
 		From("parking_sessions").
 		Where(sq.Eq{idColumn: id}).
 		ToSql()
@@ -96,9 +98,25 @@ func (r *PaymentRepository) GetByParkingID(ctx context.Context, parkingID uuid.U
 	const op = "postgres.(PaymentRepository).GetByParkingID"
 
 	query, args, err := r.db.Builder.
-		Select("id", "user_id", "parking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
+		Select(paymentColumns...).
 		From("parking_sessions").
 		Where(sq.Eq{"parking_id": parkingID}).
+		OrderBy("created_at DESC").
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	return r.scanPayments(ctx, op, query, args)
+}
+
+func (r *PaymentRepository) GetByBookingID(ctx context.Context, bookingID uuid.UUID) ([]*appdto.Payment, error) {
+	const op = "postgres.(PaymentRepository).GetByBookingID"
+
+	query, args, err := r.db.Builder.
+		Select(paymentColumns...).
+		From("parking_sessions").
+		Where(sq.Eq{"booking_id": bookingID}).
 		OrderBy("created_at DESC").
 		ToSql()
 	if err != nil {
@@ -112,7 +130,7 @@ func (r *PaymentRepository) GetByUserID(ctx context.Context, userID uuid.UUID) (
 	const op = "postgres.(PaymentRepository).GetByUserID"
 
 	query, args, err := r.db.Builder.
-		Select("id", "user_id", "parking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
+		Select(paymentColumns...).
 		From("parking_sessions").
 		Where(sq.Eq{userIDColumn: userID}).
 		OrderBy("created_at DESC").
@@ -128,7 +146,7 @@ func (r *PaymentRepository) GetByStripePaymentIntentID(ctx context.Context, inte
 	const op = "postgres.(PaymentRepository).GetByStripePaymentIntentID"
 
 	query, args, err := r.db.Builder.
-		Select("id", "user_id", "parking_id", "status", "stripe_payment_intent_id", "price_cents", "created_at").
+		Select(paymentColumns...).
 		From("parking_sessions").
 		Where(sq.Eq{"stripe_payment_intent_id": intentID}).
 		ToSql()
@@ -172,6 +190,7 @@ func paymentFromDTO(d *repodto.Payment) *appdto.Payment {
 		ID:                    d.ID,
 		UserID:                d.UserID,
 		SpotID:                d.SpotID,
+		BookingID:             d.BookingID,
 		Status:                d.Status,
 		StripePaymentIntentID: d.StripePaymentIntentID,
 		PriceCents:            d.PriceCents,

@@ -17,6 +17,7 @@ type PaymentResponse struct {
 	ID                    string    `json:"id"`
 	UserID                string    `json:"user_id"`
 	ParkingID             *string   `json:"parking_id,omitempty"`
+	BookingID             *string   `json:"booking_id,omitempty"`
 	Status                string    `json:"status"`
 	StripePaymentIntentID *string   `json:"stripe_payment_intent_id,omitempty"`
 	PriceCents            int64     `json:"price_cents"`
@@ -29,10 +30,16 @@ func PaymentFromDTO(p *appdto.Payment) PaymentResponse {
 		s := p.SpotID.String()
 		parkingID = &s
 	}
+	var bookingID *string
+	if p.BookingID != nil {
+		s := p.BookingID.String()
+		bookingID = &s
+	}
 	return PaymentResponse{
 		ID:                    p.ID.String(),
 		UserID:                p.UserID.String(),
 		ParkingID:             parkingID,
+		BookingID:             bookingID,
 		Status:                p.Status,
 		StripePaymentIntentID: p.StripePaymentIntentID,
 		PriceCents:            p.PriceCents,

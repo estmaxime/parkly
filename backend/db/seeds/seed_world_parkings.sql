@@ -1,4 +1,5 @@
--- Seed 500 parking owners and 1000 parkings spread across 100 world cities.
+-- Seed 500 parking owners, 1000 parkings spread across 100 world cities, and
+-- 10000 dense San Francisco parkings for map clustering tests.
 --
 -- Run from the repository root:
 --   psql "$DB_URL" -f backend/db/seeds/seed_world_parkings.sql
@@ -264,6 +265,108 @@ ON CONFLICT (id) DO UPDATE SET
     entry_code = EXCLUDED.entry_code,
     updated_at = now();
 
+WITH sf_owners AS (
+    SELECT
+        (row_number() OVER (ORDER BY email))::integer AS owner_no,
+        id
+    FROM users
+    WHERE email LIKE 'seed.owner%@parkly.test'
+      AND deleted_at IS NULL
+),
+sf_parking_seed AS (
+    SELECT
+        gs.parking_no,
+        ((gs.parking_no - 1) / 100) AS row_no,
+        ((gs.parking_no - 1) % 100) AS col_no,
+        o.owner_no,
+        o.id AS owner_id,
+        format('%s-%s-%s-%s-%s',
+            substr(parking_hash, 1, 8),
+            substr(parking_hash, 9, 4),
+            substr(parking_hash, 13, 4),
+            substr(parking_hash, 17, 4),
+            substr(parking_hash, 21, 12)
+        )::uuid AS id
+    FROM generate_series(1, 10000) AS gs(parking_no)
+    JOIN sf_owners o ON o.owner_no = ((gs.parking_no - 1) % 500) + 1
+    CROSS JOIN LATERAL (
+        SELECT md5('parkly-sf-cluster-parking-' || gs.parking_no::text) AS parking_hash
+    ) hashed_parkings
+)
+INSERT INTO parkings (
+    id,
+    owner_id,
+    title,
+    description,
+    address,
+    latitude,
+    longitude,
+    spot_type,
+    max_vehicle_size,
+    hourly_rate,
+    daily_rate,
+    minimum_booking_duration_hours,
+    entry_instructions,
+    no_overnight_parking,
+    overnight_removal_time,
+    requires_call_before_arrival,
+    call_before_arrival_minutes,
+    requires_entry_code,
+    entry_code,
+    created_at,
+    updated_at
+)
+SELECT
+    id,
+    owner_id,
+    'San Francisco Cluster Parking ' || lpad(parking_no::text, 5, '0') AS title,
+    format('Synthetic San Francisco cluster test parking %s. Owner %s listing for dense map rendering.',
+        parking_no,
+        owner_no
+    ) AS description,
+    format('%s Cluster Test Lane, San Francisco, CA', 1000 + (parking_no % 9000)) AS address,
+    round((37.7040000::double precision + (row_no::double precision * 0.00125) + sin(parking_no::double precision * 12.9898) * 0.00025)::numeric, 7) AS latitude,
+    round((-122.5130000::double precision + (col_no::double precision * 0.00155) + cos(parking_no::double precision * 78.2330) * 0.00025)::numeric, 7) AS longitude,
+    ((ARRAY['driveway', 'garage', 'street'])[((parking_no - 1) % 3) + 1])::spot_type AS spot_type,
+    ((ARRAY['compact', 'suv', 'van'])[((parking_no - 1) % 3) + 1])::vehicle_size AS max_vehicle_size,
+    round((8.00 + ((parking_no % 19) * 0.50))::numeric, 2) AS hourly_rate,
+    round(((8.00 + ((parking_no % 19) * 0.50)) * 8)::numeric, 2) AS daily_rate,
+    1 + (parking_no % 4) AS minimum_booking_duration_hours,
+    CASE
+        WHEN parking_no % 13 = 0 THEN 'Use the side gate and park only in the numbered cluster test space.'
+        WHEN parking_no % 5 = 0 THEN 'Enter from the alley and keep the driveway apron clear.'
+        ELSE 'Park in the marked cluster test space.'
+    END AS entry_instructions,
+    parking_no % 23 = 0 AS no_overnight_parking,
+    CASE WHEN parking_no % 23 = 0 THEN time '23:00' ELSE NULL END AS overnight_removal_time,
+    parking_no % 29 = 0 AS requires_call_before_arrival,
+    CASE WHEN parking_no % 29 = 0 THEN 10 + ((parking_no % 3) * 10) ELSE NULL END AS call_before_arrival_minutes,
+    parking_no % 7 = 0 AS requires_entry_code,
+    CASE WHEN parking_no % 7 = 0 THEN lpad(((2000 + parking_no) % 10000)::text, 4, '0') ELSE NULL END AS entry_code,
+    now() - ((10000 - parking_no) * interval '2 seconds') AS created_at,
+    now() AS updated_at
+FROM sf_parking_seed
+ON CONFLICT (id) DO UPDATE SET
+    owner_id = EXCLUDED.owner_id,
+    title = EXCLUDED.title,
+    description = EXCLUDED.description,
+    address = EXCLUDED.address,
+    latitude = EXCLUDED.latitude,
+    longitude = EXCLUDED.longitude,
+    spot_type = EXCLUDED.spot_type,
+    max_vehicle_size = EXCLUDED.max_vehicle_size,
+    hourly_rate = EXCLUDED.hourly_rate,
+    daily_rate = EXCLUDED.daily_rate,
+    minimum_booking_duration_hours = EXCLUDED.minimum_booking_duration_hours,
+    entry_instructions = EXCLUDED.entry_instructions,
+    no_overnight_parking = EXCLUDED.no_overnight_parking,
+    overnight_removal_time = EXCLUDED.overnight_removal_time,
+    requires_call_before_arrival = EXCLUDED.requires_call_before_arrival,
+    call_before_arrival_minutes = EXCLUDED.call_before_arrival_minutes,
+    requires_entry_code = EXCLUDED.requires_entry_code,
+    entry_code = EXCLUDED.entry_code,
+    updated_at = now();
+
 SELECT
     (
         SELECT count(*)
@@ -277,6 +380,12 @@ SELECT
         JOIN users u ON u.id = p.owner_id
         WHERE u.email LIKE 'seed.owner%@parkly.test'
           AND p.deleted_at IS NULL
-    ) AS seed_parking_count;
+    ) AS seed_parking_count,
+    (
+        SELECT count(*)
+        FROM parkings
+        WHERE title LIKE 'San Francisco Cluster Parking %'
+          AND deleted_at IS NULL
+    ) AS san_francisco_cluster_parking_count;
 
 COMMIT;

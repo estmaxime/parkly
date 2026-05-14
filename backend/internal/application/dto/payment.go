@@ -10,6 +10,7 @@ type Payment struct {
 	ID                    uuid.UUID
 	UserID                uuid.UUID
 	SpotID                *uuid.UUID
+	BookingID             *uuid.UUID
 	Status                string
 	StripePaymentIntentID *string
 	PriceCents            int64

@@ -10,6 +10,7 @@ type Payment struct {
 	ID                    uuid.UUID
 	UserID                uuid.UUID
 	SpotID                *uuid.UUID
+	BookingID             *uuid.UUID
 	Status                string
 	StripePaymentIntentID *string
 	PriceCents            int64
@@ -21,6 +22,7 @@ func (p *Payment) ScanDest() []any {
 		&p.ID,
 		&p.UserID,
 		&p.SpotID,
+		&p.BookingID,
 		&p.Status,
 		&p.StripePaymentIntentID,
 		&p.PriceCents,
