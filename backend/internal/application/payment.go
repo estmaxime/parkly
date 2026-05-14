@@ -49,10 +49,7 @@ type PaymentService struct {
 }
 
 type refundCandidate struct {
-<<<<<<< Updated upstream
-=======
 	hasBookingLink     bool
->>>>>>> Stashed changes
 	hasBookingMetadata bool
 	payment            *appdto.Payment
 }
@@ -164,22 +161,6 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 		return errs.ErrValidationFailed("booking payment amount must be positive")
 	}
 
-<<<<<<< Updated upstream
-	userPayments, err := s.payments.GetByUserID(ctx, booking.UserID.UUID())
-	if err != nil {
-		return errs.ErrInternal(fmt.Sprintf("%s: list user payments", op), err)
-	}
-
-	candidates := make([]refundCandidate, 0, 1)
-	for _, payment := range userPayments {
-		candidate, match, matchErr := s.verifiedRefundCandidate(ctx, payment, booking, amountCents)
-		if matchErr != nil {
-			return matchErr
-		}
-		if match {
-			candidates = append(candidates, candidate)
-		}
-=======
 	bookingPayments, err := s.payments.GetByBookingID(ctx, booking.ID.UUID())
 	if err != nil {
 		return errs.ErrInternal(fmt.Sprintf("%s: list booking payments", op), err)
@@ -188,14 +169,10 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 	candidates, err := s.refundCandidatesFromPayments(ctx, bookingPayments, booking, amountCents)
 	if err != nil {
 		return err
->>>>>>> Stashed changes
 	}
 
 	selected := selectRefundCandidates(candidates, booking)
 	if len(selected) == 0 {
-<<<<<<< Updated upstream
-		return nil
-=======
 		userPayments, listErr := s.payments.GetByUserID(ctx, booking.UserID.UUID())
 		if listErr != nil {
 			return errs.ErrInternal(fmt.Sprintf("%s: list user payments", op), listErr)
@@ -209,7 +186,6 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 		if len(selected) == 0 {
 			return nil
 		}
->>>>>>> Stashed changes
 	}
 
 	for _, candidate := range selected {
@@ -243,8 +219,6 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 	return nil
 }
 
-<<<<<<< Updated upstream
-=======
 func (s *PaymentService) refundCandidatesFromPayments(ctx context.Context, payments []*appdto.Payment, booking *aggregate.Booking, amountCents int64) ([]refundCandidate, error) {
 	candidates := make([]refundCandidate, 0, len(payments))
 	for _, payment := range payments {
@@ -259,23 +233,16 @@ func (s *PaymentService) refundCandidatesFromPayments(ctx context.Context, payme
 	return candidates, nil
 }
 
->>>>>>> Stashed changes
 func (s *PaymentService) verifiedRefundCandidate(ctx context.Context, payment *appdto.Payment, booking *aggregate.Booking, amountCents int64) (refundCandidate, bool, error) {
 	if !paymentBelongsToBooking(payment, booking, amountCents) {
 		return refundCandidate{}, false, nil
 	}
 
-<<<<<<< Updated upstream
-	switch payment.Status {
-	case string(entity.PaymentStatusRefunded):
-		return refundCandidate{payment: payment}, true, nil
-=======
 	hasBookingLink := payment.BookingID != nil && *payment.BookingID == booking.ID.UUID()
 
 	switch payment.Status {
 	case string(entity.PaymentStatusRefunded):
 		return refundCandidate{hasBookingLink: hasBookingLink, payment: payment}, true, nil
->>>>>>> Stashed changes
 	case string(entity.PaymentStatusPending), string(entity.PaymentStatusPaid):
 	default:
 		return refundCandidate{}, false, nil
@@ -314,11 +281,7 @@ func (s *PaymentService) verifiedRefundCandidate(ctx context.Context, payment *a
 		)
 	}
 
-<<<<<<< Updated upstream
-	return refundCandidate{hasBookingMetadata: hasBookingMetadata, payment: payment}, true, nil
-=======
 	return refundCandidate{hasBookingLink: hasBookingLink, hasBookingMetadata: hasBookingMetadata, payment: payment}, true, nil
->>>>>>> Stashed changes
 }
 
 func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error {
@@ -395,8 +358,6 @@ func createPaymentIntentOptions(userID uuid.UUID, parkingID *uuid.UUID, bookingI
 }
 
 func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Booking) []refundCandidate {
-<<<<<<< Updated upstream
-=======
 	bookingLinkMatches := make([]refundCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if candidate.hasBookingLink {
@@ -407,7 +368,6 @@ func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Boo
 		return bookingLinkMatches
 	}
 
->>>>>>> Stashed changes
 	metadataMatches := make([]refundCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if candidate.hasBookingMetadata {
@@ -473,12 +433,9 @@ func paymentBelongsToBooking(payment *appdto.Payment, booking *aggregate.Booking
 	if payment == nil || payment.SpotID == nil {
 		return false
 	}
-<<<<<<< Updated upstream
-=======
 	if payment.BookingID != nil && *payment.BookingID != booking.ID.UUID() {
 		return false
 	}
->>>>>>> Stashed changes
 	if payment.UserID != booking.UserID.UUID() {
 		return false
 	}

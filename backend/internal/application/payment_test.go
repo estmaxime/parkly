@@ -25,6 +25,9 @@ type paymentStatusChange struct {
 }
 
 func (r *paymentRepoStub) CreatePayment(_ context.Context, payment *appdto.Payment) error {
+	if r.byUser == nil {
+		r.byUser = make(map[uuid.UUID][]*appdto.Payment)
+	}
 	r.byUser[payment.UserID] = append(r.byUser[payment.UserID], payment)
 	return nil
 }
@@ -45,6 +48,18 @@ func (r *paymentRepoStub) GetByParkingID(_ context.Context, parkingID uuid.UUID)
 	for _, payments := range r.byUser {
 		for _, payment := range payments {
 			if payment.SpotID != nil && *payment.SpotID == parkingID {
+				out = append(out, payment)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r *paymentRepoStub) GetByBookingID(_ context.Context, bookingID uuid.UUID) ([]*appdto.Payment, error) {
+	var out []*appdto.Payment
+	for _, payments := range r.byUser {
+		for _, payment := range payments {
+			if payment.BookingID != nil && *payment.BookingID == bookingID {
 				out = append(out, payment)
 			}
 		}

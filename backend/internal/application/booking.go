@@ -60,10 +60,7 @@ type BookingService struct {
 	parkingRepo        ParkingReader
 	userRepo           BookingUserReader
 	paymentRefunder    BookingPaymentRefunder
-<<<<<<< Updated upstream
-=======
 	now                func() time.Time
->>>>>>> Stashed changes
 }
 
 func NewBookingService(
@@ -81,10 +78,7 @@ func NewBookingService(
 		parkingRepo:        parkingRepo,
 		userRepo:           userRepo,
 		paymentRefunder:    paymentRefunder,
-<<<<<<< Updated upstream
-=======
 		now:                time.Now,
->>>>>>> Stashed changes
 	}
 }
 

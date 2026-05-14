@@ -7,6 +7,7 @@ import (
 	"time"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
@@ -116,8 +117,8 @@ func TestChangeBookingStatusCancellingRefundsBeforeStatusChange(t *testing.T) {
 		ParkingID:  entity.ParkingID(uuid.New()),
 		UserID:     entity.UserID(userID),
 		Status:     entity.BookingStatusPending,
-		StartTime:  time.Now().Add(time.Hour),
-		EndTime:    time.Now().Add(2 * time.Hour),
+		StartTime:  time.Now().Add(3 * time.Hour),
+		EndTime:    time.Now().Add(4 * time.Hour),
 		TotalPrice: 10,
 	}}
 	refunder := &bookingRefunderStub{repo: repo}
@@ -148,8 +149,8 @@ func TestChangeBookingStatusCancellingStopsWhenRefundFails(t *testing.T) {
 		ParkingID:  entity.ParkingID(uuid.New()),
 		UserID:     entity.UserID(userID),
 		Status:     entity.BookingStatusPending,
-		StartTime:  time.Now().Add(time.Hour),
-		EndTime:    time.Now().Add(2 * time.Hour),
+		StartTime:  time.Now().Add(3 * time.Hour),
+		EndTime:    time.Now().Add(4 * time.Hour),
 		TotalPrice: 10,
 	}}
 	refunder := &bookingRefunderStub{repo: repo, err: refundErr}
@@ -161,5 +162,34 @@ func TestChangeBookingStatusCancellingStopsWhenRefundFails(t *testing.T) {
 	}
 	if len(repo.statusChanges) != 0 {
 		t.Fatalf("expected no booking status change when refund fails, got %+v", repo.statusChanges)
+	}
+}
+
+func TestChangeBookingStatusCancellingWithinTwoHoursIsRejected(t *testing.T) {
+	now := time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC)
+	userID := uuid.New()
+	bookingID := uuid.New()
+	repo := &bookingRepoStub{booking: &aggregate.Booking{
+		ID:         entity.BookingID(bookingID),
+		ParkingID:  entity.ParkingID(uuid.New()),
+		UserID:     entity.UserID(userID),
+		Status:     entity.BookingStatusPending,
+		StartTime:  now.Add(2 * time.Hour),
+		EndTime:    now.Add(3 * time.Hour),
+		TotalPrice: 10,
+	}}
+	refunder := &bookingRefunderStub{repo: repo}
+	service := NewBookingService(repo, &bookingCacheStub{}, nil, &parkingReaderStub{}, nil, refunder)
+	service.now = func() time.Time { return now }
+
+	err := service.ChangeBookingStatus(context.Background(), bookingID, string(entity.BookingStatusCancelled), userID, string(entity.UserRoleRegular))
+	if !errors.Is(err, errs.ErrorValidationFailed) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	if refunder.called {
+		t.Fatal("expected refund not to be attempted")
+	}
+	if len(repo.statusChanges) != 0 {
+		t.Fatalf("expected no booking status change, got %+v", repo.statusChanges)
 	}
 }
