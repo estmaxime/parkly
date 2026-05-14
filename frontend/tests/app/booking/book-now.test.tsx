@@ -167,10 +167,6 @@ describe('BookNowScreen theming', () => {
     });
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
   it.each<AppearancePreference>(['light', 'highContrastDark', 'highContrastLight'])(
     'uses theme tokens for %s appearance',
     (appearancePreference) => {
@@ -198,12 +194,11 @@ describe('BookNowScreen theming', () => {
   );
 
   it('rolls back the created booking when checkout is not completed', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-05-14T05:00:00.000Z'));
     mockStartCheckout.mockResolvedValueOnce(null);
 
     renderScreen('light');
 
+    fireEvent.press(screen.getByText('Pick another date'));
     fireEvent.press(screen.getByTestId('book-now-confirm-button'));
 
     await waitFor(() => {
@@ -216,8 +211,6 @@ describe('BookNowScreen theming', () => {
   });
 
   it('deletes the created booking when cancellation rollback is blocked', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-05-14T05:00:00.000Z'));
     mockStartCheckout.mockResolvedValueOnce(null);
     mockCancelBooking.mockReturnValueOnce({
       unwrap: jest.fn().mockRejectedValue(new Error('booking cannot be cancelled')),
@@ -225,6 +218,7 @@ describe('BookNowScreen theming', () => {
 
     renderScreen('light');
 
+    fireEvent.press(screen.getByText('Pick another date'));
     fireEvent.press(screen.getByTestId('book-now-confirm-button'));
 
     await waitFor(() => {
