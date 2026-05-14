@@ -128,6 +128,8 @@ export default function ExploreScreen() {
     markerPoints,
     userPoint,
     focusRegion,
+    handleMapLayout,
+    handleRegionChange,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
@@ -335,9 +337,9 @@ export default function ExploreScreen() {
               pitchEnabled={false}
               userInterfaceStyle={theme.mapStyle}
               onMapReady={scheduleProjectedPointsUpdate}
-              onRegionChange={scheduleProjectedPointsUpdate}
+              onRegionChange={handleRegionChange}
               onRegionChangeComplete={onRegionChangeComplete}
-              onLayout={scheduleProjectedPointsUpdate}
+              onLayout={handleMapLayout}
               onPanDrag={() => setHasInteractedWithMap(true)}
               onPress={handleMapPress}
             />
@@ -351,7 +353,7 @@ export default function ExploreScreen() {
                 return (
                   <Pressable
                     key={node.id}
-                    testID={`explore-cluster-${node.spots.map((spot) => spot.id).join('-')}`}
+                    testID={`explore-${node.id}`}
                     accessibilityLabel={`${node.spots.length} parking spots`}
                     accessibilityRole="button"
                     className="absolute"
@@ -397,8 +399,8 @@ export default function ExploreScreen() {
                 className="absolute size-12 items-center justify-center rounded-full"
                 style={{
                   backgroundColor: theme.mapUserDot,
-                  left: userPoint?.x ? userPoint.x - 24 : 0,
-                  top: userPoint?.y ? userPoint.y - 24 : 0,
+                  left: userPoint ? userPoint.x - 24 : 0,
+                  top: userPoint ? userPoint.y - 24 : 0,
                 }}
               >
                 <View

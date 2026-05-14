@@ -417,6 +417,12 @@ export function buildParkingSearchRequestParams(
   if (params?.vehicleTypes && params.vehicleTypes.length > 0) {
     searchParams.vehicle_type = params.vehicleTypes.join(',');
   }
+  if (params?.sortBy) {
+    searchParams.sort_by = params.sortBy;
+  }
+  if (params?.desc != null) {
+    searchParams.desc = String(params.desc);
+  }
 
   if (params?.latitude == null || params.longitude == null) {
     return emptyToUndefined(searchParams);

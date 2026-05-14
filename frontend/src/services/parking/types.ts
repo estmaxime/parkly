@@ -185,9 +185,11 @@ export interface PaginationParams {
 }
 
 export interface SearchParkingSpotsParams extends PaginationParams {
+  desc?: boolean;
   latitude?: number;
   longitude?: number;
   radiusMeters?: number;
+  sortBy?: 'price' | 'rating' | 'distance' | 'created_at';
   vehicleTypes?: ParkingListingVehicleSize[];
 }
 

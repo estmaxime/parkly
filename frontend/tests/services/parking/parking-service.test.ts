@@ -302,11 +302,13 @@ describe('parking API request mapping', () => {
         latitude: 48.1486,
         longitude: 17.1077,
         radiusMeters: 600,
+        sortBy: 'distance',
       }),
     ).toEqual({
       latitude: '48.1486',
       longitude: '17.1077',
       radius_m: '600',
+      sort_by: 'distance',
     });
   });
 

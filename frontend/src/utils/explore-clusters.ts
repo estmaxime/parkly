@@ -85,7 +85,7 @@ export function buildExploreMapClusters(
     }
 
     return {
-      id: `cluster:${cluster.spots.map((spot) => spot.id).join('-')}`,
+      id: getClusterNodeId(cluster.spots),
       kind: 'cluster',
       point: cluster.point,
       spots: cluster.spots,
@@ -159,6 +159,25 @@ function squaredDistance(a: MapPoint, b: MapPoint): number {
   const x = a.x - b.x;
   const y = a.y - b.y;
   return x * x + y * y;
+}
+
+function getClusterNodeId(spots: ExploreParkingItem[]): string {
+  return `cluster:${spots.length}:${hashClusterSpotIds(spots)}`;
+}
+
+function hashClusterSpotIds(spots: ExploreParkingItem[]): string {
+  let hash = 2166136261;
+
+  for (const spot of spots) {
+    for (let index = 0; index < spot.id.length; index += 1) {
+      hash ^= spot.id.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    hash ^= 31;
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return (hash >>> 0).toString(36);
 }
 
 function isUsablePoint(point: MapPoint | undefined): point is MapPoint {

@@ -62,11 +62,11 @@ describe('explore map clustering', () => {
     expect(nodes).toHaveLength(2);
     expect(nodes[0]).toEqual(
       expect.objectContaining({
-        id: 'cluster:1-2',
         kind: 'cluster',
         point: { x: 112, y: 106 },
       }),
     );
+    expect(nodes[0]?.id).toMatch(/^cluster:2:/);
     expect((nodes[0] as ExploreMapClusterNode).spots.map((spot) => spot.id)).toEqual(['1', '2']);
     expect(nodes[1]).toEqual(
       expect.objectContaining({
@@ -74,6 +74,22 @@ describe('explore map clustering', () => {
         kind: 'marker',
       }),
     );
+  });
+
+  it('keeps cluster ids bounded when many parkings collapse into one marker', () => {
+    const spots = Array.from({ length: 1000 }, (_, index) => ({
+      ...SPOTS[0]!,
+      id: `parking-${index.toString().padStart(4, '0')}`,
+    }));
+    const markerPoints = Object.fromEntries(
+      spots.map((spot, index) => [spot.id, { x: 100 + (index % 3), y: 100 + (index % 3) }]),
+    );
+
+    const [cluster] = buildExploreMapClusters(spots, markerPoints, null);
+
+    expect(cluster?.kind).toBe('cluster');
+    expect(cluster?.id).toMatch(/^cluster:1000:/);
+    expect(cluster?.id.length).toBeLessThan(32);
   });
 
   it('keeps the selected parking as an individual marker above clusters', () => {

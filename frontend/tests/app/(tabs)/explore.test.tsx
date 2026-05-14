@@ -133,6 +133,8 @@ function makeExploreMapState(overrides?: Partial<ExploreMapState>): ExploreMapSt
     markerPoints: {},
     userPoint: null,
     focusRegion: jest.fn(),
+    handleMapLayout: jest.fn(),
+    handleRegionChange: jest.fn(),
     scheduleProjectedPointsUpdate: jest.fn(),
     handleRegionChangeComplete: jest.fn(),
     recenterMap: jest.fn(),
@@ -530,12 +532,13 @@ describe('ExploreScreenRoute', () => {
 
     renderExplore();
 
-    expect(screen.getByTestId('explore-cluster-1-2')).toBeTruthy();
+    const cluster = screen.getByLabelText('2 parking spots');
+    expect(cluster.props.testID).toMatch(/^explore-cluster:2:/);
     expect(screen.queryByTestId('explore-marker-1')).toBeNull();
     expect(screen.queryByTestId('explore-marker-2')).toBeNull();
     expect(screen.getByTestId('explore-marker-3')).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId('explore-cluster-1-2'));
+    fireEvent.press(cluster);
 
     expect(setSelectedParkingId).toHaveBeenCalledWith(null);
     expect(focusRegion).toHaveBeenCalledTimes(1);
