@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,8 @@ const PODS_DEBUG_XCCONFIG = path.join(
   'Pods-frontend',
   'Pods-frontend.debug.xcconfig',
 );
+const LOCAL_PODSPECS_DIR = path.join(PODS_DIR, 'Local Podspecs');
+const IOS_DEPLOYMENT_TARGET = process.env.IOS_DEPLOYMENT_TARGET ?? '15.1';
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -71,6 +73,49 @@ function readTextIfExists(filePath) {
   return readFileSync(filePath, 'utf8');
 }
 
+function readJsonIfExists(filePath) {
+  const text = readTextIfExists(filePath);
+
+  if (text === null) {
+    return null;
+  }
+
+  return JSON.parse(text);
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function localPodsRequireLockUpdate() {
+  if (!existsSync(LOCAL_PODSPECS_DIR)) {
+    return false;
+  }
+
+  const podfileLock = readTextIfExists(PODFILE_LOCK);
+
+  if (podfileLock === null) {
+    return true;
+  }
+
+  return readdirSync(LOCAL_PODSPECS_DIR)
+    .filter((fileName) => fileName.endsWith('.podspec.json'))
+    .some((fileName) => {
+      const podspec = readJsonIfExists(path.join(LOCAL_PODSPECS_DIR, fileName));
+
+      if (!podspec?.name || !podspec?.version) {
+        return false;
+      }
+
+      const lockEntry = new RegExp(
+        `^  - ${escapeRegExp(podspec.name)} \\(${escapeRegExp(podspec.version)}\\)(?::)?$`,
+        'm',
+      );
+
+      return !lockEntry.test(podfileLock);
+    });
+}
+
 function podsInstallRequired() {
   if (!existsSync(PODFILE)) {
     return false;
@@ -91,7 +136,9 @@ function podsInstallRequired() {
 }
 
 function ensureCocoaPodsDependencies() {
-  if (!podsInstallRequired()) {
+  const lockUpdateRequired = localPodsRequireLockUpdate();
+
+  if (!lockUpdateRequired && !podsInstallRequired()) {
     return;
   }
 
@@ -102,8 +149,9 @@ function ensureCocoaPodsDependencies() {
     process.exit(1);
   }
 
-  console.log('CocoaPods support files are missing or out of sync. Running `pod install --deployment`...');
-  run('pod', ['install', '--deployment'], { cwd: IOS_DIR });
+  const installArgs = lockUpdateRequired ? ['install'] : ['install', '--deployment'];
+  console.log(`CocoaPods support files are missing or out of sync. Running \`pod ${installArgs.join(' ')}\`...`);
+  run('pod', installArgs, { cwd: IOS_DIR });
 }
 
 function verifyTypescript() {
@@ -134,6 +182,7 @@ function verifyNativeIosBuild() {
     derivedDataPath,
     'CODE_SIGNING_ALLOWED=NO',
     'CODE_SIGNING_REQUIRED=NO',
+    `IPHONEOS_DEPLOYMENT_TARGET=${IOS_DEPLOYMENT_TARGET}`,
     'build',
   ];
 
