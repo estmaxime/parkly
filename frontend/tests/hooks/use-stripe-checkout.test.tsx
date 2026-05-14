@@ -20,7 +20,7 @@ jest.mock('@/services/payment', () => ({
   getPayment: (...args: unknown[]) => mockGetPayment(...args),
 }));
 
-jest.mock('@stripe/stripe-react-native/src/hooks/useStripe', () => ({
+jest.mock('@stripe/stripe-react-native', () => ({
   useStripe: () => ({
     initPaymentSheet: mockInitPaymentSheet,
     presentPaymentSheet: mockPresentPaymentSheet,
@@ -183,5 +183,26 @@ describe('useStripeCheckout', () => {
     expect(checkout).toBeNull();
     expect(result.current.errorMessage).toBe('Payment was canceled');
     expect(mockGetPayment).not.toHaveBeenCalled();
+  });
+
+  it('treats a completed PaymentSheet as paid when payment polling fails', async () => {
+    mockConfig.EXPO_PUBLIC_API_MODE = 'http';
+    mockConfig.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_123';
+    mockGetPayment.mockRejectedValueOnce(new Error('Webhook status not ready'));
+    const { result } = renderHook(() => useStripeCheckout());
+    let checkout: Awaited<ReturnType<typeof result.current.startCheckout>> = null;
+
+    await act(async () => {
+      checkout = await result.current.startCheckout({
+        amountCents: 1200,
+        currency: 'EUR',
+        parkingId: 'parking-1',
+      });
+    });
+
+    expect(checkout).toEqual({ paymentId: 'payment-1', status: 'paid' });
+    expect(mockPresentPaymentSheet).toHaveBeenCalledTimes(1);
+    expect(mockGetPayment).toHaveBeenCalledWith({ paymentId: 'payment-1' });
+    expect(result.current.errorMessage).toBeNull();
   });
 });

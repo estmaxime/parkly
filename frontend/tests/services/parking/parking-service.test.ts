@@ -299,16 +299,36 @@ describe('parking API request mapping', () => {
   it('uses the Swagger explore query names for coordinate search', () => {
     expect(
       buildParkingSearchRequestParams({
+        desc: true,
         latitude: 48.1486,
         longitude: 17.1077,
         radiusMeters: 600,
         sortBy: 'distance',
       }),
     ).toEqual({
+      desc: 'true',
       latitude: '48.1486',
       longitude: '17.1077',
       radius_m: '600',
       sort_by: 'distance',
+    });
+  });
+
+  it('serializes ascending explore sorting explicitly', () => {
+    expect(
+      buildParkingSearchRequestParams({
+        desc: false,
+        latitude: 48.1486,
+        longitude: 17.1077,
+        radiusMeters: 600,
+        sortBy: 'price',
+      }),
+    ).toEqual({
+      desc: 'false',
+      latitude: '48.1486',
+      longitude: '17.1077',
+      radius_m: '600',
+      sort_by: 'price',
     });
   });
 

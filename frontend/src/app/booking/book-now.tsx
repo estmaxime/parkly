@@ -181,6 +181,8 @@ export default function BookNowScreen() {
     retry: retryParkingDetail,
   } = useParkingSpotDetail(parkingId ?? null);
   const [createBooking, { isLoading: isSubmitting }] = bookingApi.useCreateBookingMutation();
+  const [cancelBooking] = bookingApi.useCancelBookingMutation();
+  const [deleteBooking] = bookingApi.useDeleteBookingMutation();
   const { isProcessing: isPaying, startCheckout } = useStripeCheckout();
   const { data: bookedWindows = [] } = bookingApi.useGetBookingsByParkingIdQuery(
     parkingId ? { limit: 200, parkingId } : skipToken,
@@ -334,6 +336,21 @@ export default function BookNowScreen() {
     setErrorMessage(null);
   };
 
+  const rollbackCreatedBooking = async (bookingId: string) => {
+    try {
+      await cancelBooking(bookingId).unwrap();
+      return;
+    } catch {
+      // New unpaid bookings may be within the normal cancellation cutoff.
+    }
+
+    try {
+      await deleteBooking(bookingId).unwrap();
+    } catch {
+      // The submit error below is still the actionable state for the user.
+    }
+  };
+
   const handleConfirmBooking = async () => {
     if (!parking) {
       setErrorMessage('Parking details are unavailable.');
@@ -382,6 +399,7 @@ export default function BookNowScreen() {
       });
 
       if (!checkout) {
+        await rollbackCreatedBooking(booking.id);
         setErrorMessage('Payment was not completed. Please try again.');
         return;
       }

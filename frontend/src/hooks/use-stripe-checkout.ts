@@ -1,4 +1,4 @@
-import { useStripe } from '@stripe/stripe-react-native/src/hooks/useStripe';
+import { useStripe } from '@stripe/stripe-react-native';
 import { useCallback, useState } from 'react';
 
 import { config } from '@/config/env';
@@ -90,11 +90,18 @@ export function useStripeCheckout(): UseStripeCheckoutResult {
           throw new Error(presentResult.error.message);
         }
 
-        const payment = await getPayment({ paymentId: intent.paymentId });
-        return {
-          paymentId: payment.paymentId || intent.paymentId,
-          status: payment.status,
-        };
+        try {
+          const payment = await getPayment({ paymentId: intent.paymentId });
+          return {
+            paymentId: payment.paymentId || intent.paymentId,
+            status: payment.status,
+          };
+        } catch {
+          return {
+            paymentId: intent.paymentId,
+            status: 'paid',
+          };
+        }
       } catch (error) {
         setErrorMessage(normalizeError(error).message);
         return null;
