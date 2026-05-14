@@ -49,9 +49,14 @@ type PaymentService struct {
 }
 
 type refundCandidate struct {
-	hasBookingLink     bool
-	hasBookingMetadata bool
-	payment            *appdto.Payment
+	hasBookingLink       bool
+	hasBookingIDMetadata bool
+	payment              *appdto.Payment
+}
+
+type paymentIntentBookingMetadataMatch struct {
+	hasBookingIDMetadata bool
+	matches              bool
 }
 
 func NewPaymentService(
@@ -102,6 +107,13 @@ func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, pa
 
 	existing, err := s.payments.GetByStripePaymentIntentID(ctx, result.IntentID)
 	if err == nil {
+		if !paymentMatchesCreateRequest(existing, userID, parkingID, bookingID, amountCents) {
+			return nil, errs.ErrInternal(
+				fmt.Sprintf("%s: existing payment intent does not match request", op),
+				fmt.Errorf("payment %s does not belong to user=%s parking=%v booking=%v amount=%d", existing.ID, userID, parkingID, bookingID, amountCents),
+			)
+		}
+
 		return &appdto.CreatePaymentResponse{
 			PaymentID:    existing.ID,
 			IntentID:     result.IntentID,
@@ -171,8 +183,11 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 		return err
 	}
 
-	selected := selectRefundCandidates(candidates, booking)
-	if len(selected) == 0 {
+	selected, found, err := selectRefundCandidate(candidates, booking)
+	if err != nil {
+		return err
+	}
+	if !found {
 		userPayments, listErr := s.payments.GetByUserID(ctx, booking.UserID.UUID())
 		if listErr != nil {
 			return errs.ErrInternal(fmt.Sprintf("%s: list user payments", op), listErr)
@@ -182,38 +197,39 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 		if err != nil {
 			return err
 		}
-		selected = selectRefundCandidates(candidates, booking)
-		if len(selected) == 0 {
+		selected, found, err = selectRefundCandidate(candidates, booking)
+		if err != nil {
+			return err
+		}
+		if !found {
 			return nil
 		}
 	}
 
-	for _, candidate := range selected {
-		payment := candidate.payment
-		if payment.Status == string(entity.PaymentStatusRefunded) {
-			continue
-		}
+	payment := selected.payment
+	if payment.Status == string(entity.PaymentStatusRefunded) {
+		return nil
+	}
 
-		if payment.StripePaymentIntentID == nil || *payment.StripePaymentIntentID == "" {
-			return errs.ErrInternal("paid payment is missing stripe payment intent", fmt.Errorf("payment %s has no stripe payment intent", payment.ID))
-		}
-		if s.gateway == nil {
-			return errs.ErrInternal("payment gateway is not configured", fmt.Errorf("nil payment gateway"))
-		}
+	if payment.StripePaymentIntentID == nil || *payment.StripePaymentIntentID == "" {
+		return errs.ErrInternal("paid payment is missing stripe payment intent", fmt.Errorf("payment %s has no stripe payment intent", payment.ID))
+	}
+	if s.gateway == nil {
+		return errs.ErrInternal("payment gateway is not configured", fmt.Errorf("nil payment gateway"))
+	}
 
-		_, err = s.gateway.RefundPaymentIntent(
-			ctx,
-			*payment.StripePaymentIntentID,
-			amountCents,
-			"booking-refund-"+booking.ID.String()+"-"+payment.ID.String(),
-		)
-		if err != nil {
-			return errs.ErrInternal("failed to refund payment", err)
-		}
+	_, err = s.gateway.RefundPaymentIntent(
+		ctx,
+		*payment.StripePaymentIntentID,
+		amountCents,
+		"booking-refund-"+booking.ID.String()+"-"+payment.ID.String(),
+	)
+	if err != nil {
+		return errs.ErrInternal("failed to refund payment", err)
+	}
 
-		if err = s.setStatus(ctx, payment.ID, entity.PaymentStatusRefunded); err != nil {
-			return err
-		}
+	if err = s.setStatus(ctx, payment.ID, entity.PaymentStatusRefunded); err != nil {
+		return err
 	}
 
 	return nil
@@ -263,8 +279,8 @@ func (s *PaymentService) verifiedRefundCandidate(ctx context.Context, payment *a
 		return refundCandidate{}, false, errs.ErrInternal("failed to verify payment intent", err)
 	}
 
-	hasBookingMetadata, matchesMetadata := paymentIntentMatchesBookingMetadata(intent, booking)
-	if !matchesMetadata {
+	metadataMatch := matchPaymentIntentBookingMetadata(intent, booking)
+	if !metadataMatch.matches {
 		return refundCandidate{}, false, nil
 	}
 
@@ -281,7 +297,7 @@ func (s *PaymentService) verifiedRefundCandidate(ctx context.Context, payment *a
 		)
 	}
 
-	return refundCandidate{hasBookingLink: hasBookingLink, hasBookingMetadata: hasBookingMetadata, payment: payment}, true, nil
+	return refundCandidate{hasBookingLink: hasBookingLink, hasBookingIDMetadata: metadataMatch.hasBookingIDMetadata, payment: payment}, true, nil
 }
 
 func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error {
@@ -357,7 +373,7 @@ func createPaymentIntentOptions(userID uuid.UUID, parkingID *uuid.UUID, bookingI
 	return options
 }
 
-func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Booking) []refundCandidate {
+func selectRefundCandidate(candidates []refundCandidate, booking *aggregate.Booking) (refundCandidate, bool, error) {
 	bookingLinkMatches := make([]refundCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if candidate.hasBookingLink {
@@ -365,17 +381,17 @@ func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Boo
 		}
 	}
 	if len(bookingLinkMatches) > 0 {
-		return bookingLinkMatches
+		return uniqueRefundCandidate(bookingLinkMatches, booking, "booking link")
 	}
 
 	metadataMatches := make([]refundCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		if candidate.hasBookingMetadata {
+		if candidate.hasBookingIDMetadata {
 			metadataMatches = append(metadataMatches, candidate)
 		}
 	}
 	if len(metadataMatches) > 0 {
-		return metadataMatches
+		return uniqueRefundCandidate(metadataMatches, booking, "booking metadata")
 	}
 
 	legacyMatches := make([]refundCandidate, 0, len(candidates))
@@ -385,7 +401,7 @@ func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Boo
 		}
 	}
 	if len(legacyMatches) == 0 {
-		return nil
+		return refundCandidate{}, false, nil
 	}
 
 	sort.SliceStable(legacyMatches, func(i, j int) bool {
@@ -397,26 +413,51 @@ func selectRefundCandidates(candidates []refundCandidate, booking *aggregate.Boo
 		return left.CreatedAt.Before(right.CreatedAt)
 	})
 
-	return legacyMatches[:1]
+	return legacyMatches[0], true, nil
 }
 
-func paymentIntentMatchesBookingMetadata(intent *pkgpayment.PaymentIntentDetails, booking *aggregate.Booking) (bool, bool) {
+func uniqueRefundCandidate(candidates []refundCandidate, booking *aggregate.Booking, source string) (refundCandidate, bool, error) {
+	activeCandidates := make([]refundCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.payment == nil || candidate.payment.Status == string(entity.PaymentStatusRefunded) {
+			continue
+		}
+		activeCandidates = append(activeCandidates, candidate)
+	}
+
+	if len(activeCandidates) == 0 {
+		return candidates[0], true, nil
+	}
+	if len(activeCandidates) > 1 {
+		return refundCandidate{}, false, errs.ErrInternal(
+			"unable to identify a unique paid payment for this booking",
+			fmt.Errorf("found %d refund candidates by %s for booking %s", len(activeCandidates), source, booking.ID),
+		)
+	}
+
+	return activeCandidates[0], true, nil
+}
+
+func matchPaymentIntentBookingMetadata(intent *pkgpayment.PaymentIntentDetails, booking *aggregate.Booking) paymentIntentBookingMetadataMatch {
 	if intent == nil || len(intent.Metadata) == 0 {
-		return false, true
+		return paymentIntentBookingMetadataMatch{matches: true}
 	}
 
 	if userID := intent.Metadata[paymentMetadataUserID]; userID != "" && userID != booking.UserID.String() {
-		return false, false
+		return paymentIntentBookingMetadataMatch{}
 	}
 	if spotID := intent.Metadata[paymentMetadataSpotID]; spotID != "" && spotID != booking.ParkingID.String() {
-		return false, false
+		return paymentIntentBookingMetadataMatch{}
 	}
 
 	bookingID := intent.Metadata[paymentMetadataBookingID]
 	if bookingID == "" {
-		return false, true
+		return paymentIntentBookingMetadataMatch{matches: true}
 	}
-	return true, bookingID == booking.ID.String()
+	return paymentIntentBookingMetadataMatch{
+		hasBookingIDMetadata: true,
+		matches:              bookingID == booking.ID.String(),
+	}
 }
 
 func paymentFallsInLegacyBookingWindow(payment *appdto.Payment, booking *aggregate.Booking) bool {
@@ -446,4 +487,27 @@ func paymentBelongsToBooking(payment *appdto.Payment, booking *aggregate.Booking
 		return false
 	}
 	return true
+}
+
+func paymentMatchesCreateRequest(payment *appdto.Payment, userID uuid.UUID, parkingID *uuid.UUID, bookingID *uuid.UUID, amountCents int64) bool {
+	if payment == nil {
+		return false
+	}
+	if payment.UserID != userID || payment.PriceCents != amountCents {
+		return false
+	}
+	if !optionalUUIDEqual(payment.SpotID, parkingID) {
+		return false
+	}
+	if !optionalUUIDEqual(payment.BookingID, bookingID) {
+		return false
+	}
+	return true
+}
+
+func optionalUUIDEqual(left *uuid.UUID, right *uuid.UUID) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
 }

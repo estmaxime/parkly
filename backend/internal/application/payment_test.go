@@ -7,6 +7,7 @@ import (
 	"time"
 
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
@@ -104,10 +105,13 @@ func (r *paymentRepoStub) GetEvent(_ context.Context, _ string) (bool, error) {
 }
 
 type paymentGatewayStub struct {
-	intents      map[string]*pkgpayment.PaymentIntentDetails
-	getIntentErr error
-	refundErr    error
-	refunds      []refundCall
+	createResult  *pkgpayment.CreatePaymentResult
+	createErr     error
+	createOptions []*pkgpayment.CreatePaymentIntentOptions
+	intents       map[string]*pkgpayment.PaymentIntentDetails
+	getIntentErr  error
+	refundErr     error
+	refunds       []refundCall
 }
 
 type refundCall struct {
@@ -117,11 +121,23 @@ type refundCall struct {
 }
 
 func (g *paymentGatewayStub) CreateCustomer(_ context.Context, _, _ string) (string, error) {
-	return "", nil
+	return "cus_test", nil
 }
 
-func (g *paymentGatewayStub) CreatePaymentIntent(_ context.Context, _ string, _ int64, _ string, _ *pkgpayment.CreatePaymentIntentOptions) (*pkgpayment.CreatePaymentResult, error) {
-	return nil, nil
+func (g *paymentGatewayStub) CreatePaymentIntent(_ context.Context, _ string, _ int64, _ string, options *pkgpayment.CreatePaymentIntentOptions) (*pkgpayment.CreatePaymentResult, error) {
+	g.createOptions = append(g.createOptions, options)
+	if g.createErr != nil {
+		return nil, g.createErr
+	}
+	if g.createResult != nil {
+		return g.createResult, nil
+	}
+	return &pkgpayment.CreatePaymentResult{
+		IntentID:     "pi_created",
+		ClientSecret: "secret",
+		EphemeralKey: "eph",
+		CustomerID:   "cus_test",
+	}, nil
 }
 
 func (g *paymentGatewayStub) GetPaymentIntent(_ context.Context, paymentIntentID string) (*pkgpayment.PaymentIntentDetails, error) {
@@ -153,6 +169,106 @@ func (g *paymentGatewayStub) ParseWebhookEvent(_ []byte, _ string) (*pkgpayment.
 
 func (g *paymentGatewayStub) TestConnection(_ context.Context) error {
 	return nil
+}
+
+type paymentUserRepoStub struct {
+	user *entity.User
+}
+
+func (r *paymentUserRepoStub) GetByID(_ context.Context, userID entity.UserID) (*entity.User, error) {
+	if r.user != nil {
+		return r.user, nil
+	}
+	return &entity.User{
+		ID:    userID,
+		Email: "user@parkly.test",
+	}, nil
+}
+
+func (r *paymentUserRepoStub) UpdateStripeID(_ context.Context, _ entity.UserID, customerID string) error {
+	if r.user == nil {
+		r.user = &entity.User{Email: "user@parkly.test"}
+	}
+	r.user.StripeCustomerID = &customerID
+	return nil
+}
+
+func TestCreatePaymentReturnsExistingIntentOnlyWhenRecordMatchesRequest(t *testing.T) {
+	userID := uuid.New()
+	parkingID := uuid.New()
+	bookingID := uuid.New()
+	paymentID := uuid.New()
+	intentID := "pi_existing"
+	customerID := "cus_existing"
+
+	repo := &paymentRepoStub{byUser: map[uuid.UUID][]*appdto.Payment{
+		userID: {
+			{
+				ID:                    paymentID,
+				UserID:                userID,
+				SpotID:                &parkingID,
+				BookingID:             &bookingID,
+				Status:                string(entity.PaymentStatusPending),
+				StripePaymentIntentID: &intentID,
+				PriceCents:            1234,
+				CreatedAt:             time.Now(),
+			},
+		},
+	}}
+	gateway := &paymentGatewayStub{createResult: &pkgpayment.CreatePaymentResult{
+		IntentID:     intentID,
+		ClientSecret: "secret",
+		EphemeralKey: "eph",
+		CustomerID:   customerID,
+	}}
+
+	service := NewPaymentService(gateway, &paymentUserRepoStub{}, repo)
+	response, err := service.CreatePayment(context.Background(), userID, &parkingID, &bookingID, 1234, "eur")
+	if err != nil {
+		t.Fatalf("CreatePayment returned error: %v", err)
+	}
+
+	if response.PaymentID != paymentID {
+		t.Fatalf("expected existing payment id %s, got %s", paymentID, response.PaymentID)
+	}
+	if len(repo.byUser[userID]) != 1 {
+		t.Fatalf("expected no duplicate payment record, got %+v", repo.byUser[userID])
+	}
+}
+
+func TestCreatePaymentRejectsExistingIntentForDifferentRequest(t *testing.T) {
+	userID := uuid.New()
+	otherUserID := uuid.New()
+	parkingID := uuid.New()
+	bookingID := uuid.New()
+	intentID := "pi_existing"
+
+	repo := &paymentRepoStub{byUser: map[uuid.UUID][]*appdto.Payment{
+		otherUserID: {
+			{
+				ID:                    uuid.New(),
+				UserID:                otherUserID,
+				SpotID:                &parkingID,
+				BookingID:             &bookingID,
+				Status:                string(entity.PaymentStatusPending),
+				StripePaymentIntentID: &intentID,
+				PriceCents:            1234,
+				CreatedAt:             time.Now(),
+			},
+		},
+	}}
+	gateway := &paymentGatewayStub{createResult: &pkgpayment.CreatePaymentResult{
+		IntentID:     intentID,
+		ClientSecret: "secret",
+		EphemeralKey: "eph",
+		CustomerID:   "cus_test",
+	}}
+
+	service := NewPaymentService(gateway, &paymentUserRepoStub{}, repo)
+	_, err := service.CreatePayment(context.Background(), userID, &parkingID, &bookingID, 1234, "eur")
+	if !errors.Is(err, errs.ErrorInternal) {
+		t.Fatalf("expected internal mismatch error, got %v", err)
+	}
 }
 
 func TestRefundBookingPaymentRefundsUniqueVerifiedPaidPayment(t *testing.T) {
@@ -315,6 +431,66 @@ func TestRefundBookingPaymentPrefersMatchingBookingMetadata(t *testing.T) {
 	}
 	if gateway.refunds[0].intentID != matchingIntent {
 		t.Fatalf("expected matching metadata intent %s to be refunded, got %+v", matchingIntent, gateway.refunds[0])
+	}
+}
+
+func TestRefundBookingPaymentRejectsMultipleActiveDirectCandidatesBeforeRefunding(t *testing.T) {
+	userID := uuid.New()
+	parkingID := uuid.New()
+	bookingID := uuid.New()
+	firstPaymentID := uuid.New()
+	secondPaymentID := uuid.New()
+	firstIntent := "pi_first"
+	secondIntent := "pi_second"
+
+	firstPayment := paymentRecord(firstPaymentID, userID, parkingID, firstIntent, entity.PaymentStatusPaid, 500)
+	firstPayment.BookingID = &bookingID
+	secondPayment := paymentRecord(secondPaymentID, userID, parkingID, secondIntent, entity.PaymentStatusPaid, 500)
+	secondPayment.BookingID = &bookingID
+
+	repo := &paymentRepoStub{byUser: map[uuid.UUID][]*appdto.Payment{
+		userID: {firstPayment, secondPayment},
+	}}
+	gateway := &paymentGatewayStub{intents: map[string]*pkgpayment.PaymentIntentDetails{
+		firstIntent:  succeededIntent(firstIntent, 500),
+		secondIntent: succeededIntent(secondIntent, 500),
+	}}
+
+	service := NewPaymentService(gateway, nil, repo)
+	err := service.RefundBookingPayment(context.Background(), bookingRecord(bookingID, userID, parkingID, 5))
+	if !errors.Is(err, errs.ErrorInternal) {
+		t.Fatalf("expected ambiguous payment error, got %v", err)
+	}
+	if len(gateway.refunds) != 0 {
+		t.Fatalf("expected no refund before ambiguity is resolved, got %+v", gateway.refunds)
+	}
+	if len(repo.statusChanges) != 0 {
+		t.Fatalf("expected no status changes, got %+v", repo.statusChanges)
+	}
+}
+
+func TestRefundBookingPaymentTreatsEmptyIntentMetadataAsLegacyCandidate(t *testing.T) {
+	userID := uuid.New()
+	parkingID := uuid.New()
+	bookingID := uuid.New()
+	intentID := "pi_no_metadata"
+
+	repo := &paymentRepoStub{byUser: map[uuid.UUID][]*appdto.Payment{
+		userID: {
+			paymentRecord(uuid.New(), userID, parkingID, intentID, entity.PaymentStatusPaid, 500),
+		},
+	}}
+	gateway := &paymentGatewayStub{intents: map[string]*pkgpayment.PaymentIntentDetails{
+		intentID: succeededIntentWithMetadata(intentID, 500, nil),
+	}}
+
+	service := NewPaymentService(gateway, nil, repo)
+	err := service.RefundBookingPayment(context.Background(), bookingRecord(bookingID, userID, parkingID, 5))
+	if err != nil {
+		t.Fatalf("RefundBookingPayment returned error: %v", err)
+	}
+	if len(gateway.refunds) != 1 {
+		t.Fatalf("expected no-metadata legacy payment to be refunded, got %+v", gateway.refunds)
 	}
 }
 
