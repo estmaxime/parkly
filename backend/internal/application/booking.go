@@ -218,7 +218,7 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
 	}
 
-	if bookingStatus == entity.BookingStatusCancelled && s.paymentRefunder != nil {
+	if bookingStatusRefundsPayment(bookingStatus) && s.paymentRefunder != nil {
 		if err = s.paymentRefunder.RefundBookingPayment(ctx, booking); err != nil {
 			return err
 		}
@@ -264,6 +264,10 @@ func canCancelBooking(booking *aggregate.Booking, now time.Time) bool {
 		return false
 	}
 	return now.Before(booking.StartTime.Add(-bookingCancellationCutoff))
+}
+
+func bookingStatusRefundsPayment(status entity.BookingStatus) bool {
+	return status == entity.BookingStatusCancelled || status == entity.BookingStatusRejected
 }
 
 // enrichBooking decorates a booking with entry code and coordinates from the
