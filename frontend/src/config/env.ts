@@ -89,6 +89,8 @@ const envSchema = z
     EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: z.string().optional(),
     EXPO_PUBLIC_FIREBASE_APP_ID: z.string().optional(),
     EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID: z.string().optional(),
+    EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
+    EXPO_PUBLIC_STRIPE_MERCHANT_ID: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     const requiresApiUrl =
@@ -173,6 +175,8 @@ const raw = {
   EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   EXPO_PUBLIC_FIREBASE_APP_ID: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
   EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID,
+  EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+  EXPO_PUBLIC_STRIPE_MERCHANT_ID: process.env.EXPO_PUBLIC_STRIPE_MERCHANT_ID,
 };
 
 const parsed = envSchema.safeParse(raw);

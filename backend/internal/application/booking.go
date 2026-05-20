@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const bookingCancellationCutoff = 2 * time.Hour
+
 type BookingRepository interface {
 	Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error)
 	GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error)
@@ -47,12 +49,18 @@ type BookingUserReader interface {
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 }
 
+type BookingPaymentRefunder interface {
+	RefundBookingPayment(ctx context.Context, booking *aggregate.Booking) error
+}
+
 type BookingService struct {
 	repo               BookingRepository
 	cache              BookingCache
 	parkingInvalidator ParkingBookingInvalidatorCache
 	parkingRepo        ParkingReader
 	userRepo           BookingUserReader
+	paymentRefunder    BookingPaymentRefunder
+	now                func() time.Time
 }
 
 func NewBookingService(
@@ -61,6 +69,7 @@ func NewBookingService(
 	parkingInvalidator ParkingBookingInvalidatorCache,
 	parkingRepo ParkingReader,
 	userRepo BookingUserReader,
+	paymentRefunder BookingPaymentRefunder,
 ) *BookingService {
 	return &BookingService{
 		repo:               repo,
@@ -68,6 +77,8 @@ func NewBookingService(
 		parkingInvalidator: parkingInvalidator,
 		parkingRepo:        parkingRepo,
 		userRepo:           userRepo,
+		paymentRefunder:    paymentRefunder,
+		now:                time.Now,
 	}
 }
 
@@ -187,6 +198,9 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		if !isAdmin && booking.UserID.UUID() != callerID {
 			return errs.ErrNotOwner("only the booking owner or admin can cancel a booking")
 		}
+		if !isAdmin && !canCancelBooking(booking, s.currentTime()) {
+			return errs.ErrValidationFailed("booking cannot be cancelled within two hours of start time")
+		}
 	case entity.BookingStatusActive, entity.BookingStatusRejected:
 		if !isAdmin {
 			parking, pErr := s.parkingRepo.GetParkingByID(ctx, booking.ParkingID.UUID())
@@ -202,6 +216,12 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 
 	if !booking.Status.CanTransitionTo(bookingStatus) {
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
+	}
+
+	if bookingStatusRefundsPayment(bookingStatus) && s.paymentRefunder != nil {
+		if err = s.paymentRefunder.RefundBookingPayment(ctx, booking); err != nil {
+			return err
+		}
 	}
 
 	// Pre-fetch pending bookings that the DB trigger will reject when confirming.
@@ -230,6 +250,24 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	}
 
 	return nil
+}
+
+func (s *BookingService) currentTime() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func canCancelBooking(booking *aggregate.Booking, now time.Time) bool {
+	if booking == nil {
+		return false
+	}
+	return now.Before(booking.StartTime.Add(-bookingCancellationCutoff))
+}
+
+func bookingStatusRefundsPayment(status entity.BookingStatus) bool {
+	return status == entity.BookingStatusCancelled || status == entity.BookingStatusRejected
 }
 
 // enrichBooking decorates a booking with entry code and coordinates from the

@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Provider } from 'react-redux';
@@ -13,6 +13,9 @@ const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockUseParkingSpotDetail = jest.fn();
 const mockCreateBooking = jest.fn();
+const mockCancelBooking = jest.fn();
+const mockDeleteBooking = jest.fn();
+const mockStartCheckout = jest.fn();
 
 jest.mock('expo-image', () => ({
   Image: 'Image',
@@ -35,13 +38,24 @@ jest.mock('@/hooks/use-parking-spot-detail', () => ({
   useParkingSpotDetail: (...args: unknown[]) => mockUseParkingSpotDetail(...args),
 }));
 
+jest.mock('@/hooks/use-stripe-checkout', () => ({
+  useStripeCheckout: () => ({
+    isProcessing: false,
+    errorMessage: null,
+    startCheckout: mockStartCheckout,
+    reset: jest.fn(),
+  }),
+}));
+
 jest.mock('@/components/bookings/select-time-modal', () => ({
   SelectTimeModal: () => null,
 }));
 
 jest.mock('@/store/api/booking-api', () => ({
   bookingApi: {
+    useCancelBookingMutation: () => [mockCancelBooking, { isLoading: false }],
     useCreateBookingMutation: () => [mockCreateBooking, { isLoading: false }],
+    useDeleteBookingMutation: () => [mockDeleteBooking, { isLoading: false }],
     useGetBookingsByParkingIdQuery: () => ({ data: [] }),
   },
 }));
@@ -99,6 +113,28 @@ function renderScreen(appearancePreference: AppearancePreference) {
 describe('BookNowScreen theming', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCreateBooking.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({
+        id: 'booking-1',
+        parking_id: 'parking-1',
+        review_id: null,
+        has_user_review: false,
+        user_id: 'user-1',
+        status: 'pending',
+        start_time: '2026-05-14T10:00:00.000Z',
+        end_time: '2026-05-14T12:00:00.000Z',
+        total_price: 30,
+        created_at: '2026-05-14T07:00:00.000Z',
+        updated_at: '2026-05-14T07:00:00.000Z',
+      }),
+    });
+    mockCancelBooking.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue(undefined),
+    });
+    mockDeleteBooking.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue(undefined),
+    });
+    mockStartCheckout.mockResolvedValue({ paymentId: 'payment-1', status: 'paid' });
     mockUseParkingSpotDetail.mockReturnValue({
       detail: {
         id: 'parking-1',
@@ -156,4 +192,40 @@ describe('BookNowScreen theming', () => {
       expect(cancelTextStyle?.color).toBe(theme.textSecondary);
     },
   );
+
+  it('rolls back the created booking when checkout is not completed', async () => {
+    mockStartCheckout.mockResolvedValueOnce(null);
+
+    renderScreen('light');
+
+    fireEvent.press(screen.getByText('Pick another date'));
+    fireEvent.press(screen.getByTestId('book-now-confirm-button'));
+
+    await waitFor(() => {
+      expect(mockCancelBooking).toHaveBeenCalledWith('booking-1');
+    });
+
+    expect(mockDeleteBooking).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByText('Payment was not completed. Please try again.')).toBeTruthy();
+  });
+
+  it('deletes the created booking when cancellation rollback is blocked', async () => {
+    mockStartCheckout.mockResolvedValueOnce(null);
+    mockCancelBooking.mockReturnValueOnce({
+      unwrap: jest.fn().mockRejectedValue(new Error('booking cannot be cancelled')),
+    });
+
+    renderScreen('light');
+
+    fireEvent.press(screen.getByText('Pick another date'));
+    fireEvent.press(screen.getByTestId('book-now-confirm-button'));
+
+    await waitFor(() => {
+      expect(mockDeleteBooking).toHaveBeenCalledWith('booking-1');
+    });
+
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByText('Payment was not completed. Please try again.')).toBeTruthy();
+  });
 });

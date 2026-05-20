@@ -43,6 +43,7 @@
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
     "@reduxjs/toolkit": "^2.8.2",
+    "@stripe/stripe-react-native": "^0.54.1",
     "expo": "~54.0.34",
     "expo-build-properties": "~1.0.10",
     "expo-constants": "~18.0.13",
@@ -99,6 +100,7 @@
     "jest-expo": "~54.0.1",
     "prettier": "^3.8.1",
     "prettier-plugin-tailwindcss": "^0.7.2",
+    "react-test-renderer": "19.1.0",
     "typescript": "~5.9.2",
     "typescript-eslint": "^8.57.1",
     "uuid": "file:vendor/uuid-cjs-compat"

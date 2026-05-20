@@ -21,6 +21,8 @@ import { FALLBACK_PARKING_IMAGE } from '@/constants/parking-detail';
 import type { ParklyThemePalette } from '@/constants/theme';
 import { useParkingSpotDetail } from '@/hooks/use-parking-spot-detail';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
+import { useStripeCheckout } from '@/hooks/use-stripe-checkout';
+import { DEFAULT_PAYMENT_CURRENCY } from '@/services/payment/constants';
 import { extractApiErrorMessage } from '@/services/utils';
 import { bookingApi } from '@/store/api/booking-api';
 import { parkingApi } from '@/store/api/parking-api';
@@ -179,6 +181,9 @@ export default function BookNowScreen() {
     retry: retryParkingDetail,
   } = useParkingSpotDetail(parkingId ?? null);
   const [createBooking, { isLoading: isSubmitting }] = bookingApi.useCreateBookingMutation();
+  const [cancelBooking] = bookingApi.useCancelBookingMutation();
+  const [deleteBooking] = bookingApi.useDeleteBookingMutation();
+  const { isProcessing: isPaying, startCheckout } = useStripeCheckout();
   const { data: bookedWindows = [] } = bookingApi.useGetBookingsByParkingIdQuery(
     parkingId ? { limit: 200, parkingId } : skipToken,
   );
@@ -331,6 +336,21 @@ export default function BookNowScreen() {
     setErrorMessage(null);
   };
 
+  const rollbackCreatedBooking = async (bookingId: string) => {
+    try {
+      await cancelBooking(bookingId).unwrap();
+      return;
+    } catch {
+      // New unpaid bookings may be within the normal cancellation cutoff.
+    }
+
+    try {
+      await deleteBooking(bookingId).unwrap();
+    } catch {
+      // The submit error below is still the actionable state for the user.
+    }
+  };
+
   const handleConfirmBooking = async () => {
     if (!parking) {
       setErrorMessage('Parking details are unavailable.');
@@ -369,6 +389,20 @@ export default function BookNowScreen() {
         total_price: subtotal,
         user_id: userId,
       }).unwrap();
+
+      const checkout = await startCheckout({
+        amountCents: Math.round(subtotal * 100),
+        bookingId: booking.id,
+        currency: DEFAULT_PAYMENT_CURRENCY,
+        parkingId: parking.id,
+        merchantDisplayName: parking.title,
+      });
+
+      if (!checkout) {
+        await rollbackCreatedBooking(booking.id);
+        setErrorMessage('Payment was not completed. Please try again.');
+        return;
+      }
 
       router.replace({
         pathname: '/booking/finish',
@@ -604,19 +638,19 @@ export default function BookNowScreen() {
           testID="book-now-confirm-button"
           accessibilityRole="button"
           activeOpacity={0.82}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isPaying}
           onPress={handleConfirmBooking}
           style={[
             styles.confirmButton,
             themeStyles.confirmButton,
-            isSubmitting && styles.buttonDisabled,
+            (isSubmitting || isPaying) && styles.buttonDisabled,
           ]}
         >
-          {isSubmitting ? (
+          {isSubmitting || isPaying ? (
             <ActivityIndicator color={theme.accentText} />
           ) : (
             <Text style={[styles.confirmButtonText, themeStyles.confirmButtonText]}>
-              Confirm Booking
+              {isPaying ? 'Processing payment...' : 'Confirm Booking'}
             </Text>
           )}
         </TouchableOpacity>

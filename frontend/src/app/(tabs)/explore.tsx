@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ClusterMarkerBubble } from '@/components/explore/cluster-marker-bubble';
 import { ExploreActionButtons } from '@/components/explore/explore-action-buttons';
 import { ExploreLoadingIndicator } from '@/components/explore/explore-loading-indicator';
 import { ExploreMapView } from '@/components/explore/explore-map-view';
@@ -51,6 +52,11 @@ import {
   VEHICLE_TYPES,
   type VehicleType,
 } from '@/utils/explore';
+import {
+  buildExploreMapClusters,
+  type ExploreMapClusterNode,
+  regionFromMapCluster,
+} from '@/utils/explore-clusters';
 import { isNearScrollEnd } from '@/utils/scroll';
 
 export default function ExploreScreen() {
@@ -122,6 +128,8 @@ export default function ExploreScreen() {
     markerPoints,
     userPoint,
     focusRegion,
+    handleMapLayout,
+    handleRegionChange,
     scheduleProjectedPointsUpdate,
     handleRegionChangeComplete,
     recenterMap,
@@ -139,6 +147,10 @@ export default function ExploreScreen() {
     () =>
       buildExploreListItems(parkingSpots, searchQuery, selectedPriceSort, location ?? undefined),
     [location, parkingSpots, searchQuery, selectedPriceSort],
+  );
+  const mapNodes = useMemo(
+    () => buildExploreMapClusters(parkingSpots, markerPoints, selectedParkingId),
+    [markerPoints, parkingSpots, selectedParkingId],
   );
 
   const vehicleTypeLabel = getVehicleTypeButtonLabel(selectedVehicleType);
@@ -222,6 +234,20 @@ export default function ExploreScreen() {
     setSelectedParkingId(spot.id);
     mapRef.current?.animateToRegion(regionFromParking(spot, mapRegionDelta), 250);
   };
+
+  const handleClusterPress = useCallback(
+    (cluster: ExploreMapClusterNode) => {
+      const region = regionFromMapCluster(cluster, currentRegion);
+      if (!region) {
+        return;
+      }
+
+      setHasInteractedWithMap(true);
+      setSelectedParkingId(null);
+      focusRegion(region);
+    },
+    [currentRegion, focusRegion, setSelectedParkingId],
+  );
 
   const handleMapPress = () => {
     setSelectedParkingId(null);
@@ -311,9 +337,9 @@ export default function ExploreScreen() {
               pitchEnabled={false}
               userInterfaceStyle={theme.mapStyle}
               onMapReady={scheduleProjectedPointsUpdate}
-              onRegionChange={scheduleProjectedPointsUpdate}
+              onRegionChange={handleRegionChange}
               onRegionChangeComplete={onRegionChangeComplete}
-              onLayout={scheduleProjectedPointsUpdate}
+              onLayout={handleMapLayout}
               onPanDrag={() => setHasInteractedWithMap(true)}
               onPress={handleMapPress}
             />
@@ -322,29 +348,48 @@ export default function ExploreScreen() {
           )}
 
           <View className="absolute inset-0" pointerEvents="box-none">
-            {parkingSpots.map((spot) => {
-              const point = markerPoints[spot.id];
-              if (!point) {
-                return null;
+            {mapNodes.map((node) => {
+              if (node.kind === 'cluster') {
+                return (
+                  <Pressable
+                    key={node.id}
+                    testID={`explore-${node.id}`}
+                    accessibilityLabel={`${node.spots.length} parking spots`}
+                    accessibilityRole="button"
+                    className="absolute"
+                    hitSlop={8}
+                    style={{
+                      left: node.point.x,
+                      top: node.point.y,
+                      transform: [{ translateX: -24 }, { translateY: -24 }],
+                    }}
+                    onPress={() => handleClusterPress(node)}
+                  >
+                    <ClusterMarkerBubble count={node.spots.length} />
+                  </Pressable>
+                );
               }
 
-              const isActive = selectedParkingId === spot.id;
+              const isActive = selectedParkingId === node.spot.id;
               return (
                 <Pressable
-                  key={spot.id}
-                  testID={`explore-marker-${spot.id}`}
+                  key={node.id}
+                  testID={`explore-marker-${node.spot.id}`}
+                  accessibilityLabel={`${node.spot.title} parking marker`}
+                  accessibilityRole="button"
                   className="absolute"
+                  hitSlop={8}
                   style={{
-                    left: point.x,
-                    top: point.y,
+                    left: node.point.x,
+                    top: node.point.y,
                     transform: [
                       { translateX: isActive ? -39 : -30 },
                       { translateY: isActive ? -58 : -47 },
                     ],
                   }}
-                  onPress={() => handleMarkerPress(spot)}
+                  onPress={() => handleMarkerPress(node.spot)}
                 >
-                  <PriceMarkerBubble price={spot.priceFrom} active={isActive} />
+                  <PriceMarkerBubble price={node.spot.priceFrom} active={isActive} />
                 </Pressable>
               );
             })}
@@ -354,8 +399,8 @@ export default function ExploreScreen() {
                 className="absolute size-12 items-center justify-center rounded-full"
                 style={{
                   backgroundColor: theme.mapUserDot,
-                  left: userPoint?.x ? userPoint.x - 24 : 0,
-                  top: userPoint?.y ? userPoint.y - 24 : 0,
+                  left: userPoint ? userPoint.x - 24 : 0,
+                  top: userPoint ? userPoint.y - 24 : 0,
                 }}
               >
                 <View

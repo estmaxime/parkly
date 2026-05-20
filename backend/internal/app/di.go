@@ -407,6 +407,7 @@ func (d *diContainer) BookingService(ctx context.Context) *application.BookingSe
 			d.ParkingCache(),
 			d.ParkingRepo(ctx),
 			d.UserRepo(ctx),
+			d.PaymentService(ctx),
 		)
 	}
 
