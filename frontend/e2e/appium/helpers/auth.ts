@@ -1,5 +1,5 @@
-import { appiumBrowser as browser } from './appium-browser';
 import { openDeepLink } from './app';
+import { appiumBrowser as browser } from './appium-browser';
 import { hideKeyboardIfOpen, tapTestId, typeIntoTestId, waitForTestId } from './selectors';
 
 type LoginCredentials = {

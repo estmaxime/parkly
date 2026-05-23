@@ -6,7 +6,12 @@ import { Provider } from 'react-redux';
 
 import BookingsScreen, { readBookingHostId } from '@/app/(tabs)/bookings';
 import { useOwnerMode } from '@/hooks/use-owner-mode';
-import type { ActiveBooking, OwnerBooking, PastBooking, UpcomingBooking } from '@/services/bookings';
+import type {
+  ActiveBooking,
+  OwnerBooking,
+  PastBooking,
+  UpcomingBooking,
+} from '@/services/bookings';
 import { authReducer } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
 

@@ -1865,7 +1865,8 @@ describe('MockParkingRepository', () => {
     await jest.runOnlyPendingTimersAsync();
     await missingDetailExpectation;
 
-    const partialRepository = new MockParkingRepository() as unknown as MutableMockParkingRepository;
+    const partialRepository =
+      new MockParkingRepository() as unknown as MutableMockParkingRepository;
     partialRepository.ownerSpots = [];
     const missingSpotPromise = partialRepository.deleteOwnerParkingListing('owner-1');
     const missingSpotExpectation =
