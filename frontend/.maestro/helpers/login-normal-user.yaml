@@ -1,0 +1,26 @@
+# Helper: log in as the deterministic mock normal user.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
+
+---
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- pressKey: enter
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml

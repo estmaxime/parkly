@@ -2,27 +2,27 @@ import { combineReducers } from '@reduxjs/toolkit';
 import { persistReducer } from 'redux-persist';
 
 import { baseApi } from './api/base-api';
-import { authTransform, secureStorage } from './persist';
+import { authTransform, persistedStorage } from './persist';
 import { authReducer } from './slices/auth-slice';
 import { bookingReviewReducer } from './slices/booking-review-slice';
 import { themeReducer } from './slices/theme-slice';
 
 const authPersistConfig = {
   key: 'auth',
-  storage: secureStorage,
+  storage: persistedStorage,
   whitelist: ['user', 'accessToken', 'refreshToken', 'profileModePreferences'],
   transforms: [authTransform],
 };
 
 const themePersistConfig = {
   key: 'theme',
-  storage: secureStorage,
+  storage: persistedStorage,
   whitelist: ['appearancePreference', 'hasCustomAppearancePreference'],
 };
 
 const bookingReviewsPersistConfig = {
   key: 'bookingReviews',
-  storage: secureStorage,
+  storage: persistedStorage,
   whitelist: ['reviewedBookingIdsByUser'],
 };
 

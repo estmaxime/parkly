@@ -45,7 +45,8 @@ tags:
 - tapOn:
     id: 'auth-register-confirm-password-input'
 - inputText: ${REGISTER_PASSWORD}
-- hideKeyboard
+- pressKey: enter
+- waitForAnimationToEnd
 - tapOn:
     id: 'auth-register-submit-button'
 

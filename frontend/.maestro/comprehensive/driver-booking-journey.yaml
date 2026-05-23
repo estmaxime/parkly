@@ -1,0 +1,212 @@
+# Comprehensive Journey: Driver discovery, booking, details, and review entry.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_SCHEME: ${APP_DEEPLINK_SCHEME || "com.dimondev.parkly"}
+tags:
+  - comprehensive
+  - driver
+  - booking
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-normal-user.yaml
+
+# Explore map/list, search, and price sort.
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'explore-map-mode'
+- tapOn:
+    id: 'explore-list-mode-button'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-mode'
+    timeout: 10000
+- tapOn:
+    id: 'explore-search-input'
+- inputText: 'Mission'
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-card-4'
+    timeout: 10000
+- assertNotVisible:
+    id: 'explore-list-card-1'
+- tapOn:
+    id: 'explore-search-input'
+- eraseText: 100
+- hideKeyboard
+- tapOn:
+    id: 'explore-price-filter-button'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-price-sort-label'
+      text: 'Lowest first'
+    timeout: 5000
+- tapOn:
+    id: 'explore-price-filter-button'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-price-sort-label'
+      text: 'Highest first'
+    timeout: 5000
+- tapOn:
+    id: 'explore-price-filter-button'
+- waitForAnimationToEnd
+
+# Open detail from list and verify reviews.
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-card-1'
+    timeout: 10000
+- tapOn:
+    id: 'explore-list-card-1'
+- extendedWaitUntil:
+    visible:
+      id: 'parking-detail-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'parking-detail-title'
+    text: 'Secure Driveway near Stadium'
+- assertVisible:
+    id: 'parking-detail-owner-name'
+    text: 'Sarah M.'
+- assertVisible:
+    id: 'parking-detail-message-button'
+- assertVisible:
+    id: 'parking-detail-book-button'
+- tapOn:
+    id: 'parking-detail-reviews-link'
+- extendedWaitUntil:
+    visible:
+      id: 'parking-reviews-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'parking-reviews-rating-dashboard'
+- assertVisible:
+    id: 'parking-review-card-review-1'
+- tapOn:
+    id: 'parking-reviews-filter-5'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'parking-reviews-filter-bar'
+
+# Message host from detail.
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/1
+- extendedWaitUntil:
+    visible:
+      id: 'parking-detail-screen'
+    timeout: 15000
+- tapOn:
+    id: 'parking-detail-message-button'
+- extendedWaitUntil:
+    visible:
+      id: 'chat-screen'
+    timeout: 15000
+- tapOn:
+    id: 'chat-message-input'
+- inputText: 'Maestro driver message'
+- tapOn:
+    id: 'chat-send-button'
+- extendedWaitUntil:
+    visible: 'Maestro driver message'
+    timeout: 10000
+
+# Book-now route and deterministic finish route.
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/1
+- extendedWaitUntil:
+    visible:
+      id: 'parking-detail-screen'
+    timeout: 15000
+- tapOn:
+    id: 'parking-detail-book-button'
+- extendedWaitUntil:
+    visible:
+      id: 'book-now-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'book-now-start-time-button'
+- assertVisible:
+    id: 'book-now-end-time-button'
+- assertVisible:
+    id: 'book-now-confirm-button'
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://booking/finish?bookingId=active-1&parkingId=1&title=Secure%20Driveway%20near%20Stadium&addressShort=123%20Main%20St%2C%20Downtown&dateLabel=Today&timeRange=10%3A00%20AM%20-%2012%3A00%20PM&latitude=37.7761&longitude=-122.4189
+- extendedWaitUntil:
+    visible:
+      id: 'finish-booking-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'finish-booking-summary-card'
+- tapOn:
+    id: 'finish-booking-details-button'
+- extendedWaitUntil:
+    visible:
+      id: 'booking-details-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'booking-details-scroll'
+
+# Bookings tab, active booking details, past booking, and review entry.
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-upcoming-list'
+    timeout: 20000
+- assertVisible:
+    id: 'booking-active-card-active-1'
+- tapOn:
+    id: 'booking-active-details-active-1'
+- extendedWaitUntil:
+    visible:
+      id: 'booking-details-screen'
+    timeout: 15000
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+- tapOn:
+    id: 'bookings-driver-tab-past'
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-past-list'
+    timeout: 10000
+- assertVisible:
+    id: 'booking-past-item-past-1'
+- tapOn:
+    id: 'booking-past-details-past-1'
+- extendedWaitUntil:
+    visible:
+      id: 'booking-details-screen'
+    timeout: 15000
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/reviews/leave/1?bookingId=past-1&title=Secure%20Driveway%20near%20Stadium
+- extendedWaitUntil:
+    visible:
+      id: 'leave-review-submit-button'
+    timeout: 15000
+- tapOn:
+    id: 'leave-review-star-5'
+- tapOn:
+    id: 'leave-review-perk-easyAccess'
+- tapOn:
+    id: 'leave-review-text-input'
+- inputText: 'Easy parking and clear instructions.'
+- hideKeyboard
+- assertVisible:
+    id: 'leave-review-submit-button'

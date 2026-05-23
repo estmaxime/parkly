@@ -506,8 +506,7 @@ function buildOwner(record: Record<string, unknown>): ParkingSpotOwner {
   const lastname = readString(ownerRecord, ['lastname', 'last_name']);
   const name =
     readString(ownerRecord, ['name', 'full_name', 'display_name']) ??
-    [firstname, lastname].filter(Boolean).join(' ').trim() ??
-    'Parking host';
+    [firstname, lastname].filter(Boolean).join(' ').trim();
   const isOnline =
     readBoolean(ownerRecord, ['is_online', 'isOnline', 'online_now', 'online']) ?? false;
   const statusLabel =
@@ -571,9 +570,7 @@ function buildReviewAuthor(record: Record<string, unknown>): ParkingReviewAuthor
   const lastname = readString(authorRecord, ['lastname', 'last_name']);
   const fallbackName = [firstname, lastname].filter(Boolean).join(' ').trim();
   const name =
-    readString(authorRecord, ['name', 'full_name', 'display_name', 'username']) ??
-    fallbackName ??
-    'Parkly user';
+    readString(authorRecord, ['name', 'full_name', 'display_name', 'username']) ?? fallbackName;
 
   return {
     id: isNestedAuthorRecord

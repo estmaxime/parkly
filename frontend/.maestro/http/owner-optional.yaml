@@ -1,0 +1,60 @@
+# HTTP Optional Smoke: parking-owner shell.
+# Runs only when MAESTRO_HTTP_OWNER_EMAIL and MAESTRO_HTTP_OWNER_PASSWORD are explicitly provided.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_OWNER_EMAIL: ${MAESTRO_HTTP_OWNER_EMAIL || ""}
+  MAESTRO_HTTP_OWNER_PASSWORD: ${MAESTRO_HTTP_OWNER_PASSWORD || ""}
+tags:
+  - http
+  - smoke
+  - owner
+
+---
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_OWNER_EMAIL != "" && MAESTRO_HTTP_OWNER_PASSWORD != ""}
+    commands:
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - runFlow: ../helpers/login-http-owner.yaml
+
+      - assertVisible:
+          id: 'owner-parking-spots-screen'
+      - assertVisible:
+          id: 'owner-parking-add-button'
+      - assertVisible:
+          id: 'owner-parking-search-input'
+      - assertVisible:
+          id: 'tab-owner-parking-spots'
+      - assertVisible:
+          id: 'tab-bookings'
+      - assertVisible:
+          id: 'tab-inbox'
+      - assertVisible:
+          id: 'tab-profile'
+      - assertNotVisible:
+          id: 'tab-explore'
+
+      - tapOn:
+          id: 'owner-parking-search-input'
+      - inputText: 'Main'
+      - hideKeyboard
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: 'owner-parking-spots-screen'
+
+      - tapOn:
+          id: 'tab-bookings'
+      - extendedWaitUntil:
+          visible:
+            id: 'bookings-screen'
+          timeout: 15000
+
+      - tapOn:
+          id: 'tab-profile'
+      - extendedWaitUntil:
+          visible:
+            id: 'profile-screen'
+          timeout: 15000
+      - assertVisible:
+          id: 'profile-name'

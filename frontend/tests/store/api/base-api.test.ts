@@ -1,6 +1,7 @@
 import type { UnknownAction } from '@reduxjs/toolkit';
 import type { BaseQueryApi } from '@reduxjs/toolkit/query';
 
+import { config } from '@/config/env';
 import type { AuthUser } from '@/services/auth/types';
 import { baseQueryWithReauth, prefixApiUrl } from '@/store/api/base-api';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
@@ -107,8 +108,13 @@ function makeBaseQueryApi(authState: AuthState = AUTH_STATE): {
 
 describe('base API path prefixing', () => {
   it('prefixes relative backend paths with the live /api namespace', () => {
+    expect(prefixApiUrl('/auth/register')).toBe('/api/auth/register');
     expect(prefixApiUrl('/auth/register', 'http://localhost:8080')).toBe('/api/auth/register');
     expect(prefixApiUrl('parkings', 'http://localhost:8080')).toBe('/api/parkings');
+  });
+
+  it('treats malformed base URLs as missing the API prefix', () => {
+    expect(prefixApiUrl('/auth/register', 'not a url')).toBe('/api/auth/register');
   });
 
   it('does not duplicate the prefix when it is already present', () => {
@@ -137,6 +143,7 @@ describe('base API token refresh', () => {
   });
 
   afterEach(() => {
+    (config as { EXPO_PUBLIC_API_URL?: string }).EXPO_PUBLIC_API_URL = 'http://localhost:8080';
     global.fetch = originalFetch;
   });
 
@@ -209,5 +216,224 @@ describe('base API token refresh', () => {
     expect(getAuthState().status).toBe('idle');
     expect(getAuthState().accessToken).toBeNull();
     expect(getAuthState().refreshToken).toBeNull();
+  });
+
+  it('returns successful requests without refreshing the token', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    const { api, getAuthState } = makeBaseQueryApi();
+    const result = await baseQueryWithReauth({ url: '/protected', method: 'GET' }, api, {});
+
+    expect(result.data).toEqual({ ok: true });
+    expect(mockGetAuthDeviceId).not.toHaveBeenCalled();
+    expect(getAuthState().accessToken).toBe('expired-access-token');
+  });
+
+  it('does not refresh when the failing request is itself a refresh request', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ message: 'invalid refresh token' }, 401));
+
+    const { api, getAuthState } = makeBaseQueryApi();
+    const result = await baseQueryWithReauth('/auth/refresh', api, {});
+
+    expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockGetAuthDeviceId).not.toHaveBeenCalled();
+    expect(getAuthState().refreshToken).toBe('refresh-token');
+  });
+
+  it('does not attach authorization to absolute refresh requests', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ message: 'invalid refresh token' }, 401));
+
+    const { api } = makeBaseQueryApi();
+    await baseQueryWithReauth('https://api.example.test/auth/refresh', api, {});
+
+    expect(getFetchHeader(mockFetch.mock.calls[0][0], 'authorization')).toBeNull();
+  });
+
+  it('handles malformed absolute URLs while checking refresh paths', async () => {
+    const { api } = makeBaseQueryApi();
+
+    await expect(baseQueryWithReauth('http://[', api, {})).rejects.toThrow('Failed to parse URL');
+  });
+
+  it('clears auth state when there is no refresh token', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ message: 'invalid or expired token' }, 401));
+
+    const { api, getAuthState } = makeBaseQueryApi({
+      ...AUTH_STATE,
+      refreshToken: null,
+    });
+    const result = await baseQueryWithReauth('/protected', api, {});
+
+    expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(getAuthState().status).toBe('idle');
+  });
+
+  it('clears auth state when refresh returns an invalid session payload', async () => {
+    mockFetch.mockImplementation(async (input) => {
+      const url = getFetchUrl(input);
+
+      if (url.endsWith('/api/protected')) {
+        return jsonResponse({ message: 'invalid or expired token' }, 401);
+      }
+
+      if (url.endsWith('/api/auth/refresh')) {
+        return jsonResponse({});
+      }
+
+      return jsonResponse({ message: 'not found' }, 404);
+    });
+
+    const { api, getAuthState } = makeBaseQueryApi();
+    const result = await baseQueryWithReauth('/protected', api, {});
+
+    expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
+    expect(getAuthState().status).toBe('idle');
+  });
+
+  it('uses empty URL and empty user fallbacks during refresh', async () => {
+    (config as { EXPO_PUBLIC_API_URL?: string }).EXPO_PUBLIC_API_URL = undefined;
+    mockFetch.mockImplementation(async (input) => {
+      const url = getFetchUrl(input);
+
+      if (url.endsWith('/api/protected')) {
+        return jsonResponse({ message: 'invalid or expired token' }, 401);
+      }
+
+      if (url.endsWith('/api/auth/refresh')) {
+        return jsonResponse({
+          attached: {
+            access_token: 'refreshed-access-token',
+            refresh_token: 'refreshed-refresh-token',
+            user_id: 'fallback-user',
+          },
+        });
+      }
+
+      return jsonResponse({ message: 'not found' }, 404);
+    });
+
+    expect(prefixApiUrl('/auth/register')).toBe('/api/auth/register');
+
+    const { api, getAuthState } = makeBaseQueryApi({
+      ...AUTH_STATE,
+      user: null,
+    });
+    const result = await baseQueryWithReauth('/protected', api, {});
+
+    expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
+    expect(getAuthState().user?.id).toBe('fallback-user');
+  });
+
+  it('initializes the base query when the API URL is absent', () => {
+    jest.isolateModules(() => {
+      jest.doMock('@/config/env', () => ({
+        config: {
+          EXPO_PUBLIC_API_URL: undefined,
+        },
+      }));
+      jest.doMock('@/services/auth/device-id', () => ({
+        getAuthDeviceId: () => mockGetAuthDeviceId(),
+      }));
+
+      const isolated =
+        jest.requireActual<typeof import('@/store/api/base-api')>('@/store/api/base-api');
+
+      expect(isolated.baseApi.reducerPath).toBe('api');
+    });
+  });
+
+  it('clears auth state when refresh setup throws', async () => {
+    mockGetAuthDeviceId.mockRejectedValueOnce(new Error('device unavailable'));
+    mockFetch.mockResolvedValueOnce(jsonResponse({ message: 'invalid or expired token' }, 401));
+
+    const { api, getAuthState } = makeBaseQueryApi();
+    const result = await baseQueryWithReauth('/protected', api, {});
+
+    expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
+    expect(getAuthState().status).toBe('idle');
+  });
+
+  it('refreshes after a parsing error with an original 401 status', async () => {
+    let protectedCalls = 0;
+
+    mockFetch.mockImplementation(async (input) => {
+      const url = getFetchUrl(input);
+
+      if (url.endsWith('/api/protected')) {
+        protectedCalls += 1;
+        if (protectedCalls === 1) {
+          return new Response('not json', {
+            headers: { 'Content-Type': 'application/json' },
+            status: 401,
+          });
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      if (url.endsWith('/api/auth/refresh')) {
+        return jsonResponse({
+          attached: {
+            access_token: 'refreshed-access-token',
+            refresh_token: 'refreshed-refresh-token',
+            user: AUTH_USER,
+          },
+        });
+      }
+
+      return jsonResponse({ message: 'not found' }, 404);
+    });
+
+    const { api, getAuthState } = makeBaseQueryApi();
+    const result = await baseQueryWithReauth('/protected', api, {});
+
+    expect(result.data).toEqual({ ok: true });
+    expect(protectedCalls).toBe(2);
+    expect(getAuthState().accessToken).toBe('refreshed-access-token');
+  });
+
+  it('reuses an in-flight refresh request for concurrent 401 responses', async () => {
+    let protectedCalls = 0;
+    let releaseRefresh: (() => void) | undefined;
+    const refreshStarted = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+
+    mockFetch.mockImplementation(async (input) => {
+      const url = getFetchUrl(input);
+
+      if (url.endsWith('/api/protected')) {
+        protectedCalls += 1;
+        if (protectedCalls <= 2) {
+          return jsonResponse({ message: 'invalid or expired token' }, 401);
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      if (url.endsWith('/api/auth/refresh')) {
+        await refreshStarted;
+        return jsonResponse({
+          attached: {
+            access_token: 'refreshed-access-token',
+            refresh_token: 'refreshed-refresh-token',
+            user: AUTH_USER,
+          },
+        });
+      }
+
+      return jsonResponse({ message: 'not found' }, 404);
+    });
+
+    const { api } = makeBaseQueryApi();
+    const first = baseQueryWithReauth('/protected', api, {});
+    const second = baseQueryWithReauth('/protected', api, {});
+    await Promise.resolve();
+    releaseRefresh?.();
+
+    const results = await Promise.all([first, second]);
+
+    expect(results.map((result) => result.data)).toEqual([{ ok: true }, { ok: true }]);
+    expect(mockGetAuthDeviceId).toHaveBeenCalledTimes(1);
   });
 });

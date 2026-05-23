@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -316,6 +317,7 @@ export default function RegisterScreen() {
                         autoComplete="new-password"
                       />
                       <TouchableOpacity
+                        testID="auth-register-password-visibility-toggle"
                         accessibilityRole="button"
                         className="ml-2 p-1"
                         onPress={() => setShowPassword((prev) => !prev)}
@@ -364,8 +366,11 @@ export default function RegisterScreen() {
                         autoCapitalize="none"
                         secureTextEntry={!showConfirmPassword}
                         autoComplete="new-password"
+                        returnKeyType="done"
+                        onSubmitEditing={Keyboard.dismiss}
                       />
                       <TouchableOpacity
+                        testID="auth-register-confirm-password-visibility-toggle"
                         accessibilityRole="button"
                         className="ml-2 p-1"
                         onPress={() => setShowConfirmPassword((prev) => !prev)}

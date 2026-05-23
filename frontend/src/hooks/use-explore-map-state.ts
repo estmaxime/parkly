@@ -19,6 +19,7 @@ import { distanceMeters } from '@/utils/geo';
 const EXPLORE_PAGE_LIMIT = 50;
 const SEARCH_RADIUS_VIEWPORT_PADDING = 1.15;
 const REFETCH_ZOOM_RATIO = 1.25;
+const DEFAULT_VEHICLE_TYPES: ParkingListingVehicleSize[] = [];
 
 type ScreenPoint = MapPoint;
 
@@ -46,7 +47,7 @@ export function useExploreMapState(
     initialRegion = INITIAL_REGION,
     mapRegionDelta = DEFAULT_EXPLORE_REGION_DELTA,
     searchRadiusMeters = DEFAULT_SEARCH_RADIUS_METERS,
-    vehicleTypes = [],
+    vehicleTypes = DEFAULT_VEHICLE_TYPES,
   }: UseExploreMapStateOptions = {},
 ) {
   const mapRef = useRef<ExploreMapViewHandle | null>(null);
@@ -65,6 +66,7 @@ export function useExploreMapState(
   const lastFetchRegionRef = useRef<MapRegion | null>(null);
   const activeRequestRef = useRef(0);
   const projectionFrameRef = useRef<number | null>(null);
+  const projectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mapLayoutRef = useRef<MapLayout | null>(null);
   const hasAutoCenteredRef = useRef(false);
   const hasLoadedInitialSpotsRef = useRef(false);
@@ -136,12 +138,23 @@ export function useExploreMapState(
     });
   }, [updateProjectedPoints]);
 
+  const scheduleDelayedProjectedPointsUpdate = useCallback(() => {
+    if (projectionTimeoutRef.current != null) {
+      clearTimeout(projectionTimeoutRef.current);
+    }
+
+    projectionTimeoutRef.current = setTimeout(() => {
+      projectionTimeoutRef.current = null;
+      scheduleProjectedPointsUpdate();
+    }, 380);
+  }, [scheduleProjectedPointsUpdate]);
+
   const loadParkingSpots = useCallback(
     async (
       region: MapRegion,
       silent = false,
       mode: ParkingSpotsPageMode = 'replace',
-      offsetOverride?: number,
+      offsetOverride = 0,
     ) => {
       const requestId = ++activeRequestRef.current;
       const isAppending = mode === 'append';
@@ -159,7 +172,7 @@ export function useExploreMapState(
       }
 
       try {
-        const offset = isAppending ? (offsetOverride ?? 0) : 0;
+        const offset = isAppending ? offsetOverride : 0;
         const spots = await searchParkingSpots({
           latitude: region.latitude,
           longitude: region.longitude,
@@ -221,12 +234,7 @@ export function useExploreMapState(
       return;
     }
 
-    const region = lastSuccessfulRegionRef.current;
-    if (!region) {
-      return;
-    }
-
-    void loadParkingSpots(region, true, 'append', parkingSpots.length);
+    void loadParkingSpots(lastSuccessfulRegionRef.current!, true, 'append', parkingSpots.length);
   }, [
     hasMoreParkingSpots,
     isLoadingMoreSpots,
@@ -254,6 +262,9 @@ export function useExploreMapState(
 
   useEffect(
     () => () => {
+      if (projectionTimeoutRef.current != null) {
+        clearTimeout(projectionTimeoutRef.current);
+      }
       if (projectionFrameRef.current != null) {
         cancelAnimationFrame(projectionFrameRef.current);
       }
@@ -275,7 +286,7 @@ export function useExploreMapState(
     }
 
     hasLoadedInitialSpotsRef.current = true;
-    setTimeout(scheduleProjectedPointsUpdate, 380);
+    scheduleDelayedProjectedPointsUpdate();
 
     if (!autoCenterEnabled || hasAutoCenteredRef.current) {
       return;
@@ -291,7 +302,7 @@ export function useExploreMapState(
     autoCenterEnabled,
     loadParkingSpots,
     mapRegionDelta,
-    scheduleProjectedPointsUpdate,
+    scheduleDelayedProjectedPointsUpdate,
     userCoordinate,
   ]);
 
@@ -303,12 +314,12 @@ export function useExploreMapState(
 
       if (animate) {
         mapRef.current?.animateToRegion(region, 350);
-        setTimeout(scheduleProjectedPointsUpdate, 380);
+        scheduleDelayedProjectedPointsUpdate();
       }
 
       void loadParkingSpots(region);
     },
-    [loadParkingSpots, scheduleProjectedPointsUpdate],
+    [loadParkingSpots, scheduleDelayedProjectedPointsUpdate],
   );
 
   const handleRegionChangeComplete = useCallback(

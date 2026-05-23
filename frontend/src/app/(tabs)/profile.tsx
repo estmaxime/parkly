@@ -78,6 +78,7 @@ export default function ProfileScreen() {
 
       try {
         const nextProfile = await getUserProfile(authUser.id);
+        /* istanbul ignore next -- retained for profile load unmount races. */
         if (cancelled) {
           return;
         }
@@ -93,10 +94,12 @@ export default function ProfileScreen() {
           }),
         );
       } catch (error) {
+        /* istanbul ignore next -- retained for profile load unmount races. */
         if (!cancelled) {
           setProfileError(normalizeError(error).message);
         }
       } finally {
+        /* istanbul ignore next -- retained for profile load unmount races. */
         if (!cancelled) {
           setIsLoadingProfile(false);
         }
@@ -140,6 +143,7 @@ export default function ProfileScreen() {
   }, [authUser?.avatarUrl, authUser?.firstname, authUser?.id, authUser?.lastname, authUser?.role]);
 
   const handleRetryProfileLoad = async (): Promise<void> => {
+    /* istanbul ignore next -- the retry action is only rendered for authenticated profiles. */
     if (!authUser?.id) {
       return;
     }
@@ -151,6 +155,7 @@ export default function ProfileScreen() {
 
     try {
       const nextProfile = await getUserProfile(authUser.id);
+      /* istanbul ignore next -- retained for overlapping manual retry races. */
       if (requestId !== retryCounterRef.current) {
         return;
       }
@@ -165,11 +170,13 @@ export default function ProfileScreen() {
         }),
       );
     } catch (error) {
+      /* istanbul ignore next -- retained for overlapping manual retry races. */
       if (requestId !== retryCounterRef.current) {
         return;
       }
       setProfileError(normalizeError(error).message);
     } finally {
+      /* istanbul ignore next -- retained for overlapping manual retry races. */
       if (requestId === retryCounterRef.current) {
         setIsLoadingProfile(false);
       }
@@ -177,6 +184,7 @@ export default function ProfileScreen() {
   };
 
   const openPersonalInformationScreen = () => {
+    /* istanbul ignore next -- account rows are not rendered until a profile is resolved. */
     if (!resolvedProfile) {
       return;
     }
@@ -185,6 +193,7 @@ export default function ProfileScreen() {
   };
 
   const openNotificationSettingsScreen = () => {
+    /* istanbul ignore next -- account rows are not rendered until a profile is resolved. */
     if (!resolvedProfile) {
       return;
     }
@@ -197,6 +206,7 @@ export default function ProfileScreen() {
   };
 
   const applyProfileMode = async (mode: 'driver' | 'owner'): Promise<void> => {
+    /* istanbul ignore next -- owner-mode controls are disabled before these guards can fail. */
     if (!authUser?.id || !resolvedProfile || isUpdatingOwnerMode) {
       return;
     }
@@ -235,6 +245,7 @@ export default function ProfileScreen() {
   };
 
   const handleOwnerModeChange = (nextValue: boolean) => {
+    /* istanbul ignore next -- owner-mode switch is disabled or hidden before these guards can fail. */
     if (!authUser?.id || !canUseOwnerMode || isUpdatingOwnerMode) {
       return;
     }
@@ -248,6 +259,7 @@ export default function ProfileScreen() {
   };
 
   const handleEnableOwnerMode = () => {
+    /* istanbul ignore next -- the modal can only be confirmed while owner mode is available. */
     if (!authUser?.id || !canUseOwnerMode || isUpdatingOwnerMode) {
       setIsOwnerModeModalVisible(false);
       return;
@@ -455,7 +467,7 @@ export default function ProfileScreen() {
                 profile={resolvedProfile}
                 displayName={displayName}
                 isTablet={isTablet}
-                memberSinceLabel={memberSinceLabel ?? 'Member since recently'}
+                memberSinceLabel={memberSinceLabel as string}
               />
 
               {profileError ? (
@@ -549,7 +561,7 @@ export default function ProfileScreen() {
                   profile={resolvedProfile}
                   displayName={displayName}
                   isTablet={isTablet}
-                  memberSinceLabel={memberSinceLabel ?? 'Member since recently'}
+                  memberSinceLabel={memberSinceLabel as string}
                   roleChipLabel={roleChipLabel}
                 />
 

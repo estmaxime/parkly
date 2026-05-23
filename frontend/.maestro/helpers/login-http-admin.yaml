@@ -1,0 +1,25 @@
+# Helper: log in with an HTTP-mode admin account.
+# The backend creates this account from ADMIN_EMAIL/ADMIN_PASSWORD on first run.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_ADMIN_EMAIL: ${MAESTRO_HTTP_ADMIN_EMAIL || "admin@example.com"}
+  MAESTRO_HTTP_ADMIN_PASSWORD: ${MAESTRO_HTTP_ADMIN_PASSWORD || "password123"}
+
+---
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MAESTRO_HTTP_ADMIN_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MAESTRO_HTTP_ADMIN_PASSWORD}
+- pressKey: enter
+
+- extendedWaitUntil:
+    visible:
+      id: 'admin-screen'
+    timeout: 30000

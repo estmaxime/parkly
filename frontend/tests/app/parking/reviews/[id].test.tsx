@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Provider } from 'react-redux';
 
 import ParkingReviewsScreen from '@/app/parking/reviews/[id]';
@@ -9,15 +9,16 @@ import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 const mockBack = jest.fn();
 const mockGetParkingSpotDetail = jest.fn();
 const mockGetParkingReviews = jest.fn();
+let mockRouteParams: { id?: string; title?: string } = {
+  id: '1',
+  title: 'Secure Driveway near Stadium',
+};
 
 jest.mock('expo-router', () => ({
   Stack: {
     Screen: () => null,
   },
-  useLocalSearchParams: () => ({
-    id: '1',
-    title: 'Secure Driveway near Stadium',
-  }),
+  useLocalSearchParams: () => mockRouteParams,
   useRouter: () => ({
     back: mockBack,
   }),
@@ -203,9 +204,21 @@ function renderParkingReviewsScreen(currentUserId = 'user-current') {
   );
 }
 
+async function flushParkingReviewsEffects() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
 describe('ParkingReviewsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRouteParams = {
+      id: '1',
+      title: 'Secure Driveway near Stadium',
+    };
     mockGetProfileInitiate.mockImplementation(() => async () => ({ data: null }));
     mockGetAvatarDownloadUrlInitiate.mockImplementation(() => async () => ({ data: '' }));
     mockGetParkingSpotDetail.mockResolvedValue(detail);
@@ -214,6 +227,7 @@ describe('ParkingReviewsScreen', () => {
 
   it('loads the parking summary and first review batch', async () => {
     renderParkingReviewsScreen();
+    await flushParkingReviewsEffects();
 
     await waitFor(() => {
       expect(screen.getByText('Downtown Secure Garage #42')).toBeTruthy();
@@ -228,6 +242,7 @@ describe('ParkingReviewsScreen', () => {
 
   it('reveals the next review batch when the list reaches the bottom', async () => {
     renderParkingReviewsScreen();
+    await flushParkingReviewsEffects();
 
     await waitFor(() => {
       expect(screen.getByText('Jessica T.')).toBeTruthy();
@@ -239,5 +254,28 @@ describe('ParkingReviewsScreen', () => {
 
     expect(screen.getByText('Nina K.')).toBeTruthy();
     expect(screen.getByText('Omar P.')).toBeTruthy();
+  });
+
+  it('goes back from the top bar', async () => {
+    renderParkingReviewsScreen();
+    await flushParkingReviewsEffects();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('parking-reviews-back-button')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('parking-reviews-back-button'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the missing parking state when the route has no id', () => {
+    mockRouteParams = {};
+
+    renderParkingReviewsScreen();
+
+    fireEvent.press(screen.getByText('Go back'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockGetParkingSpotDetail).not.toHaveBeenCalled();
+    expect(mockGetParkingReviews).not.toHaveBeenCalled();
   });
 });

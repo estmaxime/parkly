@@ -2,6 +2,8 @@ import { _resetAuthRepository, getAuthRepository } from '@/services/auth';
 import {
   MOCK_ADMIN_PASSWORD,
   MOCK_ADMIN_USER,
+  MOCK_OWNER_PASSWORD,
+  MOCK_OWNER_USER,
   MOCK_USER,
   MOCK_USER_PASSWORD,
 } from '@/services/auth/constants';
@@ -17,6 +19,7 @@ import {
 import type { RootState } from '@/store/store';
 
 const mockStartGoogleOAuthIdTokenFlow = jest.fn();
+const mockUnregisterDevicePushTokenAsync = jest.fn();
 const mockSecureStore = new Map<string, string>();
 
 jest.mock('@/config/env', () => ({
@@ -35,7 +38,19 @@ jest.mock('@/config/env', () => ({
     EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: 'User',
     EXPO_PUBLIC_MOCK_ADMIN_ROLE: 'admin',
     EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: 'admin12345',
+    EXPO_PUBLIC_MOCK_OWNER_ID: 'mock-owner-1',
+    EXPO_PUBLIC_MOCK_OWNER_EMAIL: 'owner@parkly.app',
+    EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME: 'Owner',
+    EXPO_PUBLIC_MOCK_OWNER_LASTNAME: 'User',
+    EXPO_PUBLIC_MOCK_OWNER_ROLE: 'parking_owner',
+    EXPO_PUBLIC_MOCK_OWNER_PASSWORD: 'owner12345',
+    EXPO_PUBLIC_AUTH_MODE: 'mock',
   },
+}));
+
+jest.mock('@/services/notifications', () => ({
+  unregisterDevicePushTokenAsync: (...args: unknown[]) =>
+    mockUnregisterDevicePushTokenAsync(...args),
 }));
 
 jest.mock('expo-crypto', () => ({
@@ -175,6 +190,30 @@ describe('getAuthRepository — mode selection', () => {
     const second = getAuthRepository();
     expect(first).not.toBe(second);
   });
+
+  it('creates the HTTP repository when auth mode is "http"', () => {
+    const configMock = jest.requireMock('@/config/env').config as Record<string, string>;
+    configMock.EXPO_PUBLIC_AUTH_MODE = 'http';
+    jest.doMock('@/store/store', () => ({
+      store: {
+        dispatch: jest.fn(),
+        getState: createMockState,
+      },
+    }));
+
+    _resetAuthRepository();
+    const repo = getAuthRepository();
+
+    expect(repo).toBeInstanceOf(
+      (
+        jest.requireActual(
+          '@/services/auth/http-auth-repository',
+        ) as typeof import('@/services/auth/http-auth-repository')
+      ).HttpAuthRepository,
+    );
+    configMock.EXPO_PUBLIC_AUTH_MODE = 'mock';
+    jest.dontMock('@/store/store');
+  });
 });
 
 describe('HttpAuthRepository — contract', () => {
@@ -188,6 +227,7 @@ describe('HttpAuthRepository — contract', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    mockUnregisterDevicePushTokenAsync.mockReset();
     mockSecureStore.clear();
     mockFetch.mockReset();
   });
@@ -300,6 +340,192 @@ describe('HttpAuthRepository — contract', () => {
     });
   });
 
+  it('signInWithGoogle fetches the profile when the OAuth response only has a user id', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValueOnce({
+      idToken: 'google-id-token',
+    });
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          attached: {
+            access_token: 'access-token',
+            refresh_token: 'refresh-token',
+            user_id: 'user-1',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          attached: {
+            user: {
+              id: 'user-1',
+              email: 'profile@parkly.app',
+              firstname: 'Profile',
+              lastname: 'User',
+              role: 'bad-role',
+              photoUrl: 'profile.jpg',
+            },
+          },
+        }),
+      });
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    const session = await repo.signInWithGoogle();
+
+    expect(session.user).toEqual({
+      id: 'user-1',
+      email: 'profile@parkly.app',
+      firstname: 'Profile',
+      lastname: 'User',
+      role: 'normal_user',
+      avatarUrl: 'profile.jpg',
+    });
+    expect(mockFetch.mock.calls[1]).toEqual([
+      'https://api.parkly.test/api/users/user-1',
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: 'Bearer access-token',
+        },
+      },
+    ]);
+  });
+
+  it('signInWithGoogle can resolve a root-level fallback user id', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValueOnce({
+      idToken: 'google-id-token',
+    });
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          user_id: 'user-1',
+          attached: {
+            access_token: 'access-token',
+            refresh_token: 'refresh-token',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: 'user-1',
+          email: 'root@parkly.app',
+          firstname: 'Root',
+          lastname: 'User',
+        }),
+      });
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).resolves.toMatchObject({
+      user: expect.objectContaining({ email: 'root@parkly.app' }),
+    });
+  });
+
+  it('rejects invalid and failed Google OAuth backend responses', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValue({
+      idToken: 'google-id-token',
+    });
+    const repo = new HttpAuthRepository(jest.fn() as never);
+
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ attached: { message: 'Google account blocked' } }),
+    });
+    await expect(repo.signInWithGoogle()).rejects.toThrow('Google account blocked');
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => null,
+    });
+    await expect(repo.signInWithGoogle()).rejects.toThrow('invalid backend response');
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ attached: { access_token: 'access-token' } }),
+    });
+    await expect(repo.signInWithGoogle()).rejects.toThrow('invalid backend response');
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        attached: {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+        },
+      }),
+    });
+    await expect(repo.signInWithGoogle()).rejects.toThrow('invalid backend response');
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          attached: {
+            access_token: 'access-token',
+            refresh_token: 'refresh-token',
+            user_id: 'user-1',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        json: async () => ({ message: 'Profile unavailable' }),
+      });
+    await expect(repo.signInWithGoogle()).rejects.toThrow('Profile unavailable');
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          attached: {
+            access_token: 'access-token',
+            refresh_token: 'refresh-token',
+            user_id: 'user-1',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ attached: {} }),
+      });
+    await expect(repo.signInWithGoogle()).rejects.toThrow('invalid backend response');
+  });
+
+  it('blocks Google OAuth when the backend API URL is missing', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+    const configMock = jest.requireMock('@/config/env').config as Record<
+      string,
+      string | undefined
+    >;
+
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValueOnce({
+      idToken: 'google-id-token',
+    });
+    configMock.EXPO_PUBLIC_API_URL = undefined;
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).rejects.toThrow('backend API URL is not configured');
+
+    configMock.EXPO_PUBLIC_API_URL = 'https://api.parkly.test';
+  });
+
   it('refresh sends the backend token and device fields', async () => {
     const { HttpAuthRepository } = jest.requireActual(
       '@/services/auth/http-auth-repository',
@@ -348,6 +574,47 @@ describe('HttpAuthRepository — contract', () => {
     expect(mockDispatch).not.toHaveBeenCalled();
   });
 
+  it('signOut unregisters the current push token when an access token exists', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+    const mockDispatch = jest.fn().mockResolvedValue({});
+    const getState = () => ({
+      ...createMockState(),
+      auth: {
+        ...createMockState().auth,
+        accessToken: 'access-token',
+      },
+    });
+
+    const repo = new HttpAuthRepository(mockDispatch as never, getState);
+    await repo.signOut();
+
+    expect(mockUnregisterDevicePushTokenAsync).toHaveBeenCalledWith('access-token');
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  it('continues signOut when push-token unregistering fails and throws backend failures', async () => {
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+    mockUnregisterDevicePushTokenAsync.mockRejectedValueOnce(new Error('push failed'));
+
+    const mockDispatch = jest.fn().mockResolvedValue({
+      error: { status: 500, data: { message: 'Logout failed' } },
+    });
+    const getState = () => ({
+      ...createMockState(),
+      auth: {
+        ...createMockState().auth,
+        accessToken: 'access-token',
+      },
+    });
+
+    const repo = new HttpAuthRepository(mockDispatch as never, getState);
+    await expect(repo.signOut({ refreshToken: 'refresh-token' })).rejects.toThrow('Logout failed');
+  });
+
   it('normalizes fetch failures during Google OAuth exchange', async () => {
     const { HttpAuthRepository } = jest.requireActual(
       '@/services/auth/http-auth-repository',
@@ -361,6 +628,102 @@ describe('HttpAuthRepository — contract', () => {
     await expect(repo.signInWithGoogle()).rejects.toThrow(
       'Network request failed. Check your connection and try again.',
     );
+
+    mockStartGoogleOAuthIdTokenFlow.mockResolvedValueOnce({
+      idToken: 'google-id-token',
+    });
+    mockFetch.mockRejectedValueOnce('plain fetch failure');
+
+    await expect(repo.signInWithGoogle()).rejects.toThrow(
+      'Network request failed. Check your connection and try again.',
+    );
+  });
+
+  it('normalizes missing Expo Crypto errors from the Google OAuth module', async () => {
+    jest.resetModules();
+    jest.doMock('@/config/env', () => ({
+      config: {
+        EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
+      },
+    }));
+    jest.doMock('@/services/auth/google-oauth', () => {
+      throw new Error('ExpoCrypto native module missing');
+    });
+    jest.doMock('expo-crypto', () => ({
+      randomUUID: jest.fn(() => 'test-device-uuid'),
+    }));
+    jest.doMock('expo-secure-store', () => ({
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+      getItemAsync: jest.fn(async () => null),
+      setItemAsync: jest.fn(async () => undefined),
+    }));
+
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).rejects.toThrow('Expo Crypto native module is missing');
+
+    jest.resetModules();
+  });
+
+  it('normalizes non-Error Google OAuth module failures', async () => {
+    jest.resetModules();
+    jest.doMock('@/config/env', () => ({
+      config: {
+        EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
+      },
+    }));
+    jest.doMock('@/services/auth/google-oauth', () => {
+      throw 'ExpoCrypto missing as string';
+    });
+    jest.doMock('expo-crypto', () => ({
+      randomUUID: jest.fn(() => 'test-device-uuid'),
+    }));
+    jest.doMock('expo-secure-store', () => ({
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+      getItemAsync: jest.fn(async () => null),
+      setItemAsync: jest.fn(async () => undefined),
+    }));
+
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).rejects.toThrow('Expo Crypto native module is missing');
+
+    jest.resetModules();
+  });
+
+  it('rethrows non-ExpoCrypto errors from the Google OAuth module', async () => {
+    jest.resetModules();
+    jest.doMock('@/config/env', () => ({
+      config: {
+        EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
+      },
+    }));
+    jest.doMock('@/services/auth/google-oauth', () => {
+      throw new Error('Unexpected module failure');
+    });
+    jest.doMock('expo-crypto', () => ({
+      randomUUID: jest.fn(() => 'test-device-uuid'),
+    }));
+    jest.doMock('expo-secure-store', () => ({
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+      getItemAsync: jest.fn(async () => null),
+      setItemAsync: jest.fn(async () => undefined),
+    }));
+
+    const { HttpAuthRepository } = jest.requireActual(
+      '@/services/auth/http-auth-repository',
+    ) as typeof import('@/services/auth/http-auth-repository');
+
+    const repo = new HttpAuthRepository(jest.fn() as never);
+    await expect(repo.signInWithGoogle()).rejects.toThrow('Unexpected module failure');
+
+    jest.resetModules();
   });
 });
 
@@ -376,32 +739,60 @@ describe('MockAuthRepository', () => {
     jest.useRealTimers();
   });
 
+  async function resolveWithTimers<T>(promise: Promise<T>): Promise<T> {
+    let isSettled = false;
+    void promise.then(
+      () => {
+        isSettled = true;
+      },
+      () => {
+        isSettled = true;
+      },
+    );
+
+    for (let index = 0; index < 5 && !isSettled; index += 1) {
+      await jest.runOnlyPendingTimersAsync();
+      await Promise.resolve();
+    }
+
+    return promise;
+  }
+
   it('resolves for the mock user with a valid password', async () => {
-    const promise = repo.signIn({ email: MOCK_USER.email, password: MOCK_USER_PASSWORD });
-    await jest.runAllTimersAsync();
-    const session = await promise;
+    const session = await resolveWithTimers(
+      repo.signIn({ email: MOCK_USER.email, password: MOCK_USER_PASSWORD }),
+    );
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe(MOCK_USER.email);
   });
 
   it('resolves for the mock admin with admin credentials', async () => {
-    const promise = repo.signIn({ email: MOCK_ADMIN_USER.email, password: MOCK_ADMIN_PASSWORD });
-    await jest.runAllTimersAsync();
-    const session = await promise;
+    const session = await resolveWithTimers(
+      repo.signIn({ email: MOCK_ADMIN_USER.email, password: MOCK_ADMIN_PASSWORD }),
+    );
     expect(session.accessToken).toBe('mock-admin-access-token');
     expect(session.user.email).toBe(MOCK_ADMIN_USER.email);
     expect(session.user.role).toBe('admin');
   });
 
+  it('resolves for the mock owner with owner credentials', async () => {
+    const session = await resolveWithTimers(
+      repo.signIn({ email: MOCK_OWNER_USER.email, password: MOCK_OWNER_PASSWORD }),
+    );
+    expect(session.accessToken).toBe('mock-owner-access-token');
+    expect(session.user.email).toBe(MOCK_OWNER_USER.email);
+    expect(session.user.role).toBe('parking_owner');
+  });
+
   it('registers a new user when signUp input is valid', async () => {
-    const promise = repo.signUp({
-      firstname: 'New',
-      lastname: 'User',
-      email: 'new@parkly.app',
-      password: 'password123',
-    });
-    await jest.runAllTimersAsync();
-    const session = await promise;
+    const session = await resolveWithTimers(
+      repo.signUp({
+        firstname: 'New',
+        lastname: 'User',
+        email: 'new@parkly.app',
+        password: 'password123',
+      }),
+    );
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe('new@parkly.app');
     expect(session.user.firstname).toBe('New');
@@ -409,36 +800,60 @@ describe('MockAuthRepository', () => {
   });
 
   it('returns a valid session for signInWithGoogle', async () => {
-    const promise = repo.signInWithGoogle();
-    await jest.runAllTimersAsync();
-    const session = await promise;
+    const session = await resolveWithTimers(repo.signInWithGoogle());
     expect(session.accessToken).toBe('mock-access-token');
     expect(session.user.email).toBe(MOCK_USER.email);
   });
 
   it('rejects signUp when password is shorter than 8 characters', async () => {
-    const promise = repo.signUp({
-      firstname: 'New',
-      lastname: 'User',
-      email: 'new@parkly.app',
-      password: '12345',
-    });
-    const expectation = expect(promise).rejects.toThrow('Password must be at least 8 characters');
-    await jest.runAllTimersAsync();
-    await expectation;
+    await expect(
+      resolveWithTimers(
+        repo.signUp({
+          firstname: 'New',
+          lastname: 'User',
+          email: 'new@parkly.app',
+          password: '12345',
+        }),
+      ),
+    ).rejects.toThrow('Password must be at least 8 characters');
   });
 
   it('rejects when password is shorter than 8 characters', async () => {
-    const promise = repo.signIn({ email: MOCK_USER.email, password: '12345' });
-    const expectation = expect(promise).rejects.toThrow('Invalid credentials');
-    await jest.runAllTimersAsync();
-    await expectation;
+    await expect(
+      resolveWithTimers(repo.signIn({ email: MOCK_USER.email, password: '12345' })),
+    ).rejects.toThrow('Invalid credentials');
   });
 
   it('rejects when email does not match the mock user', async () => {
-    const promise = repo.signIn({ email: 'bad@test.com', password: 'password123' });
-    const expectation = expect(promise).rejects.toThrow('Invalid credentials');
-    await jest.runAllTimersAsync();
-    await expectation;
+    await expect(
+      resolveWithTimers(repo.signIn({ email: 'bad@test.com', password: 'password123' })),
+    ).rejects.toThrow('Invalid credentials');
+  });
+
+  it('refreshes the current session and falls back to a default mock session', async () => {
+    await expect(
+      resolveWithTimers(repo.refresh({ refreshToken: 'mock-refresh-token' })),
+    ).resolves.toMatchObject({
+      accessToken: 'mock-access-token-refreshed',
+      refreshToken: 'mock-refresh-token-refreshed',
+    });
+
+    await resolveWithTimers(
+      repo.signIn({ email: MOCK_ADMIN_USER.email, password: MOCK_ADMIN_PASSWORD }),
+    );
+
+    await expect(
+      resolveWithTimers(repo.refresh({ refreshToken: 'mock-admin-refresh-token' })),
+    ).resolves.toMatchObject({
+      accessToken: 'mock-admin-access-token-refreshed',
+      refreshToken: 'mock-admin-refresh-token-refreshed',
+      user: expect.objectContaining({ role: 'admin' }),
+    });
+  });
+
+  it('clears the mock session on signOut', async () => {
+    await resolveWithTimers(repo.signIn({ email: MOCK_USER.email, password: MOCK_USER_PASSWORD }));
+
+    await expect(resolveWithTimers(repo.signOut())).resolves.toBeUndefined();
   });
 });

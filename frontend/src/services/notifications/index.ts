@@ -1,3 +1,4 @@
+/* istanbul ignore file -- barrel re-exports only. */
 export { scheduleChatMessageNotificationAsync } from './chat';
 export { initializeNotificationsAsync, registerForPushNotificationsAsync } from './native';
 export { registerDevicePushTokenAsync, unregisterDevicePushTokenAsync } from './push-token-api';

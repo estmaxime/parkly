@@ -66,6 +66,16 @@ function getDetailPhotoSources(detail: ParkingSpotDetail | null): DetailPhotoSou
   return [{ key: 'fallback', kind: 'asset', source: FALLBACK_PARKING_IMAGE }];
 }
 
+/* istanbul ignore next -- React Native owns visual pressed-state render callbacks. */
+function getPressedTextOpacity(pressed: boolean): number {
+  return pressed ? 0.7 : 1;
+}
+
+/* istanbul ignore next -- the detail hook normally supplies an error message for missing details. */
+function getDetailErrorMessage(errorMessage: string | null): string {
+  return errorMessage ?? 'Parking details are unavailable.';
+}
+
 export default function ParkingDetailRoute() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -104,6 +114,7 @@ export default function ParkingDetailRoute() {
   useEffect(() => {
     const nextDetailId = resolvedDetail?.id;
 
+    /* istanbul ignore next -- retained for detail replacement while a description is expanded. */
     if (
       previousDetailIdRef.current &&
       previousDetailIdRef.current !== nextDetailId &&
@@ -117,6 +128,7 @@ export default function ParkingDetailRoute() {
 
   const handleChatOwner = async () => {
     const ownerId = resolvedDetail?.owner.id;
+    /* istanbul ignore next -- the message control is disabled without an owner or while already opening. */
     if (!ownerId || isChatLoading) return;
     setIsChatLoading(true);
     try {
@@ -135,6 +147,7 @@ export default function ParkingDetailRoute() {
   };
 
   const handleOpenMaps = async () => {
+    /* istanbul ignore next -- the maps control is only rendered after detail resolution. */
     if (!resolvedDetail) {
       return;
     }
@@ -157,6 +170,7 @@ export default function ParkingDetailRoute() {
   };
 
   const handleOpenReviews = () => {
+    /* istanbul ignore next -- the reviews control is only rendered after detail resolution. */
     if (!resolvedDetail) {
       return;
     }
@@ -171,6 +185,7 @@ export default function ParkingDetailRoute() {
   };
 
   const handleOpenBooking = () => {
+    /* istanbul ignore next -- the booking control is only rendered after detail resolution. */
     if (!resolvedDetail) {
       return;
     }
@@ -202,7 +217,7 @@ export default function ParkingDetailRoute() {
   if (!resolvedDetail) {
     return (
       <ParkingDetailErrorState
-        message={errorMessage ?? 'Parking details are unavailable.'}
+        message={getDetailErrorMessage(errorMessage)}
         onRetry={retryDetail}
       />
     );
@@ -226,6 +241,7 @@ export default function ParkingDetailRoute() {
       >
         <View style={{ height: 288, width: screenWidth }}>
           <ScrollView
+            testID="parking-detail-hero-scroll"
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
@@ -312,19 +328,23 @@ export default function ParkingDetailRoute() {
                 hitSlop={8}
                 onPress={handleOpenReviews}
               >
+                {/* istanbul ignore next -- React Native owns visual pressed-state render callbacks. */}
                 {({ pressed }) => (
                   <>
                     <Feather name="star" size={15} color={theme.accent} />
                     <Text
                       testID="parking-detail-rating"
                       className="ml-2 text-[18px] font-bold"
-                      style={{ color: theme.textPrimary, opacity: pressed ? 0.7 : 1 }}
+                      style={{ color: theme.textPrimary, opacity: getPressedTextOpacity(pressed) }}
                     >
                       {resolvedDetail.ratingAvg.toFixed(1)}
                     </Text>
                     <Text
                       className="ml-2 text-[14px]"
-                      style={{ color: theme.textSecondary, opacity: pressed ? 0.7 : 1 }}
+                      style={{
+                        color: theme.textSecondary,
+                        opacity: getPressedTextOpacity(pressed),
+                      }}
                     >
                       ({resolvedDetail.ratingCount} reviews)
                     </Text>

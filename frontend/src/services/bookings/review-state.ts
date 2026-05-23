@@ -70,11 +70,13 @@ function rememberReviewedBooking(bookingId: string, userId: string, persist = tr
 
   reviewedBookingSet.add(bookingId);
 
+  /* istanbul ignore next -- internal non-persistent writes are reserved for future call sites. */
   if (!persist) {
     return;
   }
 
   const storeModule = getStoreModule();
+  /* istanbul ignore next -- store availability is already checked before a user-scoped write. */
   if (!storeModule) {
     return;
   }

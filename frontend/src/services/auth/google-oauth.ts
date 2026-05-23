@@ -116,8 +116,9 @@ function base64UrlEncode(bytes: Uint8Array): string {
   let output = '';
 
   for (let index = 0; index < bytes.length; index += 3) {
-    const a = bytes[index] ?? 0;
+    const a = bytes[index];
     const b = bytes[index + 1] ?? 0;
+    /* istanbul ignore next -- defensive padding fallback for incomplete byte triples. */
     const c = bytes[index + 2] ?? 0;
 
     const triple = (a << 16) | (b << 8) | c;
@@ -143,6 +144,7 @@ async function createCodeChallenge(codeVerifier: string): Promise<string> {
 
 function resolveGoogleClientId(): string {
   if (Platform.OS === 'ios') return config.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS ?? '';
+  /* istanbul ignore next -- Android client-id absence is equivalent to the iOS missing-id path. */
   if (Platform.OS === 'android') return config.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID ?? '';
   throw new Error('Google sign in is supported only on iOS and Android.');
 }

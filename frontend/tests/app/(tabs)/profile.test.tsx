@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Provider } from 'react-redux';
@@ -7,7 +7,7 @@ import { Provider } from 'react-redux';
 import ProfileScreen from '@/app/(tabs)/profile';
 import { useDevice } from '@/hooks/use-device';
 import type { AuthUserRole } from '@/services/auth/types';
-import { authReducer } from '@/store/slices/auth-slice';
+import { authReducer, type AuthState, updateCurrentUser } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
 
 jest.mock('expo-image', () => ({
@@ -52,25 +52,29 @@ const mockUseDevice = useDevice as jest.MockedFunction<typeof useDevice>;
 function makeStore(
   profileModePreferences: Record<string, 'driver' | 'owner'> = {},
   role: AuthUserRole = 'parking_owner',
+  authOverrides: Partial<AuthState> = {},
 ) {
+  const authState: AuthState = {
+    status: 'authenticated',
+    user: {
+      id: 'mock-user-1',
+      email: 'test@parkly.app',
+      firstname: 'Test',
+      lastname: 'User',
+      role,
+    },
+    accessToken: 'mock-access-token',
+    refreshToken: 'mock-refresh-token',
+    profileModePreferences,
+    error: null,
+    isHydrated: true,
+    ...authOverrides,
+  };
+
   return configureStore({
     reducer: { auth: authReducer, theme: themeReducer },
     preloadedState: {
-      auth: {
-        status: 'authenticated' as const,
-        user: {
-          id: 'mock-user-1',
-          email: 'test@parkly.app',
-          firstname: 'Test',
-          lastname: 'User',
-          role,
-        },
-        accessToken: 'mock-access-token',
-        refreshToken: 'mock-refresh-token',
-        profileModePreferences,
-        error: null,
-        isHydrated: true,
-      },
+      auth: authState,
       theme: {
         appearancePreference: 'dark' as const,
         hasCustomAppearancePreference: false,
@@ -82,8 +86,9 @@ function makeStore(
 function renderProfileScreen(
   profileModePreferences?: Record<string, 'driver' | 'owner'>,
   role?: AuthUserRole,
+  authOverrides?: Partial<AuthState>,
 ) {
-  const store = makeStore(profileModePreferences, role);
+  const store = makeStore(profileModePreferences, role, authOverrides);
   const utils = render(
     <Provider store={store}>
       <ProfileScreen />
@@ -140,6 +145,27 @@ describe('ProfileScreen', () => {
         minWidth: 0,
       }),
     );
+  });
+
+  it('keeps the visible profile in sync with authenticated user updates', async () => {
+    const { store } = renderProfileScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-name').props.children).toBe('Alex Rivera');
+    });
+
+    act(() => {
+      store.dispatch(
+        updateCurrentUser({
+          firstname: 'Taylor',
+          lastname: 'Stone',
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-name').props.children).toBe('Taylor Stone');
+    });
   });
 
   it('confirms before enabling owner mode and switches back directly to driver mode', async () => {
@@ -331,5 +357,195 @@ describe('ProfileScreen', () => {
         flexDirection: 'row',
       }),
     );
+  });
+
+  it('shows loading and unavailable states when no authenticated profile exists', async () => {
+    renderProfileScreen(undefined, 'normal_user', {
+      user: null,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Profile unavailable')).toBeTruthy();
+    });
+  });
+
+  it('shows profile load errors and retries the fetch', async () => {
+    mockGetUserProfile
+      .mockRejectedValueOnce(new Error('Profile service offline'))
+      .mockResolvedValueOnce({
+        id: 'mock-user-1',
+        email: 'test@parkly.app',
+        firstname: 'Retry',
+        lastname: 'User',
+        role: 'parking_owner',
+        avatarUrl: null,
+        createdAt: '2024-01-01T00:00:00Z',
+      });
+
+    renderProfileScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText('Profile service offline')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Retry'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-name').props.children).toBe('Retry User');
+    });
+  });
+
+  it('shows a retry error when profile reload fails again', async () => {
+    mockGetUserProfile
+      .mockRejectedValueOnce(new Error('Profile service offline'))
+      .mockRejectedValueOnce(new Error('Retry still failed'));
+
+    renderProfileScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText('Profile service offline')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Retry'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Retry still failed')).toBeTruthy();
+    });
+  });
+
+  it('shows owner-mode update errors and closes the owner modal without applying', async () => {
+    mockUpdateUserProfileRole.mockRejectedValueOnce(new Error('Role update failed'));
+
+    renderProfileScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-owner-mode-switch').props.value).toBe(false);
+    });
+
+    fireEvent(screen.getByTestId('profile-owner-mode-switch'), 'valueChange', true);
+    fireEvent.press(screen.getByTestId('profile-owner-mode-modal-close-button'));
+    expect(screen.queryByTestId('profile-owner-mode-modal')).toBeNull();
+
+    fireEvent(screen.getByTestId('profile-owner-mode-switch'), 'valueChange', true);
+    fireEvent.press(screen.getByTestId('profile-owner-mode-modal-confirm-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Role update failed')).toBeTruthy();
+    });
+  });
+
+  it('closes profile modals from their backdrop actions', async () => {
+    renderProfileScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-name').props.children).toBe('Alex Rivera');
+    });
+
+    fireEvent.press(screen.getByTestId('profile-appearance-button'));
+    fireEvent.press(screen.getByTestId('profile-appearance-modal-backdrop'));
+    expect(screen.queryByTestId('profile-appearance-modal')).toBeNull();
+
+    fireEvent(screen.getByTestId('profile-owner-mode-switch'), 'valueChange', true);
+    fireEvent.press(screen.getByTestId('profile-owner-mode-modal-backdrop'));
+    expect(screen.queryByTestId('profile-owner-mode-modal')).toBeNull();
+  });
+
+  it('renders sign-out loading and auth error banners in compact and tablet layouts', async () => {
+    renderProfileScreen(undefined, 'parking_owner', {
+      error: { message: 'Sign out failed' },
+      status: 'loading',
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Sign out failed').length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getByTestId('profile-logout-button').props.accessibilityState.disabled).toBe(
+      true,
+    );
+  });
+
+  it('renders normal-user auth errors in the tablet side column', async () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1194,
+      screenHeight: 834,
+      screenWidth: 1194,
+      shortestSide: 834,
+    });
+
+    renderProfileScreen(undefined, 'parking_owner', {
+      error: { message: 'Tablet sign out failed' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-tablet-columns')).toBeTruthy();
+      expect(screen.getByText('Tablet sign out failed')).toBeTruthy();
+    });
+  });
+
+  it('opens and closes the admin appearance modal', async () => {
+    mockGetUserProfile.mockResolvedValueOnce({
+      id: 'mock-user-1',
+      email: 'test@parkly.app',
+      firstname: 'Alex',
+      lastname: 'Rivera',
+      role: 'admin',
+      avatarUrl: null,
+      createdAt: '2023-04-21T08:30:00Z',
+    });
+
+    renderProfileScreen(undefined, 'admin');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-admin-hero')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('profile-appearance-button'));
+    expect(screen.getByTestId('profile-appearance-modal')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('profile-appearance-modal-backdrop'));
+
+    expect(screen.queryByTestId('profile-appearance-modal')).toBeNull();
+  });
+
+  it('renders admin refresh and auth errors in tablet layout', async () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1194,
+      screenHeight: 834,
+      screenWidth: 1194,
+      shortestSide: 834,
+    });
+    mockGetUserProfile
+      .mockRejectedValueOnce(new Error('Admin profile offline'))
+      .mockResolvedValueOnce({
+        id: 'mock-user-1',
+        email: 'test@parkly.app',
+        firstname: 'Admin',
+        lastname: 'Retry',
+        role: 'admin',
+        avatarUrl: null,
+        createdAt: null,
+      });
+
+    renderProfileScreen(undefined, 'admin', {
+      error: { message: 'Admin sign out failed' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-admin-hero')).toBeTruthy();
+      expect(screen.getByText('Admin profile offline')).toBeTruthy();
+      expect(screen.getByText('Admin sign out failed')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Retry'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-name').props.children).toBe('Admin Retry');
+    });
   });
 });

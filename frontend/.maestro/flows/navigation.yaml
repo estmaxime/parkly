@@ -45,9 +45,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: 'auth-submit-button'
+- pressKey: enter
 
 - extendedWaitUntil:
     visible:
@@ -81,8 +79,10 @@ tags:
     timeout: 10000
 - assertVisible:
     id: 'bookings-screen'
-- assertVisible:
-    id: 'bookings-placeholder'
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-upcoming-list'
+    timeout: 15000
 
 # Navigate to Inbox tab
 - tapOn:
@@ -95,8 +95,10 @@ tags:
     timeout: 10000
 - assertVisible:
     id: 'inbox-screen'
-- assertVisible:
-    id: 'inbox-placeholder'
+- extendedWaitUntil:
+    visible:
+      id: 'inbox-thread-8a2f7f22-ff7b-47ea-8bf0-741f0e4db111'
+    timeout: 15000
 
 # Navigate to Profile tab
 - tapOn:
@@ -109,8 +111,10 @@ tags:
     timeout: 10000
 - assertVisible:
     id: 'profile-screen'
-- assertVisible:
-    id: 'profile-placeholder'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-name'
+    timeout: 15000
 
 # Navigate back to Explore tab
 - tapOn:

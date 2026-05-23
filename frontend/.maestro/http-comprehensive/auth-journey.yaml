@@ -1,0 +1,148 @@
+# HTTP Comprehensive: auth validation, real backend login, and optional real registration.
+# Requires an app build configured with EXPO_PUBLIC_API_MODE=http.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_USER_EMAIL: ${MAESTRO_HTTP_USER_EMAIL || "test@parkly.app"}
+  MAESTRO_HTTP_USER_PASSWORD: ${MAESTRO_HTTP_USER_PASSWORD || "password123"}
+  MAESTRO_HTTP_REGISTER_EMAIL: ${MAESTRO_HTTP_REGISTER_EMAIL || ""}
+  MAESTRO_HTTP_REGISTER_PASSWORD: ${MAESTRO_HTTP_REGISTER_PASSWORD || "password123"}
+tags:
+  - http
+  - comprehensive
+  - auth
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- assertVisible:
+    id: 'auth-login-screen'
+- assertVisible:
+    id: 'auth-email-input'
+- assertVisible:
+    id: 'auth-password-input'
+- assertVisible:
+    id: 'auth-submit-button'
+
+# Client-side validation before any backend request.
+- tapOn:
+    id: 'auth-submit-button'
+- assertVisible: 'Enter a valid email address'
+- assertVisible: 'Password must be at least 6 characters'
+
+# Invalid backend credentials should stay on login and show an error.
+- tapOn:
+    id: 'auth-email-input'
+- eraseText: 100
+- inputText: 'invalid-http-user@parkly.test'
+- tapOn:
+    id: 'auth-password-input'
+- eraseText: 100
+- inputText: 'wrongpassword'
+- pressKey: enter
+- extendedWaitUntil:
+    visible:
+      id: 'auth-error-message'
+    timeout: 15000
+- assertVisible:
+    id: 'auth-login-screen'
+
+# Register form validation.
+- runFlow: ../helpers/reset-launch-app.yaml
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-sign-up'
+- extendedWaitUntil:
+    visible:
+      id: 'auth-register-screen'
+    timeout: 10000
+- tapOn:
+    id: 'auth-register-submit-button'
+- assertVisible: 'Full name must be at least 2 characters'
+- assertVisible: 'Enter a valid email address'
+- tapOn:
+    id: 'auth-register-full-name-input'
+- inputText: 'HTTP User'
+- tapOn:
+    id: 'auth-register-email-input'
+- inputText: 'http.mismatch@parkly.test'
+- tapOn:
+    id: 'auth-register-password-input'
+- inputText: ${MAESTRO_HTTP_REGISTER_PASSWORD}
+- tapOn:
+    id: 'auth-register-confirm-password-input'
+- inputText: 'different123'
+- pressKey: enter
+- waitForAnimationToEnd
+- tapOn:
+    id: 'auth-register-submit-button'
+- assertVisible: 'Passwords do not match'
+- scrollUntilVisible:
+    element:
+      id: 'auth-go-login'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-go-login'
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 10000
+
+# Optional real registration. Use a unique MAESTRO_HTTP_REGISTER_EMAIL for repeatability.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_REGISTER_EMAIL != ""}
+    commands:
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - scrollUntilVisible:
+          element:
+            id: 'auth-sign-up'
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: 'auth-sign-up'
+      - extendedWaitUntil:
+          visible:
+            id: 'auth-register-screen'
+          timeout: 10000
+      - tapOn:
+          id: 'auth-register-full-name-input'
+      - inputText: 'HTTP Maestro'
+      - tapOn:
+          id: 'auth-register-email-input'
+      - inputText: ${MAESTRO_HTTP_REGISTER_EMAIL}
+      - tapOn:
+          id: 'auth-register-password-input'
+      - inputText: ${MAESTRO_HTTP_REGISTER_PASSWORD}
+      - tapOn:
+          id: 'auth-register-confirm-password-input'
+      - inputText: ${MAESTRO_HTTP_REGISTER_PASSWORD}
+      - pressKey: enter
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'auth-register-submit-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'explore-screen'
+          timeout: 30000
+      - runFlow: ../helpers/dismiss-location-permission.yaml
+      - assertVisible:
+          id: 'tab-explore'
+
+# Real backend login.
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-http-user.yaml
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'tab-explore'
+- assertVisible:
+    id: 'tab-bookings'
+- assertVisible:
+    id: 'tab-inbox'
+- assertVisible:
+    id: 'tab-profile'

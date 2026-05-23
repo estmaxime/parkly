@@ -1,0 +1,131 @@
+# HTTP Comprehensive: admin dashboard and management routes.
+# Runs only when admin credentials are provided. Delete modals are cancel-only.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_ADMIN_EMAIL: ${MAESTRO_HTTP_ADMIN_EMAIL || ""}
+  MAESTRO_HTTP_ADMIN_PASSWORD: ${MAESTRO_HTTP_ADMIN_PASSWORD || ""}
+  MAESTRO_HTTP_ADMIN_PARKING_ID: ${MAESTRO_HTTP_ADMIN_PARKING_ID || ""}
+  MAESTRO_HTTP_ADMIN_USER_ID: ${MAESTRO_HTTP_ADMIN_USER_ID || ""}
+tags:
+  - http
+  - comprehensive
+  - admin
+
+---
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_ADMIN_EMAIL != "" && MAESTRO_HTTP_ADMIN_PASSWORD != ""}
+    commands:
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - runFlow: ../helpers/login-http-admin.yaml
+
+      - assertVisible:
+          id: 'admin-screen'
+      - assertVisible:
+          id: 'tab-admin'
+      - assertVisible:
+          id: 'tab-profile'
+      - assertNotVisible:
+          id: 'tab-explore'
+      - assertNotVisible:
+          id: 'tab-bookings'
+      - assertNotVisible:
+          id: 'tab-inbox'
+      - assertVisible:
+          id: 'admin-stat-users'
+      - assertVisible:
+          id: 'admin-stat-spots'
+
+      # Manage parkings search.
+      - tapOn:
+          id: 'admin-manage-parkings'
+      - extendedWaitUntil:
+          visible:
+            id: 'admin-manage-parkings-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'admin-parkings-search-toggle'
+      - tapOn:
+          id: 'admin-parkings-search-toggle'
+      - assertVisible:
+          id: 'admin-parkings-search-input'
+      - tapOn:
+          id: 'admin-parkings-search-input'
+      - inputText: 'Main'
+      - hideKeyboard
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: 'admin-manage-parkings-screen'
+
+      # Optional delete modal cancel for a known parking id.
+      - runFlow:
+          when:
+            true: ${MAESTRO_HTTP_ADMIN_PARKING_ID != ""}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: admin-parking-delete-${MAESTRO_HTTP_ADMIN_PARKING_ID}
+                direction: DOWN
+                timeout: 10000
+            - tapOn:
+                id: admin-parking-delete-${MAESTRO_HTTP_ADMIN_PARKING_ID}
+            - extendedWaitUntil:
+                visible:
+                  id: 'admin-delete-parking-modal'
+                timeout: 10000
+            - tapOn:
+                id: 'admin-delete-remove-related'
+            - tapOn:
+                id: 'admin-delete-cancel'
+            - assertNotVisible:
+                id: 'admin-delete-parking-modal'
+      - tapOn:
+          id: 'admin-parkings-back'
+      - extendedWaitUntil:
+          visible:
+            id: 'admin-screen'
+          timeout: 10000
+
+      # Manage users search/filter.
+      - tapOn:
+          id: 'admin-manage-users'
+      - extendedWaitUntil:
+          visible:
+            id: 'admin-manage-users-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'admin-users-search'
+      - tapOn:
+          id: 'admin-users-search'
+      - inputText: 'maestro'
+      - hideKeyboard
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'admin-users-filter-owners'
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: 'admin-manage-users-screen'
+
+      # Optional delete modal cancel for a known user id.
+      - runFlow:
+          when:
+            true: ${MAESTRO_HTTP_ADMIN_USER_ID != ""}
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: admin-delete-user-${MAESTRO_HTTP_ADMIN_USER_ID}
+                direction: DOWN
+                timeout: 10000
+            - tapOn:
+                id: admin-delete-user-${MAESTRO_HTTP_ADMIN_USER_ID}
+            - extendedWaitUntil:
+                visible:
+                  id: 'admin-delete-user-modal'
+                timeout: 10000
+            - tapOn:
+                id: 'admin-delete-user-listings-option'
+            - tapOn:
+                id: 'admin-delete-cancel'
+            - assertNotVisible:
+                id: 'admin-delete-user-modal'

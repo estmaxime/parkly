@@ -35,6 +35,7 @@ export default function FinishBookingScreen() {
   const canNavigate = latitude != null && longitude != null;
 
   const handleNavigate = async () => {
+    /* istanbul ignore else -- the Navigate control is disabled when coordinates are unavailable. */
     if (canNavigate) {
       await openParkingDirections(latitude, longitude);
     }

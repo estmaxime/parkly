@@ -133,7 +133,7 @@ function splitFullName(name: string | null): { firstname: string | null; lastnam
 
   const [firstname, ...rest] = name.split(/\s+/);
   return {
-    firstname: firstname || null,
+    firstname,
     lastname: rest.join(' ') || null,
   };
 }

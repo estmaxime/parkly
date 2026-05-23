@@ -1,0 +1,100 @@
+# HTTP Smoke: normal-user auth and primary tab navigation.
+# Requires a build configured for EXPO_PUBLIC_API_MODE=http and a real normal-user account.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_USER_EMAIL: ${MAESTRO_HTTP_USER_EMAIL || "test@parkly.app"}
+  MAESTRO_HTTP_USER_PASSWORD: ${MAESTRO_HTTP_USER_PASSWORD || "password123"}
+tags:
+  - http
+  - smoke
+  - auth
+  - navigation
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+
+# Basic login/register validation still works before backend-specific login.
+- tapOn:
+    id: 'auth-submit-button'
+- assertVisible: 'Enter a valid email address'
+- scrollUntilVisible:
+    element:
+      id: 'auth-sign-up'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-sign-up'
+- extendedWaitUntil:
+    visible:
+      id: 'auth-register-screen'
+    timeout: 10000
+- tapOn:
+    id: 'auth-register-submit-button'
+- assertVisible: 'Full name must be at least 2 characters'
+- scrollUntilVisible:
+    element:
+      id: 'auth-go-login'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'auth-go-login'
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 10000
+
+# Real backend login.
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MAESTRO_HTTP_USER_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MAESTRO_HTTP_USER_PASSWORD}
+- pressKey: enter
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+- assertVisible:
+    id: 'tab-explore'
+- assertVisible:
+    id: 'tab-bookings'
+- assertVisible:
+    id: 'tab-inbox'
+- assertVisible:
+    id: 'tab-profile'
+- assertNotVisible:
+    id: 'tab-admin'
+
+- tapOn:
+    id: 'tab-bookings'
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-screen'
+    timeout: 15000
+
+- tapOn:
+    id: 'tab-inbox'
+- extendedWaitUntil:
+    visible:
+      id: 'inbox-screen'
+    timeout: 15000
+
+- tapOn:
+    id: 'tab-profile'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'profile-personal-info-button'
+
+- tapOn:
+    id: 'tab-explore'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 15000

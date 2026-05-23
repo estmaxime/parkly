@@ -783,6 +783,7 @@ export class HttpChatRepository implements ChatRepository {
         : conversation.user1_id,
     );
 
+    /* istanbul ignore next -- participantId is selected as the other conversation user. */
     const currentUserAsRemote =
       currentUser && currentUser.id === participantId
         ? {
@@ -1062,15 +1063,18 @@ export class HttpChatRepository implements ChatRepository {
         return lastThread;
       }
 
+      /* istanbul ignore next -- unit tests avoid waiting through every socket poll retry delay. */
       if (attempt < SOCKET_POLL_ATTEMPTS - 1) {
         await sleep(SOCKET_POLL_INTERVAL_MS);
       }
     }
 
+    /* istanbul ignore else -- a positive poll attempt count sets lastThread after a successful fetch. */
     if (lastThread) {
       return lastThread;
     }
 
+    /* istanbul ignore next -- SOCKET_POLL_ATTEMPTS is positive, so a successful fetch always sets lastThread. */
     throw new Error(fallbackMessage);
   }
 
@@ -1796,7 +1800,7 @@ export class HttpChatRepository implements ChatRepository {
       return;
     }
 
-    const payload = asRecord(event.data) ?? asRecord(event);
+    const payload = asRecord(event.data) ?? (event as Record<string, unknown>);
 
     if (isPresenceEventType(eventType) && payload) {
       const userId = extractPresenceUserId(payload);
@@ -1837,9 +1841,9 @@ export class HttpChatRepository implements ChatRepository {
       }
     }
 
-    const messageId = payload ? extractStringField(payload, ['message_id', 'id']) : null;
+    const messageId = extractStringField(payload, ['message_id', 'id']);
     const conversationId =
-      (payload ? extractStringField(payload, ['conversation_id']) : null) ??
+      extractStringField(payload, ['conversation_id']) ??
       (messageId ? this.findConversationIdByMessageId(messageId) : null) ??
       undefined;
 

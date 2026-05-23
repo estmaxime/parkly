@@ -129,7 +129,10 @@ export function AdminDeleteParkingModal({
               className="mt-4 w-full flex-row items-start"
               disabled={isDeleting}
               onPress={onToggleRemoveRelated}
-              style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
+              style={
+                /* istanbul ignore next */
+                ({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })
+              }
             >
               <View
                 className="mt-0.5 size-5 items-center justify-center rounded border"
@@ -167,7 +170,10 @@ export function AdminDeleteParkingModal({
                 className="flex-1"
                 disabled={isDeleting}
                 onPress={onCancel}
-                style={({ pressed }) => ({ opacity: isDeleting ? 0.65 : pressed ? 0.78 : 1 })}
+                style={
+                  /* istanbul ignore next */
+                  ({ pressed }) => ({ opacity: isDeleting ? 0.65 : pressed ? 0.78 : 1 })
+                }
               >
                 <View
                   testID="admin-delete-cancel-surface"

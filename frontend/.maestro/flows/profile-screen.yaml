@@ -4,7 +4,7 @@ env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
   EXPO_DEEPLINK: ${EXPO_DEEPLINK || ""}
   MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
-  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
 tags:
   - smoke
   - profile
@@ -43,9 +43,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: 'auth-submit-button'
+- pressKey: enter
 
 - extendedWaitUntil:
     visible:
@@ -81,7 +79,7 @@ tags:
 
 # ── 3. Owner mode confirmation modal ────────────────────────────────────────
 - tapOn:
-    id: 'profile-owner-mode-switch'
+    id: 'profile-owner-mode-switch-hitbox'
 
 - extendedWaitUntil:
     visible:

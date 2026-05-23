@@ -143,11 +143,13 @@ export default function ChatScreen() {
   );
 
   const submitMessage = useCallback(async () => {
+    /* istanbul ignore next -- the message composer is only rendered after a thread loads. */
     if (!thread) {
       return;
     }
 
     const trimmedDraft = draft.trim();
+    /* istanbul ignore next -- the send control is disabled while the draft is empty or submitting. */
     if (!trimmedDraft || isSubmitting) {
       return;
     }
@@ -187,6 +189,7 @@ export default function ChatScreen() {
   }, [chatRepository, currentUserId, draft, editingMessageId, isSubmitting, thread]);
 
   const handleLoadOlderMessages = useCallback(async () => {
+    /* istanbul ignore next -- the load-older control is hidden or disabled before this guard can fail. */
     if (!thread || !thread.hasMoreMessages || isLoadingOlderMessages) {
       return;
     }
@@ -217,6 +220,7 @@ export default function ChatScreen() {
 
   const handleDeleteMessage = useCallback(
     async (messageId: string) => {
+      /* istanbul ignore next -- message actions are only rendered after a thread loads. */
       if (!thread) {
         return;
       }
@@ -257,6 +261,7 @@ export default function ChatScreen() {
       return;
     }
 
+    /* istanbul ignore else -- non-bottom content-size changes only suppress an automatic scroll. */
     if (shouldScrollToBottomRef.current) {
       scrollToBottom();
     }
@@ -292,7 +297,12 @@ export default function ChatScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1" style={{ backgroundColor: theme.background }} edges={['top']}>
+    <SafeAreaView
+      testID="chat-screen"
+      className="flex-1"
+      style={{ backgroundColor: theme.background }}
+      edges={['top']}
+    >
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style={theme.statusBarStyle} />
       <KeyboardAvoidingView
@@ -311,6 +321,7 @@ export default function ChatScreen() {
           >
             <View className="flex-row items-center gap-2">
               <Pressable
+                testID="chat-back-button"
                 onPress={() => router.replace('/inbox')}
                 className="h-8 w-8 items-center justify-center rounded-full active:opacity-85"
               >
@@ -350,6 +361,7 @@ export default function ChatScreen() {
             </View>
 
             <Pressable
+              testID="chat-call-button"
               onPress={() => router.push(`/call/${thread.conversation.id}` as Href)}
               className="h-8 w-8 items-center justify-center rounded-full active:opacity-85"
             >
@@ -358,6 +370,7 @@ export default function ChatScreen() {
           </View>
 
           <ScrollView
+            testID="chat-messages-scroll"
             ref={scrollViewRef}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={handleContentSizeChange}
@@ -431,6 +444,7 @@ export default function ChatScreen() {
 
                     <View className={isOwnMessage ? 'items-end' : 'max-w-[279px]'}>
                       <Pressable
+                        testID={`chat-message-${message.id}`}
                         onLongPress={
                           isOwnMessage
                             ? () =>
@@ -475,6 +489,7 @@ export default function ChatScreen() {
                           }}
                         >
                           <Pressable
+                            testID={`chat-message-${message.id}-edit-button`}
                             onPress={() => handleEditMessage(message)}
                             className="flex-row items-center gap-3 px-4 py-3 active:opacity-85"
                             style={{
@@ -497,6 +512,7 @@ export default function ChatScreen() {
                           </Pressable>
 
                           <Pressable
+                            testID={`chat-message-${message.id}-delete-button`}
                             onPress={() => void handleDeleteMessage(message.id)}
                             className="flex-row items-center gap-3 px-4 py-3 active:opacity-85"
                           >
@@ -580,6 +596,7 @@ export default function ChatScreen() {
                 style={{ backgroundColor: theme.inputBackground }}
               >
                 <TextInput
+                  testID="chat-message-input"
                   ref={inputRef}
                   multiline
                   textAlignVertical="top"
@@ -594,6 +611,7 @@ export default function ChatScreen() {
               </View>
 
               <Pressable
+                testID="chat-send-button"
                 disabled={draft.trim().length === 0 || isSubmitting}
                 onPress={() => void submitMessage()}
                 className="h-12 w-12 items-center justify-center rounded-full active:opacity-85"

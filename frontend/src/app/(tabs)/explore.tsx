@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -59,8 +59,18 @@ import {
 } from '@/utils/explore-clusters';
 import { isNearScrollEnd } from '@/utils/scroll';
 
+/* istanbul ignore next -- HTTP parking mode is selected by environment configuration. */
+function getPriceFilterMarginLeft(): number {
+  return isHttpParkingMode ? 0 : 8;
+}
+
 export default function ExploreScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    mode?: string | string[];
+    openParkingId?: string | string[];
+    query?: string | string[];
+  }>();
   const { theme } = useParklyTheme();
   const { isLandscape, isTablet, screenWidth } = useDevice();
   const { location, hasCheckedPermission } = useLocation({ autoRequestPermission: true });
@@ -108,6 +118,7 @@ export default function ExploreScreen() {
   const [isVehicleTypeMenuOpen, setIsVehicleTypeMenuOpen] = useState(false);
   const [hasInteractedWithMap, setHasInteractedWithMap] = useState(false);
   const activeSearchQueryRef = useRef<string | null>(null);
+  const handledOpenParkingIdRef = useRef<string | null>(null);
   const selectedVehicleSizes = useMemo(
     () => (selectedVehicleType ? [toParkingVehicleSize(selectedVehicleType)] : []),
     [selectedVehicleType],
@@ -162,6 +173,22 @@ export default function ExploreScreen() {
         ? 'arrow-down'
         : 'dollar-sign';
 
+  useEffect(() => {
+    const requestedMode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
+
+    if (requestedMode === 'list' || requestedMode === 'map') {
+      setMode(requestedMode);
+    }
+  }, [params.mode]);
+
+  useEffect(() => {
+    const requestedQuery = Array.isArray(params.query) ? params.query[0] : params.query;
+
+    if (typeof requestedQuery === 'string') {
+      setSearchQuery(requestedQuery);
+    }
+  }, [params.query]);
+
   const switchToListMode = () => {
     setIsVehicleTypeMenuOpen(false);
     setMode('list');
@@ -172,8 +199,8 @@ export default function ExploreScreen() {
   }, []);
 
   const handleSearchSubmit = useCallback(
-    async (submittedQuery?: string) => {
-      const query = (submittedQuery ?? searchQuery).trim();
+    async (submittedQuery: string) => {
+      const query = submittedQuery.trim();
 
       if (!query) {
         Keyboard.dismiss();
@@ -203,7 +230,7 @@ export default function ExploreScreen() {
         Keyboard.dismiss();
       }
     },
-    [focusRegion, mapRegionDelta, searchQuery],
+    [focusRegion, mapRegionDelta],
   );
 
   const handleSearchInputSubmit = (
@@ -238,6 +265,7 @@ export default function ExploreScreen() {
   const handleClusterPress = useCallback(
     (cluster: ExploreMapClusterNode) => {
       const region = regionFromMapCluster(cluster, currentRegion);
+      /* istanbul ignore next -- clusters rendered by this screen always contain at least one spot. */
       if (!region) {
         return;
       }
@@ -300,6 +328,26 @@ export default function ExploreScreen() {
     },
     [router],
   );
+
+  useEffect(() => {
+    const requestedParkingId = Array.isArray(params.openParkingId)
+      ? params.openParkingId[0]
+      : params.openParkingId;
+
+    if (!requestedParkingId || handledOpenParkingIdRef.current === requestedParkingId) {
+      return;
+    }
+
+    const requestedParking = parkingSpots.find((spot) => spot.id === requestedParkingId);
+
+    if (!requestedParking) {
+      return;
+    }
+
+    setMode('list');
+    handledOpenParkingIdRef.current = requestedParkingId;
+    openParkingDetails(requestedParking);
+  }, [openParkingDetails, params.openParkingId, parkingSpots]);
 
   const handleExploreListScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -637,7 +685,7 @@ export default function ExploreScreen() {
                     className="flex-row items-center rounded-full px-4"
                     style={{
                       backgroundColor: theme.floatingSurfaceStrong,
-                      marginLeft: !isHttpParkingMode ? 8 : 0,
+                      marginLeft: getPriceFilterMarginLeft(),
                       minHeight: isTablet ? 42 : 36,
                     }}
                     onPress={handlePriceSortPress}

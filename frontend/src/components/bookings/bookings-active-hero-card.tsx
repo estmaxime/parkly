@@ -15,16 +15,24 @@ import {
 
 type Props = {
   booking: ActiveBooking;
+  contactTestID?: string;
+  detailsTestID?: string;
+  navigateTestID?: string;
   onContactPress?: () => void;
   onDetailsPress?: () => void;
   onNavigatePress?: () => void;
+  testID?: string;
 };
 
 export function BookingsActiveHeroCard({
   booking,
+  contactTestID,
+  detailsTestID,
+  navigateTestID,
   onContactPress,
   onDetailsPress,
   onNavigatePress,
+  testID,
 }: Props) {
   const { theme } = useParklyTheme();
   const [remaining, setRemaining] = useState(() => secondsUntil(booking.endTime));
@@ -152,6 +160,7 @@ export function BookingsActiveHeroCard({
 
   return (
     <View
+      testID={testID}
       className="overflow-hidden rounded-[16px] border"
       style={{
         backgroundColor: theme.surface,
@@ -165,6 +174,7 @@ export function BookingsActiveHeroCard({
     >
       {onDetailsPress ? (
         <Pressable
+          testID={detailsTestID}
           accessibilityRole="button"
           accessibilityLabel="View active booking details"
           style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}
@@ -214,6 +224,7 @@ export function BookingsActiveHeroCard({
         >
           <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
+              testID={navigateTestID}
               accessibilityRole="button"
               accessibilityLabel="Navigate to parking"
               style={({ pressed }) => ({
@@ -252,6 +263,7 @@ export function BookingsActiveHeroCard({
 
           <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
+              testID={contactTestID}
               accessibilityRole="button"
               accessibilityLabel="Contact host"
               style={({ pressed }) => ({

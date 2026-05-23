@@ -72,6 +72,8 @@ tags:
 - eraseText
 - inputText: 'different123'
 
+- pressKey: enter
+- waitForAnimationToEnd
 - tapOn:
     id: 'auth-register-submit-button'
 - assertVisible: 'Passwords do not match'

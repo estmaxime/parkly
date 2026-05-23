@@ -90,6 +90,7 @@ export function getNotificationNavigationTarget(
           title: data.title,
         },
       };
+    /* istanbul ignore next -- parseNotificationData only returns the discriminated union handled above. */
     default:
       return null;
   }

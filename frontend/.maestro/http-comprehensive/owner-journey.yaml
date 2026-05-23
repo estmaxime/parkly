@@ -1,0 +1,193 @@
+# HTTP Comprehensive: parking-owner shell, seeded listing management, and owner bookings.
+# Runs only when owner credentials and MAESTRO_HTTP_OWNER_PARKING_ID are provided.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_SCHEME: ${APP_DEEPLINK_SCHEME || "com.dimondev.parkly"}
+  MAESTRO_HTTP_OWNER_EMAIL: ${MAESTRO_HTTP_OWNER_EMAIL || ""}
+  MAESTRO_HTTP_OWNER_PASSWORD: ${MAESTRO_HTTP_OWNER_PASSWORD || ""}
+  MAESTRO_HTTP_OWNER_PARKING_ID: ${MAESTRO_HTTP_OWNER_PARKING_ID || ""}
+  MAESTRO_HTTP_OWNER_BOOKING_ID: ${MAESTRO_HTTP_OWNER_BOOKING_ID || ""}
+tags:
+  - http
+  - comprehensive
+  - owner
+
+---
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_OWNER_EMAIL != "" && MAESTRO_HTTP_OWNER_PASSWORD != "" && MAESTRO_HTTP_OWNER_PARKING_ID != ""}
+    commands:
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - runFlow: ../helpers/login-http-owner.yaml
+
+      - assertVisible:
+          id: 'owner-parking-spots-screen'
+      - assertVisible:
+          id: 'owner-parking-add-button'
+      - assertVisible:
+          id: 'owner-parking-search-input'
+      - assertVisible:
+          id: 'tab-owner-parking-spots'
+      - assertVisible:
+          id: 'tab-bookings'
+      - assertVisible:
+          id: 'tab-inbox'
+      - assertVisible:
+          id: 'tab-profile'
+      - assertNotVisible:
+          id: 'tab-explore'
+      - tapOn:
+          id: 'owner-parking-search-input'
+      - inputText: 'Main'
+      - hideKeyboard
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: 'owner-parking-spots-screen'
+
+      # Seeded listing management.
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/manage/${MAESTRO_HTTP_OWNER_PARKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'manage-spot-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'manage-spot-photos-button'
+      - assertVisible:
+          id: 'manage-spot-pricing-button'
+      - assertVisible:
+          id: 'manage-spot-rules-button'
+
+      # Pricing validation only; do not save real listing changes.
+      - tapOn:
+          id: 'manage-spot-pricing-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'edit-pricing-save-button'
+          timeout: 20000
+      - tapOn:
+          id: 'edit-pricing-rate-input'
+      - eraseText: 100
+      - hideKeyboard
+      - tapOn:
+          id: 'edit-pricing-save-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'edit-pricing-error'
+          timeout: 10000
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/manage/${MAESTRO_HTTP_OWNER_PARKING_ID}
+
+      # Rules route coverage only; do not save real listing changes.
+      - extendedWaitUntil:
+          visible:
+            id: 'manage-spot-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'manage-spot-rules-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'edit-rules-save-button'
+          timeout: 20000
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/manage/${MAESTRO_HTTP_OWNER_PARKING_ID}
+
+      # Photos screen and delete cancel path.
+      - extendedWaitUntil:
+          visible:
+            id: 'manage-spot-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'manage-spot-photos-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'edit-photos-save-button'
+          timeout: 20000
+      - assertVisible:
+          id: 'edit-photos-add-button'
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/manage/${MAESTRO_HTTP_OWNER_PARKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'manage-spot-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'manage-spot-delete-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'delete-listing-confirm-button'
+          timeout: 10000
+      - tapOn:
+          id: 'delete-listing-cancel-button'
+      - assertNotVisible:
+          id: 'delete-listing-confirm-button'
+
+      # Create-listing validation without publishing.
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/create-listing
+      - extendedWaitUntil:
+          visible:
+            id: 'create-listing-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'create-listing-address-input'
+      - assertVisible:
+          id: 'create-listing-title-input'
+      - tapOn:
+          id: 'create-listing-submit-button'
+      - scrollUntilVisible:
+          element:
+            id: 'create-listing-error'
+          direction: DOWN
+          timeout: 10000
+
+      # Owner bookings shell works even when no requests are seeded.
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - extendedWaitUntil:
+          visible:
+            id: 'bookings-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'bookings-owner-tab-requests'
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'bookings-owner-tab-upcoming'
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: 'bookings-owner-tab-past'
+          optional: true
+      - waitForAnimationToEnd
+
+      # Extra assertions for the deterministic Maestro seed dataset.
+      - runFlow:
+          when:
+            true: ${MAESTRO_HTTP_OWNER_BOOKING_ID != ""}
+          commands:
+            - tapOn:
+                id: 'bookings-owner-tab-requests'
+                optional: true
+            - scrollUntilVisible:
+                element:
+                  id: bookings-owner-item-${MAESTRO_HTTP_OWNER_BOOKING_ID}
+                direction: DOWN
+                timeout: 20000
+            - assertVisible:
+                id: bookings-owner-confirm-${MAESTRO_HTTP_OWNER_BOOKING_ID}
+            - assertVisible:
+                id: bookings-owner-reject-${MAESTRO_HTTP_OWNER_BOOKING_ID}

@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Provider } from 'react-redux';
 
@@ -46,6 +46,17 @@ const mockUsers: AdminUser[] = [
     role: 'parking_owner',
   },
 ];
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+
+  return { promise, reject, resolve };
+}
 
 function renderManageUsers(role: 'admin' | 'normal_user' = 'admin') {
   const preloadedState: { auth: AuthState } = {
@@ -132,6 +143,65 @@ describe('AdminManageUsersScreen', () => {
     });
   });
 
+  it('ignores stale user loads when a newer search finishes first', async () => {
+    const staleRequest = createDeferred<AdminUser[]>();
+    (getAdminUsers as jest.Mock).mockReturnValueOnce(staleRequest.promise).mockResolvedValueOnce([
+      {
+        ...mockUsers[0],
+        firstname: 'Fresh',
+        id: 'fresh-user',
+        lastname: 'Result',
+      },
+    ]);
+
+    renderManageUsers('admin');
+    fireEvent.changeText(screen.getByTestId('admin-users-search'), 'fresh');
+
+    await waitFor(() => {
+      expect(screen.getByText('Fresh Result')).toBeTruthy();
+    });
+
+    await act(async () => {
+      staleRequest.resolve([
+        {
+          ...mockUsers[0],
+          firstname: 'Stale',
+          id: 'stale-user',
+          lastname: 'Result',
+        },
+      ]);
+      await staleRequest.promise;
+    });
+
+    expect(screen.queryByText('Stale Result')).toBeNull();
+  });
+
+  it('ignores stale user load errors when a newer search finishes first', async () => {
+    const staleRequest = createDeferred<AdminUser[]>();
+    (getAdminUsers as jest.Mock).mockReturnValueOnce(staleRequest.promise).mockResolvedValueOnce([
+      {
+        ...mockUsers[0],
+        firstname: 'Fresh',
+        id: 'fresh-user',
+        lastname: 'Result',
+      },
+    ]);
+
+    renderManageUsers('admin');
+    fireEvent.changeText(screen.getByTestId('admin-users-search'), 'fresh');
+
+    await waitFor(() => {
+      expect(screen.getByText('Fresh Result')).toBeTruthy();
+    });
+
+    await act(async () => {
+      staleRequest.reject(new Error('stale failure'));
+      await expect(staleRequest.promise).rejects.toThrow('stale failure');
+    });
+
+    expect(screen.queryByText('stale failure')).toBeNull();
+  });
+
   it('loads another page of users', async () => {
     const firstPage = Array.from({ length: 50 }, (_, index) => ({
       ...mockUsers[index % mockUsers.length],
@@ -168,6 +238,98 @@ describe('AdminManageUsersScreen', () => {
     await waitFor(() => {
       expect(getAdminUsers).toHaveBeenLastCalledWith({ limit: 50, offset: 50 });
       expect(screen.getByText('Overflow User')).toBeTruthy();
+    });
+  });
+
+  it('does not load more when scrolling away from the end or without another page', async () => {
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('admin-users-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 0 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+    fireEvent.scroll(screen.getByTestId('admin-users-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    expect(getAdminUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows and retries a load-more error', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      ...mockUsers[index % mockUsers.length],
+      email: `user-more-${index}@example.com`,
+      firstname: `More${index}`,
+      id: `user-more-${index}`,
+      lastname: 'User',
+    }));
+    const finalPage = [
+      {
+        ...mockUsers[0],
+        email: 'retry@example.com',
+        firstname: 'Retry',
+        id: 'retry-user',
+        lastname: 'User',
+      },
+    ];
+    (getAdminUsers as jest.Mock)
+      .mockResolvedValueOnce(firstPage)
+      .mockRejectedValueOnce(new Error('More users failed'))
+      .mockResolvedValueOnce(finalPage);
+
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('More49 User')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('admin-users-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-users-load-more-error')).toBeTruthy();
+      expect(screen.getByText('More users failed')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Try again'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Retry User')).toBeTruthy();
+    });
+  });
+
+  it('shows and retries the initial load error', async () => {
+    (getAdminUsers as jest.Mock)
+      .mockRejectedValueOnce(new Error('Users offline'))
+      .mockResolvedValueOnce(mockUsers);
+
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-users-error')).toBeTruthy();
+      expect(screen.getByText('Users offline')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Retry'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
     });
   });
 
@@ -210,6 +372,52 @@ describe('AdminManageUsersScreen', () => {
         deleteListingsWithBookings: true,
       });
       expect(screen.queryByText('Alice Johnson')).toBeNull();
+    });
+  });
+
+  it('closes the delete modal from cancel and close controls', async () => {
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-delete-user-user-alice'));
+    fireEvent.press(screen.getByTestId('admin-delete-cancel'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('admin-delete-user-modal')).toBeNull();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-delete-user-user-alice'));
+    fireEvent.press(screen.getByTestId('admin-delete-modal-close'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('admin-delete-user-modal')).toBeNull();
+    });
+  });
+
+  it('keeps the delete modal open while deletion is in progress', async () => {
+    const deleteRequest = createDeferred<void>();
+    (deleteAdminUser as jest.Mock).mockReturnValueOnce(deleteRequest.promise);
+
+    renderManageUsers('admin');
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Johnson')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-delete-user-user-alice'));
+    fireEvent.press(screen.getByTestId('admin-delete-confirm'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Deleting...')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('admin-delete-cancel'));
+    expect(screen.getByTestId('admin-delete-user-modal')).toBeTruthy();
+
+    await act(async () => {
+      deleteRequest.resolve();
+      await deleteRequest.promise;
     });
   });
 

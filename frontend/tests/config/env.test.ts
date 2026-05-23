@@ -22,6 +22,12 @@ const ENV_KEYS = [
   'EXPO_PUBLIC_MOCK_ADMIN_LASTNAME',
   'EXPO_PUBLIC_MOCK_ADMIN_ROLE',
   'EXPO_PUBLIC_MOCK_ADMIN_PASSWORD',
+  'EXPO_PUBLIC_MOCK_OWNER_ID',
+  'EXPO_PUBLIC_MOCK_OWNER_EMAIL',
+  'EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME',
+  'EXPO_PUBLIC_MOCK_OWNER_LASTNAME',
+  'EXPO_PUBLIC_MOCK_OWNER_ROLE',
+  'EXPO_PUBLIC_MOCK_OWNER_PASSWORD',
 ] as const;
 
 function restoreEnv(previousValues: Map<string, string | undefined>) {
@@ -73,6 +79,8 @@ describe('environment configuration', () => {
     expect(config.EXPO_PUBLIC_MOCK_USER_ROLE).toBe('normal_user');
     expect(config.EXPO_PUBLIC_MOCK_ADMIN_EMAIL).toBe('admin@parkly.app');
     expect(config.EXPO_PUBLIC_MOCK_ADMIN_ROLE).toBe('admin');
+    expect(config.EXPO_PUBLIC_MOCK_OWNER_EMAIL).toBe('owner@parkly.app');
+    expect(config.EXPO_PUBLIC_MOCK_OWNER_ROLE).toBe('parking_owner');
   });
 
   it('uses mock account defaults when env placeholders are blank', () => {
@@ -81,12 +89,16 @@ describe('environment configuration', () => {
       EXPO_PUBLIC_MOCK_USER_ROLE: '',
       EXPO_PUBLIC_MOCK_ADMIN_EMAIL: '',
       EXPO_PUBLIC_MOCK_ADMIN_ROLE: '',
+      EXPO_PUBLIC_MOCK_OWNER_EMAIL: '',
+      EXPO_PUBLIC_MOCK_OWNER_ROLE: '',
     });
 
     expect(config.EXPO_PUBLIC_MOCK_USER_EMAIL).toBe('test@parkly.app');
     expect(config.EXPO_PUBLIC_MOCK_USER_ROLE).toBe('normal_user');
     expect(config.EXPO_PUBLIC_MOCK_ADMIN_EMAIL).toBe('admin@parkly.app');
     expect(config.EXPO_PUBLIC_MOCK_ADMIN_ROLE).toBe('admin');
+    expect(config.EXPO_PUBLIC_MOCK_OWNER_EMAIL).toBe('owner@parkly.app');
+    expect(config.EXPO_PUBLIC_MOCK_OWNER_ROLE).toBe('parking_owner');
   });
 
   it('still requires an API URL for HTTP mode', () => {
@@ -103,5 +115,95 @@ describe('environment configuration', () => {
     });
 
     expect(config.EXPO_PUBLIC_API_URL).toBe('http://192.168.0.10:8080');
+  });
+
+  it('supports explicit service modes, custom mock accounts, and insecure API flags', () => {
+    const config = loadConfig({
+      EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
+      EXPO_PUBLIC_API_MODE: 'mock',
+      EXPO_PUBLIC_AUTH_MODE: 'http',
+      EXPO_PUBLIC_CHAT_MODE: 'mock',
+      EXPO_PUBLIC_PARKING_MODE: 'http',
+      EXPO_PUBLIC_ALLOW_INSECURE_API_URL: 'true',
+      EXPO_PUBLIC_MOCK_USER_ID: 'driver-2',
+      EXPO_PUBLIC_MOCK_USER_EMAIL: 'driver2@parkly.app',
+      EXPO_PUBLIC_MOCK_USER_FIRSTNAME: 'Driver',
+      EXPO_PUBLIC_MOCK_USER_LASTNAME: 'Two',
+      EXPO_PUBLIC_MOCK_USER_ROLE: 'parking_owner',
+      EXPO_PUBLIC_MOCK_USER_PASSWORD: 'password456',
+      EXPO_PUBLIC_MOCK_ADMIN_ID: 'admin-2',
+      EXPO_PUBLIC_MOCK_ADMIN_EMAIL: 'admin2@parkly.app',
+      EXPO_PUBLIC_MOCK_ADMIN_FIRSTNAME: 'Admin',
+      EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: 'Two',
+      EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: 'admin456',
+      EXPO_PUBLIC_MOCK_OWNER_ID: 'owner-2',
+      EXPO_PUBLIC_MOCK_OWNER_EMAIL: 'owner2@parkly.app',
+      EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME: 'Owner',
+      EXPO_PUBLIC_MOCK_OWNER_LASTNAME: 'Two',
+      EXPO_PUBLIC_MOCK_OWNER_PASSWORD: 'owner456',
+    });
+
+    expect(config.EXPO_PUBLIC_AUTH_MODE).toBe('http');
+    expect(config.EXPO_PUBLIC_CHAT_MODE).toBe('mock');
+    expect(config.EXPO_PUBLIC_PARKING_MODE).toBe('http');
+    expect(config.EXPO_PUBLIC_ALLOW_INSECURE_API_URL).toBe(true);
+    expect(config.EXPO_PUBLIC_MOCK_USER_ID).toBe('driver-2');
+    expect(config.EXPO_PUBLIC_MOCK_USER_ROLE).toBe('parking_owner');
+    expect(config.EXPO_PUBLIC_MOCK_ADMIN_ID).toBe('admin-2');
+    expect(config.EXPO_PUBLIC_MOCK_OWNER_ID).toBe('owner-2');
+    expect(config.EXPO_PUBLIC_MOCK_OWNER_EMAIL).toBe('owner2@parkly.app');
+  });
+
+  it('inherits service modes from the shared auth mode', () => {
+    const config = loadConfig({
+      EXPO_PUBLIC_API_URL: 'https://api.parkly.test',
+      EXPO_PUBLIC_AUTH_MODE: 'http',
+    });
+
+    expect(config.EXPO_PUBLIC_API_MODE).toBe('mock');
+    expect(config.EXPO_PUBLIC_AUTH_MODE).toBe('http');
+    expect(config.EXPO_PUBLIC_CHAT_MODE).toBe('http');
+    expect(config.EXPO_PUBLIC_PARKING_MODE).toBe('http');
+  });
+
+  it('requires API URLs for every HTTP service mode', () => {
+    expect(() => loadConfig({ EXPO_PUBLIC_AUTH_MODE: 'http' })).toThrow(
+      'EXPO_PUBLIC_API_URL is required',
+    );
+    expect(() => loadConfig({ EXPO_PUBLIC_CHAT_MODE: 'http' })).toThrow(
+      'EXPO_PUBLIC_API_URL is required',
+    );
+    expect(() => loadConfig({ EXPO_PUBLIC_PARKING_MODE: 'http' })).toThrow(
+      'EXPO_PUBLIC_API_URL is required',
+    );
+  });
+
+  it('rejects invalid API and Google OAuth redirect URLs', () => {
+    expect(() => loadConfig({ EXPO_PUBLIC_API_URL: 'not-a-url' })).toThrow(
+      'EXPO_PUBLIC_API_URL is invalid',
+    );
+    expect(() => loadConfig({ EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: 'not-a-url' })).toThrow(
+      'EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI must use',
+    );
+    expect(() =>
+      loadConfig({ EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: 'https://parkly.app/oauth/google/cb' }),
+    ).toThrow('EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI must use');
+    expect(() =>
+      loadConfig({ EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: 'com.dimondev.parkly:/oauth/apple/cb' }),
+    ).toThrow('EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI must use');
+  });
+
+  it('accepts valid Google OAuth redirect URIs and optional Firebase or Stripe values', () => {
+    const config = loadConfig({
+      EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: 'ios-client',
+      EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID: 'android-client',
+      EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI: 'com.dimondev.parkly:/oauth/google/callback',
+    });
+
+    expect(config.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS).toBe('ios-client');
+    expect(config.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID).toBe('android-client');
+    expect(config.EXPO_PUBLIC_GOOGLE_OAUTH_REDIRECT_URI).toBe(
+      'com.dimondev.parkly:/oauth/google/callback',
+    );
   });
 });

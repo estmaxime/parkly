@@ -1,0 +1,128 @@
+# HTTP Comprehensive: profile and settings screens.
+# Avoids saving profile mutations against real HTTP accounts.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - http
+  - comprehensive
+  - profile
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-http-user.yaml
+
+- tapOn:
+    id: 'tab-profile'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 20000
+- assertVisible:
+    id: 'profile-name'
+- assertVisible:
+    id: 'profile-personal-info-button'
+- assertVisible:
+    id: 'profile-notifications-button'
+- assertVisible:
+    id: 'profile-appearance-button'
+
+# Owner-mode prompt cancel path for normal-user accounts.
+- scrollUntilVisible:
+    element:
+      id: 'profile-owner-mode-switch-hitbox'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'profile-owner-mode-switch-hitbox'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-owner-mode-modal'
+    timeout: 10000
+- tapOn:
+    id: 'profile-owner-mode-modal-dismiss-button'
+- assertNotVisible:
+    id: 'profile-owner-mode-modal'
+
+# Personal information validation without saving a changed profile.
+- scrollUntilVisible:
+    element:
+      id: 'profile-personal-info-button'
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: 'profile-personal-info-button'
+- extendedWaitUntil:
+    visible:
+      id: 'personal-information-screen'
+    timeout: 20000
+- assertVisible:
+    id: 'personal-information-firstname-input'
+- assertVisible:
+    id: 'personal-information-lastname-input'
+- tapOn:
+    id: 'personal-information-firstname-input'
+- eraseText: 100
+- inputText: 'J'
+- pressKey: enter
+- waitForAnimationToEnd
+- tapOn:
+    id: 'personal-information-save-button'
+- extendedWaitUntil:
+    visible:
+      id: 'personal-information-error-message'
+    timeout: 10000
+- tapOn:
+    id: 'personal-information-back-button'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+
+# Notifications route.
+- tapOn:
+    id: 'profile-notifications-button'
+- extendedWaitUntil:
+    visible:
+      id: 'notification-settings-screen'
+    timeout: 20000
+- assertVisible:
+    id: 'notification-settings-warning-card'
+- assertVisible:
+    id: 'notification-settings-open-settings-button'
+- tapOn:
+    id: 'notification-settings-back-button'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 10000
+
+# Appearance modal.
+- tapOn:
+    id: 'profile-appearance-button'
+- extendedWaitUntil:
+    visible:
+      id: 'profile-appearance-modal'
+    timeout: 10000
+- tapOn:
+    id: 'profile-appearance-option-light'
+- tapOn:
+    id: 'profile-appearance-apply-button'
+- assertNotVisible:
+    id: 'profile-appearance-modal'
+- assertVisible:
+    id: 'profile-screen'
+
+# Logout returns to auth.
+- scrollUntilVisible:
+    element:
+      id: 'profile-logout-button'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'profile-logout-button'
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 30000

@@ -1,0 +1,69 @@
+# HTTP Optional Smoke: admin shell and management routes.
+# Runs only when MAESTRO_HTTP_ADMIN_EMAIL and MAESTRO_HTTP_ADMIN_PASSWORD are explicitly provided.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_ADMIN_EMAIL: ${MAESTRO_HTTP_ADMIN_EMAIL || ""}
+  MAESTRO_HTTP_ADMIN_PASSWORD: ${MAESTRO_HTTP_ADMIN_PASSWORD || ""}
+tags:
+  - http
+  - smoke
+  - admin
+
+---
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_ADMIN_EMAIL != "" && MAESTRO_HTTP_ADMIN_PASSWORD != ""}
+    commands:
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - runFlow: ../helpers/login-http-admin.yaml
+
+      - assertVisible:
+          id: 'admin-screen'
+      - assertVisible:
+          id: 'tab-admin'
+      - assertVisible:
+          id: 'tab-profile'
+      - assertNotVisible:
+          id: 'tab-explore'
+      - assertNotVisible:
+          id: 'tab-bookings'
+      - assertNotVisible:
+          id: 'tab-inbox'
+      - assertVisible:
+          id: 'admin-stat-users'
+      - assertVisible:
+          id: 'admin-stat-spots'
+
+      - tapOn:
+          id: 'admin-manage-parkings'
+      - extendedWaitUntil:
+          visible:
+            id: 'admin-manage-parkings-screen'
+          timeout: 15000
+      - assertVisible:
+          id: 'admin-parkings-search-toggle'
+      - tapOn:
+          id: 'admin-parkings-search-toggle'
+      - assertVisible:
+          id: 'admin-parkings-search-input'
+      - tapOn:
+          id: 'admin-parkings-back'
+      - extendedWaitUntil:
+          visible:
+            id: 'admin-screen'
+          timeout: 10000
+
+      - tapOn:
+          id: 'admin-manage-users'
+      - extendedWaitUntil:
+          visible:
+            id: 'admin-manage-users-screen'
+          timeout: 15000
+      - assertVisible:
+          id: 'admin-users-search'
+      - tapOn:
+          id: 'admin-users-filter-owners'
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: 'admin-manage-users-screen'

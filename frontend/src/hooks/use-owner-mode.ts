@@ -6,6 +6,11 @@ export function useOwnerMode(): { isOwnerMode: boolean; userId: string | null } 
   const profileModePreferences = useAppSelector(
     (state) => state.auth?.profileModePreferences ?? {},
   );
-  const isOwnerMode = user ? !isAdmin && profileModePreferences[user.id] === 'owner' : false;
+  const profileModePreference = user ? profileModePreferences[user.id] : undefined;
+  const isOwnerMode = user
+    ? !isAdmin &&
+      (profileModePreference === 'owner' ||
+        (user.role === 'parking_owner' && profileModePreference !== 'driver'))
+    : false;
   return { isOwnerMode, userId: user?.id ?? null };
 }

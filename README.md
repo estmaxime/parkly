@@ -1,54 +1,149 @@
-# parkly
-Parkly is a car-driver friendly mobile marketplace for discovering, booking, and renting parking spots in real time. Built with React Native for iOS, it features an interactive map explorer with live price badges, smart filters, instant reservations, and native Apple CarPlay support for hands-free in-car parking discovery.
+# Parkly
 
-# Features
-- **Interactive Map Explorer**: Browse available parking spots with real-time price badges and availability indicators.
-- **Smart Filters**: Refine your search by price, distance, amenities, and user
-ratings to find the perfect parking spot.
-- **Instant Reservations**: Book your parking spot with a single tap and receive instant confirmation.
-- **Apple CarPlay Support**: Access Parkly's features directly from your car's dashboard
-- **User Reviews and Ratings**: Read reviews and ratings from other users to make informed decisions about where to park.
-- **Secure Payments**: Pay for your parking spot securely through the app using various payment methods
-- **Real-Time Availability**: Get up-to-date information on parking spot availability to avoid wasted trips.
-- **Personalized Recommendations**: Receive parking spot suggestions based on your preferences and past bookings.
-- **Multi-City Support**: Find parking spots in multiple cities across the country, making it easy to park wherever you go.
+Parkly is a mobile parking marketplace for discovering, booking, and renting parking spots in real time. The app includes a map/list explorer, driver bookings, owner listing management, messaging/calls, payments, reviews, admin management screens, and local mock/HTTP E2E coverage.
 
-# Installation
-To install Parkly, follow these steps:
-1. Clone the repository:
-```bash
-    git clone https://github.com/PureTeamLead/parkly.git
+## Repository Structure
+
+```text
+.
+├── backend/   # Go HTTP API, PostgreSQL/PostGIS, Redis, WebSocket services
+├── frontend/  # Expo React Native app, unit tests, Maestro/Appium E2E tests
+├── postman/   # API collections
+└── docker/    # Supporting Docker files
 ```
 
-2. Navigate to the project directory:
+## Prerequisites
+
+- Node.js and npm
+- Go 1.25 or newer
+- Docker and Docker Compose
+- iOS Simulator or Android Emulator for mobile runs
+- Maestro CLI for Maestro E2E tests
+
 ```bash
-    cd parkly
+curl -Ls "https://get.maestro.mobile.dev" | bash
+maestro --version
 ```
 
-3. Start up the backend server via Docker:
-
-**IMPORTANT**: Files .env.example and configs/config.yaml.example are provided as templates for the required environment variables and configurations. Make sure to fill them out before starting the backend server.
+## Backend Quickstart
 
 ```bash
-    cd backend
-    mv configs/config.example.yaml configs/config.yaml
-    mv .env.example .env
-    make docker-up
+cd backend
+cp .env.example .env
+cp configs/config.example.yaml configs/config.yaml
+make docker-up
 ```
-Or via go run:
+
+The API runs at `http://localhost:8080`, with API routes under `http://localhost:8080/api`.
+
+Useful backend commands:
+
 ```bash
-    cd backend
-    go mod tidy
-    make run-web
+make run-web
+make test
+make docker-down
 ```
 
-Run tests:
+Backend details live in [backend/README.md](backend/README.md).
+
+## Frontend Quickstart
+
 ```bash
-    make test
+cd frontend
+npm install
+npm start
 ```
 
-4. Start up the React Native app:
+For native builds:
+
 ```bash
-
+npm run ios
+npm run android
 ```
 
+By default the frontend uses mock mode:
+
+```env
+EXPO_PUBLIC_API_MODE=mock
+```
+
+To run against the local backend, set:
+
+```env
+EXPO_PUBLIC_API_MODE=http
+EXPO_PUBLIC_API_URL=http://localhost:8080/api
+```
+
+Frontend details live in [frontend/README.md](frontend/README.md).
+
+## Tests
+
+Backend:
+
+```bash
+cd backend
+make test
+```
+
+Frontend static/unit checks:
+
+```bash
+cd frontend
+npm run format:check
+npm run lint
+npm test -- --ci
+```
+
+## Maestro E2E
+
+Smoke Maestro flows run from `frontend/.maestro/flows/`:
+
+```bash
+cd frontend
+npm run maestro
+```
+
+Mock-mode comprehensive journeys run from `frontend/.maestro/comprehensive/`:
+
+```bash
+npm run maestro:comprehensive
+```
+
+HTTP backend smoke flows run from `frontend/.maestro/http/` and require an app build configured with `EXPO_PUBLIC_API_MODE=http`:
+
+```bash
+npm run maestro:http -- \
+  --env MAESTRO_HTTP_USER_EMAIL=user@example.com \
+  --env MAESTRO_HTTP_USER_PASSWORD='user-password'
+```
+
+For local HTTP comprehensive E2E, seed deterministic data and run the suite:
+
+```bash
+npm run maestro:http:seeded
+```
+
+That command applies `backend/db/seeds/seed_maestro_e2e.sql` and supplies seeded Maestro env values for:
+
+- `maestro.driver@parkly.test` / `password123`
+- `maestro.owner@parkly.test` / `password123`
+- `maestro.admin@parkly.test` / `password123`
+- A fixed parking, active/upcoming/past bookings, a pending approval booking, a review, and a conversation
+
+To seed only and print the env values:
+
+```bash
+npm run maestro:http:seed
+```
+
+Full Maestro instructions are in [frontend/README-maestro.md](frontend/README-maestro.md).
+
+## Security Notes
+
+- Do not commit real credentials, Stripe keys, Firebase keys, or production backend URLs.
+- Keep local secrets in `.env` files generated from the checked-in examples.
+- HTTP-mode mobile OAuth and Stripe checkout are not automated by the local comprehensive Maestro suite.
+
+## License
+
+See [LICENSE](LICENSE).

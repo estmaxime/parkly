@@ -164,7 +164,7 @@ export class HttpAuthRepository implements AuthRepository {
 
     const userId =
       extractStringField(candidate, ['user_id', 'userId']) ??
-      extractStringField(root ?? {}, ['user_id', 'userId']);
+      extractStringField(root!, ['user_id', 'userId']);
     if (!userId) {
       throw new Error(fallbackMessage);
     }

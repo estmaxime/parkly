@@ -14,6 +14,87 @@ type HydratedAuthor = {
   name: string | null;
 };
 
+type ReviewHydrationDispatch = (action: unknown) => unknown;
+
+export async function hydrateParkingReviewAuthors(
+  dispatch: ReviewHydrationDispatch,
+  authorIds: string[],
+): Promise<Record<string, HydratedAuthor>> {
+  const results = await Promise.allSettled(
+    authorIds.map(async (authorId) => {
+      const profileResult = await dispatch(
+        profileApi.endpoints.getProfile.initiate(authorId, {
+          subscribe: false,
+        }),
+      );
+      const profile =
+        profileResult && typeof profileResult === 'object' && 'data' in profileResult
+          ? profileResult.data
+          : null;
+      const profileRecord = profile && typeof profile === 'object' ? profile : null;
+      const firstname =
+        profileRecord && 'firstname' in profileRecord && typeof profileRecord.firstname === 'string'
+          ? profileRecord.firstname
+          : '';
+      const lastname =
+        profileRecord && 'lastname' in profileRecord && typeof profileRecord.lastname === 'string'
+          ? profileRecord.lastname
+          : '';
+      const email =
+        profileRecord && 'email' in profileRecord && typeof profileRecord.email === 'string'
+          ? profileRecord.email
+          : null;
+      const fullName = `${firstname} ${lastname}`.trim();
+      let avatarUrl: string | null = null;
+
+      const avatarResult = await dispatch(
+        profileApi.endpoints.getAvatarDownloadUrl.initiate(authorId, {
+          subscribe: false,
+        }),
+      );
+
+      if (
+        avatarResult &&
+        typeof avatarResult === 'object' &&
+        'data' in avatarResult &&
+        typeof avatarResult.data === 'string' &&
+        avatarResult.data
+      ) {
+        avatarUrl = avatarResult.data;
+      }
+
+      return {
+        authorId,
+        avatarUrl,
+        name: fullName || email,
+      };
+    }),
+  );
+
+  const hydrated: Record<string, HydratedAuthor> = {};
+
+  results.forEach((result, index) => {
+    const authorId = authorIds[index]!;
+
+    if (result.status === 'fulfilled') {
+      hydrated[authorId] = {
+        avatarUrl: result.value.avatarUrl,
+        loaded: true,
+        name: result.value.name,
+      };
+      return;
+    }
+
+    hydrated[authorId] = {
+      avatarUrl: null,
+      loaded: true,
+      name: null,
+    };
+  });
+
+  return hydrated;
+}
+
 export function useParkingReviews(parkingId: string | null, currentUserId?: string | null) {
   const dispatch = useAppDispatch();
   const [reviews, setReviews] = useState<ParkingReview[]>([]);
@@ -78,64 +159,16 @@ export function useParkingReviews(parkingId: string | null, currentUserId?: stri
 
     let isActive = true;
 
-    void Promise.allSettled(
-      missingAuthorIds.map(async (authorId) => {
-        const profileResult = await dispatch(
-          profileApi.endpoints.getProfile.initiate(authorId, {
-            subscribe: false,
-          }),
-        );
-        const profile = 'data' in profileResult ? profileResult.data : null;
-        const fullName = profile ? `${profile.firstname} ${profile.lastname}`.trim() : '';
-        let avatarUrl: string | null = null;
-
-        const avatarResult = await dispatch(
-          profileApi.endpoints.getAvatarDownloadUrl.initiate(authorId, {
-            subscribe: false,
-          }),
-        );
-
-        if ('data' in avatarResult && typeof avatarResult.data === 'string' && avatarResult.data) {
-          avatarUrl = avatarResult.data;
-        }
-
-        return {
-          authorId,
-          avatarUrl,
-          name: fullName || profile?.email || null,
-        };
-      }),
-    ).then((results) => {
+    void hydrateParkingReviewAuthors(dispatch, missingAuthorIds).then((nextAuthors) => {
       if (!isActive) {
         return;
       }
 
       setHydratedAuthors((current) => {
-        const next = { ...current };
-
-        results.forEach((result, index) => {
-          const authorId = missingAuthorIds[index];
-          if (!authorId) {
-            return;
-          }
-
-          if (result.status === 'fulfilled') {
-            next[authorId] = {
-              avatarUrl: result.value.avatarUrl,
-              loaded: true,
-              name: result.value.name,
-            };
-            return;
-          }
-
-          next[authorId] = {
-            avatarUrl: null,
-            loaded: true,
-            name: null,
-          };
-        });
-
-        return next;
+        return {
+          ...current,
+          ...nextAuthors,
+        };
       });
     });
 

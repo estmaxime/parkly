@@ -1,7 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Provider } from 'react-redux';
 
 import TabLayout from '@/app/(tabs)/_layout';
@@ -23,8 +23,16 @@ jest.mock('expo-router', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { Text, View } = jest.requireActual('react-native') as typeof import('react-native');
 
-  const Tabs = ({ children }: { children: React.ReactNode }) => (
-    <View testID="tabs-root">{children}</View>
+  const Tabs = ({
+    children,
+    initialRouteName,
+  }: {
+    children: React.ReactNode;
+    initialRouteName?: string;
+  }) => (
+    <View testID="tabs-root" data-initial-route-name={initialRouteName}>
+      {children}
+    </View>
   );
 
   const TabScreen = ({
@@ -32,12 +40,19 @@ jest.mock('expo-router', () => {
     options,
   }: {
     name: string;
-    options?: { href?: string | null; tabBarButtonTestID?: string; title?: string };
+    options?: {
+      href?: string | null;
+      tabBarButtonTestID?: string;
+      tabBarIcon?: (props: { color: string }) => React.ReactNode;
+      title?: string;
+    };
   }) => {
     const isHidden = options?.href === null;
+    const icon = !isHidden && options?.tabBarIcon ? options.tabBarIcon({ color: '#38FF14' }) : null;
 
     return (
       <View testID={`tabs-screen-${name}`}>
+        {icon}
         {!isHidden && options?.title ? <Text>{options.title}</Text> : null}
         {!isHidden && options?.tabBarButtonTestID ? (
           <Text testID={options.tabBarButtonTestID} />
@@ -102,14 +117,30 @@ function makeAuthState(role: AuthUserRole | null): AuthState {
   };
 }
 
-function renderWithRole(children: React.ReactNode, role: AuthUserRole | null = 'normal_user') {
+function setPlatformOS(os: typeof Platform.OS): void {
+  Object.defineProperty(Platform, 'OS', {
+    configurable: true,
+    value: os,
+  });
+}
+
+function renderWithRole(
+  children: React.ReactNode,
+  role: AuthUserRole | null = 'normal_user',
+  profileModePreferences?: AuthState['profileModePreferences'],
+) {
+  const auth = makeAuthState(role);
+  if (arguments.length >= 3) {
+    auth.profileModePreferences = profileModePreferences as AuthState['profileModePreferences'];
+  }
+
   const store = configureStore({
     reducer: {
       auth: authReducer,
       theme: themeReducer,
     },
     preloadedState: {
-      auth: makeAuthState(role),
+      auth,
       theme: {
         appearancePreference: DEFAULT_APPEARANCE_PREFERENCE,
         hasCustomAppearancePreference: false,
@@ -120,10 +151,21 @@ function renderWithRole(children: React.ReactNode, role: AuthUserRole | null = '
   return render(<Provider store={store}>{children}</Provider>);
 }
 
+async function flushVirtualizedListUpdate() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+}
+
 describe('Tabs navigation shell', () => {
+  afterEach(() => {
+    setPlatformOS('ios');
+  });
+
   it('contains Explore, Bookings, Inbox, and Profile tabs for non-admin users', () => {
     renderWithRole(<TabLayout />, 'normal_user');
 
+    expect(screen.getByTestId('tabs-root').props['data-initial-route-name']).toBe('explore');
     expect(screen.getByTestId('tabs-screen-explore')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-bookings')).toBeTruthy();
     expect(screen.getByTestId('tabs-screen-inbox')).toBeTruthy();
@@ -141,6 +183,7 @@ describe('Tabs navigation shell', () => {
   it('shows only Admin and Profile tabs for admin users', () => {
     renderWithRole(<TabLayout />, 'admin');
 
+    expect(screen.getByTestId('tabs-root').props['data-initial-route-name']).toBe('admin');
     expect(screen.getByTestId('tab-admin')).toBeTruthy();
     expect(screen.getByTestId('tab-profile')).toBeTruthy();
     expect(screen.getByTestId('tabs-hidden-explore')).toBeTruthy();
@@ -149,6 +192,41 @@ describe('Tabs navigation shell', () => {
     expect(screen.queryByTestId('tab-explore')).toBeNull();
     expect(screen.queryByTestId('tab-bookings')).toBeNull();
     expect(screen.queryByTestId('tab-inbox')).toBeNull();
+  });
+
+  it('starts owners on their parking spots tab and hides driver-only tabs', () => {
+    renderWithRole(<TabLayout />, 'parking_owner');
+
+    expect(screen.getByTestId('tabs-root').props['data-initial-route-name']).toBe(
+      'owner-parking-spots',
+    );
+    expect(screen.getByTestId('tab-owner-parking-spots')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-explore')).toBeTruthy();
+    expect(screen.queryByTestId('tab-explore')).toBeNull();
+  });
+
+  it('lets owners use driver mode when their preference asks for it', () => {
+    renderWithRole(<TabLayout />, 'parking_owner', { 'user-1': 'driver' });
+
+    expect(screen.getByTestId('tabs-root').props['data-initial-route-name']).toBe('explore');
+    expect(screen.getByTestId('tab-explore')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-owner-parking-spots')).toBeTruthy();
+  });
+
+  it('handles unauthenticated tab layout state without exposing privileged tabs', () => {
+    renderWithRole(<TabLayout />, null);
+
+    expect(screen.getByTestId('tabs-root').props['data-initial-route-name']).toBe('explore');
+    expect(screen.getByTestId('tabs-hidden-admin')).toBeTruthy();
+    expect(screen.getByTestId('tabs-hidden-owner-parking-spots')).toBeTruthy();
+  });
+
+  it('falls back to empty profile mode preferences and Android tab sizing', () => {
+    setPlatformOS('android');
+    renderWithRole(<TabLayout />, 'normal_user', undefined);
+
+    expect(screen.getByTestId('tabs-root').props['data-initial-route-name']).toBe('explore');
+    expect(screen.getByTestId('tab-bookings')).toBeTruthy();
   });
 
   it('redirects the tab index route to Explore for non-admin users', () => {
@@ -171,13 +249,14 @@ describe('Placeholder tab screens', () => {
     mockSubscribe.mockReturnValue(jest.fn());
   });
 
-  it('renders Bookings and Inbox screens', () => {
+  it('renders Bookings and Inbox screens', async () => {
     renderWithRole(
       <View>
         <BookingsScreen />
         <InboxScreen />
       </View>,
     );
+    await flushVirtualizedListUpdate();
 
     expect(screen.getByTestId('bookings-screen')).toBeTruthy();
     expect(screen.getByTestId('inbox-screen')).toBeTruthy();
@@ -216,5 +295,6 @@ describe('Placeholder tab screens', () => {
       expect(screen.getByText('Inbox offline')).toBeTruthy();
       expect(screen.getByTestId('inbox-retry-button')).toBeTruthy();
     });
+    await flushVirtualizedListUpdate();
   });
 });

@@ -8,6 +8,7 @@ import type { UpcomingBooking } from '@/services/bookings';
 type Props = {
   booking: UpcomingBooking;
   onPress?: (booking: UpcomingBooking) => void;
+  testID?: string;
 };
 
 const PENDING_BADGE_BACKGROUND = 'rgba(234, 179, 8, 0.16)';
@@ -30,7 +31,7 @@ function formatUpcomingTime(isoString: string): string {
   return `${month} ${day} • ${time}`;
 }
 
-export function BookingsUpcomingItem({ booking, onPress }: Props) {
+export function BookingsUpcomingItem({ booking, onPress, testID }: Props) {
   const { theme } = useParklyTheme();
 
   const isActive = booking.status === 'active';
@@ -48,6 +49,7 @@ export function BookingsUpcomingItem({ booking, onPress }: Props) {
 
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       style={({ pressed }) => ({
         opacity: pressed ? 0.85 : 1,

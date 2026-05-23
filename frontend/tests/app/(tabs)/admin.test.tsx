@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Provider } from 'react-redux';
 
@@ -57,6 +57,17 @@ function renderAdmin(role: 'admin' | 'normal_user' = 'admin') {
   );
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+
+  return { promise, reject, resolve };
+}
+
 describe('AdminScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -106,6 +117,47 @@ describe('AdminScreen', () => {
     fireEvent.press(screen.getByTestId('admin-manage-users'));
 
     expect(mockPush).toHaveBeenCalledWith('/admin/manage-users');
+  });
+
+  it('shows a metrics error when the dashboard summary cannot load', async () => {
+    (getAdminDashboardSummary as jest.Mock).mockRejectedValueOnce(new Error('Metrics offline'));
+
+    renderAdmin('admin');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-metrics-error')).toBeTruthy();
+    });
+    expect(screen.getAllByText('--').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('ignores a dashboard summary that resolves after unmount', async () => {
+    const deferred = createDeferred<{ users: number; parkings: number }>();
+    (getAdminDashboardSummary as jest.Mock).mockReturnValueOnce(deferred.promise);
+
+    const { unmount } = renderAdmin('admin');
+    unmount();
+
+    await act(async () => {
+      deferred.resolve({ users: 1, parkings: 2 });
+      await deferred.promise;
+    });
+
+    expect(getAdminDashboardSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a dashboard summary error that rejects after unmount', async () => {
+    const deferred = createDeferred<{ users: number; parkings: number }>();
+    (getAdminDashboardSummary as jest.Mock).mockReturnValueOnce(deferred.promise);
+
+    const { unmount } = renderAdmin('admin');
+    unmount();
+
+    await act(async () => {
+      deferred.reject(new Error('late failure'));
+      await expect(deferred.promise).rejects.toThrow('late failure');
+    });
+
+    expect(getAdminDashboardSummary).toHaveBeenCalledTimes(1);
   });
 
   it('redirects non-admin users away from the dashboard', () => {

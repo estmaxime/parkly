@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -95,6 +96,7 @@ export default function PersonalInformationScreen() {
   }, [authUser?.firstname, authUser?.id, authUser?.lastname]);
 
   const handleSave = async (): Promise<void> => {
+    /* istanbul ignore next -- the Save control is disabled before a profile can be resolved. */
     if (!resolvedProfile) {
       return;
     }
@@ -144,6 +146,7 @@ export default function PersonalInformationScreen() {
   };
 
   const handleChangePhoto = async (): Promise<void> => {
+    /* istanbul ignore next -- photo controls are disabled when no profile exists or a picker is active. */
     if (!resolvedProfile || isPickingAvatar) {
       return;
     }
@@ -351,6 +354,8 @@ export default function PersonalInformationScreen() {
                 onChangeText={(firstname) => setNameDraft((prev) => ({ ...prev, firstname }))}
                 placeholder="First name"
                 placeholderTextColor={theme.textMuted}
+                returnKeyType="done"
+                onSubmitEditing={Keyboard.dismiss}
                 className="rounded-2xl border px-4 py-4 text-[16px]"
                 style={{
                   color: theme.textPrimary,
@@ -373,6 +378,8 @@ export default function PersonalInformationScreen() {
                 onChangeText={(lastname) => setNameDraft((prev) => ({ ...prev, lastname }))}
                 placeholder="Last name"
                 placeholderTextColor={theme.textMuted}
+                returnKeyType="done"
+                onSubmitEditing={Keyboard.dismiss}
                 className="rounded-2xl border px-4 py-4 text-[16px]"
                 style={{
                   color: theme.textPrimary,
