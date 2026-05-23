@@ -1,6 +1,7 @@
-import { $, browser } from '@wdio/globals';
+import { $ } from '@wdio/globals';
 
 import { APP_ID, WAIT_TIMEOUT_MS } from '../wdio.shared.conf';
+import { appiumBrowser as browser } from './appium-browser';
 
 const DEFAULT_TIMEOUT_MS = WAIT_TIMEOUT_MS;
 const POLL_INTERVAL_MS = 250;

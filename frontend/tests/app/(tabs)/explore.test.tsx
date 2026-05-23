@@ -693,7 +693,7 @@ describe('ExploreScreenRoute', () => {
     const handleRegionChangeComplete = jest.fn();
     mockUseExploreMapState.mockReturnValueOnce(
       makeExploreMapState({
-        mapRef: { current: { animateToRegion } },
+        mapRef: { current: { animateToRegion, pointForCoordinate: jest.fn() } },
         markerPoints: {
           '1': { x: 100, y: 100 },
         },

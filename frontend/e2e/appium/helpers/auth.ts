@@ -1,5 +1,4 @@
-import { browser } from '@wdio/globals';
-
+import { appiumBrowser as browser } from './appium-browser';
 import { openDeepLink } from './app';
 import { hideKeyboardIfOpen, tapTestId, typeIntoTestId, waitForTestId } from './selectors';
 

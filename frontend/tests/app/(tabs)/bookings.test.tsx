@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 
 import BookingsScreen, { readBookingHostId } from '@/app/(tabs)/bookings';
 import { useOwnerMode } from '@/hooks/use-owner-mode';
+import type { ActiveBooking, OwnerBooking, PastBooking, UpcomingBooking } from '@/services/bookings';
 import { authReducer } from '@/store/slices/auth-slice';
 import { themeReducer } from '@/store/slices/theme-slice';
 
@@ -85,7 +86,7 @@ jest.mock('@/components/bookings/bookings-active-hero-card', () => ({
     onDetailsPress,
     testID,
   }: {
-    booking: { id: string; thumbnailUrl?: string | null; title?: string };
+    booking: { id: string; parkingTitle?: string; thumbnailUrl?: string | null };
     contactTestID: string;
     detailsTestID: string;
     onContactPress: () => void;
@@ -97,7 +98,7 @@ jest.mock('@/components/bookings/bookings-active-hero-card', () => ({
 
     return (
       <View testID={testID}>
-        <Text>{booking.title ?? booking.id}</Text>
+        <Text>{booking.parkingTitle ?? booking.id}</Text>
         <Text testID={`${testID}-photo`}>{booking.thumbnailUrl ?? ''}</Text>
         <Pressable testID={detailsTestID} onPress={onDetailsPress}>
           <Text>Details</Text>
@@ -116,7 +117,7 @@ jest.mock('@/components/bookings/bookings-upcoming-item', () => ({
     onPress,
     testID,
   }: {
-    booking: { id: string; thumbnailUrl?: string | null; title?: string };
+    booking: { id: string; parkingTitle?: string; thumbnailUrl?: string | null };
     onPress: (booking: unknown) => void;
     testID: string;
   }) => {
@@ -124,7 +125,7 @@ jest.mock('@/components/bookings/bookings-upcoming-item', () => ({
 
     return (
       <Pressable testID={testID} onPress={() => onPress(booking)}>
-        <Text>{booking.title ?? booking.id}</Text>
+        <Text>{booking.parkingTitle ?? booking.id}</Text>
         <Text testID={`${testID}-photo`}>{booking.thumbnailUrl ?? ''}</Text>
       </Pressable>
     );
@@ -216,36 +217,57 @@ jest.mock('@/components/bookings/bookings-empty-state', () => ({
 
 const mockUseOwnerMode = useOwnerMode as jest.MockedFunction<typeof useOwnerMode>;
 
-const ACTIVE_BOOKING = {
+const ACTIVE_BOOKING: ActiveBooking = {
+  addressDetail: '',
+  addressShort: 'Active address',
+  endTime: '2026-05-23T11:00:00.000Z',
+  entryCode: '1234',
   id: 'active-1',
-  title: 'Active Garage',
-  status: 'active',
+  latitude: 37.7761,
+  longitude: -122.4189,
   hostId: 'owner-1',
+  hostAvatarUrl: null,
+  hostIsOnline: true,
+  hostName: 'Owner One',
+  parkingId: 'parking-active',
+  parkingTitle: 'Active Garage',
   thumbnailUrl: 'active-photo-id',
 };
 
-const UPCOMING_BOOKINGS = [
+const UPCOMING_BOOKINGS: UpcomingBooking[] = [
   {
+    addressShort: 'Upcoming address',
+    endTime: '2026-05-24T12:00:00.000Z',
     id: 'upcoming-1',
-    title: 'Upcoming Garage',
+    parkingId: 'parking-upcoming',
+    parkingTitle: 'Upcoming Garage',
+    price: 12,
+    startTime: '2026-05-24T10:00:00.000Z',
     status: 'confirmed',
     thumbnailUrl: 'https://cdn.test/upcoming.png',
   },
   {
+    addressShort: 'Second active address',
+    endTime: '2026-05-23T12:00:00.000Z',
     id: 'active-secondary',
-    title: 'Second Active Garage',
+    parkingId: 'parking-secondary',
+    parkingTitle: 'Second Active Garage',
+    price: 9,
+    startTime: '2026-05-23T10:00:00.000Z',
     status: 'active',
     thumbnailUrl: null,
   },
 ];
 
-const PAST_BOOKINGS = [
+const PAST_BOOKINGS: PastBooking[] = [
   {
     id: 'past-completed',
     addressFull: '123 Main St, Downtown District',
     parkingId: 'parking-1',
     parkingTitle: 'Completed Garage',
     status: 'completed',
+    startTime: '2026-05-20T10:00:00.000Z',
+    endTime: '2026-05-20T12:00:00.000Z',
     thumbnailUrl: null,
   },
   {
@@ -254,33 +276,54 @@ const PAST_BOOKINGS = [
     parkingId: 'parking-2',
     parkingTitle: 'Canceled Garage',
     status: 'canceled',
+    startTime: '2026-05-21T10:00:00.000Z',
+    endTime: '2026-05-21T12:00:00.000Z',
     thumbnailUrl: 'past-photo-id',
   },
 ];
 
-const OWNER_BOOKINGS = [
+const OWNER_BOOKINGS: OwnerBooking[] = [
   {
     id: 'owner-request',
+    parkingId: 'parking-owner-request',
+    parkingTitle: 'Owner request parking',
     renterId: 'renter-1',
     renterName: 'Pending Renter',
+    startTime: '2026-05-24T10:00:00.000Z',
+    endTime: '2026-05-24T12:00:00.000Z',
+    price: 12,
     status: 'pending',
     thumbnailUrl: 'owner-photo-id',
   },
   {
     id: 'owner-confirmed',
+    parkingId: 'parking-owner-confirmed',
+    parkingTitle: 'Owner confirmed parking',
     renterId: 'renter-2',
     renterName: 'Confirmed Renter',
+    startTime: '2026-05-25T10:00:00.000Z',
+    endTime: '2026-05-25T12:00:00.000Z',
+    price: 14,
     status: 'confirmed',
     thumbnailUrl: 'https://cdn.test/owner-confirmed.png',
   },
   {
     id: 'owner-completed',
-    renterId: null,
+    parkingId: 'parking-owner-completed',
+    parkingTitle: 'Owner completed parking',
+    renterId: '',
     renterName: 'Completed Renter',
+    startTime: '2026-05-20T10:00:00.000Z',
+    endTime: '2026-05-20T12:00:00.000Z',
+    price: 10,
     status: 'completed',
     thumbnailUrl: null,
   },
 ];
+
+function mockOwnerMode(isOwnerMode: boolean) {
+  mockUseOwnerMode.mockReturnValue({ isOwnerMode, userId: 'user-1' });
+}
 
 function renderBookings() {
   const store = configureStore({
@@ -319,7 +362,7 @@ describe('BookingsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: false });
+    mockOwnerMode(false);
     mockDispatch.mockResolvedValue({ data: 'https://cdn.test/resolved-photo.png' });
     mockGetActiveBooking.mockResolvedValue(ACTIVE_BOOKING);
     mockGetUpcomingBookings.mockResolvedValue(UPCOMING_BOOKINGS);
@@ -527,7 +570,7 @@ describe('BookingsScreen', () => {
   });
 
   it('loads owner bookings and handles owner actions', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     renderBookings();
 
     await waitFor(() => {
@@ -560,7 +603,7 @@ describe('BookingsScreen', () => {
   });
 
   it('shows the owner loading state while owner bookings are pending', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     mockGetOwnerBookings.mockReturnValue(new Promise(() => undefined));
 
     renderBookings();
@@ -569,7 +612,7 @@ describe('BookingsScreen', () => {
   });
 
   it('shows an owner loading error', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     mockGetOwnerBookings.mockRejectedValueOnce(new Error('Owner bookings offline'));
 
     renderBookings();
@@ -581,7 +624,7 @@ describe('BookingsScreen', () => {
   });
 
   it('shows owner empty states and ignores invalid owner actions', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     mockGetOwnerBookings.mockResolvedValue([]);
 
     renderBookings();
@@ -598,7 +641,7 @@ describe('BookingsScreen', () => {
   });
 
   it('reloads when owner actions are invoked for non-pending bookings', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     renderBookings();
 
     await waitFor(() => {
@@ -621,7 +664,7 @@ describe('BookingsScreen', () => {
   });
 
   it('surfaces owner action and message failures', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     mockConfirmOwnerBooking.mockRejectedValueOnce(new Error('Confirm failed'));
     mockGetOrCreateConversation.mockRejectedValueOnce(new Error('Chat failed'));
 
@@ -653,7 +696,7 @@ describe('BookingsScreen', () => {
   });
 
   it('surfaces owner rejection failures', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     mockRejectOwnerBooking.mockRejectedValueOnce(new Error('Reject failed'));
 
     renderBookings();
@@ -671,7 +714,7 @@ describe('BookingsScreen', () => {
   });
 
   it('skips owner chat when a past booking has no renter id', async () => {
-    mockUseOwnerMode.mockReturnValue({ isOwnerMode: true });
+    mockOwnerMode(true);
     renderBookings();
 
     await waitFor(() => {

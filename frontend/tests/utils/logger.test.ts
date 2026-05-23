@@ -1,8 +1,12 @@
 type LoggerModule = typeof import('@/utils/logger');
 
+function setNodeEnv(nodeEnv: string | undefined) {
+  Object.assign(process.env, { NODE_ENV: nodeEnv });
+}
+
 function loadLogger(nodeEnv: string): LoggerModule {
   jest.resetModules();
-  process.env.NODE_ENV = nodeEnv;
+  setNodeEnv(nodeEnv);
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require('@/utils/logger') as LoggerModule;
@@ -21,7 +25,7 @@ describe('logger', () => {
   afterEach(() => {
     logSpy.mockRestore();
     warnSpy.mockRestore();
-    process.env.NODE_ENV = originalNodeEnv;
+    setNodeEnv(originalNodeEnv);
     jest.resetModules();
   });
 

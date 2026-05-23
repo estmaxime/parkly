@@ -75,6 +75,7 @@ type PrivateCallService = {
     reason?: string,
   ) => Promise<void>;
   flushPendingRemoteCandidates: () => Promise<void>;
+  ensureSocketConnected: () => Promise<void>;
   handleAppStateChange: (status: string) => void;
   handleAudioFocusChange: (event: unknown) => void;
   handleCallAnswered: (data: Record<string, unknown>) => Promise<void>;
@@ -108,6 +109,7 @@ type PrivateCallService = {
     signal: Extract<VoiceCallClientSignal, { type: 'call_reject' | 'call_hangup' }>,
   ) => Promise<void>;
   scheduleReconnect: () => void;
+  sendSignal: (signal: VoiceCallClientSignal) => Promise<void>;
   sendRenegotiationOffer: (videoEnabled: boolean) => Promise<void>;
   startInCallAudio: () => void;
   stopInCallAudio: () => void;
@@ -793,6 +795,7 @@ describe('HttpCallService lifecycle and signaling', () => {
     asPrivate(sendFailureService).websocket = {
       close: jest.fn(),
       readyState: MockWebSocket.CLOSED,
+      send: jest.fn(),
     };
     asPrivate(sendFailureService).websocketConnectPromise = Promise.resolve();
     await expect(

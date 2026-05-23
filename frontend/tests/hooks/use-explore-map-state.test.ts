@@ -406,7 +406,7 @@ describe('useExploreMapState map fetch helpers', () => {
       {
         initialProps: {
           coordinate: null,
-        },
+        } as { coordinate: { latitude: number; longitude: number } | null },
       },
     );
 

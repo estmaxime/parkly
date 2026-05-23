@@ -18,6 +18,10 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('expo-image-picker', () => ({
+  PermissionStatus: {
+    DENIED: 'denied',
+    GRANTED: 'granted',
+  },
   requestMediaLibraryPermissionsAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
   UIImagePickerPreferredAssetRepresentationMode: {
@@ -125,24 +129,13 @@ describe('CreateListingScreen', () => {
       longitude: -79.3832,
     });
     mockCreateParkingListing.mockResolvedValue({
-      id: 'created-parking-1',
-      title: 'Created spot',
-      addressShort: '128 Garden District, Toronto',
-      searchText: 'Created spot 128 Garden District Toronto',
-      latitude: 43.6532,
-      longitude: -79.3832,
-      priceFrom: 5,
-      pricingMode: 'per_hour',
-      ratingAvg: 0,
-      ratingCount: 0,
-      distanceMeters: 0,
-      coverPhotoId: null,
+      parkingId: 'created-parking-1',
     });
     mockRequestMediaLibraryPermissionsAsync.mockResolvedValue({
       canAskAgain: true,
       expires: 'never',
       granted: true,
-      status: 'granted',
+      status: ImagePicker.PermissionStatus.GRANTED,
     });
     mockLaunchImageLibraryAsync.mockResolvedValue({
       assets: [
@@ -206,7 +199,7 @@ describe('CreateListingScreen', () => {
       canAskAgain: true,
       expires: 'never',
       granted: false,
-      status: 'denied',
+      status: ImagePicker.PermissionStatus.DENIED,
     });
 
     fireEvent.press(screen.getByTestId('create-listing-add-photo-button'));
@@ -458,18 +451,7 @@ describe('CreateListingScreen', () => {
         new Promise((resolve) => {
           resolveCreateListing = () =>
             resolve({
-              id: 'created-parking-2',
-              title: 'Created spot',
-              addressShort: '128 Garden District, Toronto',
-              searchText: 'Created spot 128 Garden District Toronto',
-              latitude: 43.6532,
-              longitude: -79.3832,
-              priceFrom: 5,
-              pricingMode: 'per_hour',
-              ratingAvg: 0,
-              ratingCount: 0,
-              distanceMeters: 0,
-              coverPhotoId: null,
+              parkingId: 'created-parking-2',
             });
         }),
     );

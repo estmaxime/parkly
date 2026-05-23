@@ -1,8 +1,7 @@
 import { URLSearchParams } from 'node:url';
 
-import { browser } from '@wdio/globals';
-
 import { APP_ID } from '../wdio.shared.conf';
+import { appiumBrowser as browser } from './appium-browser';
 import { optionalTapText, waitForTestId } from './selectors';
 
 const APP_SCHEME = process.env.APPIUM_APP_SCHEME || 'com.dimondev.parkly';

@@ -84,7 +84,8 @@ const createListingInput = {
   dailyRate: 40,
 };
 
-type MutableMockParkingRepository = MockParkingRepository & {
+type MutableMockParkingRepository = {
+  deleteOwnerParkingListing: (parkingId: string) => Promise<void>;
   ownerDetails: OwnerParkingSpotDetails[];
   ownerSpots: OwnerParkingSpot[];
 };
@@ -1613,7 +1614,7 @@ describe('MockParkingRepository', () => {
   });
 
   it('rejects pricing updates when the stored detail disappears after lookup', async () => {
-    const mutableRepository = repository as MutableMockParkingRepository;
+    const mutableRepository = repository as unknown as MutableMockParkingRepository;
     jest
       .spyOn(repository, 'getOwnerParkingSpotDetails')
       .mockResolvedValueOnce(mutableRepository.ownerDetails[0]);
@@ -1627,7 +1628,7 @@ describe('MockParkingRepository', () => {
   });
 
   it('updates pricing even when the summary spot is missing', async () => {
-    const mutableRepository = repository as MutableMockParkingRepository;
+    const mutableRepository = repository as unknown as MutableMockParkingRepository;
     mutableRepository.ownerSpots = [];
 
     const promise = repository.updateOwnerParkingPricing('owner-1', { hourlyRate: 11 });
@@ -1864,7 +1865,7 @@ describe('MockParkingRepository', () => {
     await jest.runOnlyPendingTimersAsync();
     await missingDetailExpectation;
 
-    const partialRepository = new MockParkingRepository() as MutableMockParkingRepository;
+    const partialRepository = new MockParkingRepository() as unknown as MutableMockParkingRepository;
     partialRepository.ownerSpots = [];
     const missingSpotPromise = partialRepository.deleteOwnerParkingListing('owner-1');
     const missingSpotExpectation =

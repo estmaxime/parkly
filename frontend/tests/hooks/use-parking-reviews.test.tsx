@@ -20,8 +20,12 @@ jest.mock('@/store/hooks', () => ({
   useAppDispatch: () => mockDispatch,
 }));
 
-const mockGetProfileInitiate = jest.fn(() => async () => ({ data: null }));
-const mockGetAvatarDownloadUrlInitiate = jest.fn(() => async () => ({ data: '' }));
+const mockGetProfileInitiate = jest.fn((..._args: unknown[]) => async () => ({
+  data: null as unknown,
+}));
+const mockGetAvatarDownloadUrlInitiate = jest.fn((..._args: unknown[]) => async () => ({
+  data: '',
+}));
 
 jest.mock('@/store/api/profile-api', () => ({
   profileApi: {

@@ -6,8 +6,11 @@ describe('auth device id', () => {
   });
 
   function loadDeviceIdModule({
-    getItemAsync = jest.fn(async () => null),
-    setItemAsync = jest.fn(async () => undefined),
+    getItemAsync = jest.fn<Promise<string | null>, []>(async () => null),
+    setItemAsync = jest.fn<Promise<void>, []>(async () => undefined),
+  }: {
+    getItemAsync?: jest.Mock<Promise<string | null>, []>;
+    setItemAsync?: jest.Mock<Promise<void>, []>;
   } = {}) {
     jest.resetModules();
     jest.doMock('expo-crypto', () => ({

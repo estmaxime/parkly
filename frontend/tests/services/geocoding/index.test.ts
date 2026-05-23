@@ -10,7 +10,7 @@ function response(ok: boolean, payload: unknown) {
   return {
     ok,
     json: jest.fn(async () => payload),
-  } as Response;
+  } as unknown as Response;
 }
 
 describe('geocoding service', () => {

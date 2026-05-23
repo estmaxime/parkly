@@ -107,7 +107,7 @@ describe('booking list helpers', () => {
 
   it('opens the first supported directions URL', async () => {
     canOpenURL.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    openURL.mockResolvedValue(undefined);
+    openURL.mockResolvedValue(true);
 
     await openParkingDirections(48.1486, 17.1077);
 

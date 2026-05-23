@@ -110,7 +110,8 @@ function toPhotoInput(asset: ImagePicker.ImagePickerAsset): ParkingListingPhotoI
 }
 
 function isSupportedPhotoInput(photo: ParkingListingPhotoInput): boolean {
-  return SUPPORTED_PHOTO_MIME_TYPES.has(photo.mimeType.trim().toLowerCase());
+  const mimeType = (photo.mimeType ?? photo.type ?? '').trim().toLowerCase();
+  return SUPPORTED_PHOTO_MIME_TYPES.has(mimeType);
 }
 
 /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
@@ -545,29 +546,33 @@ export default function CreateListingScreen() {
                   </Pressable>
                 ) : null}
 
-                {photoPreviews.map((photo) => (
-                  <View
-                    key={photo.id}
-                    className="overflow-hidden rounded-[16px]"
-                    style={{ height: 160, width: 160 }}
-                  >
-                    <Image source={photo.source} style={{ height: 160, width: 160 }} />
-                    {photo.removableIndex !== undefined ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Remove photo"
-                        className="absolute right-1 top-1 size-7 items-center justify-center rounded-full"
-                        style={({ pressed }) => ({
-                          backgroundColor: 'rgba(6,25,10,0.72)',
-                          opacity: getPressedOpacity(pressed, 0.72),
-                        })}
-                        onPress={() => handleRemovePhoto(photo.removableIndex)}
-                      >
-                        <Feather name="x" size={14} color={theme.textPrimary} />
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ))}
+                {photoPreviews.map((photo) => {
+                  const removableIndex = photo.removableIndex;
+
+                  return (
+                    <View
+                      key={photo.id}
+                      className="overflow-hidden rounded-[16px]"
+                      style={{ height: 160, width: 160 }}
+                    >
+                      <Image source={photo.source} style={{ height: 160, width: 160 }} />
+                      {removableIndex !== undefined ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Remove photo"
+                          className="absolute right-1 top-1 size-7 items-center justify-center rounded-full"
+                          style={({ pressed }) => ({
+                            backgroundColor: 'rgba(6,25,10,0.72)',
+                            opacity: getPressedOpacity(pressed, 0.72),
+                          })}
+                          onPress={() => handleRemovePhoto(removableIndex)}
+                        >
+                          <Feather name="x" size={14} color={theme.textPrimary} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })}
               </ScrollView>
             </View>
 

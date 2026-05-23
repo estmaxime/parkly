@@ -1,3 +1,7 @@
+function setNodeEnv(nodeEnv: string | undefined) {
+  Object.assign(process.env, { NODE_ENV: nodeEnv });
+}
+
 describe('firebase service bootstrap', () => {
   beforeEach(() => {
     jest.resetModules();
@@ -435,7 +439,7 @@ describe('firebase analytics helpers', () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    process.env.NODE_ENV = 'development';
+    setNodeEnv('development');
     jest.doMock('@/services/firebase/index', () => ({
       getFirebaseAnalytics: jest.fn(() => null),
     }));
@@ -481,7 +485,7 @@ describe('firebase analytics helpers', () => {
       expect.any(Error),
     );
 
-    process.env.NODE_ENV = originalNodeEnv;
+    setNodeEnv(originalNodeEnv);
     warn.mockRestore();
   });
 
@@ -489,7 +493,7 @@ describe('firebase analytics helpers', () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    process.env.NODE_ENV = 'test';
+    setNodeEnv('test');
     jest.doMock('@/services/firebase/index', () => ({
       getFirebaseAnalytics: jest.fn(() => null),
     }));
@@ -523,7 +527,7 @@ describe('firebase analytics helpers', () => {
     await Promise.resolve();
 
     expect(warn).not.toHaveBeenCalled();
-    process.env.NODE_ENV = originalNodeEnv;
+    setNodeEnv(originalNodeEnv);
     warn.mockRestore();
   });
 
@@ -753,7 +757,7 @@ describe('firebase analytics helpers', () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    process.env.NODE_ENV = 'development';
+    setNodeEnv('development');
     jest.doMock('@/services/firebase/index', () => ({
       getFirebaseCrashlytics: jest.fn(() => null),
     }));
@@ -808,7 +812,7 @@ describe('firebase analytics helpers', () => {
       expect.any(Error),
     );
 
-    process.env.NODE_ENV = originalNodeEnv;
+    setNodeEnv(originalNodeEnv);
     warn.mockRestore();
   });
 
@@ -816,7 +820,7 @@ describe('firebase analytics helpers', () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    process.env.NODE_ENV = 'test';
+    setNodeEnv('test');
     jest.doMock('@/services/firebase/index', () => ({
       getFirebaseCrashlytics: jest.fn(() => null),
     }));
@@ -853,7 +857,7 @@ describe('firebase analytics helpers', () => {
     await Promise.resolve();
 
     expect(warn).not.toHaveBeenCalled();
-    process.env.NODE_ENV = originalNodeEnv;
+    setNodeEnv(originalNodeEnv);
     warn.mockRestore();
   });
 

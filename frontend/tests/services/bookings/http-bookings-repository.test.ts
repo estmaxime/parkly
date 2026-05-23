@@ -68,6 +68,10 @@ function parking(parkingId: string): ParkingSpotDetail {
   };
 }
 
+function dispatchMock(implementation: (action: unknown) => unknown | Promise<unknown>) {
+  return jest.fn<Promise<unknown>, [unknown]>(async (action: unknown) => implementation(action));
+}
+
 describe('HTTP bookings repository booking status mapping', () => {
   const now = new Date('2026-05-03T11:00:00.000Z');
 
@@ -194,7 +198,7 @@ describe('HTTP bookings repository booking status mapping', () => {
     const initiateSpy = jest
       .spyOn(bookingApi.endpoints.getBookingsByUserId, 'initiate')
       .mockReturnValue(action as never);
-    const dispatch = jest.fn(async () => ({ data: [booking({ id: 'booking-1' })] }));
+    const dispatch = dispatchMock(async () => ({ data: [booking({ id: 'booking-1' })] }));
     const repository = new HttpBookingRepository(dispatch as never);
 
     await expect(
@@ -242,7 +246,7 @@ describe('HTTP bookings repository booking status mapping', () => {
   it('loads booking details and validates unavailable booking responses', async () => {
     const action = { type: 'getBookingById' };
     jest.spyOn(bookingApi.endpoints.getBookingById, 'initiate').mockReturnValue(action as never);
-    const dispatch = jest.fn(async () => ({ data: booking({ id: 'booking-1' }) }));
+    const dispatch = dispatchMock(async () => ({ data: booking({ id: 'booking-1' }) }));
     const repository = new HttpBookingRepository(dispatch as never);
 
     await expect(
@@ -564,7 +568,7 @@ describe('HTTP bookings repository booking status mapping', () => {
         ? null
         : {
             ...parking(parkingId),
-            addressFull: parkingId === 'parking-1' ? undefined : parking(parkingId).addressFull,
+            addressFull: parkingId === 'parking-1' ? '' : parking(parkingId).addressFull,
           },
     );
 
@@ -587,7 +591,7 @@ describe('HTTP bookings repository booking status mapping', () => {
       .mockReturnValue(bookingsAction as never);
     jest.spyOn(profileApi.endpoints.getProfile, 'initiate').mockReturnValue(profileAction as never);
 
-    const dispatch = jest.fn(async (action) => {
+    const dispatch = dispatchMock(async (action) => {
       if (action === parkingDetailAction) {
         return { data: parking('parking-1') };
       }
@@ -805,7 +809,7 @@ describe('HTTP bookings repository booking status mapping', () => {
       jest
         .spyOn(parkingApi.endpoints.listOwnerParkingSpots, 'initiate')
         .mockReturnValue(spotsAction as never);
-      const dispatch = jest.fn(async () => ({
+      const dispatch = dispatchMock(async () => ({
         data: [{ id: 'parking-1' }, { id: 'parking-2' }],
       }));
       (repository as unknown as { dispatch: typeof dispatch }).dispatch = dispatch;
@@ -863,7 +867,7 @@ describe('HTTP bookings repository booking status mapping', () => {
     const initiateSpy = jest
       .spyOn(bookingApi.endpoints.changeBookingStatus, 'initiate')
       .mockReturnValue(action as never);
-    const dispatch = jest.fn(async () => ({}));
+    const dispatch = dispatchMock(async () => ({}));
     const repository = new HttpBookingRepository(dispatch as never);
 
     await expect(repository.confirmBooking('booking-1')).resolves.toBeUndefined();

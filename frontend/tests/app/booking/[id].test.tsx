@@ -19,11 +19,11 @@ const mockUseBookingDetails = jest.fn();
 const mockCancelBooking = jest.fn();
 const mockChangeBookingStatus = jest.fn();
 const mockGetOrCreateConversation = jest.fn();
-const mockGetParkingPhotoDownloadUrl = jest.fn(() => ({
+const mockGetParkingPhotoDownloadUrl = jest.fn((_photoId?: string) => ({
   data: 'https://cdn.parkly.test/parking.jpg',
   type: 'mock/parkingPhoto',
 }));
-const mockGetAvatarDownloadUrl = jest.fn(() => ({
+const mockGetAvatarDownloadUrl = jest.fn((_userId?: string, _options?: unknown) => ({
   data: '',
   type: 'mock/profileAvatar',
 }));
@@ -98,7 +98,8 @@ jest.mock('@/store/api/parking-api', () => ({
   parkingApi: {
     endpoints: {
       getParkingPhotoDownloadUrl: {
-        initiate: (...args: unknown[]) => mockGetParkingPhotoDownloadUrl(...args),
+        initiate: (...args: Parameters<typeof mockGetParkingPhotoDownloadUrl>) =>
+          mockGetParkingPhotoDownloadUrl(...args),
       },
     },
   },
@@ -108,7 +109,8 @@ jest.mock('@/store/api/profile-api', () => ({
   profileApi: {
     endpoints: {
       getAvatarDownloadUrl: {
-        initiate: (...args: unknown[]) => mockGetAvatarDownloadUrl(...args),
+        initiate: (...args: Parameters<typeof mockGetAvatarDownloadUrl>) =>
+          mockGetAvatarDownloadUrl(...args),
       },
     },
   },

@@ -17,6 +17,8 @@ export interface UpdateProfileNameInput {
 }
 
 export interface UpdateProfileAvatarInput {
+  fileName?: string | null;
+  mimeType?: string | null;
   name?: string | null;
   type?: string | null;
   uri: string;

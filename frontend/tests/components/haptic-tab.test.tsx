@@ -35,7 +35,13 @@ describe('HapticTab', () => {
     const onPressIn = jest.fn();
     process.env.EXPO_OS = 'ios';
 
-    render(<HapticTab {...({ testID: 'haptic-tab', onPressIn } as never)} />);
+    render(
+      <HapticTab
+        {...({ testID: 'haptic-tab', onPressIn } as unknown as React.ComponentProps<
+          typeof HapticTab
+        >)}
+      />,
+    );
 
     fireEvent(screen.getByTestId('haptic-tab'), 'pressIn', { nativeEvent: {} });
 
@@ -46,7 +52,11 @@ describe('HapticTab', () => {
   it('forwards press-in events without haptics on other platforms', () => {
     process.env.EXPO_OS = 'android';
 
-    render(<HapticTab {...({ testID: 'haptic-tab' } as never)} />);
+    render(
+      <HapticTab
+        {...({ testID: 'haptic-tab' } as unknown as React.ComponentProps<typeof HapticTab>)}
+      />,
+    );
 
     fireEvent(screen.getByTestId('haptic-tab'), 'pressIn', { nativeEvent: {} });
 
