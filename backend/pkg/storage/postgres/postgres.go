@@ -16,8 +16,22 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
+// PoolIface is the subset of *pgxpool.Pool used by DB and its callers.
+// Swap in pgxmock.NewPool() during tests.
+type PoolIface interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Ping(ctx context.Context) error
+	Close()
+	Reset()
+	Stat() *pgxpool.Stat
+}
+
 type DB struct {
-	Pool    *pgxpool.Pool
+	Pool    PoolIface
 	Builder squirrel.StatementBuilderType
 }
 

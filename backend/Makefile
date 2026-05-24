@@ -1,5 +1,5 @@
-.PHONY: all-web all-cli test build-web build-cli
-.PHONY: vendor run-web run-cli check-quality lint fmt tidy
+.PHONY: all-web all-cli test build build-web build-cli
+.PHONY: deps verify vendor run-web run-cli check-quality lint fmt tidy
 .PHONY: clean docker-up docker-down generate_mocks help
 .PHONY: swagger swagger-check swagger-download swagger-markdown swagger-docx
 
@@ -40,6 +40,14 @@ WHITE  := $(shell tput -Txterm setaf 7)
 CYAN   := $(shell tput -Txterm setaf 6)
 RESET  := $(shell tput -Txterm sgr0)
 
+deps: ## download module dependencies
+	go mod download
+
+verify: ## verify module checksums match go.sum
+	go mod verify
+
+build: build-web ## build the web server binary
+
 check-quality: ## runs code quality checks
 	make lint
 	make fmt
@@ -63,10 +71,11 @@ fmt: ## runs go formatter
 tidy: ## runs tidy to fix go.mod dependencies
 	go mod tidy
 
-test: ## runs tests and create generates coverage report
-	make tidy
-	make vendor
-	go test -v -timeout 10m ./... -coverprofile=coverage.out -json > report.json
+test: ## runs tests with race detector and generates coverage report
+	go test -race -shuffle=on -count=1 -coverprofile=coverage.out -covermode=atomic ./...
+
+test-coverage: ## runs tests for appropriate packages with coverage
+	go test -cover -race ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/transport/...
 
 coverage: ## displays test coverage report in html mode
 	make test

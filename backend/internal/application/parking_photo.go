@@ -96,6 +96,7 @@ func (s *ParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: create parking photo aggregate", op), err)
 	}
+	pp.ID = photoID
 
 	if err = s.photos.Add(ctx, pp); err != nil {
 		return nil, errs.MapRepoError(err)
@@ -173,6 +174,7 @@ func (s *ParkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID,
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: create parking photo aggregate", op), err)
 	}
+	pp.ID = photoID
 
 	if err = s.photos.Add(ctx, pp); err != nil {
 		return nil, errs.MapRepoError(err)
@@ -322,7 +324,7 @@ func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoI
 		}
 		_ = s.photos.UpdateAll(ctx, remaining)
 		for _, remainingPhoto := range remaining {
-			_  = s.cache.SetPhoto(ctx, remainingPhoto)
+			_ = s.cache.SetPhoto(ctx, remainingPhoto)
 		}
 	}
 
@@ -430,6 +432,7 @@ func (s *ParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uu
 		if newErr != nil {
 			return nil, errs.ErrInternal(fmt.Sprintf("%s: create aggregate %d", op, i), newErr)
 		}
+		pp.ID = photoID
 		photos = append(photos, pp)
 	}
 

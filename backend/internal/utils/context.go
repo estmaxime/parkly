@@ -33,7 +33,7 @@ func GetUserRole(ctx context.Context) (string, bool) {
 }
 
 func StopWithContext(ctx context.Context, stopFunc func() error) error {
-	errCh := make(chan error)
+	errCh := make(chan error, 1)
 	go func() {
 		errCh <- stopFunc()
 	}()
@@ -42,6 +42,9 @@ func StopWithContext(ctx context.Context, stopFunc func() error) error {
 	case <-ctx.Done():
 		return fmt.Errorf("shutdown of service timed out: %w", ctx.Err())
 	case err := <-errCh:
-		return fmt.Errorf("failed to shutdown service: %w", err)
+		if err != nil {
+			return fmt.Errorf("failed to shutdown service: %w", err)
+		}
+		return nil
 	}
 }
