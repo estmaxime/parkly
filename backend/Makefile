@@ -75,7 +75,7 @@ test: ## runs tests with race detector and generates coverage report
 	go test -race -shuffle=on -count=1 -coverprofile=coverage.out -covermode=atomic ./...
 
 test-coverage: ## runs tests for appropriate packages with coverage
-	go test -cover -race ./internal/domain/... ./internal/application/... ./internal/infrastructure/... ./internal/transport/...
+	go test -cover -race ./internal/utils/ ./internal/domain/... ./internal/application/ ./internal/infrastructure/... ./internal/transport/http-server/handler/ ./internal/transport/http-server/middleware/ ./internal/transport/http-server
 
 coverage: ## displays test coverage report in html mode
 	make test
