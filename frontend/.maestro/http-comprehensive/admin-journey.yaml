@@ -53,7 +53,7 @@ tags:
       - tapOn:
           id: 'admin-parkings-search-input'
       - inputText: 'Main'
-      - hideKeyboard
+      - pressKey: Enter
       - waitForAnimationToEnd
       - assertVisible:
           id: 'admin-manage-parkings-screen'
@@ -99,7 +99,7 @@ tags:
       - tapOn:
           id: 'admin-users-search'
       - inputText: 'maestro'
-      - hideKeyboard
+      - pressKey: Enter
       - waitForAnimationToEnd
       - tapOn:
           id: 'admin-users-filter-owners'

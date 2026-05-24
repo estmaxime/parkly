@@ -31,7 +31,6 @@ import {
   getExploreRegionDelta,
   getExploreSearchRadiusMeters,
   INITIAL_REGION,
-  isHttpParkingMode,
 } from '@/constants/explore';
 import { useDevice } from '@/hooks/use-device';
 import { useExploreMapState } from '@/hooks/use-explore-map-state';
@@ -58,11 +57,6 @@ import {
   regionFromMapCluster,
 } from '@/utils/explore-clusters';
 import { isNearScrollEnd } from '@/utils/scroll';
-
-/* istanbul ignore next -- HTTP parking mode is selected by environment configuration. */
-function getPriceFilterMarginLeft(): number {
-  return isHttpParkingMode ? 0 : 8;
-}
 
 export default function ExploreScreen() {
   const router = useRouter();
@@ -652,40 +646,38 @@ export default function ExploreScreen() {
                     marginTop: layout.isTwoColumnList ? 0 : 12,
                   }}
                 >
-                  {!isHttpParkingMode && (
-                    <Pressable
-                      testID="explore-vehicle-type-button"
-                      className="flex-row items-center rounded-full px-4"
+                  <Pressable
+                    testID="explore-vehicle-type-button"
+                    className="flex-row items-center rounded-full px-4"
+                    style={{
+                      backgroundColor: theme.floatingSurfaceStrong,
+                      minHeight: isTablet ? 42 : 36,
+                    }}
+                    onPress={toggleVehicleTypeMenu}
+                  >
+                    <Text
+                      className="font-medium"
                       style={{
-                        backgroundColor: theme.floatingSurfaceStrong,
-                        minHeight: isTablet ? 42 : 36,
+                        color: theme.textPrimary,
+                        fontSize: isTablet ? 15 : 14,
                       }}
-                      onPress={toggleVehicleTypeMenu}
                     >
-                      <Text
-                        className="font-medium"
-                        style={{
-                          color: theme.textPrimary,
-                          fontSize: isTablet ? 15 : 14,
-                        }}
-                      >
-                        {vehicleTypeLabel}
-                      </Text>
-                      <Feather
-                        name={isVehicleTypeMenuOpen ? 'chevron-up' : 'chevron-down'}
-                        size={14}
-                        color={theme.textPrimary}
-                        style={{ marginLeft: 6 }}
-                      />
-                    </Pressable>
-                  )}
+                      {vehicleTypeLabel}
+                    </Text>
+                    <Feather
+                      name={isVehicleTypeMenuOpen ? 'chevron-up' : 'chevron-down'}
+                      size={14}
+                      color={theme.textPrimary}
+                      style={{ marginLeft: 6 }}
+                    />
+                  </Pressable>
 
                   <Pressable
                     testID="explore-price-filter-button"
                     className="flex-row items-center rounded-full px-4"
                     style={{
                       backgroundColor: theme.floatingSurfaceStrong,
-                      marginLeft: getPriceFilterMarginLeft(),
+                      marginLeft: 8,
                       minHeight: isTablet ? 42 : 36,
                     }}
                     onPress={handlePriceSortPress}
@@ -710,7 +702,7 @@ export default function ExploreScreen() {
                 </View>
               </View>
 
-              {!isHttpParkingMode && isVehicleTypeMenuOpen && (
+              {isVehicleTypeMenuOpen && (
                 <View
                   testID="explore-vehicle-type-menu"
                   className="mt-3 overflow-hidden rounded-xl border"

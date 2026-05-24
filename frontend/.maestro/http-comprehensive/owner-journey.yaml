@@ -40,7 +40,7 @@ tags:
       - tapOn:
           id: 'owner-parking-search-input'
       - inputText: 'Main'
-      - hideKeyboard
+      - pressKey: Enter
       - waitForAnimationToEnd
       - assertVisible:
           id: 'owner-parking-spots-screen'
@@ -71,7 +71,7 @@ tags:
       - tapOn:
           id: 'edit-pricing-rate-input'
       - eraseText: 100
-      - hideKeyboard
+      - tapOn: 'Set your hourly rate'
       - tapOn:
           id: 'edit-pricing-save-button'
       - extendedWaitUntil:

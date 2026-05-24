@@ -1,7 +1,7 @@
 -- Deterministic local data for Parkly Maestro HTTP E2E runs.
 --
 -- This seed is intentionally small and idempotent. It resets only rows owned by
--- the fixed maestro.*@parkly.test accounts and the fixed Maestro parking ID.
+-- the fixed maestro.*@parkly.test accounts and fixed Maestro parking IDs.
 -- Password for every seeded account: password123
 
 BEGIN;
@@ -15,6 +15,7 @@ WITH seed_ids AS (
         '00000000-0000-4000-8000-000000000201'::uuid AS owner_id,
         '00000000-0000-4000-8000-000000000202'::uuid AS admin_id,
         '00000000-0000-4000-8000-000000000301'::uuid AS parking_id,
+        '00000000-0000-4000-8000-000000000302'::uuid AS admin_parking_id,
         '00000000-0000-4000-8000-000000000401'::uuid AS active_booking_id,
         '00000000-0000-4000-8000-000000000402'::uuid AS upcoming_booking_id,
         '00000000-0000-4000-8000-000000000404'::uuid AS approval_booking_id,
@@ -42,19 +43,21 @@ WHERE c.id = s.conversation_id
 
 WITH seed_ids AS (
     SELECT
-        '00000000-0000-4000-8000-000000000301'::uuid AS parking_id
+        '00000000-0000-4000-8000-000000000301'::uuid AS parking_id,
+        '00000000-0000-4000-8000-000000000302'::uuid AS admin_parking_id
 )
 DELETE FROM bookings b
 USING seed_ids s
-WHERE b.parking_id = s.parking_id;
+WHERE b.parking_id IN (s.parking_id, s.admin_parking_id);
 
 WITH seed_ids AS (
     SELECT
-        '00000000-0000-4000-8000-000000000301'::uuid AS parking_id
+        '00000000-0000-4000-8000-000000000301'::uuid AS parking_id,
+        '00000000-0000-4000-8000-000000000302'::uuid AS admin_parking_id
 )
 DELETE FROM reviews r
 USING seed_ids s
-WHERE r.parking_id = s.parking_id;
+WHERE r.parking_id IN (s.parking_id, s.admin_parking_id);
 
 INSERT INTO users (
     id,
@@ -145,30 +148,55 @@ INSERT INTO parkings (
     updated_at,
     deleted_at
 )
-VALUES (
-    '00000000-0000-4000-8000-000000000301',
-    '00000000-0000-4000-8000-000000000201',
-    'Maestro Main Street Garage',
-    'Deterministic HTTP E2E parking used by the local Maestro comprehensive suite.',
-    '100 Maestro Main Street, San Francisco, CA',
-    37.7761000,
-    -122.4189000,
-    'garage',
-    'suv',
-    6.25,
-    42.00,
-    1,
-    'Use the side gate and park in the marked Maestro E2E bay.',
-    false,
-    NULL,
-    false,
-    NULL,
-    true,
-    '8391',
-    now() - interval '20 days',
-    now(),
-    NULL
-)
+VALUES
+    (
+        '00000000-0000-4000-8000-000000000301',
+        '00000000-0000-4000-8000-000000000201',
+        'Maestro Main Street Garage',
+        'Deterministic HTTP E2E parking used by the local Maestro comprehensive suite.',
+        '100 Maestro Main Street, San Francisco, CA',
+        37.7761000,
+        -122.4189000,
+        'garage',
+        'suv',
+        6.25,
+        42.00,
+        1,
+        'Use the side gate and park in the marked Maestro E2E bay.',
+        false,
+        NULL,
+        false,
+        NULL,
+        true,
+        '8391',
+        now() - interval '20 days',
+        now(),
+        NULL
+    ),
+    (
+        '00000000-0000-4000-8000-000000000302',
+        '00000000-0000-4000-8000-000000000201',
+        'Maestro Admin Main Street Lot',
+        'Unbooked deterministic HTTP E2E parking used by the admin modal checks.',
+        '102 Maestro Main Street, San Francisco, CA',
+        37.7763000,
+        -122.4191000,
+        'driveway',
+        'suv',
+        5.75,
+        38.00,
+        1,
+        'Admin-only E2E listing. Use the marked driveway space.',
+        false,
+        NULL,
+        false,
+        NULL,
+        false,
+        NULL,
+        now() - interval '3650 days',
+        now(),
+        NULL
+    )
 ON CONFLICT (id) DO UPDATE SET
     owner_id = EXCLUDED.owner_id,
     title = EXCLUDED.title,
@@ -397,7 +425,7 @@ FROM (
         ('MAESTRO_HTTP_ADMIN_PASSWORD', 'password123'),
         ('MAESTRO_HTTP_PARKING_ID', '00000000-0000-4000-8000-000000000301'),
         ('MAESTRO_HTTP_OWNER_PARKING_ID', '00000000-0000-4000-8000-000000000301'),
-        ('MAESTRO_HTTP_ADMIN_PARKING_ID', '00000000-0000-4000-8000-000000000301'),
+        ('MAESTRO_HTTP_ADMIN_PARKING_ID', '00000000-0000-4000-8000-000000000302'),
         ('MAESTRO_HTTP_ADMIN_USER_ID', '00000000-0000-4000-8000-000000000201'),
         ('MAESTRO_HTTP_BOOKING_ID', '00000000-0000-4000-8000-000000000401'),
         ('MAESTRO_HTTP_ACTIVE_BOOKING_ID', '00000000-0000-4000-8000-000000000401'),

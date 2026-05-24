@@ -50,14 +50,14 @@ tags:
 - tapOn:
     id: 'explore-search-input'
 - inputText: 'Main'
-- hideKeyboard
+- pressKey: Enter
 - waitForAnimationToEnd
 - assertVisible:
     id: 'explore-list-mode'
 - tapOn:
     id: 'explore-search-input'
 - eraseText: 100
-- hideKeyboard
+- pressKey: Enter
 - tapOn:
     id: 'explore-price-filter-button'
 - extendedWaitUntil:
@@ -74,7 +74,7 @@ tags:
       id: 'explore-vehicle-type-menu'
     timeout: 5000
 - tapOn:
-    id: 'explore-vehicle-type-option-compact'
+    id: 'explore-vehicle-type-option-suv'
 - waitForAnimationToEnd
 - tapOn:
     id: 'explore-map-mode-button'
@@ -320,6 +320,10 @@ tags:
           file: ../helpers/open-app-link.yaml
           env:
             APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - tapOn:
+          id: 'bookings-driver-tab-upcoming'
+          optional: true
+      - waitForAnimationToEnd
       - extendedWaitUntil:
           visible:
             id: booking-active-card-${MAESTRO_HTTP_ACTIVE_BOOKING_ID}
@@ -338,6 +342,10 @@ tags:
           file: ../helpers/open-app-link.yaml
           env:
             APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - tapOn:
+          id: 'bookings-driver-tab-upcoming'
+          optional: true
+      - waitForAnimationToEnd
       - extendedWaitUntil:
           visible:
             id: booking-upcoming-item-${MAESTRO_HTTP_UPCOMING_BOOKING_ID}
