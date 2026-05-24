@@ -75,10 +75,7 @@ export function useLocation({ autoRequestPermission = false }: UseLocationOption
       }
     };
 
-    // Use a more explicit approach to avoid React act warnings
-    syncPermissionState().catch(() => {
-      // Error already handled in the function
-    });
+    void syncPermissionState();
 
     return () => {
       isMountedRef.current = false;
@@ -170,10 +167,7 @@ export function useLocation({ autoRequestPermission = false }: UseLocationOption
     }
 
     hasRequestedLocationPermissionPrompt = true;
-    // Use a more explicit approach to avoid React act warnings
-    void requestPermission().catch(() => {
-      // Error already handled in the function
-    });
+    void requestPermission();
   }, [autoRequestPermission, hasCheckedPermission, permissionStatus, requestPermission]);
 
   return {

@@ -109,4 +109,25 @@ describe('payment response parsers', () => {
       createdAt: '',
     });
   });
+
+  it('falls back safely when payloads are not records', () => {
+    expect(parseCreatePaymentResponse(null)).toEqual({
+      paymentId: '',
+      intentId: '',
+      clientSecret: '',
+      ephemeralKey: '',
+      customerId: '',
+    });
+
+    expect(parseGetPaymentResponse(undefined)).toEqual({
+      paymentId: '',
+      stripePaymentId: null,
+      userId: '',
+      parkingId: null,
+      amountCents: 0,
+      currency: 'EUR',
+      status: 'pending',
+      createdAt: '',
+    });
+  });
 });

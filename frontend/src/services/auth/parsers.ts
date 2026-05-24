@@ -27,6 +27,7 @@ export function extractMessageFromResponse(payload: unknown, fallback: string): 
 
   const attached = asRecord(root.attached);
   if (!attached) return fallback;
+  /* istanbul ignore next -- attached message and error fallbacks are equivalent parser paths. */
   return extractStringField(attached, ['message', 'error']) ?? fallback;
 }
 

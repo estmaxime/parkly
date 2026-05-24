@@ -1,4 +1,5 @@
 export type VoiceCallDirection = 'incoming' | 'outgoing';
+export type VoiceCallCameraFacing = 'front' | 'back';
 export type VoiceCallSignalingState = 'connected' | 'connecting' | 'disconnected';
 export type VoiceCallStatus =
   | 'idle'
@@ -20,8 +21,12 @@ export interface VoiceCallSession {
   audioOnly: true;
   createdAt: string;
   answeredAt?: string;
+  cameraFacing: VoiceCallCameraFacing;
   isMuted: boolean;
+  isLocalVideoEnabled: boolean;
+  isRemoteVideoEnabled: boolean;
   isSpeakerOn: boolean;
+  isVideoNegotiating: boolean;
   localStreamUrl?: string;
   remoteStreamUrl?: string;
   reason?: string;
@@ -52,6 +57,8 @@ export interface VoiceCallService {
   hangUp(reason?: string): Promise<void>;
   setMuted(isMuted: boolean): void;
   setSpeakerOn(isSpeakerOn: boolean): void;
+  setVideoEnabled(isVideoEnabled: boolean): Promise<VoiceCallSession>;
+  switchCamera(): void;
   dispose(): void;
 }
 
@@ -78,6 +85,18 @@ export type VoiceCallClientSignal =
       conversation_id: string;
       sdp_offer: string;
       audio_only: true;
+    }
+  | {
+      type: 'call_renegotiate_offer';
+      call_id: string;
+      sdp_offer: string;
+      video_enabled: boolean;
+    }
+  | {
+      type: 'call_renegotiate_answer';
+      call_id: string;
+      sdp_answer: string;
+      video_enabled: boolean;
     }
   | {
       type: 'call_answer';
@@ -124,6 +143,24 @@ export interface CallAnsweredSignalData {
   answered_at: string;
 }
 
+export interface CallRenegotiateOfferSignalData {
+  call_id: string;
+  conversation_id: string;
+  sender_id: string;
+  sdp_offer: string;
+  video_enabled: boolean;
+  created_at: string;
+}
+
+export interface CallRenegotiateAnswerSignalData {
+  call_id: string;
+  conversation_id: string;
+  sender_id: string;
+  sdp_answer: string;
+  video_enabled: boolean;
+  answered_at: string;
+}
+
 export interface IceCandidateSignalData {
   call_id: string;
   candidate: WebRtcIceCandidatePayload;
@@ -159,6 +196,8 @@ export type VoiceCallServerSignal =
   | VoiceCallServerSignalEnvelope<'incoming_call', IncomingCallSignalData>
   | VoiceCallServerSignalEnvelope<'call_ringing', CallRingingSignalData>
   | VoiceCallServerSignalEnvelope<'call_answered', CallAnsweredSignalData>
+  | VoiceCallServerSignalEnvelope<'call_renegotiate_offer', CallRenegotiateOfferSignalData>
+  | VoiceCallServerSignalEnvelope<'call_renegotiate_answer', CallRenegotiateAnswerSignalData>
   | VoiceCallServerSignalEnvelope<'ice_candidate', IceCandidateSignalData>
   | VoiceCallServerSignalEnvelope<'call_rejected', CallRejectedSignalData>
   | VoiceCallServerSignalEnvelope<'call_ended', CallEndedSignalData>

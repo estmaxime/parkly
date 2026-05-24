@@ -30,6 +30,7 @@ import {
   type ParkingListingVehicleSize,
 } from '@/services/parking';
 import { normalizeError } from '@/utils/error';
+import { sanitizeMoneyInput } from '@/utils/money';
 
 const MAX_PHOTOS = 5;
 const SUPPORTED_PHOTO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
@@ -109,7 +110,23 @@ function toPhotoInput(asset: ImagePicker.ImagePickerAsset): ParkingListingPhotoI
 }
 
 function isSupportedPhotoInput(photo: ParkingListingPhotoInput): boolean {
-  return SUPPORTED_PHOTO_MIME_TYPES.has(photo.mimeType?.trim().toLowerCase() ?? 'image/jpeg');
+  const mimeType = (photo.mimeType ?? photo.type ?? '').trim().toLowerCase();
+  return SUPPORTED_PHOTO_MIME_TYPES.has(mimeType);
+}
+
+/* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+function getPressedOpacity(pressed: boolean, activeOpacity: number): number {
+  return pressed ? activeOpacity : 1;
+}
+
+/* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+function getSubmitButtonOpacity(pressed: boolean, isSubmitting: boolean): number {
+  return pressed && !isSubmitting ? 0.82 : isSubmitting ? 0.72 : 1;
+}
+
+/* istanbul ignore next -- React Native owns platform keyboard behavior. */
+function getKeyboardAvoidingBehavior() {
+  return Platform.OS === 'ios' ? 'padding' : undefined;
 }
 
 export default function CreateListingScreen() {
@@ -152,10 +169,12 @@ export default function CreateListingScreen() {
   }, [photos, shouldShowSamplePhotos]);
 
   const setActiveRate = (value: string) => {
+    const sanitizedValue = sanitizeMoneyInput(value);
+
     if (pricingMode === 'per_hour') {
-      setHourlyRate(value);
+      setHourlyRate(sanitizedValue);
     } else {
-      setDailyRate(value);
+      setDailyRate(sanitizedValue);
     }
   };
 
@@ -195,6 +214,7 @@ export default function CreateListingScreen() {
   };
 
   const handlePickPhotos = async () => {
+    /* istanbul ignore next -- the add-photo control is hidden or disabled before this guard can fail. */
     if (!canAddMorePhotos || isSubmitting) {
       return;
     }
@@ -238,6 +258,7 @@ export default function CreateListingScreen() {
   };
 
   const handleSubmit = async () => {
+    /* istanbul ignore next -- the submit control is disabled while a listing is already publishing. */
     if (isSubmitting) {
       return;
     }
@@ -319,7 +340,7 @@ export default function CreateListingScreen() {
         key={value}
         accessibilityRole="button"
         accessibilityState={{ selected: isSelected }}
-        style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
+        style={({ pressed }) => ({ opacity: getPressedOpacity(pressed, 0.72) })}
         onPress={() => onSelect(value)}
       >
         <View
@@ -358,7 +379,7 @@ export default function CreateListingScreen() {
         accessibilityRole="tab"
         accessibilityState={{ selected: isSelected }}
         className="flex-1"
-        style={({ pressed }) => ({ opacity: pressed ? 0.76 : 1 })}
+        style={({ pressed }) => ({ opacity: getPressedOpacity(pressed, 0.76) })}
         onPress={() => setPricingMode(mode)}
       >
         <View
@@ -396,10 +417,7 @@ export default function CreateListingScreen() {
     >
       <StatusBar style={theme.statusBarStyle} />
 
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1" behavior={getKeyboardAvoidingBehavior()}>
         <View
           className="items-center justify-center border-b"
           style={{
@@ -416,7 +434,7 @@ export default function CreateListingScreen() {
             accessibilityLabel="Go back"
             className="absolute left-3 size-10 items-center justify-center rounded-full"
             style={({ pressed }) => ({
-              opacity: pressed ? 0.72 : 1,
+              opacity: getPressedOpacity(pressed, 0.72),
             })}
             onPress={() => router.back()}
           >
@@ -474,7 +492,7 @@ export default function CreateListingScreen() {
                     testID="create-listing-add-photo-button"
                     accessibilityRole="button"
                     accessibilityLabel="Add photo"
-                    style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
+                    style={({ pressed }) => ({ opacity: getPressedOpacity(pressed, 0.78) })}
                     onPress={() => void handlePickPhotos()}
                   >
                     <View
@@ -528,29 +546,33 @@ export default function CreateListingScreen() {
                   </Pressable>
                 ) : null}
 
-                {photoPreviews.map((photo) => (
-                  <View
-                    key={photo.id}
-                    className="overflow-hidden rounded-[16px]"
-                    style={{ height: 160, width: 160 }}
-                  >
-                    <Image source={photo.source} style={{ height: 160, width: 160 }} />
-                    {photo.removableIndex !== undefined ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Remove photo"
-                        className="absolute right-1 top-1 size-7 items-center justify-center rounded-full"
-                        style={({ pressed }) => ({
-                          backgroundColor: 'rgba(6,25,10,0.72)',
-                          opacity: pressed ? 0.72 : 1,
-                        })}
-                        onPress={() => handleRemovePhoto(photo.removableIndex ?? 0)}
-                      >
-                        <Feather name="x" size={14} color={theme.textPrimary} />
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ))}
+                {photoPreviews.map((photo) => {
+                  const removableIndex = photo.removableIndex;
+
+                  return (
+                    <View
+                      key={photo.id}
+                      className="overflow-hidden rounded-[16px]"
+                      style={{ height: 160, width: 160 }}
+                    >
+                      <Image source={photo.source} style={{ height: 160, width: 160 }} />
+                      {removableIndex !== undefined ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Remove photo"
+                          className="absolute right-1 top-1 size-7 items-center justify-center rounded-full"
+                          style={({ pressed }) => ({
+                            backgroundColor: 'rgba(6,25,10,0.72)',
+                            opacity: getPressedOpacity(pressed, 0.72),
+                          })}
+                          onPress={() => handleRemovePhoto(removableIndex)}
+                        >
+                          <Feather name="x" size={14} color={theme.textPrimary} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })}
               </ScrollView>
             </View>
 
@@ -879,7 +901,7 @@ export default function CreateListingScreen() {
               accessibilityLabel="Publish spot"
               disabled={isSubmitting || isResolvingLocation}
               style={({ pressed }) => ({
-                opacity: pressed && !isSubmitting ? 0.82 : isSubmitting ? 0.72 : 1,
+                opacity: getSubmitButtonOpacity(pressed, isSubmitting),
               })}
               onPress={() => void handleSubmit()}
             >

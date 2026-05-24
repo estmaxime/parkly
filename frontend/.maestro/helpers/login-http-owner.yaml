@@ -1,0 +1,27 @@
+# Helper: log in with an HTTP-mode parking-owner account.
+# Seeded local backend owners usually use seed.ownerNNN@parkly.test emails, but password depends on backend seed config.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_OWNER_EMAIL: ${MAESTRO_HTTP_OWNER_EMAIL || "seed.owner001@parkly.test"}
+  MAESTRO_HTTP_OWNER_PASSWORD: ${MAESTRO_HTTP_OWNER_PASSWORD || "password123"}
+
+---
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MAESTRO_HTTP_OWNER_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MAESTRO_HTTP_OWNER_PASSWORD}
+- pressKey: enter
+
+- extendedWaitUntil:
+    visible:
+      id: 'owner-parking-spots-screen'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml

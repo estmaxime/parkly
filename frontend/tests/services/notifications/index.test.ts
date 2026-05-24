@@ -130,4 +130,73 @@ describe('notification push token backend sync', () => {
     );
     warnSpy.mockRestore();
   });
+
+  it('returns false when native push token registration yields no token', async () => {
+    jest.resetModules();
+    jest.doMock('@/services/notifications/native', () => ({
+      registerForPushNotificationsAsync: jest.fn(async () => null),
+    }));
+
+    const { registerDevicePushTokenAsync } = jest.requireActual(
+      '@/services/notifications/push-token-api',
+    ) as typeof import('@/services/notifications/push-token-api');
+
+    await expect(registerDevicePushTokenAsync('access-token')).resolves.toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('skips backend deletion when there is no stored push token', async () => {
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(null);
+
+    await unregisterDevicePushTokenAsync('access-token');
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('warns when backend token deletion fails', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue('ExponentPushToken[test]');
+    global.fetch = jest.fn(async () =>
+      mockJsonResponse(false, {
+        message: 'delete failed',
+      }),
+    );
+
+    await unregisterDevicePushTokenAsync('access-token');
+
+    expect(warnSpy).toHaveBeenCalledWith('Push token backend deletion failed.', expect.any(Error));
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('sends Android as the push token platform on Android', async () => {
+    jest.resetModules();
+    jest.doMock('react-native', () => ({
+      Platform: {
+        OS: 'android',
+      },
+    }));
+    jest.doMock('@/services/notifications/native', () => ({
+      registerForPushNotificationsAsync: jest.fn(async () => 'ExponentPushToken[android]'),
+    }));
+    jest.doMock('@/services/notifications/storage', () => ({
+      deleteStoredPushTokenAsync: jest.fn(async () => undefined),
+      readStoredPushTokenAsync: jest.fn(async () => null),
+    }));
+    jest.doMock('@/services/auth/device-id', () => ({
+      getAuthDeviceId: jest.fn(async () => 'android-device-id'),
+    }));
+
+    const { registerDevicePushTokenAsync } = jest.requireActual(
+      '@/services/notifications/push-token-api',
+    ) as typeof import('@/services/notifications/push-token-api');
+
+    await expect(registerDevicePushTokenAsync('access-token')).resolves.toBe(true);
+
+    const [, requestInit] = (global.fetch as jest.Mock).mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(requestInit.body))).toMatchObject({
+      platform: 'android',
+    });
+  });
 });

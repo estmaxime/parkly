@@ -25,9 +25,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_ADMIN_PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: 'auth-submit-button'
+- pressKey: enter
 
 - extendedWaitUntil:
     visible:
@@ -73,7 +71,7 @@ tags:
 - assertVisible:
     id: 'profile-screen'
 - assertVisible:
-    id: 'profile-placeholder'
+    id: 'profile-admin-hero'
 
 - tapOn:
     id: 'tab-admin'

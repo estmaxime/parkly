@@ -104,10 +104,13 @@ export function AdminParkingCard({ onDeletePress, parking, testID }: AdminParkin
             className="size-10 items-center justify-center rounded-full"
             hitSlop={8}
             onPress={() => onDeletePress(parking)}
-            style={({ pressed }) => ({
-              backgroundColor: pressed ? theme.inputBackground : 'transparent',
-              opacity: pressed ? 0.75 : 1,
-            })}
+            style={
+              /* istanbul ignore next */
+              ({ pressed }) => ({
+                backgroundColor: pressed ? theme.inputBackground : 'transparent',
+                opacity: pressed ? 0.75 : 1,
+              })
+            }
           >
             <Feather name="trash-2" size={16} color={theme.textSecondary} />
           </Pressable>

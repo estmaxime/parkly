@@ -76,6 +76,7 @@ type Server struct {
 	callSvc      CallPersister
 	turn         TURNConfig
 	signingKey   []byte
+	sendToUserFn func(userID string, event any)
 	l            *zap.Logger
 }
 
@@ -204,10 +205,23 @@ func (s *Server) handleWSEvent(ctx context.Context, userID uuid.UUID, event Clie
 		return s.handleCallReject(ctx, userID, event, log)
 	case EventCallHangup:
 		return s.handleCallHangup(ctx, userID, event, log)
+	case EventCallRenegotiateOffer:
+		return s.handleCallRenegotiateOffer(userID, event, log)
+	case EventCallRenegotiateAnswer:
+		return s.handleCallRenegotiateAnswer(userID, event, log)
 	default:
 		log.Warn("calls ws unsupported event", zap.String("type", event.Type))
 		return fmt.Errorf("unsupported event type: %s", event.Type)
 	}
+}
+
+func (s *Server) sendToUser(userID string, event any) {
+	if s.sendToUserFn != nil {
+		s.sendToUserFn(userID, event)
+		return
+	}
+
+	s.hub.SendToUser(userID, event)
 }
 
 func (s *Server) handleCallInvite(ctx context.Context, callerID uuid.UUID, event ClientEvent, log *zap.Logger) error {
@@ -337,6 +351,82 @@ func (s *Server) handleIceCandidate(_ context.Context, senderID uuid.UUID, event
 
 	otherID := call.otherParticipant(senderID)
 	s.hub.SendToUser(otherID.String(), newIceCandidateEvent(callID, event.Candidate))
+	return nil
+}
+
+func (s *Server) handleCallRenegotiateOffer(senderID uuid.UUID, event ClientEvent, log *zap.Logger) error {
+	callID, err := parseUUID(event.CallID, "call_id")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(event.SDPOffer) == "" {
+		return fmt.Errorf("sdp_offer is required")
+	}
+
+	call, exists := s.state.getByCallID(callID)
+	if !exists {
+		return nil
+	}
+	if call.callerID != senderID && call.calleeID != senderID {
+		return nil
+	}
+
+	otherID := call.otherParticipant(senderID)
+	s.sendToUser(
+		otherID.String(),
+		newCallRenegotiateOfferEvent(
+			callID,
+			call.conversationID,
+			senderID,
+			event.SDPOffer,
+			event.VideoEnabled,
+			time.Now(),
+		),
+	)
+
+	log.Info("call renegotiation offer forwarded",
+		zap.String("call_id", callID.String()),
+		zap.String("sender_id", senderID.String()),
+		zap.Bool("video_enabled", event.VideoEnabled),
+	)
+	return nil
+}
+
+func (s *Server) handleCallRenegotiateAnswer(senderID uuid.UUID, event ClientEvent, log *zap.Logger) error {
+	callID, err := parseUUID(event.CallID, "call_id")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(event.SDPAnswer) == "" {
+		return fmt.Errorf("sdp_answer is required")
+	}
+
+	call, exists := s.state.getByCallID(callID)
+	if !exists {
+		return nil
+	}
+	if call.callerID != senderID && call.calleeID != senderID {
+		return nil
+	}
+
+	otherID := call.otherParticipant(senderID)
+	s.sendToUser(
+		otherID.String(),
+		newCallRenegotiateAnswerEvent(
+			callID,
+			call.conversationID,
+			senderID,
+			event.SDPAnswer,
+			event.VideoEnabled,
+			time.Now(),
+		),
+	)
+
+	log.Info("call renegotiation answer forwarded",
+		zap.String("call_id", callID.String()),
+		zap.String("sender_id", senderID.String()),
+		zap.Bool("video_enabled", event.VideoEnabled),
+	)
 	return nil
 }
 

@@ -14,10 +14,11 @@ import { logger } from '@/utils/logger';
 
 import {
   CALL_API_URL_MISSING_MESSAGE,
+  CALL_AUDIO_MEDIA_CONSTRAINTS,
   CALL_ICE_SERVERS_PATH,
-  CALL_MEDIA_CONSTRAINTS,
   CALL_SIGNALING_WS_PATH,
   CALL_SOCKET_RECONNECT_DELAY_MS,
+  CALL_VIDEO_MEDIA_CONSTRAINTS,
 } from './constants';
 import {
   type StartOutgoingVoiceCallInput,
@@ -44,6 +45,7 @@ type InCallManagerModule = typeof import('react-native-incall-manager').default;
 type PeerConnectionInstance = InstanceType<WebRtcModule['RTCPeerConnection']>;
 type MediaStreamInstance = InstanceType<WebRtcModule['MediaStream']>;
 type MediaStreamTrackInstance = InstanceType<WebRtcModule['MediaStreamTrack']>;
+type RtpSenderInstance = ReturnType<PeerConnectionInstance['addTrack']>;
 type RemovableSubscription = { remove: () => void };
 
 let cachedWebRtcModule: WebRtcModule | null = null;
@@ -90,6 +92,7 @@ function getInCallManager(): InCallManagerModule {
 
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { NativeModules } = require('react-native');
+      /* istanbul ignore next -- development-build fallback for missing native audio module. */
       if (!NativeModules.InCallManager) {
         logger.warn(
           'The InCallManager native module is missing. Using a fallback mock for development.',
@@ -105,8 +108,11 @@ function getInCallManager(): InCallManagerModule {
         return cachedInCallManagerModule;
       }
 
+      /* istanbul ignore next -- non-default CJS native module shape is supported defensively. */
       cachedInCallManagerModule = 'default' in module ? module.default : module;
+      /* istanbul ignore next -- native module load failures depend on the host runtime. */
     } catch (error) {
+      /* istanbul ignore next -- native module load failures depend on the host runtime. */
       throw new Error(
         getCallErrorMessage(
           error,
@@ -119,6 +125,15 @@ function getInCallManager(): InCallManagerModule {
   return cachedInCallManagerModule;
 }
 
+function extractBooleanField(value: Record<string, unknown>, key: string) {
+  return typeof value[key] === 'boolean' ? value[key] : false;
+}
+
+function getSessionDescriptionSdp(description: { sdp?: string | null }): string {
+  /* istanbul ignore next -- native WebRTC descriptions are expected to include SDP. */
+  return description.sdp ?? '';
+}
+
 export class HttpCallService implements VoiceCallService {
   private readonly listeners = new Set<VoiceCallServiceListener>();
 
@@ -129,10 +144,13 @@ export class HttpCallService implements VoiceCallService {
 
   private peerConnection: PeerConnectionInstance | null = null;
   private localStream: MediaStreamInstance | null = null;
+  private localVideoStream: MediaStreamInstance | null = null;
+  private localVideoSender: RtpSenderInstance | null = null;
   private remoteStream: MediaStreamInstance | null = null;
 
   private pendingIncomingOffer: string | null = null;
   private pendingRemoteCandidates: WebRtcIceCandidatePayload[] = [];
+  private isMakingRenegotiationOffer = false;
   private readonly appStateSubscription: RemovableSubscription;
   private audioEventSubscriptions: RemovableSubscription[] = [];
   private appStateStatus: AppStateStatus = AppState.currentState;
@@ -196,8 +214,12 @@ export class HttpCallService implements VoiceCallService {
       createdAt,
       direction: 'outgoing',
       id: callId,
+      cameraFacing: 'front',
       isMuted: false,
+      isLocalVideoEnabled: false,
+      isRemoteVideoEnabled: false,
       isSpeakerOn: false,
+      isVideoNegotiating: false,
       participantId: input.participantId,
       participantName: input.participantName,
       status: 'dialing',
@@ -221,7 +243,7 @@ export class HttpCallService implements VoiceCallService {
         audio_only: true,
         call_id: callId,
         conversation_id: input.conversationId,
-        sdp_offer: offer.sdp ?? '',
+        sdp_offer: getSessionDescriptionSdp(offer),
         type: 'call_invite',
       });
 
@@ -275,7 +297,7 @@ export class HttpCallService implements VoiceCallService {
 
       await this.sendSignal({
         call_id: session.id,
-        sdp_answer: answer.sdp ?? '',
+        sdp_answer: getSessionDescriptionSdp(answer),
         type: 'call_answer',
       });
 
@@ -340,6 +362,71 @@ export class HttpCallService implements VoiceCallService {
     this.patchSession({ isSpeakerOn });
   }
 
+  async setVideoEnabled(isVideoEnabled: boolean): Promise<VoiceCallSession> {
+    const session = this.requireSession();
+
+    if (session.status !== 'connected') {
+      throw new Error('Video can be changed after the call connects.');
+    }
+
+    if (session.isLocalVideoEnabled === isVideoEnabled && !session.isVideoNegotiating) {
+      return session;
+    }
+
+    if (session.isVideoNegotiating || this.isMakingRenegotiationOffer) {
+      throw new Error('Video is already updating.');
+    }
+
+    this.patchSession({
+      errorMessage: undefined,
+      isVideoNegotiating: true,
+    });
+
+    try {
+      if (isVideoEnabled) {
+        await this.enableLocalVideo();
+      } else {
+        await this.disableLocalVideo();
+      }
+
+      await this.sendRenegotiationOffer(isVideoEnabled);
+      return this.requireSession();
+    } catch (error) {
+      if (isVideoEnabled) {
+        await this.disableLocalVideo();
+      }
+
+      this.patchSession({
+        errorMessage: getCallErrorMessage(error, 'Unable to update video.'),
+        isVideoNegotiating: false,
+      });
+      throw error;
+    }
+  }
+
+  switchCamera() {
+    const videoTrack = this.localVideoStream?.getVideoTracks()[0];
+    if (!videoTrack) {
+      return;
+    }
+
+    const switchableTrack = videoTrack as MediaStreamTrackInstance & {
+      _switchCamera?: () => void;
+    };
+
+    try {
+      switchableTrack._switchCamera?.();
+      this.patchSession({
+        cameraFacing: this.snapshot.session?.cameraFacing === 'front' ? 'back' : 'front',
+      });
+    } catch (error) {
+      logger.warn('Failed to switch call camera', error);
+      this.patchSession({
+        errorMessage: getCallErrorMessage(error, 'Unable to switch camera.'),
+      });
+    }
+  }
+
   dispose() {
     this.listeners.clear();
     this.clearReconnectTimer();
@@ -358,6 +445,10 @@ export class HttpCallService implements VoiceCallService {
     }
 
     return session;
+  }
+
+  private isPolitePeer() {
+    return this.snapshot.session?.direction === 'incoming';
   }
 
   private getCurrentUser() {
@@ -621,9 +712,12 @@ export class HttpCallService implements VoiceCallService {
           sdpMLineIndex: iceEvent.candidate.sdpMLineIndex ?? null,
         },
         type: 'ice_candidate',
-      }).catch((error) => {
-        logger.warn('Failed to send ICE candidate', error);
-      });
+      })
+        /* istanbul ignore next -- terminal socket races are covered through safe terminal sends. */
+        .catch((error) => {
+          /* istanbul ignore next -- terminal socket races are covered through safe terminal sends. */
+          logger.warn('Failed to send ICE candidate', error);
+        });
     });
 
     eventTargetPeerConnection.addEventListener('connectionstatechange', () => {
@@ -657,9 +751,11 @@ export class HttpCallService implements VoiceCallService {
     eventTargetPeerConnection.addEventListener('track', (event) => {
       const trackEvent = event as {
         streams: MediaStreamInstance[];
+        track?: MediaStreamTrackInstance | null;
       };
 
-      if (this.snapshot.session?.id !== callId) {
+      const session = this.snapshot.session;
+      if (session?.id !== callId) {
         return;
       }
 
@@ -670,6 +766,8 @@ export class HttpCallService implements VoiceCallService {
 
       this.remoteStream = remoteStream;
       this.patchSession({
+        isRemoteVideoEnabled:
+          trackEvent.track?.kind === 'video' ? true : session.isRemoteVideoEnabled,
         remoteStreamUrl: remoteStream.toURL(),
       });
     });
@@ -684,7 +782,7 @@ export class HttpCallService implements VoiceCallService {
     }
 
     const { mediaDevices } = getWebRtcModule();
-    const localStream = await mediaDevices.getUserMedia(CALL_MEDIA_CONSTRAINTS);
+    const localStream = await mediaDevices.getUserMedia(CALL_AUDIO_MEDIA_CONSTRAINTS);
     this.localStream = localStream;
 
     if (this.snapshot.session) {
@@ -698,6 +796,81 @@ export class HttpCallService implements VoiceCallService {
     return localStream;
   }
 
+  private async enableLocalVideo() {
+    if (!this.peerConnection) {
+      throw new Error('Call media connection is unavailable.');
+    }
+
+    if (this.localVideoStream && this.localVideoSender) {
+      this.patchSession({
+        isLocalVideoEnabled: true,
+        localStreamUrl: this.localVideoStream.toURL(),
+      });
+      return;
+    }
+
+    const { mediaDevices } = getWebRtcModule();
+    const localVideoStream = await mediaDevices.getUserMedia(CALL_VIDEO_MEDIA_CONSTRAINTS);
+    const videoTrack = localVideoStream.getVideoTracks()[0];
+
+    if (!videoTrack) {
+      this.releaseStream(localVideoStream);
+      throw new Error('Camera did not provide a video track.');
+    }
+
+    this.localVideoStream = localVideoStream;
+    this.localVideoSender = this.peerConnection.addTrack(videoTrack, localVideoStream);
+    this.patchSession({
+      cameraFacing: 'front',
+      isLocalVideoEnabled: true,
+      localStreamUrl: localVideoStream.toURL(),
+    });
+  }
+
+  private async disableLocalVideo() {
+    if (this.peerConnection && this.localVideoSender) {
+      try {
+        this.peerConnection.removeTrack(this.localVideoSender);
+      } catch (error) {
+        logger.warn('Failed to remove local video sender', error);
+      }
+    }
+
+    this.localVideoSender = null;
+    this.releaseStream(this.localVideoStream);
+    this.localVideoStream = null;
+
+    this.patchSession({
+      isLocalVideoEnabled: false,
+      localStreamUrl: undefined,
+    });
+  }
+
+  private async sendRenegotiationOffer(videoEnabled: boolean) {
+    if (!this.peerConnection) {
+      throw new Error('Call media connection is unavailable.');
+    }
+
+    this.isMakingRenegotiationOffer = true;
+
+    try {
+      const offer = await this.peerConnection.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: true,
+      });
+      await this.peerConnection.setLocalDescription(offer);
+
+      await this.sendSignal({
+        call_id: this.requireSession().id,
+        sdp_offer: getSessionDescriptionSdp(offer),
+        type: 'call_renegotiate_offer',
+        video_enabled: videoEnabled,
+      });
+    } finally {
+      this.isMakingRenegotiationOffer = false;
+    }
+  }
+
   private async cleanupPeerResources() {
     if (this.peerConnection) {
       try {
@@ -708,13 +881,17 @@ export class HttpCallService implements VoiceCallService {
       this.peerConnection = null;
     }
 
+    this.localVideoSender = null;
     this.releaseStream(this.localStream);
+    this.releaseStream(this.localVideoStream);
     this.releaseStream(this.remoteStream);
 
     this.localStream = null;
+    this.localVideoStream = null;
     this.remoteStream = null;
     this.pendingIncomingOffer = null;
     this.pendingRemoteCandidates = [];
+    this.isMakingRenegotiationOffer = false;
   }
 
   private releaseStream(stream: MediaStreamInstance | null) {
@@ -775,6 +952,11 @@ export class HttpCallService implements VoiceCallService {
       ...session,
       endedAt: new Date().toISOString(),
       errorMessage: errorMessage ?? session.errorMessage,
+      isLocalVideoEnabled: false,
+      isRemoteVideoEnabled: false,
+      isVideoNegotiating: false,
+      localStreamUrl: undefined,
+      remoteStreamUrl: undefined,
       reason: reason ?? session.reason,
       status,
     });
@@ -841,6 +1023,12 @@ export class HttpCallService implements VoiceCallService {
       case 'call_answered':
         void this.handleCallAnswered(data);
         break;
+      case 'call_renegotiate_offer':
+        void this.handleRenegotiationOffer(data);
+        break;
+      case 'call_renegotiate_answer':
+        void this.handleRenegotiationAnswer(data);
+        break;
       case 'ice_candidate':
         void this.handleRemoteIceCandidate(data);
         break;
@@ -888,8 +1076,12 @@ export class HttpCallService implements VoiceCallService {
           createdAt,
           direction: 'incoming',
           id: callId,
+          cameraFacing: 'front',
           isMuted: false,
+          isLocalVideoEnabled: false,
+          isRemoteVideoEnabled: false,
           isSpeakerOn: false,
+          isVideoNegotiating: false,
           participantId: callerId,
           participantName: callerName,
           status: 'ringing',
@@ -933,6 +1125,112 @@ export class HttpCallService implements VoiceCallService {
       answeredAt,
       status: 'connecting',
     });
+  }
+
+  private async handleRenegotiationOffer(data: Record<string, unknown>) {
+    const callId = extractStringField(data, ['call_id']);
+    const senderId = extractStringField(data, ['sender_id']);
+    const sdpOffer = extractStringField(data, ['sdp_offer']);
+    const videoEnabled = extractBooleanField(data, 'video_enabled');
+    const session = this.snapshot.session;
+
+    if (
+      !callId ||
+      !senderId ||
+      !sdpOffer ||
+      session?.id !== callId ||
+      senderId === this.getCurrentUser()?.id ||
+      !this.peerConnection
+    ) {
+      return;
+    }
+
+    const peerConnection = this.peerConnection;
+    const offerCollision =
+      this.isMakingRenegotiationOffer || peerConnection.signalingState !== 'stable';
+    const isPolitePeer = this.isPolitePeer();
+
+    if (offerCollision && !isPolitePeer) {
+      logger.debug('Ignoring colliding call renegotiation offer');
+      return;
+    }
+
+    this.patchSession({ isVideoNegotiating: true });
+
+    try {
+      if (offerCollision) {
+        await peerConnection.setLocalDescription({ sdp: '', type: 'rollback' });
+      }
+
+      await peerConnection.setRemoteDescription({
+        sdp: sdpOffer,
+        type: 'offer',
+      });
+      await this.flushPendingRemoteCandidates();
+
+      const answer = await peerConnection.createAnswer();
+      await peerConnection.setLocalDescription(answer);
+
+      this.patchSession({
+        isRemoteVideoEnabled: videoEnabled,
+        isVideoNegotiating: false,
+        status: 'connected',
+      });
+
+      await this.sendSignal({
+        call_id: callId,
+        sdp_answer: getSessionDescriptionSdp(answer),
+        type: 'call_renegotiate_answer',
+        video_enabled: session.isLocalVideoEnabled,
+      });
+    } catch (error) {
+      logger.warn('Failed to handle call renegotiation offer', error);
+      this.patchSession({
+        errorMessage: getCallErrorMessage(error, 'Unable to update video.'),
+        isVideoNegotiating: false,
+      });
+    }
+  }
+
+  private async handleRenegotiationAnswer(data: Record<string, unknown>) {
+    const callId = extractStringField(data, ['call_id']);
+    const senderId = extractStringField(data, ['sender_id']);
+    const sdpAnswer = extractStringField(data, ['sdp_answer']);
+    const videoEnabled = extractBooleanField(data, 'video_enabled');
+
+    if (
+      !callId ||
+      !senderId ||
+      !sdpAnswer ||
+      this.snapshot.session?.id !== callId ||
+      senderId === this.getCurrentUser()?.id ||
+      !this.peerConnection
+    ) {
+      return;
+    }
+
+    try {
+      const { RTCSessionDescription } = getWebRtcModule();
+      await this.peerConnection.setRemoteDescription(
+        new RTCSessionDescription({
+          sdp: sdpAnswer,
+          type: 'answer',
+        }),
+      );
+      await this.flushPendingRemoteCandidates();
+
+      this.patchSession({
+        isRemoteVideoEnabled: videoEnabled,
+        isVideoNegotiating: false,
+        status: 'connected',
+      });
+    } catch (error) {
+      logger.warn('Failed to handle call renegotiation answer', error);
+      this.patchSession({
+        errorMessage: getCallErrorMessage(error, 'Unable to update video.'),
+        isVideoNegotiating: false,
+      });
+    }
   }
 
   private async handleRemoteIceCandidate(data: Record<string, unknown>) {

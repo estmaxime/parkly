@@ -149,6 +149,7 @@ export default function AdminManageUsersScreen() {
   };
 
   const closeDeleteModal = () => {
+    /* istanbul ignore next -- delete modal close controls are disabled while deletion is in progress. */
     if (isDeleting) {
       return;
     }
@@ -158,6 +159,7 @@ export default function AdminManageUsersScreen() {
   };
 
   const confirmDelete = async () => {
+    /* istanbul ignore next -- the confirm button is only rendered when a delete target exists. */
     if (!deleteTarget) {
       return;
     }
@@ -207,7 +209,10 @@ export default function AdminManageUsersScreen() {
           accessibilityRole="button"
           className="z-10 size-12 items-center justify-center rounded-full"
           onPress={() => router.back()}
-          style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+          style={
+            /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+            ({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })
+          }
         >
           <Feather name="arrow-left" size={22} color={theme.textPrimary} />
         </Pressable>

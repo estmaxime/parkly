@@ -1,0 +1,73 @@
+# HTTP Smoke: discovery UI against real backend data.
+# Avoids asserting specific seeded parking IDs so it works with different HTTP datasets.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - http
+  - smoke
+  - discovery
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-http-user.yaml
+
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'explore-map-mode'
+- assertVisible:
+    id: 'explore-list-mode-button'
+- assertVisible:
+    id: 'explore-recenter-button'
+
+- tapOn:
+    id: 'explore-list-mode-button'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-mode'
+    timeout: 15000
+- assertVisible:
+    id: 'explore-title'
+- assertVisible:
+    id: 'explore-search-input'
+- assertVisible:
+    id: 'explore-price-filter-button'
+- assertVisible:
+    id: 'explore-vehicle-type-button'
+
+- tapOn:
+    id: 'explore-search-input'
+- inputText: 'Main'
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'explore-list-mode'
+- tapOn:
+    id: 'explore-search-input'
+- eraseText: 100
+- hideKeyboard
+
+- tapOn:
+    id: 'explore-price-filter-button'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-price-sort-label'
+    timeout: 5000
+
+- tapOn:
+    id: 'explore-vehicle-type-button'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-vehicle-type-menu'
+    timeout: 5000
+- tapOn:
+    id: 'explore-vehicle-type-option-compact'
+- waitForAnimationToEnd
+
+- tapOn:
+    id: 'explore-map-mode-button'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'explore-map-mode'

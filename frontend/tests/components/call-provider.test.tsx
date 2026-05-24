@@ -3,7 +3,7 @@ import React from 'react';
 import { Text } from 'react-native';
 
 import { CallProvider } from '@/components/call/call-provider';
-import type { VoiceCallSnapshot } from '@/services/calls';
+import type { VoiceCallSession, VoiceCallSnapshot } from '@/services/calls';
 
 type MockAuthState = {
   auth: {
@@ -22,6 +22,26 @@ const mockUseAppSelector = jest.fn();
 
 let mockPathname = '/explore';
 let capturedListener: ((snapshot: VoiceCallSnapshot) => void) | null = null;
+
+function incomingSession(overrides: Partial<VoiceCallSession> = {}): VoiceCallSession {
+  return {
+    audioOnly: true,
+    conversationId: 'conversation-42',
+    createdAt: '2026-04-20T10:00:00.000Z',
+    direction: 'incoming',
+    id: 'call-1',
+    cameraFacing: 'front',
+    isMuted: false,
+    isLocalVideoEnabled: false,
+    isRemoteVideoEnabled: false,
+    isSpeakerOn: false,
+    isVideoNegotiating: false,
+    participantId: 'user-2',
+    participantName: 'Sarah M.',
+    status: 'ringing',
+    ...overrides,
+  };
+}
 
 jest.mock('expo-router', () => ({
   usePathname: () => mockPathname,
@@ -93,8 +113,12 @@ describe('CallProvider', () => {
         createdAt: '2026-04-20T10:00:00.000Z',
         direction: 'incoming',
         id: 'call-1',
+        cameraFacing: 'front',
         isMuted: false,
+        isLocalVideoEnabled: false,
+        isRemoteVideoEnabled: false,
         isSpeakerOn: false,
+        isVideoNegotiating: false,
         participantId: 'user-2',
         participantName: 'Sarah M.',
         status: 'ringing',
@@ -124,8 +148,12 @@ describe('CallProvider', () => {
         createdAt: '2026-04-20T10:00:00.000Z',
         direction: 'incoming',
         id: 'call-1',
+        cameraFacing: 'front',
         isMuted: false,
+        isLocalVideoEnabled: false,
+        isRemoteVideoEnabled: false,
         isSpeakerOn: false,
+        isVideoNegotiating: false,
         participantId: 'user-2',
         participantName: 'Sarah M.',
         status: 'ringing',
@@ -134,6 +162,55 @@ describe('CallProvider', () => {
     });
 
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('ignores non-ringing sessions and resets the duplicate guard after terminal sessions', () => {
+    render(
+      <CallProvider>
+        <Text>Child</Text>
+      </CallProvider>,
+    );
+
+    capturedListener?.({
+      session: incomingSession({ direction: 'outgoing' }),
+      signalingState: 'connected',
+    });
+    capturedListener?.({
+      session: incomingSession({ id: 'call-connected', status: 'connected' }),
+      signalingState: 'connected',
+    });
+    capturedListener?.({
+      session: null,
+      signalingState: 'connected',
+    });
+    capturedListener?.({
+      session: incomingSession({ id: 'call-failed', status: 'failed' }),
+      signalingState: 'connected',
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
+
+    capturedListener?.({
+      session: incomingSession(),
+      signalingState: 'connected',
+    });
+    capturedListener?.({
+      session: incomingSession(),
+      signalingState: 'connected',
+    });
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+
+    capturedListener?.({
+      session: incomingSession({ status: 'ended' }),
+      signalingState: 'connected',
+    });
+    capturedListener?.({
+      session: incomingSession(),
+      signalingState: 'connected',
+    });
+
+    expect(mockPush).toHaveBeenCalledTimes(2);
   });
 
   it('disposes the call service when auth is unavailable', () => {

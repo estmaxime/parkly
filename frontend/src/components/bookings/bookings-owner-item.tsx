@@ -15,9 +15,13 @@ import { formatOwnerBookingDateTime } from '@/utils/bookings';
 
 type Props = {
   booking: OwnerBooking;
+  confirmTestID?: string;
+  messageTestID?: string;
   onConfirm: (id: string) => void;
   onMessageDriver: (booking: OwnerBooking) => void;
   onReject: (id: string) => void;
+  rejectTestID?: string;
+  testID?: string;
 };
 
 const FALLBACK_THUMBNAILS = [
@@ -31,7 +35,16 @@ function selectFallbackThumbnail(id: string) {
   return FALLBACK_THUMBNAILS[hash % FALLBACK_THUMBNAILS.length];
 }
 
-export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onReject }: Props) {
+export function BookingsOwnerItem({
+  booking,
+  confirmTestID,
+  messageTestID,
+  onConfirm,
+  onMessageDriver,
+  onReject,
+  rejectTestID,
+  testID,
+}: Props) {
   const { theme } = useParklyTheme();
 
   const isPending = booking.status === 'pending';
@@ -46,6 +59,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
 
   return (
     <View
+      testID={testID}
       style={{
         backgroundColor: theme.surface,
         borderColor: theme.surfaceBorder,
@@ -219,6 +233,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
         >
           <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
+              testID={rejectTestID}
               accessibilityRole="button"
               accessibilityLabel="Reject booking"
               onPress={() => onReject(booking.id)}
@@ -261,6 +276,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
 
           <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
+              testID={confirmTestID}
               accessibilityRole="button"
               accessibilityLabel="Confirm booking"
               onPress={() => onConfirm(booking.id)}
@@ -311,6 +327,7 @@ export function BookingsOwnerItem({ booking, onConfirm, onMessageDriver, onRejec
           }}
         >
           <Pressable
+            testID={messageTestID}
             accessibilityRole="button"
             accessibilityLabel="Message driver"
             onPress={() => onMessageDriver(booking)}

@@ -1,0 +1,114 @@
+# Comprehensive Journey: Admin dashboard and management screens.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+tags:
+  - comprehensive
+  - admin
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-admin-user.yaml
+
+- assertVisible:
+    id: 'admin-screen'
+- assertVisible:
+    id: 'tab-admin'
+- assertVisible:
+    id: 'tab-profile'
+- assertNotVisible:
+    id: 'tab-explore'
+- assertNotVisible:
+    id: 'tab-bookings'
+- assertNotVisible:
+    id: 'tab-inbox'
+- extendedWaitUntil:
+    visible: '1,240'
+    timeout: 15000
+- assertVisible: '3,510'
+- assertVisible:
+    id: 'admin-stat-users'
+- assertVisible:
+    id: 'admin-stat-spots'
+
+# Manage parkings search and delete cancel.
+- tapOn:
+    id: 'admin-manage-parkings'
+- extendedWaitUntil:
+    visible:
+      id: 'admin-manage-parkings-screen'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'admin-parkings-list'
+    timeout: 15000
+- tapOn:
+    id: 'admin-parkings-search-toggle'
+- tapOn:
+    id: 'admin-parkings-search-input'
+- inputText: 'Mission'
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'admin-parking-card-4'
+    timeout: 10000
+- tapOn:
+    id: 'admin-parking-delete-4'
+- extendedWaitUntil:
+    visible:
+      id: 'admin-delete-parking-modal'
+    timeout: 10000
+- tapOn:
+    id: 'admin-delete-remove-related'
+- tapOn:
+    id: 'admin-delete-cancel'
+- assertNotVisible:
+    id: 'admin-delete-parking-modal'
+- tapOn:
+    id: 'admin-parkings-back'
+- extendedWaitUntil:
+    visible:
+      id: 'admin-screen'
+    timeout: 10000
+
+# Manage users search, filter, and delete cancel.
+- tapOn:
+    id: 'admin-manage-users'
+- extendedWaitUntil:
+    visible:
+      id: 'admin-manage-users-screen'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'admin-user-row-user-alice'
+    timeout: 15000
+- tapOn:
+    id: 'admin-users-search'
+- inputText: 'Alice'
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'admin-user-row-user-alice'
+    timeout: 10000
+- tapOn:
+    id: 'admin-delete-user-user-alice'
+- extendedWaitUntil:
+    visible:
+      id: 'admin-delete-user-modal'
+    timeout: 10000
+- tapOn:
+    id: 'admin-delete-user-listings-option'
+- tapOn:
+    id: 'admin-delete-cancel'
+- assertNotVisible:
+    id: 'admin-delete-user-modal'
+- tapOn:
+    id: 'admin-users-search'
+- eraseText: 100
+- hideKeyboard
+- tapOn:
+    id: 'admin-users-filter-owners'
+- extendedWaitUntil:
+    visible:
+      id: 'admin-user-row-user-bob'
+    timeout: 10000

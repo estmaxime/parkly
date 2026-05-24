@@ -26,9 +26,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: 'wrongpassword'
-- hideKeyboard
-- tapOn:
-    id: 'auth-submit-button'
+- pressKey: enter
 
 - extendedWaitUntil:
     visible:
@@ -53,9 +51,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: 'auth-submit-button'
+- pressKey: enter
 
 # After successful login the normal user should redirect to the explore tab
 - extendedWaitUntil:

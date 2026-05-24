@@ -106,6 +106,21 @@ describe('explore map clustering', () => {
     expect(nodes.map((node) => node.id)).toEqual(['marker:2', 'marker:3', 'marker:1']);
   });
 
+  it('can disable clustering and ignores unusable marker points', () => {
+    const nodes = buildExploreMapClusters(
+      SPOTS,
+      {
+        '1': { x: 100, y: 100 },
+        '2': { x: Number.NaN, y: 112 },
+        '3': { x: 101, y: 101 },
+      },
+      null,
+      { clusterRadius: 0 },
+    );
+
+    expect(nodes.map((node) => node.id)).toEqual(['marker:1', 'marker:3']);
+  });
+
   it('builds a zoom target around clustered parking spots', () => {
     const [cluster] = buildExploreMapClusters(
       SPOTS.slice(0, 2),
@@ -127,5 +142,24 @@ describe('explore map clustering', () => {
     expect(region?.latitudeDelta).toBeCloseTo(0.0054);
     expect(region?.longitude).toBeCloseTo(17.10785);
     expect(region?.longitudeDelta).toBeCloseTo(0.0054);
+  });
+
+  it('returns no zoom target for an empty cluster', () => {
+    expect(
+      regionFromMapCluster(
+        {
+          id: 'cluster:0',
+          kind: 'cluster',
+          point: { x: 0, y: 0 },
+          spots: [],
+        },
+        {
+          latitude: 48,
+          latitudeDelta: 0.01,
+          longitude: 17,
+          longitudeDelta: 0.01,
+        },
+      ),
+    ).toBeNull();
   });
 });

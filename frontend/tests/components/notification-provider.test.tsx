@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react-native';
+import { act, render, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { NotificationProvider } from '@/components/notification/notification-provider';
@@ -18,6 +18,7 @@ const mockSubscribe = jest.fn();
 const mockUseAppSelector = jest.fn();
 const mockRegisterDevicePushTokenAsync = jest.fn();
 const mockScheduleChatMessageNotificationAsync = jest.fn();
+const mockWarn = jest.fn();
 
 let mockPathname = '/explore';
 let mockLastNotificationResponse: NotificationResponseLike | null = null;
@@ -29,7 +30,7 @@ let mockChatRepositoryListener:
       messageId: string;
       senderId: string;
       senderName: string;
-      type: 'message_received';
+      type: string;
     }) => void)
   | null = null;
 
@@ -71,6 +72,12 @@ jest.mock('@/services/notifications', () => {
       mockScheduleChatMessageNotificationAsync(...args),
   };
 });
+
+jest.mock('@/utils/logger', () => ({
+  logger: {
+    warn: (...args: unknown[]) => mockWarn(...args),
+  },
+}));
 
 function renderNotificationProvider(state: MockAuthState) {
   mockUseAppSelector.mockImplementation((selector) => selector(state));
@@ -261,6 +268,380 @@ describe('NotificationProvider', () => {
         senderId: 'sender-3',
         senderName: 'Sarah M.',
       });
+    });
+  });
+
+  it('ignores duplicate, empty, and current-route notification responses', async () => {
+    mockPathname = '/chat/conversation-42';
+    renderNotificationProvider({
+      auth: {
+        accessToken: 'access-token',
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockNotificationResponseListener).toBeTruthy();
+    });
+
+    act(() => {
+      mockNotificationResponseListener?.({
+        notification: {
+          request: {
+            content: {
+              data: {
+                type: 'chat_message',
+                conversationId: 'conversation-42',
+                messageId: 'message-7',
+                senderId: 'sender-3',
+              },
+            },
+            identifier: 'same-route-chat',
+          },
+        },
+      });
+      mockNotificationResponseListener?.({
+        notification: {
+          request: {
+            content: {
+              data: {
+                type: 'chat_message',
+                conversationId: 'conversation-99',
+                messageId: 'message-8',
+                senderId: 'sender-3',
+              },
+            },
+            identifier: 'same-route-chat',
+          },
+        },
+      });
+      mockNotificationResponseListener?.({
+        notification: {
+          request: {
+            content: {
+              data: {
+                type: 'unknown',
+              },
+            },
+            identifier: 'unknown-response',
+          },
+        },
+      });
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('drops pending notification navigation when hydrated unauthenticated state renders', async () => {
+    const view = renderNotificationProvider({
+      auth: {
+        accessToken: null,
+        isHydrated: false,
+        status: 'idle',
+        user: null,
+      },
+    });
+
+    act(() => {
+      mockNotificationResponseListener?.({
+        notification: {
+          request: {
+            content: {
+              data: {
+                type: 'booking_over_review',
+                bookingId: 'booking-3',
+                parkingId: 'parking-3',
+              },
+            },
+            identifier: 'queued-then-cleared',
+          },
+        },
+      });
+    });
+
+    mockUseAppSelector.mockImplementation((selector) =>
+      selector({
+        auth: {
+          accessToken: null,
+          isHydrated: true,
+          status: 'idle',
+          user: null,
+        },
+      }),
+    );
+
+    view.rerender(
+      <NotificationProvider>
+        <Text>Child</Text>
+      </NotificationProvider>,
+    );
+
+    mockUseAppSelector.mockImplementation((selector) =>
+      selector({
+        auth: {
+          accessToken: 'access-token',
+          isHydrated: true,
+          status: 'authenticated',
+          user: { id: 'user-1' },
+        },
+      }),
+    );
+
+    view.rerender(
+      <NotificationProvider>
+        <Text>Child</Text>
+      </NotificationProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockRegisterDevicePushTokenAsync).toHaveBeenCalledWith('access-token');
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('drops queued navigation when hydration finishes on the target route', async () => {
+    const view = renderNotificationProvider({
+      auth: {
+        accessToken: null,
+        isHydrated: false,
+        status: 'idle',
+        user: null,
+      },
+    });
+
+    act(() => {
+      mockNotificationResponseListener?.({
+        notification: {
+          request: {
+            content: {
+              data: {
+                type: 'booking_over_review',
+                bookingId: 'booking-4',
+                parkingId: 'parking-4',
+              },
+            },
+            identifier: 'queued-same-route',
+          },
+        },
+      });
+    });
+
+    mockPathname = '/parking/reviews/leave/parking-4';
+    mockUseAppSelector.mockImplementation((selector) =>
+      selector({
+        auth: {
+          accessToken: 'access-token',
+          isHydrated: true,
+          status: 'authenticated',
+          user: { id: 'user-1' },
+        },
+      }),
+    );
+
+    view.rerender(
+      <NotificationProvider>
+        <Text>Child</Text>
+      </NotificationProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockRegisterDevicePushTokenAsync).toHaveBeenCalledWith('access-token');
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('skips push registration until auth has a token and user', async () => {
+    renderNotificationProvider({
+      auth: {
+        accessToken: null,
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    expect(mockRegisterDevicePushTokenAsync).not.toHaveBeenCalled();
+  });
+
+  it('ignores backend registration results after unmount', async () => {
+    let resolveRegistration: (isRegistered: boolean) => void = () => undefined;
+    mockRegisterDevicePushTokenAsync.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        resolveRegistration = resolve;
+      }),
+    );
+
+    const view = renderNotificationProvider({
+      auth: {
+        accessToken: 'access-token',
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockRegisterDevicePushTokenAsync).toHaveBeenCalledWith('access-token');
+    });
+
+    view.unmount();
+
+    await act(async () => {
+      resolveRegistration(true);
+      await Promise.resolve();
+    });
+  });
+
+  it('filters chat events that should not create local notifications', async () => {
+    renderNotificationProvider({
+      auth: {
+        accessToken: 'access-token',
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      mockChatRepositoryListener?.({
+        type: 'typing_started',
+        conversationId: 'conversation-42',
+        messageId: 'typing-1',
+        senderId: 'sender-3',
+        senderName: 'Sarah M.',
+        content: '',
+      });
+      mockChatRepositoryListener?.({
+        type: 'message_received',
+        conversationId: 'conversation-42',
+        messageId: 'message-self',
+        senderId: 'user-1',
+        senderName: 'Me',
+        content: 'Self message',
+      });
+      mockChatRepositoryListener?.({
+        type: 'message_received',
+        conversationId: 'conversation-42',
+        messageId: 'message-dup',
+        senderId: 'sender-3',
+        senderName: 'Sarah M.',
+        content: 'First copy',
+      });
+      mockChatRepositoryListener?.({
+        type: 'message_received',
+        conversationId: 'conversation-42',
+        messageId: 'message-dup',
+        senderId: 'sender-3',
+        senderName: 'Sarah M.',
+        content: 'Second copy',
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockScheduleChatMessageNotificationAsync).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('does not schedule local notifications for the open chat or backend-registered devices', async () => {
+    mockPathname = '/chat/conversation-42';
+    renderNotificationProvider({
+      auth: {
+        accessToken: 'access-token',
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      mockChatRepositoryListener?.({
+        type: 'message_received',
+        conversationId: 'conversation-42',
+        messageId: 'message-open-chat',
+        senderId: 'sender-3',
+        senderName: 'Sarah M.',
+        content: 'Open chat',
+      });
+    });
+    expect(mockScheduleChatMessageNotificationAsync).not.toHaveBeenCalled();
+
+    mockPathname = '/explore';
+    mockRegisterDevicePushTokenAsync.mockResolvedValueOnce(true);
+    const view = renderNotificationProvider({
+      auth: {
+        accessToken: 'access-token',
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockRegisterDevicePushTokenAsync).toHaveBeenCalledWith('access-token');
+    });
+
+    act(() => {
+      mockChatRepositoryListener?.({
+        type: 'message_received',
+        conversationId: 'conversation-99',
+        messageId: 'message-backend',
+        senderId: 'sender-3',
+        senderName: 'Sarah M.',
+        content: 'Backend handles this',
+      });
+    });
+    expect(mockScheduleChatMessageNotificationAsync).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('logs local notification scheduling failures and falls back empty content', async () => {
+    mockScheduleChatMessageNotificationAsync.mockRejectedValueOnce(new Error('schedule failed'));
+
+    renderNotificationProvider({
+      auth: {
+        accessToken: 'access-token',
+        isHydrated: true,
+        status: 'authenticated',
+        user: { id: 'user-1' },
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      mockChatRepositoryListener?.({
+        type: 'message_received',
+        conversationId: 'conversation-42',
+        messageId: 'message-error',
+        senderId: 'sender-3',
+        senderName: 'Sarah M.',
+        content: '',
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockScheduleChatMessageNotificationAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: 'Sent you a message',
+          messageId: 'message-error',
+        }),
+      );
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Failed to schedule chat notification.',
+        expect.any(Error),
+      );
     });
   });
 });

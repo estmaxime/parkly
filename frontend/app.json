@@ -42,6 +42,20 @@
           "ios": {
             "buildReactNativeFromSource": true,
             "deploymentTarget": "15.1",
+            "extraPods": [
+              {
+                "name": "GoogleUtilities",
+                "modular_headers": true
+              },
+              {
+                "name": "GoogleDataTransport",
+                "modular_headers": true
+              },
+              {
+                "name": "nanopb",
+                "modular_headers": true
+              }
+            ],
             "useFrameworks": "static"
           }
         }

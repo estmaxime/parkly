@@ -7,12 +7,14 @@ import { HapticTab } from '@/components/haptic-tab';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { useAppSelector } from '@/store/hooks';
 
+const EMPTY_PROFILE_MODE_PREFERENCES: Record<string, string> = {};
+
 export default function TabLayout() {
   const { theme } = useParklyTheme();
   const user = useAppSelector((state) => state.auth?.user ?? null);
   const isAdmin = user?.role === 'admin';
   const profileModePreferences = useAppSelector(
-    (state) => state.auth?.profileModePreferences ?? {},
+    (state) => state.auth?.profileModePreferences ?? EMPTY_PROFILE_MODE_PREFERENCES,
   );
   const isOwnerMode = user
     ? !isAdmin &&

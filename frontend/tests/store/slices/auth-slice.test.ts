@@ -11,6 +11,7 @@ import {
   signInWithGoogle,
   signOut,
   signUp,
+  updateCurrentUser,
 } from '@/store/slices/auth-slice';
 
 const mockSignIn = jest.fn();
@@ -89,6 +90,23 @@ describe('authSlice — reducer transitions', () => {
       isHydrated: true,
     };
     const next = authReducer(stateWithError, clearError());
+    expect(next.error).toBeNull();
+    expect(next.status).toBe('authenticated');
+  });
+
+  it('clearError leaves non-error status unchanged', () => {
+    const state: AuthState = {
+      status: 'authenticated',
+      user: MOCK_SESSION.user,
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      profileModePreferences: {},
+      error: { message: 'Dismissed' },
+      isHydrated: true,
+    };
+
+    const next = authReducer(state, clearError());
+
     expect(next.error).toBeNull();
     expect(next.status).toBe('authenticated');
   });
@@ -230,6 +248,40 @@ describe('authSlice — reducer transitions', () => {
     );
 
     expect(state.profileModePreferences).toEqual({ '1': 'owner' });
+  });
+
+  it('ignores profile updates when there is no current user', () => {
+    const state = authReducer(
+      {
+        status: 'idle',
+        user: null,
+        accessToken: null,
+        refreshToken: null,
+        profileModePreferences: {},
+        error: null,
+        isHydrated: true,
+      },
+      updateCurrentUser({ firstname: 'Ignored' }),
+    );
+
+    expect(state.user).toBeNull();
+  });
+
+  it('updates the current user when present', () => {
+    const state = authReducer(
+      {
+        status: 'authenticated',
+        user: MOCK_SESSION.user,
+        accessToken: 'access-token',
+        refreshToken: 'refresh-token',
+        profileModePreferences: {},
+        error: null,
+        isHydrated: true,
+      },
+      updateCurrentUser({ firstname: 'Updated' }),
+    );
+
+    expect(state.user?.firstname).toBe('Updated');
   });
 
   it('sessionRefreshed updates tokens and keeps the user authenticated', () => {
@@ -387,5 +439,17 @@ describe('authSlice — thunk integration', () => {
     expect(mockSignOut).toHaveBeenCalledWith({ refreshToken: 'refresh-token' });
     expect(store.getState().auth.status).toBe('idle');
     expect(store.getState().auth.refreshToken).toBeNull();
+  });
+
+  it('failed sign out without a stored token leaves the store in error state', async () => {
+    mockSignOut.mockRejectedValueOnce(new Error('Missing token'));
+    const store = makeStore();
+
+    await store.dispatch(signOut());
+
+    const { auth } = store.getState();
+    expect(auth.status).toBe('error');
+    expect(auth.error?.message).toBe('Missing token');
+    expect(mockSignOut).toHaveBeenCalledWith({ refreshToken: null });
   });
 });

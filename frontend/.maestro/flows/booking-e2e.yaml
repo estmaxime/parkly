@@ -1,0 +1,92 @@
+# Flow: Booking E2E Scenario
+# Covers: login -> explore list -> parking detail -> book-now -> finish -> booking details.
+# The finish route is opened with a deterministic mock booking id because the mobile app's
+# RTK booking creation endpoint is HTTP-backed even when repository services are in mock mode.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_SCHEME: ${APP_DEEPLINK_SCHEME || "com.dimondev.parkly"}
+  MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
+tags:
+  - e2e
+  - booking
+
+---
+- launchApp:
+    appId: ${MAESTRO_APP_ID}
+    clearState: true
+
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_PASSWORD}
+- pressKey: enter
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml
+
+- tapOn:
+    id: 'explore-list-mode-button'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-card-1'
+    timeout: 15000
+- tapOn:
+    id: 'explore-list-card-1'
+
+- extendedWaitUntil:
+    visible:
+      id: 'parking-detail-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'parking-detail-title'
+- assertVisible:
+    id: 'parking-detail-book-button'
+- tapOn:
+    id: 'parking-detail-book-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'book-now-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'book-now-start-time-button'
+- assertVisible:
+    id: 'book-now-end-time-button'
+- assertVisible:
+    id: 'book-now-confirm-button'
+
+- openLink: ${APP_DEEPLINK_SCHEME}://booking/finish?bookingId=active-1&parkingId=1&title=Secure%20Driveway%20near%20Stadium&addressShort=123%20Main%20St%2C%20Downtown&dateLabel=Today&timeRange=10%3A00%20AM%20-%2012%3A00%20PM&latitude=37.7761&longitude=-122.4189
+
+- extendedWaitUntil:
+    visible:
+      id: 'finish-booking-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'finish-booking-summary-card'
+- assertVisible:
+    id: 'finish-booking-details-button'
+- tapOn:
+    id: 'finish-booking-details-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'booking-details-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'booking-details-scroll'

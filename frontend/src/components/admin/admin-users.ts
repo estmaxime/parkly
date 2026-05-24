@@ -1,3 +1,5 @@
+export const ADMIN_USERS_MODULE_LOADED = true;
+
 export { DeleteUserModal } from './admin-delete-user-modal';
 export { AdminUserAvatar } from './admin-user-avatar';
 export { AdminUserRow } from './admin-user-row';

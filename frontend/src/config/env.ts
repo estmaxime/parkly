@@ -14,6 +14,12 @@ const MOCK_ENV_DEFAULTS = {
   EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: 'User',
   EXPO_PUBLIC_MOCK_ADMIN_ROLE: 'admin',
   EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: 'admin12345',
+  EXPO_PUBLIC_MOCK_OWNER_ID: 'mock-owner-1',
+  EXPO_PUBLIC_MOCK_OWNER_EMAIL: 'owner@parkly.app',
+  EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME: 'Owner',
+  EXPO_PUBLIC_MOCK_OWNER_LASTNAME: 'User',
+  EXPO_PUBLIC_MOCK_OWNER_ROLE: 'parking_owner',
+  EXPO_PUBLIC_MOCK_OWNER_PASSWORD: 'owner12345',
 } as const;
 
 function emptyStringToUndefined(value: unknown) {
@@ -38,6 +44,10 @@ const mockAdminRoleSchema = z.preprocess(
   emptyStringToUndefined,
   z.literal('admin').default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_ROLE),
 );
+const mockOwnerRoleSchema = z.preprocess(
+  emptyStringToUndefined,
+  z.literal('parking_owner').default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_OWNER_ROLE),
+);
 
 function parseUrlOrNull(value: string): URL | null {
   try {
@@ -49,7 +59,7 @@ function parseUrlOrNull(value: string): URL | null {
 
 const envSchema = z
   .object({
-    EXPO_PUBLIC_API_URL: z.string().url().optional(),
+    EXPO_PUBLIC_API_URL: z.string().optional(),
     EXPO_PUBLIC_API_MODE: apiModeSchema,
     EXPO_PUBLIC_AUTH_MODE: apiModeSchema,
     EXPO_PUBLIC_CHAT_MODE: apiModeSchema,
@@ -81,6 +91,15 @@ const envSchema = z
     EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: z.preprocess(
       emptyStringToUndefined,
       z.string().min(6).default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_ADMIN_PASSWORD),
+    ),
+    EXPO_PUBLIC_MOCK_OWNER_ID: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_OWNER_ID),
+    EXPO_PUBLIC_MOCK_OWNER_EMAIL: envEmail(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_OWNER_EMAIL),
+    EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME),
+    EXPO_PUBLIC_MOCK_OWNER_LASTNAME: envString(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_OWNER_LASTNAME),
+    EXPO_PUBLIC_MOCK_OWNER_ROLE: mockOwnerRoleSchema,
+    EXPO_PUBLIC_MOCK_OWNER_PASSWORD: z.preprocess(
+      emptyStringToUndefined,
+      z.string().min(6).default(MOCK_ENV_DEFAULTS.EXPO_PUBLIC_MOCK_OWNER_PASSWORD),
     ),
     EXPO_PUBLIC_FIREBASE_API_KEY: z.string().optional(),
     EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: z.string().optional(),
@@ -168,6 +187,12 @@ const raw = {
   EXPO_PUBLIC_MOCK_ADMIN_LASTNAME: process.env.EXPO_PUBLIC_MOCK_ADMIN_LASTNAME,
   EXPO_PUBLIC_MOCK_ADMIN_ROLE: process.env.EXPO_PUBLIC_MOCK_ADMIN_ROLE,
   EXPO_PUBLIC_MOCK_ADMIN_PASSWORD: process.env.EXPO_PUBLIC_MOCK_ADMIN_PASSWORD,
+  EXPO_PUBLIC_MOCK_OWNER_ID: process.env.EXPO_PUBLIC_MOCK_OWNER_ID,
+  EXPO_PUBLIC_MOCK_OWNER_EMAIL: process.env.EXPO_PUBLIC_MOCK_OWNER_EMAIL,
+  EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME: process.env.EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME,
+  EXPO_PUBLIC_MOCK_OWNER_LASTNAME: process.env.EXPO_PUBLIC_MOCK_OWNER_LASTNAME,
+  EXPO_PUBLIC_MOCK_OWNER_ROLE: process.env.EXPO_PUBLIC_MOCK_OWNER_ROLE,
+  EXPO_PUBLIC_MOCK_OWNER_PASSWORD: process.env.EXPO_PUBLIC_MOCK_OWNER_PASSWORD,
   EXPO_PUBLIC_FIREBASE_API_KEY: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
   EXPO_PUBLIC_FIREBASE_PROJECT_ID: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,

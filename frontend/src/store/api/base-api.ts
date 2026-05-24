@@ -28,6 +28,10 @@ type ParklyBaseQuery = BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryEr
 
 let refreshSessionPromise: Promise<AuthSession | null> | null = null;
 
+function getConfiguredApiUrl(): string {
+  return config.EXPO_PUBLIC_API_URL ?? '';
+}
+
 function isAbsoluteUrl(url: string): boolean {
   return /^[a-z][a-z\d+\-.]*:\/\//i.test(url);
 }
@@ -41,10 +45,7 @@ function baseUrlIncludesApiPrefix(baseUrl: string): boolean {
   }
 }
 
-export function prefixApiUrl(
-  url: string,
-  baseUrl: string = config.EXPO_PUBLIC_API_URL ?? '',
-): string {
+export function prefixApiUrl(url: string, baseUrl: string = getConfiguredApiUrl()): string {
   if (isAbsoluteUrl(url) || baseUrlIncludesApiPrefix(baseUrl)) {
     return url;
   }
@@ -89,7 +90,7 @@ function withApiPrefix(args: string | FetchArgs, baseUrl: string): string | Fetc
 }
 
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: config.EXPO_PUBLIC_API_URL ?? '',
+  baseUrl: getConfiguredApiUrl(),
   prepareHeaders: (headers, { arg, getState }) => {
     const state = getState() as AuthStateForBaseQuery;
     const accessToken = state.auth?.accessToken;
@@ -120,7 +121,7 @@ async function refreshAuthSession(
     }
 
     try {
-      const baseUrl = config.EXPO_PUBLIC_API_URL ?? '';
+      const baseUrl = getConfiguredApiUrl();
       const refreshResult = await rawBaseQuery(
         {
           url: prefixApiUrl(REFRESH_PATH, baseUrl),
@@ -159,7 +160,7 @@ async function refreshAuthSession(
 }
 
 export const baseQueryWithReauth: ParklyBaseQuery = async (args, api, extraOptions) => {
-  const baseUrl = config.EXPO_PUBLIC_API_URL ?? '';
+  const baseUrl = getConfiguredApiUrl();
   const requestArgs = withApiPrefix(args, baseUrl);
   let result = await rawBaseQuery(requestArgs, api, extraOptions);
 

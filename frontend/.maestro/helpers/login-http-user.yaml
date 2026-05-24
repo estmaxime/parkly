@@ -1,0 +1,27 @@
+# Helper: log in with an HTTP-mode normal-user account.
+# Requires an app build configured with EXPO_PUBLIC_API_MODE=http and MAESTRO_HTTP_USER_* envs.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MAESTRO_HTTP_USER_EMAIL: ${MAESTRO_HTTP_USER_EMAIL || "test@parkly.app"}
+  MAESTRO_HTTP_USER_PASSWORD: ${MAESTRO_HTTP_USER_PASSWORD || "password123"}
+
+---
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MAESTRO_HTTP_USER_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MAESTRO_HTTP_USER_PASSWORD}
+- pressKey: enter
+
+- extendedWaitUntil:
+    visible:
+      id: 'explore-screen'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml

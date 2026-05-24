@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RtcVideoView } from '@/components/call/rtc-video-view';
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ScreenErrorState } from '@/components/ui/screen-error-state';
 import { MOCK_USER } from '@/services/auth/constants';
@@ -103,23 +104,30 @@ function getStatusDetail(
 }
 
 function ActionButton({
+  accessibilityLabel,
   backgroundColor,
   color,
   disabled,
   icon,
   onPress,
+  testID,
 }: {
+  accessibilityLabel: string;
   backgroundColor: string;
   color: string;
   disabled?: boolean;
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   onPress: () => void;
+  testID: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      className={`h-16 w-16 items-center justify-center rounded-full ${
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      testID={testID}
+      className={`h-14 w-14 items-center justify-center rounded-full ${
         disabled ? 'opacity-50' : 'active:opacity-85'
       }`}
       style={{ backgroundColor }}
@@ -148,7 +156,14 @@ export default function VoiceCallScreen() {
   const session = callSnapshot.session;
   const isIncomingRinging = session?.direction === 'incoming' && session.status === 'ringing';
   const isConnected = session?.status === 'connected';
+  const connectedSession = isConnected ? session : null;
   const isFinalState = !!session && (session.status === 'ended' || session.status === 'failed');
+  const hasRemoteVideo = !!(
+    session?.isRemoteVideoEnabled &&
+    session.remoteStreamUrl &&
+    !isFinalState
+  );
+  const hasLocalVideo = !!(session?.isLocalVideoEnabled && session.localStreamUrl && !isFinalState);
 
   const loadThread = useCallback(async () => {
     if (!conversationId) {
@@ -238,10 +253,12 @@ export default function VoiceCallScreen() {
       return;
     }
 
-    setElapsedLabel(formatDuration(session.startedAt, session.endedAt));
-    const intervalId = setInterval(() => {
+    const updateElapsedLabel = () => {
       setElapsedLabel(formatDuration(session.startedAt, session.endedAt));
-    }, 1000);
+    };
+
+    updateElapsedLabel();
+    const intervalId = setInterval(updateElapsedLabel, 1000);
 
     return () => {
       clearInterval(intervalId);
@@ -249,24 +266,19 @@ export default function VoiceCallScreen() {
   }, [isConnected, session?.endedAt, session?.startedAt]);
 
   useEffect(() => {
-    if (exitTimerRef.current) {
-      clearTimeout(exitTimerRef.current);
-      exitTimerRef.current = null;
-    }
-
     if (!isFinalState) {
       return;
     }
 
-    exitTimerRef.current = setTimeout(() => {
+    const exitTimer = setTimeout(() => {
+      exitTimerRef.current = null;
       navigateBack();
     }, FINAL_STATE_EXIT_DELAY_MS);
+    exitTimerRef.current = exitTimer;
 
     return () => {
-      if (exitTimerRef.current) {
-        clearTimeout(exitTimerRef.current);
-        exitTimerRef.current = null;
-      }
+      clearTimeout(exitTimer);
+      exitTimerRef.current = null;
     };
   }, [isFinalState, navigateBack]);
 
@@ -312,6 +324,22 @@ export default function VoiceCallScreen() {
     }
   }, [callService]);
 
+  const handleToggleVideo = useCallback(
+    async (activeSession: VoiceCallSession) => {
+      try {
+        setErrorMessage(null);
+        await callService.setVideoEnabled(!activeSession.isLocalVideoEnabled);
+      } catch (error) {
+        setErrorMessage(normalizeError(error).message);
+      }
+    },
+    [callService],
+  );
+
+  const handleSwitchCamera = useCallback(() => {
+    callService.switchCamera();
+  }, [callService]);
+
   const participantName = session?.participantName ?? thread?.participant.shortName ?? 'Call';
   const avatarInitials = thread?.participant.initials ?? participantName.slice(0, 2).toUpperCase();
   const avatarColor = thread?.participant.avatarColor ?? '#F3C5B1';
@@ -325,9 +353,28 @@ export default function VoiceCallScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-parkly-bg" edges={['top']}>
+    <SafeAreaView
+      testID="call-screen"
+      className={`flex-1 ${hasRemoteVideo ? 'bg-black' : 'bg-parkly-bg'}`}
+      edges={['top']}
+    >
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar style="light" />
+
+      {hasRemoteVideo ? (
+        <RtcVideoView
+          streamUrl={session?.remoteStreamUrl}
+          objectFit="cover"
+          testID="call-remote-video"
+          style={{
+            bottom: 0,
+            left: 0,
+            position: 'absolute',
+            right: 0,
+            top: 0,
+          }}
+        />
+      ) : null}
 
       <View className="flex-1 px-4 pb-8 pt-4">
         <View className="flex-row items-center justify-between">
@@ -335,13 +382,19 @@ export default function VoiceCallScreen() {
             onPress={() => {
               void handleBack();
             }}
-            className="h-10 w-10 items-center justify-center rounded-full bg-parkly-surface active:opacity-85"
+            testID="call-back-button"
+            className={`h-10 w-10 items-center justify-center rounded-full active:opacity-85 ${
+              hasRemoteVideo ? 'bg-black/45' : 'bg-parkly-surface'
+            }`}
           >
             <MaterialCommunityIcons name="chevron-left" size={28} color="#ffffff" />
           </Pressable>
 
-          <Text className="text-[18px] font-bold leading-6 text-parkly-text-primary">
-            Voice Call
+          <Text
+            testID="call-screen-title"
+            className="text-[18px] font-bold leading-6 text-parkly-text-primary"
+          >
+            Call
           </Text>
 
           <View className="h-10 w-10" />
@@ -349,51 +402,89 @@ export default function VoiceCallScreen() {
 
         <View className="flex-1">
           {thread ? (
-            <View className="flex-1 items-center justify-center">
-              <View className="w-full items-center gap-6">
-                <View className="h-[120px] w-[120px] items-center justify-center rounded-full border border-white/10 bg-parkly-surface">
-                  <ChatAvatar backgroundColor={avatarColor} initials={avatarInitials} size={96} />
-                </View>
-
-                <View className="items-center gap-2">
-                  <Text className="text-[32px] font-bold leading-9 text-parkly-text-primary">
-                    {participantName}
-                  </Text>
-                  <View
-                    className={`rounded-full px-4 py-2 ${
-                      isFinalState
-                        ? session?.status === 'failed'
-                          ? 'bg-[#4d1717]'
-                          : 'bg-parkly-surface'
-                        : isConnected
-                          ? 'bg-[#153c12]'
-                          : 'bg-parkly-surface'
-                    }`}
-                  >
-                    <Text
-                      className={`text-[14px] font-semibold leading-5 ${
-                        isFinalState
-                          ? session?.status === 'failed'
-                            ? 'text-[#ff8b8b]'
-                            : 'text-parkly-text-primary'
-                          : isConnected
-                            ? 'text-[#38FF14]'
-                            : 'text-parkly-text-primary'
-                      }`}
-                    >
+            <View className="relative flex-1">
+              {hasRemoteVideo ? (
+                <View className="flex-1 items-center justify-end pb-8">
+                  <View className="items-center gap-2 rounded-lg bg-black/45 px-4 py-3">
+                    <Text className="text-[14px] font-semibold leading-5 text-[#38FF14]">
                       {statusTitle}
                     </Text>
+                    {errorMessage ? (
+                      <Text className="max-w-[260px] text-center text-[13px] leading-5 text-[#ff8b8b]">
+                        {errorMessage}
+                      </Text>
+                    ) : (
+                      <Text className="text-[20px] font-bold tracking-[2px] text-parkly-text-primary">
+                        {elapsedLabel}
+                      </Text>
+                    )}
                   </View>
-                  <Text className="max-w-[290px] text-center text-[15px] leading-6 text-parkly-text-secondary">
-                    {statusDetail}
-                  </Text>
-                  {isConnected ? (
-                    <Text className="pt-2 text-[22px] font-bold tracking-[2px] text-parkly-text-primary">
-                      {elapsedLabel}
-                    </Text>
-                  ) : null}
                 </View>
-              </View>
+              ) : (
+                <View className="flex-1 items-center justify-center">
+                  <View className="w-full items-center gap-6">
+                    <View className="h-[120px] w-[120px] items-center justify-center rounded-full border border-white/10 bg-parkly-surface">
+                      <ChatAvatar
+                        backgroundColor={avatarColor}
+                        initials={avatarInitials}
+                        size={96}
+                      />
+                    </View>
+
+                    <View className="items-center gap-2">
+                      <Text className="text-[32px] font-bold leading-9 text-parkly-text-primary">
+                        {participantName}
+                      </Text>
+                      <View
+                        className={`rounded-full px-4 py-2 ${
+                          isFinalState
+                            ? session?.status === 'failed'
+                              ? 'bg-[#4d1717]'
+                              : 'bg-parkly-surface'
+                            : isConnected
+                              ? 'bg-[#153c12]'
+                              : 'bg-parkly-surface'
+                        }`}
+                      >
+                        <Text
+                          className={`text-[14px] font-semibold leading-5 ${
+                            isFinalState
+                              ? session?.status === 'failed'
+                                ? 'text-[#ff8b8b]'
+                                : 'text-parkly-text-primary'
+                              : isConnected
+                                ? 'text-[#38FF14]'
+                                : 'text-parkly-text-primary'
+                          }`}
+                        >
+                          {statusTitle}
+                        </Text>
+                      </View>
+                      <Text className="max-w-[290px] text-center text-[15px] leading-6 text-parkly-text-secondary">
+                        {statusDetail}
+                      </Text>
+                      {isConnected ? (
+                        <Text className="pt-2 text-[22px] font-bold tracking-[2px] text-parkly-text-primary">
+                          {elapsedLabel}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              {hasLocalVideo ? (
+                <View className="absolute right-0 top-5 h-36 w-24 overflow-hidden rounded-lg border border-white/20 bg-black">
+                  <RtcVideoView
+                    mirror={session?.cameraFacing === 'front'}
+                    objectFit="cover"
+                    streamUrl={session?.localStreamUrl}
+                    testID="call-local-video"
+                    zOrder={1}
+                    style={{ height: '100%', width: '100%' }}
+                  />
+                </View>
+              ) : null}
             </View>
           ) : (
             <ScreenErrorState
@@ -417,67 +508,108 @@ export default function VoiceCallScreen() {
               <View className="flex-row items-center justify-center gap-10">
                 <View className="items-center gap-3">
                   <ActionButton
+                    accessibilityLabel="Decline call"
                     backgroundColor="#db3b35"
                     color="#ffffff"
                     icon="phone-hangup"
                     onPress={() => {
                       void handleRejectIncomingCall();
                     }}
+                    testID="call-decline-button"
                   />
                   <Text className="text-[13px] leading-5 text-parkly-text-secondary">Decline</Text>
                 </View>
                 <View className="items-center gap-3">
                   <ActionButton
+                    accessibilityLabel="Answer call"
                     backgroundColor="#38FF14"
                     color="#052500"
                     icon="phone"
                     onPress={() => {
                       void handleAcceptIncomingCall();
                     }}
+                    testID="call-accept-button"
                   />
                   <Text className="text-[13px] leading-5 text-parkly-text-secondary">Answer</Text>
                 </View>
               </View>
-            ) : isConnected ? (
-              <View className="flex-row items-center justify-center gap-10">
+            ) : connectedSession ? (
+              <View className="flex-row items-center justify-center gap-4">
                 <View className="items-center gap-3">
                   <ActionButton
-                    backgroundColor={session?.isMuted ? '#38FF14' : '#172417'}
-                    color={session?.isMuted ? '#052500' : '#ffffff'}
-                    icon={session?.isMuted ? 'microphone' : 'microphone-off'}
+                    accessibilityLabel={
+                      connectedSession.isMuted ? 'Unmute microphone' : 'Mute microphone'
+                    }
+                    backgroundColor={connectedSession.isMuted ? '#38FF14' : '#172417'}
+                    color={connectedSession.isMuted ? '#052500' : '#ffffff'}
+                    icon={connectedSession.isMuted ? 'microphone' : 'microphone-off'}
                     onPress={() => {
-                      if (session) {
-                        callService.setMuted(!session.isMuted);
-                      }
+                      callService.setMuted(!connectedSession.isMuted);
                     }}
+                    testID="call-mute-button"
                   />
                   <Text className="text-[13px] leading-5 text-parkly-text-secondary">
-                    {session?.isMuted ? 'Unmute' : 'Mute'}
+                    {connectedSession.isMuted ? 'Unmute' : 'Mute'}
                   </Text>
                 </View>
                 <View className="items-center gap-3">
                   <ActionButton
-                    backgroundColor={session?.isSpeakerOn ? '#38FF14' : '#172417'}
-                    color={session?.isSpeakerOn ? '#052500' : '#ffffff'}
+                    accessibilityLabel={
+                      connectedSession.isLocalVideoEnabled ? 'Turn camera off' : 'Turn camera on'
+                    }
+                    backgroundColor={connectedSession.isLocalVideoEnabled ? '#38FF14' : '#172417'}
+                    color={connectedSession.isLocalVideoEnabled ? '#052500' : '#ffffff'}
+                    disabled={connectedSession.isVideoNegotiating}
+                    icon={connectedSession.isLocalVideoEnabled ? 'video' : 'video-off'}
+                    onPress={() => {
+                      void handleToggleVideo(connectedSession);
+                    }}
+                    testID="call-camera-toggle-button"
+                  />
+                  <Text className="text-[13px] leading-5 text-parkly-text-secondary">
+                    {connectedSession.isLocalVideoEnabled ? 'Video On' : 'Video'}
+                  </Text>
+                </View>
+                {connectedSession.isLocalVideoEnabled ? (
+                  <View className="items-center gap-3">
+                    <ActionButton
+                      accessibilityLabel="Switch camera"
+                      backgroundColor="#172417"
+                      color="#ffffff"
+                      icon="camera-flip"
+                      onPress={handleSwitchCamera}
+                      testID="call-switch-camera-button"
+                    />
+                    <Text className="text-[13px] leading-5 text-parkly-text-secondary">Flip</Text>
+                  </View>
+                ) : null}
+                <View className="items-center gap-3">
+                  <ActionButton
+                    accessibilityLabel={
+                      connectedSession.isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'
+                    }
+                    backgroundColor={connectedSession.isSpeakerOn ? '#38FF14' : '#172417'}
+                    color={connectedSession.isSpeakerOn ? '#052500' : '#ffffff'}
                     icon="volume-high"
                     onPress={() => {
-                      if (session) {
-                        callService.setSpeakerOn(!session.isSpeakerOn);
-                      }
+                      callService.setSpeakerOn(!connectedSession.isSpeakerOn);
                     }}
+                    testID="call-speaker-button"
                   />
                   <Text className="text-[13px] leading-5 text-parkly-text-secondary">
-                    {session?.isSpeakerOn ? 'Speaker On' : 'Speaker'}
+                    {connectedSession.isSpeakerOn ? 'Speaker On' : 'Speaker'}
                   </Text>
                 </View>
                 <View className="items-center gap-3">
                   <ActionButton
+                    accessibilityLabel="Hang up"
                     backgroundColor="#db3b35"
                     color="#ffffff"
                     icon="phone-hangup"
                     onPress={() => {
                       void handleHangUp();
                     }}
+                    testID="call-hangup-button"
                   />
                   <Text className="text-[13px] leading-5 text-parkly-text-secondary">Hang up</Text>
                 </View>
@@ -491,12 +623,14 @@ export default function VoiceCallScreen() {
             ) : (
               <View className="items-center gap-3">
                 <ActionButton
+                  accessibilityLabel="Cancel call"
                   backgroundColor="#db3b35"
                   color="#ffffff"
                   icon="phone-hangup"
                   onPress={() => {
                     void handleHangUp();
                   }}
+                  testID="call-cancel-button"
                 />
                 <Text className="text-[13px] leading-5 text-parkly-text-secondary">
                   Cancel call

@@ -1,0 +1,94 @@
+# HTTP Comprehensive: inbox, chat, and call surface.
+# Uses a seeded conversation when MAESTRO_HTTP_CONVERSATION_ID is set, otherwise starts from MAESTRO_HTTP_PARKING_ID.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_SCHEME: ${APP_DEEPLINK_SCHEME || "com.dimondev.parkly"}
+  MAESTRO_HTTP_PARKING_ID: ${MAESTRO_HTTP_PARKING_ID || ""}
+  MAESTRO_HTTP_CONVERSATION_ID: ${MAESTRO_HTTP_CONVERSATION_ID || ""}
+tags:
+  - http
+  - comprehensive
+  - messaging
+  - call
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-http-user.yaml
+
+- tapOn:
+    id: 'tab-inbox'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'inbox-screen'
+    timeout: 20000
+- assertVisible:
+    id: 'inbox-screen'
+
+# Preferred path for a seeded conversation.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_CONVERSATION_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://chat/${MAESTRO_HTTP_CONVERSATION_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'chat-screen'
+          timeout: 20000
+
+# Fallback path creates or opens a conversation from a seeded parking detail page.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_CONVERSATION_ID == "" && MAESTRO_HTTP_PARKING_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/${MAESTRO_HTTP_PARKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'parking-detail-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'parking-detail-message-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'chat-screen'
+          timeout: 20000
+
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_CONVERSATION_ID != "" || MAESTRO_HTTP_PARKING_ID != ""}
+    commands:
+      - assertVisible:
+          id: 'chat-message-input'
+      - tapOn:
+          id: 'chat-message-input'
+      - inputText: 'HTTP Maestro inbox message'
+      - tapOn:
+          id: 'chat-send-button'
+      - extendedWaitUntil:
+          visible: 'HTTP Maestro inbox message'
+          timeout: 15000
+      - tapOn:
+          id: 'chat-call-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'call-screen'
+          timeout: 30000
+      - assertVisible:
+          id: 'call-screen-title'
+      - tapOn:
+          id: 'call-mute-button'
+          optional: true
+      - tapOn:
+          id: 'call-cancel-button'
+          optional: true
+      - tapOn:
+          id: 'call-back-button'
+          optional: true
+

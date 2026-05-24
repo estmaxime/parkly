@@ -66,6 +66,43 @@ describe('HttpProfileRepository', () => {
     await expect(repository.getProfile('missing-user')).rejects.toThrow('User not found');
   });
 
+  it('returns a null avatar URL when the profile has no photo id', async () => {
+    const profile = {
+      ...MOCK_CURRENT_PROFILE,
+      photoId: null,
+      avatarUrl: 'https://cdn.parkly.test/stale.png',
+    };
+    const mockDispatch = jest.fn().mockResolvedValueOnce({ data: profile });
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(repository.getProfile('mock-user-1')).resolves.toEqual({
+      ...profile,
+      avatarUrl: null,
+    });
+
+    expect(mockDispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a null avatar URL when avatar download lookup has no URL', async () => {
+    const profile = {
+      ...MOCK_CURRENT_PROFILE,
+      photoId: 'avatar-photo-1',
+      avatarUrl: null,
+    };
+    const mockDispatch = jest
+      .fn()
+      .mockResolvedValueOnce({ data: profile })
+      .mockResolvedValueOnce({ data: '' });
+    const repository = new HttpProfileRepository(mockDispatch as never);
+
+    await expect(repository.getProfile('mock-user-1')).resolves.toEqual({
+      ...profile,
+      avatarUrl: null,
+    });
+
+    expect(mockDispatch).toHaveBeenCalledTimes(2);
+  });
+
   it('throws with the backend message when profile update fails', async () => {
     const mockDispatch = jest.fn().mockResolvedValue({
       error: { status: 400, data: { message: 'Invalid profile update' } },
@@ -217,6 +254,18 @@ describe('MockProfileRepository', () => {
       lastname: 'Rivera',
       email: 'test@parkly.app',
       role: 'parking_owner',
+    });
+  });
+
+  it('returns the seeded mock profile with the requested fallback user id', async () => {
+    const profilePromise = repository.getProfile('another-user');
+
+    await jest.runAllTimersAsync();
+
+    await expect(profilePromise).resolves.toMatchObject({
+      id: 'another-user',
+      firstname: 'Alex',
+      lastname: 'Rivera',
     });
   });
 

@@ -8,11 +8,13 @@ import (
 
 // Client -> Server event types
 const (
-	EventCallInvite   = "call_invite"
-	EventCallAnswer   = "call_answer"
-	EventIceCandidate = "ice_candidate"
-	EventCallReject   = "call_reject"
-	EventCallHangup   = "call_hangup"
+	EventCallInvite            = "call_invite"
+	EventCallAnswer            = "call_answer"
+	EventIceCandidate          = "ice_candidate"
+	EventCallReject            = "call_reject"
+	EventCallHangup            = "call_hangup"
+	EventCallRenegotiateOffer  = "call_renegotiate_offer"
+	EventCallRenegotiateAnswer = "call_renegotiate_answer"
 )
 
 // ICECandidate mirrors the RTCIceCandidate fields the frontend sends.
@@ -30,6 +32,7 @@ type ClientEvent struct {
 	SDPOffer       string       `json:"sdp_offer,omitempty"`
 	SDPAnswer      string       `json:"sdp_answer,omitempty"`
 	AudioOnly      bool         `json:"audio_only,omitempty"`
+	VideoEnabled   bool         `json:"video_enabled,omitempty"`
 	Candidate      ICECandidate `json:"candidate,omitempty"`
 	Reason         string       `json:"reason,omitempty"`
 }
@@ -88,6 +91,34 @@ func newIceCandidateEvent(callID uuid.UUID, candidate ICECandidate) *serverEvent
 		Data: map[string]any{
 			"call_id":   callID.String(),
 			"candidate": candidate,
+		},
+	}
+}
+
+func newCallRenegotiateOfferEvent(callID, convID, senderID uuid.UUID, sdpOffer string, videoEnabled bool, createdAt time.Time) *serverEvent {
+	return &serverEvent{
+		Type: EventCallRenegotiateOffer,
+		Data: map[string]any{
+			"call_id":         callID.String(),
+			"conversation_id": convID.String(),
+			"sender_id":       senderID.String(),
+			"sdp_offer":       sdpOffer,
+			"video_enabled":   videoEnabled,
+			"created_at":      createdAt.UTC().Format(time.RFC3339Nano),
+		},
+	}
+}
+
+func newCallRenegotiateAnswerEvent(callID, convID, senderID uuid.UUID, sdpAnswer string, videoEnabled bool, answeredAt time.Time) *serverEvent {
+	return &serverEvent{
+		Type: EventCallRenegotiateAnswer,
+		Data: map[string]any{
+			"call_id":         callID.String(),
+			"conversation_id": convID.String(),
+			"sender_id":       senderID.String(),
+			"sdp_answer":      sdpAnswer,
+			"video_enabled":   videoEnabled,
+			"answered_at":     answeredAt.UTC().Format(time.RFC3339Nano),
 		},
 	}
 }

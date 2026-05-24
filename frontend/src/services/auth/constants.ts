@@ -18,8 +18,17 @@ export const MOCK_ADMIN_USER = {
   role: config.EXPO_PUBLIC_MOCK_ADMIN_ROLE,
 };
 
+export const MOCK_OWNER_USER = {
+  id: config.EXPO_PUBLIC_MOCK_OWNER_ID,
+  email: config.EXPO_PUBLIC_MOCK_OWNER_EMAIL,
+  firstname: config.EXPO_PUBLIC_MOCK_OWNER_FIRSTNAME,
+  lastname: config.EXPO_PUBLIC_MOCK_OWNER_LASTNAME,
+  role: config.EXPO_PUBLIC_MOCK_OWNER_ROLE,
+};
+
 export const MOCK_USER_PASSWORD = config.EXPO_PUBLIC_MOCK_USER_PASSWORD;
 export const MOCK_ADMIN_PASSWORD = config.EXPO_PUBLIC_MOCK_ADMIN_PASSWORD;
+export const MOCK_OWNER_PASSWORD = config.EXPO_PUBLIC_MOCK_OWNER_PASSWORD;
 
 export const MOCK_DELAY_MS = 800;
 
@@ -43,6 +52,14 @@ export const MOCK_AUTH_ACCOUNTS: MockAuthAccount[] = [
       user: MOCK_ADMIN_USER,
       accessToken: 'mock-admin-access-token',
       refreshToken: 'mock-admin-refresh-token',
+    },
+  },
+  {
+    password: MOCK_OWNER_PASSWORD,
+    session: {
+      user: MOCK_OWNER_USER,
+      accessToken: 'mock-owner-access-token',
+      refreshToken: 'mock-owner-refresh-token',
     },
   },
 ];

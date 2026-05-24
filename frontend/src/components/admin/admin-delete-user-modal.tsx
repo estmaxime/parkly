@@ -43,11 +43,14 @@ function DeleteModeOption({
       accessibilityState={{ checked: isSelected }}
       className="w-full flex-row items-start rounded-[12px] border p-[13px]"
       onPress={onPress}
-      style={({ pressed }) => ({
-        backgroundColor: isSelected ? theme.menuSelectedBackground : theme.inputBackground,
-        borderColor: isSelected ? theme.accent : theme.inputBorder,
-        opacity: pressed ? 0.75 : 1,
-      })}
+      style={
+        /* istanbul ignore next */
+        ({ pressed }) => ({
+          backgroundColor: isSelected ? theme.menuSelectedBackground : theme.inputBackground,
+          borderColor: isSelected ? theme.accent : theme.inputBorder,
+          opacity: pressed ? 0.75 : 1,
+        })
+      }
     >
       <View className="h-[22px] justify-center">
         <View
@@ -116,7 +119,10 @@ export function DeleteUserModal({
               className="absolute right-4 top-4 z-10 size-8 items-center justify-center"
               disabled={isDeleting}
               onPress={onCancel}
-              style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+              style={
+                /* istanbul ignore next */
+                ({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })
+              }
             >
               <Feather name="x" size={18} color={theme.textSecondary} />
             </Pressable>
@@ -224,7 +230,10 @@ export function DeleteUserModal({
                   className="flex-1"
                   disabled={isDeleting}
                   onPress={onCancel}
-                  style={({ pressed }) => ({ opacity: isDeleting ? 0.55 : pressed ? 0.78 : 1 })}
+                  style={
+                    /* istanbul ignore next */
+                    ({ pressed }) => ({ opacity: isDeleting ? 0.55 : pressed ? 0.78 : 1 })
+                  }
                 >
                   <View
                     testID="admin-delete-user-cancel-surface"

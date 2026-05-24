@@ -135,6 +135,7 @@ export const MOCK_PARKING_DETAILS: ParkingSpotDetail[] = [
       { id: 'gated', label: 'Gated', kind: 'shield' },
       { id: 'no-overnight', label: 'No Overnight', kind: 'moon' },
       { id: 'entry-code', label: 'Entry Code', kind: 'key' },
+      { id: 'van', label: 'Fits Vans', kind: 'car' },
     ],
     availabilityLabel: 'Available Today',
   },

@@ -52,10 +52,13 @@ export function AdminUserRow({ onDeletePress, user }: AdminUserRowProps) {
         accessibilityRole="button"
         className="ml-3 flex-row items-center rounded-[8px] px-[13px] py-[7px]"
         onPress={() => onDeletePress(user)}
-        style={({ pressed }) => ({
-          backgroundColor: DANGER_BG,
-          opacity: pressed ? 0.72 : 1,
-        })}
+        style={
+          /* istanbul ignore next */
+          ({ pressed }) => ({
+            backgroundColor: DANGER_BG,
+            opacity: pressed ? 0.72 : 1,
+          })
+        }
       >
         <Feather name="trash-2" size={12} color={DANGER_RED} />
         <Text className="ml-1 text-[12px] font-semibold leading-4" style={{ color: DANGER_RED }}>

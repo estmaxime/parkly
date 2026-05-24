@@ -1,9 +1,11 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { Platform } from 'react-native';
 import { Provider } from 'react-redux';
 
 import LoginScreen from '@/app/(auth)/login';
+import { useDevice } from '@/hooks/use-device';
 import { authReducer, type AuthState } from '@/store/slices/auth-slice';
 
 const mockPush = jest.fn();
@@ -15,6 +17,7 @@ jest.mock('expo-router', () => ({
 const mockSignIn = jest.fn();
 const mockSignUp = jest.fn();
 const mockSignInWithGoogle = jest.fn();
+const mockTrackLogin = jest.fn();
 jest.mock('@/services/auth', () => ({
   getAuthRepository: () => ({
     signIn: mockSignIn,
@@ -24,9 +27,38 @@ jest.mock('@/services/auth', () => ({
   }),
 }));
 
+jest.mock('@/services/firebase/analytics', () => ({
+  trackLogin: mockTrackLogin,
+}));
+
 jest.mock('@/services/firebase/utils', () => ({
   reportError: jest.fn(),
 }));
+
+jest.mock('@/hooks/use-device', () => ({
+  useDevice: jest.fn(),
+}));
+
+const mockUseDevice = useDevice as jest.MockedFunction<typeof useDevice>;
+
+function mockDevice(isTablet = false) {
+  mockUseDevice.mockReturnValue({
+    isLandscape: false,
+    isLargeTablet: isTablet,
+    isTablet,
+    longestSide: isTablet ? 1180 : 844,
+    screenHeight: isTablet ? 1180 : 844,
+    screenWidth: isTablet ? 820 : 390,
+    shortestSide: isTablet ? 820 : 390,
+  });
+}
+
+function setPlatformOS(os: typeof Platform.OS): void {
+  Object.defineProperty(Platform, 'OS', {
+    configurable: true,
+    value: os,
+  });
+}
 
 function makeStore(preloadedAuth?: AuthState) {
   return configureStore({
@@ -56,7 +88,16 @@ const AUTH_ERROR_STATE: AuthState = {
 };
 
 describe('LoginScreen — form validation', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.useRealTimers();
+    jest.clearAllMocks();
+    mockDevice(false);
+    setPlatformOS('ios');
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   it('renders the login screen', () => {
     renderLogin();
@@ -133,6 +174,34 @@ describe('LoginScreen — form validation', () => {
     });
   });
 
+  it('dismisses the visible auth error from the banner', async () => {
+    mockSignIn.mockRejectedValueOnce(new Error('Invalid credentials'));
+    renderLogin();
+    fireEvent.changeText(screen.getByTestId('auth-email-input'), 'user@test.com');
+    fireEvent.changeText(screen.getByTestId('auth-password-input'), 'wrongpassword');
+    fireEvent.press(screen.getByTestId('auth-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Invalid credentials')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('Dismiss error'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('auth-error-message')).toBeNull();
+    });
+  });
+
+  it('toggles password visibility', () => {
+    renderLogin();
+
+    expect(screen.getByTestId('auth-password-input').props.secureTextEntry).toBe(true);
+
+    fireEvent.press(screen.getByTestId('auth-password-visibility-toggle'));
+
+    expect(screen.getByTestId('auth-password-input').props.secureTextEntry).toBe(false);
+  });
+
   it('dispatches signInWithGoogle from Google button', async () => {
     mockSignInWithGoogle.mockResolvedValueOnce({
       user: {
@@ -185,5 +254,15 @@ describe('LoginScreen — form validation', () => {
     });
     expect(store.getState().auth.error).toBeNull();
     expect(mockPush).toHaveBeenCalledWith('/(auth)/register');
+  });
+
+  it('renders the tablet layout and Android keyboard behavior', () => {
+    mockDevice(true);
+    setPlatformOS('android');
+
+    renderLogin();
+
+    expect(screen.getByTestId('auth-login-screen')).toBeTruthy();
+    expect(screen.getByText('Continue with Google')).toBeTruthy();
   });
 });

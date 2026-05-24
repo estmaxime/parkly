@@ -16,9 +16,10 @@ import {
 } from '@/services/admin/constants';
 import { HttpAdminRepository } from '@/services/admin/http-admin-repository';
 import { MockAdminRepository } from '@/services/admin/mock-admin-repository';
-import { parseAdminUsers } from '@/services/admin/parsers';
+import { parseAdminCount, parseAdminUsers } from '@/services/admin/parsers';
 import type { AdminCount, AdminUser } from '@/services/admin/types';
 import { MOCK_EXPLORE_ITEMS } from '@/services/parking/constants';
+import { extractApiErrorMessage, unwrapApiData, withReportedServiceError } from '@/services/utils';
 import { adminApi } from '@/store/api/admin-api';
 
 const mockStoreDispatch = jest.fn();
@@ -222,6 +223,13 @@ describe('MockAdminRepository', () => {
     await expect(promise).resolves.toEqual([MOCK_ADMIN_USERS[1]]);
   });
 
+  it('returns mock users with pagination and no search filter', async () => {
+    const promise = repository.getUsers({ limit: 2, offset: 1 });
+    await jest.runAllTimersAsync();
+
+    await expect(promise).resolves.toEqual(MOCK_ADMIN_USERS.slice(1, 3));
+  });
+
   it('deletes mock users from subsequent list reads', async () => {
     const deletePromise = repository.deleteUser('user-alice');
     await jest.runAllTimersAsync();
@@ -230,6 +238,14 @@ describe('MockAdminRepository', () => {
     const usersPromise = repository.getUsers({ search: 'alice' });
     await jest.runAllTimersAsync();
     await expect(usersPromise).resolves.toEqual([]);
+  });
+
+  it('throws when deleting a missing mock user', async () => {
+    const deletePromise = repository.deleteUser('missing-user');
+    const expectation = expect(deletePromise).rejects.toThrow('User not found');
+    await jest.runAllTimersAsync();
+
+    await expectation;
   });
 
   it('returns dashboard summary from mock data', async () => {
@@ -262,6 +278,42 @@ describe('MockAdminRepository', () => {
 });
 
 describe('admin parsers', () => {
+  it('parses admin counts from numeric, string, array, and nested payload shapes', () => {
+    expect(parseAdminCount(12)).toBe(12);
+    expect(parseAdminCount('17')).toBe(17);
+    expect(parseAdminCount('not a number')).toBe(0);
+    expect(parseAdminCount([{ id: 'one' }, { id: 'two' }])).toBe(2);
+    expect(
+      parseAdminCount({
+        attached: {
+          meta: {
+            total_count: '31',
+          },
+        },
+      }),
+    ).toBe(31);
+    expect(
+      parseAdminCount(
+        {
+          data: {
+            rows: [{ id: 'one' }, { id: 'two' }, { id: 'three' }],
+          },
+        },
+        { collectionKeys: ['rows'] },
+      ),
+    ).toBe(3);
+    expect(
+      parseAdminCount(
+        {
+          pagination: {
+            matchingUsers: '44',
+          },
+        },
+        { totalKeys: ['matchingUsers'] },
+      ),
+    ).toBe(44);
+  });
+
   it('parses users from the current backend attached array wrapper', () => {
     expect(
       parseAdminUsers({
@@ -317,6 +369,84 @@ describe('admin parsers', () => {
       },
     ]);
   });
+
+  it('parses users from array, nested user, numeric, and fallback field shapes', () => {
+    expect(
+      parseAdminUsers([
+        null,
+        {
+          Email: 'numeric-id@example.com',
+          ID: 42,
+          avatar: 'https://cdn.parkly.test/numeric.png',
+          displayName: 'Numeric User',
+          role: 'bad-role',
+        },
+        {
+          user: {
+            Email: 'nested@example.com',
+            ID: 'nested-user',
+            familyName: 'Person',
+            givenName: 'Nested',
+            profilePicture: 'https://cdn.parkly.test/nested.png',
+            role: 'admin',
+          },
+        },
+        {
+          email: 'emailfallback@example.com',
+          id: 'email-fallback',
+        },
+        {
+          email: 'single-name@example.com',
+          fullName: 'Prince',
+          id: 'single-name',
+        },
+      ]),
+    ).toEqual([
+      {
+        avatarUrl: 'https://cdn.parkly.test/numeric.png',
+        email: 'numeric-id@example.com',
+        firstname: 'Numeric',
+        id: '42',
+        lastname: 'User',
+        role: 'normal_user',
+      },
+      {
+        avatarUrl: 'https://cdn.parkly.test/nested.png',
+        email: 'nested@example.com',
+        firstname: 'Nested',
+        id: 'nested-user',
+        lastname: 'Person',
+        role: 'admin',
+      },
+      {
+        avatarUrl: null,
+        email: 'emailfallback@example.com',
+        firstname: 'emailfallback',
+        id: 'email-fallback',
+        lastname: '',
+        role: 'normal_user',
+      },
+      {
+        avatarUrl: null,
+        email: 'single-name@example.com',
+        firstname: 'Prince',
+        id: 'single-name',
+        lastname: '',
+        role: 'normal_user',
+      },
+    ]);
+  });
+
+  it('returns no users for empty or invalid collection payloads', () => {
+    expect(parseAdminUsers(null)).toEqual([]);
+    expect(
+      parseAdminUsers({
+        data: {
+          users: [{ email: 'missing-id@example.com' }, { id: 'missing-email' }],
+        },
+      }),
+    ).toEqual([]);
+  });
 });
 
 describe('admin service helpers', () => {
@@ -366,5 +496,31 @@ describe('admin service helpers', () => {
     await expect(deletePromise).resolves.toBeUndefined();
 
     jest.useRealTimers();
+  });
+
+  it('reports service facade errors before rethrowing them', async () => {
+    const reportError = jest.requireMock('@/services/firebase/utils').reportError as jest.Mock;
+    const onError = jest.fn();
+    const error = new Error('service failed');
+
+    await expect(
+      withReportedServiceError(
+        'admin/testError',
+        async () => {
+          throw error;
+        },
+        onError,
+      ),
+    ).rejects.toThrow('service failed');
+
+    expect(onError).toHaveBeenCalledWith(error);
+    expect(reportError).toHaveBeenCalledWith('admin/testError', error);
+  });
+
+  it('exposes shared API error helpers', () => {
+    expect(extractApiErrorMessage({ data: { message: 'Backend message' } }, 'Fallback')).toBe(
+      'Backend message',
+    );
+    expect(() => unwrapApiData({}, 'Missing data')).toThrow('Missing data');
   });
 });

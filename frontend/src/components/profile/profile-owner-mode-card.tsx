@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Switch, Text, View } from 'react-native';
+import { Switch, Text, TouchableOpacity, View } from 'react-native';
 
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 
@@ -84,17 +84,29 @@ export function ProfileOwnerModeCard({
           </View>
         </View>
 
-        <Switch
-          testID="profile-owner-mode-switch"
+        <TouchableOpacity
+          testID="profile-owner-mode-switch-hitbox"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canUseOwnerMode || isUpdating }}
+          activeOpacity={0.82}
           disabled={!canUseOwnerMode || isUpdating}
-          value={canUseOwnerMode ? isOwnerModeEnabled : false}
-          onValueChange={onValueChange}
-          trackColor={{
-            false: theme.switchTrackOff,
-            true: theme.switchTrackOn,
-          }}
-          thumbColor={theme.textPrimary}
-        />
+          hitSlop={8}
+          onPress={() => onValueChange(!isOwnerModeEnabled)}
+        >
+          <View pointerEvents="none">
+            <Switch
+              testID="profile-owner-mode-switch"
+              disabled={!canUseOwnerMode || isUpdating}
+              value={canUseOwnerMode ? isOwnerModeEnabled : false}
+              onValueChange={onValueChange}
+              trackColor={{
+                false: theme.switchTrackOff,
+                true: theme.switchTrackOn,
+              }}
+              thumbColor={theme.textPrimary}
+            />
+          </View>
+        </TouchableOpacity>
       </View>
     </View>
   );

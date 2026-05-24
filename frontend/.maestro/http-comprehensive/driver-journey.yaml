@@ -1,0 +1,386 @@
+# HTTP Comprehensive: driver discovery, detail, booking entry, and optional booking/review routes.
+# Requires an app build configured with EXPO_PUBLIC_API_MODE=http.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_SCHEME: ${APP_DEEPLINK_SCHEME || "com.dimondev.parkly"}
+  MAESTRO_HTTP_OWNER_EMAIL: ${MAESTRO_HTTP_OWNER_EMAIL || ""}
+  MAESTRO_HTTP_OWNER_PASSWORD: ${MAESTRO_HTTP_OWNER_PASSWORD || ""}
+  MAESTRO_HTTP_PARKING_ID: ${MAESTRO_HTTP_PARKING_ID || ""}
+  MAESTRO_HTTP_BOOKING_ID: ${MAESTRO_HTTP_BOOKING_ID || ""}
+  MAESTRO_HTTP_ACTIVE_BOOKING_ID: ${MAESTRO_HTTP_ACTIVE_BOOKING_ID || ""}
+  MAESTRO_HTTP_UPCOMING_BOOKING_ID: ${MAESTRO_HTTP_UPCOMING_BOOKING_ID || ""}
+  MAESTRO_HTTP_APPROVAL_BOOKING_ID: ${MAESTRO_HTTP_APPROVAL_BOOKING_ID || ""}
+  MAESTRO_HTTP_PAST_BOOKING_ID: ${MAESTRO_HTTP_PAST_BOOKING_ID || ""}
+  MAESTRO_HTTP_REVIEW_ID: ${MAESTRO_HTTP_REVIEW_ID || ""}
+tags:
+  - http
+  - comprehensive
+  - driver
+  - booking
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-http-user.yaml
+
+# Explore map/list, search, vehicle filtering, and price sorting against real backend data.
+- assertVisible:
+    id: 'explore-screen'
+- assertVisible:
+    id: 'explore-map-mode'
+- assertVisible:
+    id: 'explore-list-mode-button'
+- assertVisible:
+    id: 'explore-recenter-button'
+- tapOn:
+    id: 'explore-list-mode-button'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'explore-list-mode'
+    timeout: 15000
+- assertVisible:
+    id: 'explore-title'
+- assertVisible:
+    id: 'explore-search-input'
+- assertVisible:
+    id: 'explore-price-filter-button'
+- assertVisible:
+    id: 'explore-vehicle-type-button'
+- tapOn:
+    id: 'explore-search-input'
+- inputText: 'Main'
+- pressKey: Enter
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'explore-list-mode'
+- tapOn:
+    id: 'explore-search-input'
+- eraseText: 100
+- pressKey: Enter
+- tapOn:
+    id: 'explore-price-filter-button'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-price-sort-label'
+    timeout: 5000
+- tapOn:
+    id: 'explore-price-filter-button'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'explore-vehicle-type-button'
+- extendedWaitUntil:
+    visible:
+      id: 'explore-vehicle-type-menu'
+    timeout: 5000
+- tapOn:
+    id: 'explore-vehicle-type-option-suv'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'explore-map-mode-button'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'explore-map-mode'
+
+# Parameterized parking detail, reviews, messaging, and book-now route.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_PARKING_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/${MAESTRO_HTTP_PARKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'parking-detail-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'parking-detail-title'
+      - assertVisible:
+          id: 'parking-detail-owner-name'
+      - assertVisible:
+          id: 'parking-detail-message-button'
+      - assertVisible:
+          id: 'parking-detail-book-button'
+      - assertVisible:
+          id: 'parking-detail-price'
+      - tapOn:
+          id: 'parking-detail-reviews-link'
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: 'parking-reviews-screen'
+          timeout: 15000
+          optional: true
+      - tapOn:
+          id: 'parking-reviews-sort-button'
+          optional: true
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            true: ${MAESTRO_HTTP_REVIEW_ID != ""}
+          commands:
+            - runFlow:
+                file: ../helpers/open-app-link.yaml
+                env:
+                  APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/reviews/${MAESTRO_HTTP_PARKING_ID}
+            - extendedWaitUntil:
+                visible:
+                  id: 'parking-reviews-screen'
+                timeout: 15000
+            - extendedWaitUntil:
+                visible:
+                  id: parking-review-card-${MAESTRO_HTTP_REVIEW_ID}
+                timeout: 15000
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/${MAESTRO_HTTP_PARKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'parking-detail-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'parking-detail-message-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'chat-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'chat-message-input'
+      - tapOn:
+          id: 'chat-message-input'
+      - inputText: 'HTTP Maestro driver message'
+      - tapOn:
+          id: 'chat-send-button'
+      - extendedWaitUntil:
+          visible: 'HTTP Maestro driver message'
+          timeout: 15000
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/${MAESTRO_HTTP_PARKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'parking-detail-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'parking-detail-book-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'book-now-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'book-now-start-time-button'
+      - assertVisible:
+          id: 'book-now-end-time-button'
+      - assertVisible:
+          id: 'book-now-confirm-button'
+
+# Seeded approval handoff: driver has a pending booking, owner approves it, driver sees it confirmed.
+# The local HTTP suite avoids Stripe checkout, so the deterministic seed supplies the pending booking.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_APPROVAL_BOOKING_ID != "" && MAESTRO_HTTP_PARKING_ID != "" && MAESTRO_HTTP_OWNER_EMAIL != "" && MAESTRO_HTTP_OWNER_PASSWORD != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://booking/finish?bookingId=${MAESTRO_HTTP_APPROVAL_BOOKING_ID}&parkingId=${MAESTRO_HTTP_PARKING_ID}&title=Maestro%20Main%20Street%20Garage&addressShort=100%20Maestro%20Main%20Street%2C%20San%20Francisco%2C%20CA&dateLabel=Upcoming&timeRange=Seeded%20approval%20window&latitude=37.7761&longitude=-122.4189
+      - extendedWaitUntil:
+          visible:
+            id: 'finish-booking-screen'
+          timeout: 15000
+      - assertVisible:
+          id: 'finish-booking-summary-card'
+      - tapOn:
+          id: 'finish-booking-details-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'booking-details-screen'
+          timeout: 15000
+      - assertVisible:
+          id: 'booking-details-scroll'
+      - assertVisible:
+          id: 'booking-details-status-label'
+          text: 'Pending'
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - extendedWaitUntil:
+          visible:
+            id: 'bookings-upcoming-list'
+          timeout: 20000
+      - scrollUntilVisible:
+          element:
+            id: booking-upcoming-item-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+          direction: DOWN
+          timeout: 20000
+
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - runFlow: ../helpers/login-http-owner.yaml
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - extendedWaitUntil:
+          visible:
+            id: 'bookings-screen'
+          timeout: 20000
+      - tapOn:
+          id: 'bookings-owner-tab-requests'
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: 'bookings-owner-list'
+          timeout: 20000
+      - scrollUntilVisible:
+          element:
+            id: bookings-owner-item-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+          direction: DOWN
+          timeout: 20000
+      - assertVisible:
+          id: bookings-owner-confirm-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+      - tapOn:
+          id: bookings-owner-confirm-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: bookings-owner-message-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+          timeout: 20000
+
+      - runFlow: ../helpers/reset-launch-app.yaml
+      - runFlow: ../helpers/login-http-user.yaml
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - extendedWaitUntil:
+          visible:
+            id: 'bookings-upcoming-list'
+          timeout: 20000
+      - scrollUntilVisible:
+          element:
+            id: booking-upcoming-item-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+          direction: DOWN
+          timeout: 20000
+      - tapOn:
+          id: booking-upcoming-item-${MAESTRO_HTTP_APPROVAL_BOOKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'booking-details-screen'
+          timeout: 15000
+      - assertVisible:
+          id: 'booking-details-status-label'
+          text: 'Confirmed'
+
+# Optional seeded booking details path.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_BOOKING_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://booking/${MAESTRO_HTTP_BOOKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'booking-details-screen'
+          timeout: 20000
+      - assertVisible:
+          id: 'booking-details-scroll'
+
+# Bookings tab coverage works even without seeded bookings.
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-screen'
+    timeout: 20000
+- assertVisible:
+    id: 'bookings-screen'
+- tapOn:
+    id: 'bookings-driver-tab-upcoming'
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: 'bookings-driver-tab-past'
+    optional: true
+- waitForAnimationToEnd
+
+# Extra assertions for the deterministic Maestro seed dataset.
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_ACTIVE_BOOKING_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - tapOn:
+          id: 'bookings-driver-tab-upcoming'
+          optional: true
+      - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible:
+            id: booking-active-card-${MAESTRO_HTTP_ACTIVE_BOOKING_ID}
+          timeout: 20000
+      - tapOn:
+          id: booking-active-details-${MAESTRO_HTTP_ACTIVE_BOOKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'booking-details-screen'
+          timeout: 15000
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_UPCOMING_BOOKING_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - tapOn:
+          id: 'bookings-driver-tab-upcoming'
+          optional: true
+      - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible:
+            id: booking-upcoming-item-${MAESTRO_HTTP_UPCOMING_BOOKING_ID}
+          timeout: 20000
+- runFlow:
+    when:
+      true: ${MAESTRO_HTTP_PAST_BOOKING_ID != "" && MAESTRO_HTTP_PARKING_ID != ""}
+    commands:
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+      - tapOn:
+          id: 'bookings-driver-tab-past'
+      - extendedWaitUntil:
+          visible:
+            id: booking-past-item-${MAESTRO_HTTP_PAST_BOOKING_ID}
+          timeout: 20000
+      - tapOn:
+          id: booking-past-details-${MAESTRO_HTTP_PAST_BOOKING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: 'booking-details-screen'
+          timeout: 15000
+      - runFlow:
+          file: ../helpers/open-app-link.yaml
+          env:
+            APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/reviews/leave/${MAESTRO_HTTP_PARKING_ID}?bookingId=${MAESTRO_HTTP_PAST_BOOKING_ID}&title=Maestro%20Main%20Street%20Garage
+      - extendedWaitUntil:
+          visible:
+            id: 'leave-review-submit-button'
+          timeout: 15000
+      - tapOn:
+          id: 'leave-review-star-5'
+      - tapOn:
+          id: 'leave-review-perk-easyAccess'
+      - assertVisible:
+          id: 'leave-review-submit-button'

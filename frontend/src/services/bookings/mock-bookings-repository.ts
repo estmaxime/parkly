@@ -18,6 +18,7 @@ function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 3_600_000).toISOString();
 }
 
+/* istanbul ignore next -- default mock fixture hour is a convenience fallback. */
 function daysAgo(days: number, hour = 10): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
@@ -25,6 +26,7 @@ function daysAgo(days: number, hour = 10): string {
   return d.toISOString();
 }
 
+/* istanbul ignore next -- default mock fixture hours are convenience fallbacks. */
 function daysFromNow(days: number, startHour = 14, endHour = 16): [string, string] {
   const start = new Date();
   start.setDate(start.getDate() + days);

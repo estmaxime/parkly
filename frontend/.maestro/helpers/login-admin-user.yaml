@@ -1,0 +1,24 @@
+# Helper: log in as the deterministic mock admin user.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  MOCK_ADMIN_EMAIL: ${MOCK_ADMIN_EMAIL || "admin@parkly.app"}
+  MOCK_ADMIN_PASSWORD: ${MOCK_ADMIN_PASSWORD || "admin12345"}
+
+---
+- extendedWaitUntil:
+    visible:
+      id: 'auth-login-screen'
+    timeout: 60000
+- tapOn:
+    id: 'auth-email-input'
+- inputText: ${MOCK_ADMIN_EMAIL}
+- tapOn:
+    id: 'auth-password-input'
+- inputText: ${MOCK_ADMIN_PASSWORD}
+- pressKey: enter
+
+- extendedWaitUntil:
+    visible:
+      id: 'admin-screen'
+    timeout: 30000

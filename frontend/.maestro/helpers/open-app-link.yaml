@@ -1,0 +1,10 @@
+# Helper: open a Parkly deep link in the current app session.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_URL: ${APP_DEEPLINK_URL || ""}
+
+---
+- openLink: ${APP_DEEPLINK_URL}
+- waitForAnimationToEnd
+- runFlow: ../helpers/dismiss-location-permission.yaml

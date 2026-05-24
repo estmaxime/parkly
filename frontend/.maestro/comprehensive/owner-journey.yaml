@@ -1,0 +1,170 @@
+# Comprehensive Journey: Owner mode, listing management, and owner bookings.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+  APP_DEEPLINK_SCHEME: ${APP_DEEPLINK_SCHEME || "com.dimondev.parkly"}
+tags:
+  - comprehensive
+  - owner
+
+---
+- runFlow: ../helpers/reset-launch-app.yaml
+- runFlow: ../helpers/login-normal-user.yaml
+- runFlow: ../helpers/enable-owner-mode.yaml
+
+# Owner parking search and manage screen.
+- assertVisible:
+    id: 'owner-parking-spots-screen'
+- assertVisible:
+    id: 'owner-parking-add-button'
+- tapOn:
+    id: 'owner-parking-search-input'
+- inputText: 'Downtown'
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'owner-parking-card-owner-1'
+    timeout: 15000
+- tapOn:
+    id: 'owner-parking-card-owner-1-manage-button'
+- extendedWaitUntil:
+    visible:
+      id: 'manage-spot-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'manage-spot-photos-button'
+- assertVisible:
+    id: 'manage-spot-pricing-button'
+- assertVisible:
+    id: 'manage-spot-rules-button'
+
+# Pricing validation and save.
+- tapOn:
+    id: 'manage-spot-pricing-button'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-pricing-save-button'
+    timeout: 15000
+- tapOn:
+    id: 'edit-pricing-rate-input'
+- eraseText: 100
+- tapOn: 'Set your hourly rate'
+- tapOn:
+    id: 'edit-pricing-save-button'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-pricing-error'
+    timeout: 10000
+- tapOn:
+    id: 'edit-pricing-rate-input'
+- inputText: '6.25'
+- tapOn: 'Set your hourly rate'
+- tapOn:
+    id: 'edit-pricing-duration-button'
+- tapOn:
+    id: 'edit-pricing-save-button'
+- extendedWaitUntil:
+    visible:
+      id: 'manage-spot-screen'
+    timeout: 15000
+
+# Rules validation and save.
+- tapOn:
+    id: 'manage-spot-rules-button'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-rules-save-button'
+    timeout: 15000
+- tapOn:
+    id: 'edit-rules-entry-code-input'
+- eraseText: 100
+- tapOn: 'Security Access'
+- tapOn:
+    id: 'edit-rules-save-button'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-rules-error'
+    timeout: 10000
+- tapOn:
+    id: 'edit-rules-entry-code-input'
+- inputText: '8391'
+- tapOn:
+    id: 'edit-rules-entry-instructions-input'
+- eraseText: 100
+- inputText: 'Park on the left side by the marked curb.'
+- tapOn: 'Entry Instructions'
+- tapOn:
+    id: 'edit-rules-save-button'
+- extendedWaitUntil:
+    visible:
+      id: 'manage-spot-screen'
+    timeout: 15000
+
+# Photos screen save path.
+- tapOn:
+    id: 'manage-spot-photos-button'
+- extendedWaitUntil:
+    visible:
+      id: 'edit-photos-save-button'
+    timeout: 15000
+- assertVisible:
+    id: 'edit-photos-add-button'
+- tapOn:
+    id: 'edit-photos-save-button'
+- extendedWaitUntil:
+    visible:
+      id: 'manage-spot-screen'
+    timeout: 15000
+
+# Delete listing modal cancel.
+- tapOn:
+    id: 'manage-spot-delete-button'
+- extendedWaitUntil:
+    visible:
+      id: 'delete-listing-confirm-button'
+    timeout: 10000
+- tapOn:
+    id: 'delete-listing-cancel-button'
+- assertNotVisible:
+    id: 'delete-listing-confirm-button'
+
+# Create-listing validation.
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://parking/create-listing
+- extendedWaitUntil:
+    visible:
+      id: 'create-listing-screen'
+    timeout: 15000
+- assertVisible:
+    id: 'create-listing-address-input'
+- assertVisible:
+    id: 'create-listing-title-input'
+- tapOn:
+    id: 'create-listing-submit-button'
+- scrollUntilVisible:
+    element:
+      id: 'create-listing-error'
+    direction: DOWN
+    timeout: 10000
+
+# Owner booking requests and action routing.
+- runFlow:
+    file: ../helpers/open-app-link.yaml
+    env:
+      APP_DEEPLINK_URL: ${APP_DEEPLINK_SCHEME}://bookings
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-owner-list'
+    timeout: 20000
+- assertVisible:
+    id: 'bookings-owner-item-owner-booking-1'
+- tapOn:
+    id: 'bookings-owner-confirm-owner-booking-1'
+- extendedWaitUntil:
+    visible:
+      id: 'bookings-owner-item-owner-booking-3'
+    timeout: 20000
+- assertVisible:
+    id: 'bookings-owner-message-owner-booking-3'

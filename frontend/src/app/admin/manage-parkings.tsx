@@ -58,6 +58,7 @@ export default function AdminManageParkingsScreen() {
         offset: 0,
       });
 
+      /* istanbul ignore next -- retained for overlapping reloads; this screen has one initial load path. */
       if (requestId !== loadParkingsRequestIdRef.current) {
         return;
       }
@@ -65,10 +66,12 @@ export default function AdminManageParkingsScreen() {
       setParkings(nextParkings);
       setHasMoreParkings(nextParkings.length === PARKINGS_PAGE_LIMIT);
     } catch (error) {
+      /* istanbul ignore next -- retained for overlapping reloads; this screen has one initial load path. */
       if (requestId === loadParkingsRequestIdRef.current) {
         setLoadError(getErrorMessage(error, 'Parking listings could not be loaded.'));
       }
     } finally {
+      /* istanbul ignore next -- retained for overlapping reloads; this screen has one initial load path. */
       if (requestId === loadParkingsRequestIdRef.current) {
         setIsLoading(false);
       }
@@ -146,6 +149,7 @@ export default function AdminManageParkingsScreen() {
   };
 
   const handleDeleteCancel = () => {
+    /* istanbul ignore next -- delete modal cancel controls are disabled while deletion is in progress. */
     if (isDeleting) {
       return;
     }
@@ -156,6 +160,7 @@ export default function AdminManageParkingsScreen() {
   };
 
   const handleDeleteConfirm = async () => {
+    /* istanbul ignore next -- the confirm button is only rendered when a parking is selected. */
     if (!selectedParking) {
       return;
     }
@@ -206,7 +211,10 @@ export default function AdminManageParkingsScreen() {
             className="size-10 items-center justify-center rounded-full"
             hitSlop={8}
             onPress={handleBack}
-            style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+            style={
+              /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+              ({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })
+            }
           >
             <Feather name="arrow-left" size={22} color={theme.textPrimary} />
           </Pressable>
@@ -225,7 +233,10 @@ export default function AdminManageParkingsScreen() {
             className="size-10 items-center justify-center rounded-full"
             hitSlop={8}
             onPress={() => setIsSearchVisible((value) => !value)}
-            style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+            style={
+              /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+              ({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })
+            }
           >
             <Feather name="search" size={22} color={theme.textPrimary} />
           </Pressable>

@@ -12,7 +12,7 @@ type ExploreTopControlsProps = {
   isTablet?: boolean;
   onSearchFocus: () => void;
   onSearchQueryChange: (value: string) => void;
-  onSearchSubmit: (submittedQuery?: string) => void;
+  onSearchSubmit: (submittedQuery: string) => void;
   onToggleVehicleTypeMenu: () => void;
   onToggleVehicleType: (vehicleType: VehicleType) => void;
   searchQuery: string;

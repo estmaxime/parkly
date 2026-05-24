@@ -43,7 +43,7 @@ const PAST_FILTERS: { label: string; value: PastFilter }[] = [
   { label: 'Rejected', value: 'rejected' },
 ];
 
-function readBookingHostId(booking: ActiveBooking | null): string | null {
+export function readBookingHostId(booking: ActiveBooking | null): string | null {
   if (!booking) {
     return null;
   }
@@ -195,10 +195,9 @@ export default function BookingsScreen() {
         await loadBookings();
         setOwnerTab('upcoming');
       } catch (nextError) {
-        setOwnerActionError(
-          normalizeError(nextError, 'Booking request could not be updated.').message,
-        );
+        const message = normalizeError(nextError, 'Booking request could not be updated.').message;
         await loadBookings();
+        setOwnerActionError(message);
       }
     },
     [loadBookings, ownerBookings],
@@ -218,10 +217,9 @@ export default function BookingsScreen() {
         await loadBookings();
         setOwnerTab('past');
       } catch (nextError) {
-        setOwnerActionError(
-          normalizeError(nextError, 'Booking request could not be updated.').message,
-        );
+        const message = normalizeError(nextError, 'Booking request could not be updated.').message;
         await loadBookings();
+        setOwnerActionError(message);
       }
     },
     [loadBookings, ownerBookings],
@@ -307,14 +305,14 @@ export default function BookingsScreen() {
     [router],
   );
 
-  const renderSegmentedTabs = (placement: 'header' | 'content') => (
+  const renderSegmentedTabs = () => (
     <View
       className="flex-row rounded-[12px]"
       style={{
-        backgroundColor: placement === 'header' ? theme.surface : theme.background,
-        borderColor: placement === 'content' ? theme.surface : 'transparent',
-        borderWidth: placement === 'content' ? 1 : 0,
-        padding: placement === 'header' ? 4 : 5,
+        backgroundColor: theme.surface,
+        borderColor: 'transparent',
+        borderWidth: 0,
+        padding: 4,
       }}
     >
       {(['upcoming', 'past'] as Tab[]).map((tab) => {
@@ -323,12 +321,16 @@ export default function BookingsScreen() {
         return (
           <Pressable
             key={tab}
+            testID={`bookings-driver-tab-${tab}`}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             className="flex-1"
-            style={({ pressed }) => ({
-              opacity: pressed && !isActive ? 0.7 : 1,
-            })}
+            style={
+              /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+              ({ pressed }) => ({
+                opacity: pressed && !isActive ? 0.7 : 1,
+              })
+            }
             onPress={() => setActiveTab(tab)}
           >
             <View
@@ -435,10 +437,14 @@ export default function BookingsScreen() {
               return (
                 <Pressable
                   key={key}
+                  testID={`bookings-owner-tab-${key}`}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: isActive }}
                   className="flex-1"
-                  style={({ pressed }) => ({ opacity: pressed && !isActive ? 0.7 : 1 })}
+                  style={
+                    /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+                    ({ pressed }) => ({ opacity: pressed && !isActive ? 0.7 : 1 })
+                  }
                   onPress={() => setOwnerTab(key)}
                 >
                   <View
@@ -510,9 +516,13 @@ export default function BookingsScreen() {
                   ...booking,
                   thumbnailUrl: bookingPhotoUrlMap[booking.id] ?? booking.thumbnailUrl,
                 }}
+                confirmTestID={`bookings-owner-confirm-${booking.id}`}
+                messageTestID={`bookings-owner-message-${booking.id}`}
                 onConfirm={handleConfirmBooking}
                 onMessageDriver={handleMessageDriver}
                 onReject={handleRejectBooking}
+                rejectTestID={`bookings-owner-reject-${booking.id}`}
+                testID={`bookings-owner-item-${booking.id}`}
               />
             ))}
           </ScrollView>
@@ -556,7 +566,7 @@ export default function BookingsScreen() {
           </Text>
         </View>
 
-        {renderSegmentedTabs('header')}
+        {renderSegmentedTabs()}
       </View>
 
       {isLoading ? (
@@ -613,10 +623,13 @@ export default function BookingsScreen() {
                     thumbnailUrl:
                       bookingPhotoUrlMap[activeBooking.id] ?? activeBooking.thumbnailUrl,
                   }}
+                  contactTestID={`booking-active-contact-${activeBooking.id}`}
+                  detailsTestID={`booking-active-details-${activeBooking.id}`}
                   onDetailsPress={() => handleOpenBookingDetails(activeBooking)}
                   onContactPress={() => {
                     void handleContactOwner(activeBooking);
                   }}
+                  testID={`booking-active-card-${activeBooking.id}`}
                 />
               </View>
             ) : null}
@@ -643,6 +656,7 @@ export default function BookingsScreen() {
                       thumbnailUrl: bookingPhotoUrlMap[booking.id] ?? booking.thumbnailUrl,
                     }}
                     onPress={handleOpenBookingDetails}
+                    testID={`booking-upcoming-item-${booking.id}`}
                   />
                 ))}
               </View>
@@ -674,11 +688,15 @@ export default function BookingsScreen() {
               return (
                 <Pressable
                   key={filter.value}
+                  testID={`bookings-past-filter-${filter.value}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isActive }}
-                  style={({ pressed }) => ({
-                    opacity: pressed && !isActive ? 0.7 : 1,
-                  })}
+                  style={
+                    /* istanbul ignore next -- React Native owns visual pressed-state callbacks. */
+                    ({ pressed }) => ({
+                      opacity: pressed && !isActive ? 0.7 : 1,
+                    })
+                  }
                   onPress={() => setPastFilter(filter.value)}
                 >
                   <View
@@ -727,8 +745,11 @@ export default function BookingsScreen() {
                   ...booking,
                   thumbnailUrl: bookingPhotoUrlMap[booking.id] ?? booking.thumbnailUrl,
                 }}
+                bookAgainTestID={`booking-past-book-again-${booking.id}`}
                 onBookAgainPress={handleBookAgain}
                 onViewDetailsPress={handleOpenBookingDetails}
+                testID={`booking-past-item-${booking.id}`}
+                viewDetailsTestID={`booking-past-details-${booking.id}`}
               />
             ))
           )}

@@ -24,6 +24,7 @@ import { useDevice } from '@/hooks/use-device';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import { getOwnerParkingSpotDetails, updateOwnerParkingPricing } from '@/services/parking';
 import { normalizeError } from '@/utils/error';
+import { sanitizeMoneyInput } from '@/utils/money';
 
 type ManageRouteParams = {
   id?: string | string[];
@@ -143,6 +144,10 @@ export default function EditPricingScreen() {
     const currentIndex = DURATION_OPTIONS.indexOf(minimumDuration);
     const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % DURATION_OPTIONS.length;
     setMinimumDuration(DURATION_OPTIONS[nextIndex]);
+  };
+
+  const handleRateValueChange = (value: string) => {
+    setRateValue(sanitizeMoneyInput(value));
   };
 
   const handleSavePricing = async () => {
@@ -284,7 +289,7 @@ export default function EditPricingScreen() {
                         padding: 0,
                         textAlign: 'center',
                       }}
-                      onChangeText={setRateValue}
+                      onChangeText={handleRateValueChange}
                     />
                   </View>
 

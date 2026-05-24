@@ -1,7 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 import { Provider } from 'react-redux';
 
 import OwnerParkingTab from '@/app/(tabs)/owner-parking-spots';
@@ -15,6 +15,7 @@ const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockUseFocusEffect = jest.fn();
 const mockListOwnerParkingSpots = jest.fn();
+const mockDispatch = jest.fn();
 
 jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => mockUseFocusEffect(effect),
@@ -23,6 +24,25 @@ jest.mock('expo-router', () => ({
 
 jest.mock('@/hooks/use-device', () => ({
   useDevice: jest.fn(),
+}));
+
+jest.mock('@/store/hooks', () => {
+  const actual = jest.requireActual<typeof import('@/store/hooks')>('@/store/hooks');
+
+  return {
+    ...actual,
+    useAppDispatch: () => mockDispatch,
+  };
+});
+
+jest.mock('@/store/api/parking-api', () => ({
+  parkingApi: {
+    endpoints: {
+      getParkingPhotoDownloadUrl: {
+        initiate: (photoId: string) => ({ payload: photoId, type: 'parking/photo' }),
+      },
+    },
+  },
 }));
 
 jest.mock('@/services/parking', () => ({
@@ -105,6 +125,7 @@ describe('OwnerParkingSpotsScreen', () => {
     mockPush.mockReset();
     mockUseFocusEffect.mockReset();
     mockListOwnerParkingSpots.mockReset();
+    mockDispatch.mockReset();
     mockUseDevice.mockReset();
     mockUseFocusEffect.mockImplementation((effect: () => void | (() => void)) => {
       React.useEffect(effect, [effect]);
@@ -119,6 +140,7 @@ describe('OwnerParkingSpotsScreen', () => {
       shortestSide: 390,
     });
     mockListOwnerParkingSpots.mockResolvedValue(OWNER_SPOTS);
+    mockDispatch.mockResolvedValue({ data: 'https://cdn.test/owner-photo.png' });
   });
 
   it('loads owner parking spots for parking_owner users', async () => {
@@ -179,6 +201,7 @@ describe('OwnerParkingSpotsScreen', () => {
   });
 
   it('filters owner spots by name or address', async () => {
+    jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
     renderOwnerScreen();
 
     await waitFor(() => {
@@ -189,6 +212,44 @@ describe('OwnerParkingSpotsScreen', () => {
 
     expect(screen.queryByTestId('owner-parking-card-owner-1')).toBeNull();
     expect(screen.getByTestId('owner-parking-card-owner-2')).toBeTruthy();
+
+    fireEvent(screen.getByTestId('owner-parking-search-input'), 'submitEditing');
+    expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+
+    fireEvent.changeText(screen.getByTestId('owner-parking-search-input'), 'missing');
+    expect(screen.getByTestId('owner-parking-search-empty-state')).toBeTruthy();
+  });
+
+  it('resolves cover photo ids for owner spots', async () => {
+    mockListOwnerParkingSpots.mockResolvedValueOnce([
+      {
+        ...OWNER_SPOTS[0],
+        coverPhotoId: 'photo-1',
+      },
+    ]);
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith({ payload: 'photo-1', type: 'parking/photo' });
+      expect(screen.getByTestId('owner-parking-card-owner-1')).toBeTruthy();
+    });
+  });
+
+  it('keeps owner cards when a cover photo download result has no URL', async () => {
+    mockListOwnerParkingSpots.mockResolvedValueOnce([
+      {
+        ...OWNER_SPOTS[0],
+        coverPhotoId: 'missing-photo',
+      },
+    ]);
+    mockDispatch.mockResolvedValueOnce({});
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-card-owner-1')).toBeTruthy();
+    });
   });
 
   it('renders the Figma empty state when the owner has no spots', async () => {
@@ -204,6 +265,9 @@ describe('OwnerParkingSpotsScreen', () => {
     expect(screen.getByText('Your parking spots will be here')).toBeTruthy();
     expect(screen.getByTestId('owner-parking-create-button')).toBeTruthy();
     expect(screen.queryByTestId('owner-parking-search-input')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('owner-parking-create-button'));
+    expect(mockPush).toHaveBeenCalledWith('/parking/create-listing');
   });
 
   it('opens the create listing screen from owner actions', async () => {
@@ -254,6 +318,75 @@ describe('OwnerParkingSpotsScreen', () => {
     expect(mockListOwnerParkingSpots).toHaveBeenCalledTimes(2);
   });
 
+  it('does not load more when scrolling away from the end or without another page', async () => {
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-card-owner-1')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('owner-parking-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 0 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+    fireEvent.scroll(screen.getByTestId('owner-parking-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    expect(mockListOwnerParkingSpots).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows and retries a load-more error', async () => {
+    const firstPage = Array.from({ length: 10 }, (_, index) => ({
+      ...OWNER_SPOTS[index % OWNER_SPOTS.length],
+      id: `owner-error-page-${index}`,
+      title: `Owner error page ${index}`,
+    }));
+    const retryPage = [
+      {
+        ...OWNER_SPOTS[0],
+        id: 'owner-error-retry',
+        title: 'Retry Garage',
+      },
+    ];
+    mockListOwnerParkingSpots
+      .mockResolvedValueOnce(firstPage)
+      .mockRejectedValueOnce(new Error('More spots failed'))
+      .mockResolvedValueOnce(retryPage);
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText('Owner error page 9')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('owner-parking-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 390 },
+        layoutMeasurement: { height: 200, width: 390 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-load-more-error')).toBeTruthy();
+      expect(screen.getByText('More spots failed')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Try again'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Retry Garage')).toBeTruthy();
+    });
+  });
+
   it('uses a two-column card grid on tablets', async () => {
     mockUseDevice.mockReturnValue({
       isLandscape: true,
@@ -283,6 +416,74 @@ describe('OwnerParkingSpotsScreen', () => {
     ).toBe(480);
   });
 
+  it('uses tablet sizing for the empty owner state', async () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1024,
+      screenHeight: 768,
+      screenWidth: 1024,
+      shortestSide: 768,
+    });
+    mockListOwnerParkingSpots.mockResolvedValueOnce([]);
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-empty-state')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('owner-parking-create-button'));
+    expect(mockPush).toHaveBeenCalledWith('/parking/create-listing');
+  });
+
+  it('shows tablet loading-more feedback while the next page is pending', async () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1024,
+      screenHeight: 768,
+      screenWidth: 1024,
+      shortestSide: 768,
+    });
+    const firstPage = Array.from({ length: 10 }, (_, index) => ({
+      ...OWNER_SPOTS[index % OWNER_SPOTS.length],
+      id: `owner-loading-page-${index}`,
+      title: `Owner loading page ${index}`,
+    }));
+    let resolveNextPage: ((spots: OwnerParkingSpot[]) => void) | undefined;
+    mockListOwnerParkingSpots.mockResolvedValueOnce(firstPage).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveNextPage = resolve;
+        }),
+    );
+
+    renderOwnerScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText('Owner loading page 9')).toBeTruthy();
+    });
+
+    fireEvent.scroll(screen.getByTestId('owner-parking-scroll'), {
+      nativeEvent: {
+        contentOffset: { y: 900 },
+        contentSize: { height: 1000, width: 1024 },
+        layoutMeasurement: { height: 200, width: 1024 },
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-loading-more')).toBeTruthy();
+    });
+
+    await act(async () => {
+      resolveNextPage?.([]);
+    });
+  });
+
   it('redirects users who do not have the parking_owner role', async () => {
     renderOwnerScreen('normal_user');
 
@@ -292,5 +493,23 @@ describe('OwnerParkingSpotsScreen', () => {
     });
 
     expect(mockListOwnerParkingSpots).not.toHaveBeenCalled();
+  });
+
+  it('uses tablet copy sizes for denied owner access', async () => {
+    mockUseDevice.mockReturnValue({
+      isLandscape: true,
+      isLargeTablet: true,
+      isTablet: true,
+      longestSide: 1024,
+      screenHeight: 768,
+      screenWidth: 1024,
+      shortestSide: 768,
+    });
+
+    renderOwnerScreen('normal_user');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('owner-parking-access-denied')).toBeTruthy();
+    });
   });
 });

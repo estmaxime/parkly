@@ -86,6 +86,32 @@ services:
         -v ON_ERROR_STOP=1
         -f /seeds/seed_world_parkings.sql
 
+  maestro-e2e-seed:
+    image: postgres:17-alpine
+    restart: "no"
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-parkly}
+      POSTGRES_USER: ${POSTGRES_USER:-parkly}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - ./db/seeds/seed_maestro_e2e.sql:/seeds/seed_maestro_e2e.sql:ro
+    profiles:
+      - seed
+    command:
+      - sh
+      - -c
+      - >
+        psql
+        -h postgres
+        -p 5432
+        -U "$$POSTGRES_USER"
+        -d "$$POSTGRES_DB"
+        -v ON_ERROR_STOP=1
+        -f /seeds/seed_maestro_e2e.sql
+
 volumes:
   postgres_data:
   redis_data:

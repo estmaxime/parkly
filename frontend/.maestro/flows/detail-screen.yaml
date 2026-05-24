@@ -3,7 +3,7 @@ appId: ${MAESTRO_APP_ID}
 env:
   MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
   MOCK_EMAIL: ${MOCK_EMAIL || "test@parkly.app"}
-  MOCK_PASSWORD: ${MOCK_PASSWORD || "secret123"}
+  MOCK_PASSWORD: ${MOCK_PASSWORD || "password123"}
 tags:
   - smoke
   - detail
@@ -25,9 +25,7 @@ tags:
 - tapOn:
     id: 'auth-password-input'
 - inputText: ${MOCK_PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: 'auth-submit-button'
+- pressKey: enter
 
 - extendedWaitUntil:
     visible:
@@ -110,16 +108,16 @@ tags:
 - assertVisible:
     id: 'parking-detail-bottom-bar'
 
-# ── 5. Verify booking CTA routes to Bookings ────────────────────────────────
+# ── 5. Verify booking CTA routes to Book Now ────────────────────────────────
 - tapOn:
     id: 'parking-detail-book-button'
 
 - extendedWaitUntil:
     visible:
-      id: 'bookings-screen'
+      id: 'book-now-screen'
     timeout: 10000
 
 - assertVisible:
-    id: 'bookings-screen'
+    id: 'book-now-screen'
 - assertVisible:
-    id: 'bookings-placeholder'
+    id: 'book-now-confirm-button'

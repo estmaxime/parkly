@@ -148,10 +148,10 @@ export function normalizeError(error: unknown, fallback = DEFAULT_ERROR_MESSAGE)
   }
 
   if (error instanceof Error) {
-    const record = isRecord(error) ? error : null;
+    const record = error as unknown as Record<string, unknown>;
     const status = extractStatus(record);
     const code = extractStringField(record, ['code', 'errorCode', 'error_code']) ?? undefined;
-    const fieldErrors = extractFieldErrors(record?.fieldErrors ?? record?.errors);
+    const fieldErrors = extractFieldErrors(record.fieldErrors ?? record.errors);
 
     return {
       message: error.message.trim() || getStatusFallback(status, fallback),

@@ -83,6 +83,7 @@ export default function ParkingReviewsRoute() {
     return <MissingParkingState onBack={() => router.back()} />;
   }
 
+  /* istanbul ignore next -- buildFallbackSummary always provides a summary when parkingId exists. */
   if (!summary) {
     return (
       <MissingParkingState

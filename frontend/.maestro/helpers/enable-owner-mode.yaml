@@ -1,0 +1,49 @@
+# Helper: switch a logged-in normal user into owner mode.
+appId: ${MAESTRO_APP_ID}
+env:
+  MAESTRO_APP_ID: ${MAESTRO_APP_ID || "com.dimondev.parkly"}
+
+---
+- tapOn:
+    id: 'tab-profile'
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-screen'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'profile-owner-mode-switch-hitbox'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'profile-owner-mode-switch-hitbox'
+
+- extendedWaitUntil:
+    visible:
+      id: 'profile-owner-mode-modal'
+    timeout: 10000
+- tapOn:
+    id: 'profile-owner-mode-modal-confirm-button'
+
+- extendedWaitUntil:
+    visible:
+      id: 'tab-owner-parking-spots'
+    timeout: 30000
+- tapOn:
+    id: 'tab-owner-parking-spots'
+- extendedWaitUntil:
+    visible:
+      id: 'owner-parking-spots-screen'
+    timeout: 30000
+- assertVisible:
+    id: 'tab-owner-parking-spots'
+- assertVisible:
+    id: 'tab-bookings'
+- assertVisible:
+    id: 'tab-inbox'
+- assertVisible:
+    id: 'tab-profile'
+- assertNotVisible:
+    id: 'tab-explore'

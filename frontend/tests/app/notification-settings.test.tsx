@@ -33,7 +33,13 @@ function renderNotificationSettingsScreen() {
 
 describe('NotificationSettingsScreen', () => {
   beforeEach(() => {
+    jest.useRealTimers();
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   it('renders the notification warning card', () => {

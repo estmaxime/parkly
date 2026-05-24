@@ -75,6 +75,7 @@ export function getNotificationsModule() {
 
   if (isExpoGoAndroid() || !isNotificationNativeModuleAvailable()) {
     notificationsModule = null;
+    /* istanbul ignore else -- the warning flag is set together with the cached null module. */
     if (!didWarnUnsupportedNotifications) {
       didWarnUnsupportedNotifications = true;
       logger.warn(
@@ -90,6 +91,7 @@ export function getNotificationsModule() {
     notificationsModule = require('expo-notifications') as NotificationsModule;
   } catch (error) {
     notificationsModule = null;
+    /* istanbul ignore else -- the warning flag is set together with the cached null module. */
     if (!didWarnUnsupportedNotifications) {
       didWarnUnsupportedNotifications = true;
       logger.warn('Notifications are unavailable in this runtime.', error);

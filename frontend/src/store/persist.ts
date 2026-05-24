@@ -1,7 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import type { Storage } from 'redux-persist';
 import { createTransform } from 'redux-persist';
 
+import { config } from '@/config/env';
 import { isAuthUserRole } from '@/services/auth/types';
 
 import type { AuthState } from './slices/auth-slice';
@@ -23,6 +25,11 @@ export const secureStorage: Storage = {
     SecureStore.setItemAsync(sanitizeKey(key), value, secureStoreOptions),
   removeItem: (key: string) => SecureStore.deleteItemAsync(sanitizeKey(key), secureStoreOptions),
 };
+
+// Mock-mode sessions are deterministic test fixtures, not real credentials. Keeping them
+// in AsyncStorage lets Maestro's clearState reset auth without resetting the iOS Keychain.
+export const persistedStorage: Storage =
+  config.EXPO_PUBLIC_AUTH_MODE === 'mock' ? AsyncStorage : secureStorage;
 
 type StoredAuthState = Pick<
   AuthState,

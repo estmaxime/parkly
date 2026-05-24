@@ -7,8 +7,11 @@ import type { PastBooking } from '@/services/bookings';
 
 type Props = {
   booking: PastBooking;
+  bookAgainTestID?: string;
   onBookAgainPress?: (booking: PastBooking) => void;
   onViewDetailsPress?: (booking: PastBooking) => void;
+  testID?: string;
+  viewDetailsTestID?: string;
 };
 
 const REJECTED_TEXT = '#FF453A';
@@ -38,7 +41,14 @@ function formatPastTimeRange(startIso: string, endIso: string): string {
   return `${month} ${day} • ${startHH}:${startMM}–${endHH}:${endMM}`;
 }
 
-export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress }: Props) {
+export function BookingsPastItem({
+  booking,
+  bookAgainTestID,
+  onBookAgainPress,
+  onViewDetailsPress,
+  testID,
+  viewDetailsTestID,
+}: Props) {
   const { theme } = useParklyTheme();
 
   const isCompleted = booking.status === 'completed';
@@ -51,6 +61,7 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
 
   return (
     <View
+      testID={testID}
       className="rounded-[16px]"
       style={{
         backgroundColor: theme.surface,
@@ -133,6 +144,7 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
       >
         <View style={{ flex: 1, minWidth: 0 }}>
           <Pressable
+            testID={viewDetailsTestID}
             accessibilityRole="button"
             accessibilityLabel="View booking details"
             style={({ pressed }) => ({
@@ -164,6 +176,7 @@ export function BookingsPastItem({ booking, onBookAgainPress, onViewDetailsPress
         {isCompleted && (
           <View style={{ flex: 1, minWidth: 0 }}>
             <Pressable
+              testID={bookAgainTestID}
               accessibilityRole="button"
               accessibilityLabel="Book this parking again"
               style={({ pressed }) => ({

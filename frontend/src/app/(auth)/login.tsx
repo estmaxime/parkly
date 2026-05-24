@@ -269,8 +269,11 @@ export default function LoginScreen() {
                         onBlur={onBlur}
                         secureTextEntry={!showPassword}
                         autoComplete="current-password"
+                        returnKeyType="done"
+                        onSubmitEditing={handleSubmit(onSubmit)}
                       />
                       <TouchableOpacity
+                        testID="auth-password-visibility-toggle"
                         onPress={() => setShowPassword((v) => !v)}
                         className="ml-1 p-[6px]"
                       >

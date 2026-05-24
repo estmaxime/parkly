@@ -1,4 +1,10 @@
-import { AppError, getFieldErrorMessages, normalizeError, toAppError } from '@/utils/error';
+import {
+  AppError,
+  getErrorMessage,
+  getFieldErrorMessages,
+  normalizeError,
+  toAppError,
+} from '@/utils/error';
 
 describe('normalizeError', () => {
   it('parses Swagger API error envelopes', () => {
@@ -60,6 +66,36 @@ describe('normalizeError', () => {
     ]);
   });
 
+  it('normalizes nested object field errors and ignores empty nested errors', () => {
+    expect(
+      normalizeError({
+        data: {
+          errors: {
+            code: { error: 'Invalid code' },
+            email: { message: 'Invalid email' },
+          },
+        },
+        status: 422,
+      }).fieldErrors,
+    ).toEqual({
+      code: 'Invalid code',
+      email: 'Invalid email',
+    });
+
+    expect(
+      normalizeError({
+        data: {
+          errors: {
+            count: 1,
+            emptyArray: ['', {}],
+            empty: {},
+          },
+        },
+        status: 422,
+      }).fieldErrors,
+    ).toBeUndefined();
+  });
+
   it.each([
     [400, 'Some information needs to be corrected.'],
     [401, 'Sign in again to continue.'],
@@ -85,6 +121,40 @@ describe('normalizeError', () => {
     );
   });
 
+  it('normalizes Error instances with attached metadata', () => {
+    const error = Object.assign(new Error(' Broken '), {
+      code: 'E_FIELD',
+      fieldErrors: {
+        email: ['Invalid email'],
+      },
+      status: 400,
+    });
+
+    expect(normalizeError(error)).toEqual({
+      code: 'E_FIELD',
+      fieldErrors: {
+        email: 'Invalid email',
+      },
+      message: 'Broken',
+      status: 400,
+    });
+
+    expect(normalizeError(Object.assign(new Error('   '), { status: 404 })).message).toBe(
+      'The requested item could not be found.',
+    );
+  });
+
+  it('uses string payloads and status fallback edge cases', () => {
+    expect(normalizeError({ data: 'Plain failure' }).message).toBe('Plain failure');
+    expect(normalizeError({ status: 418, data: {} }, 'Fallback').message).toBe('Fallback');
+    expect(normalizeError({ status: 503, data: {} }, 'Fallback').message).toBe(
+      'The server is unavailable. Try again shortly.',
+    );
+    expect(getErrorMessage({ data: { message: 'Plain failure' } }, 'Fallback')).toBe(
+      'Plain failure',
+    );
+  });
+
   it('wraps normalized values in AppError instances', () => {
     const error = toAppError({ status: 403, data: { message: 'Forbidden' } });
 
@@ -97,8 +167,26 @@ describe('normalizeError', () => {
     });
   });
 
+  it('returns existing AppError instances unchanged', () => {
+    const error = new AppError({ message: 'Already normalized', status: 400 });
+
+    expect(toAppError(error)).toBe(error);
+  });
+
   it('falls back for unknown thrown values', () => {
     expect(normalizeError(null, 'Fallback message')).toEqual({ message: 'Fallback message' });
     expect(normalizeError('').message).toBe('An unexpected error occurred');
+    expect(getFieldErrorMessages({ fieldErrors: { email: 'Invalid' }, message: 'Fields' })).toEqual(
+      ['email: Invalid'],
+    );
+    expect(
+      getFieldErrorMessages(toAppError({ fieldErrors: { code: 'Bad' }, message: 'Fields' })),
+    ).toEqual(['code: Bad']);
+    expect(getFieldErrorMessages(new Error('No fields'))).toEqual([]);
+    expect(getFieldErrorMessages({ data: { errors: { password: 'Too short' } } })).toEqual([
+      'password: Too short',
+    ]);
+    expect(getFieldErrorMessages({ status: 400, data: {} })).toEqual([]);
+    expect(getFieldErrorMessages({ message: 'No fields' })).toEqual([]);
   });
 });
