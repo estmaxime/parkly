@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -14,16 +15,18 @@ import (
 )
 
 type OAuthHandler struct {
-	userService UserService
-	l           *zap.Logger
-	cfg         *oauth.GoogleOAuthConfig
+	userService     UserService
+	l               *zap.Logger
+	cfg             *oauth.GoogleOAuthConfig
+	validateIDToken func(ctx context.Context, idToken, audience string) (*idtoken.Payload, error)
 }
 
 func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *oauth.GoogleOAuthConfig) *OAuthHandler {
 	return &OAuthHandler{
-		userService: userService,
-		l:           l,
-		cfg:         cfg,
+		userService:     userService,
+		l:               l,
+		cfg:             cfg,
+		validateIDToken: idtoken.Validate,
 	}
 }
 
@@ -55,7 +58,7 @@ func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 		return badRequest(c, logging, fmt.Errorf("id_token and device_id are required"), "missing id_token or device_id for Google OAuth login")
 	}
 
-	payload, err := idtoken.Validate(c.Request().Context(), req.IDToken, h.cfg.ClientID)
+	payload, err := h.validateIDToken(c.Request().Context(), req.IDToken, h.cfg.ClientID)
 	if err != nil {
 		logging.Info("invalid Google token", zap.Error(err))
 		return handleError(c, errs.ErrUnauthenticated("invalid Google ID token"), logging)
