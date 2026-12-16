@@ -10,6 +10,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -29,7 +30,7 @@ func TestMessageRepository_AddAndGetMessage(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewMessageRepository(cl)
+	repo := redis.NewMessageRepository(cl)
 	ctx := context.Background()
 
 	convID := entity.ConversationID(uuid.New())
@@ -52,7 +53,7 @@ func TestMessageRepository_GetMessage_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewMessageRepository(cl)
+	repo := redis.NewMessageRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetMessage(ctx, uuid.New())
@@ -65,7 +66,7 @@ func TestMessageRepository_RemoveMessage(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewMessageRepository(cl)
+	repo := redis.NewMessageRepository(cl)
 	ctx := context.Background()
 
 	convID := entity.ConversationID(uuid.New())
@@ -89,7 +90,7 @@ func TestMessageRepository_UnreadCounter(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewMessageRepository(cl)
+	repo := redis.NewMessageRepository(cl)
 	ctx := context.Background()
 
 	convID := uuid.New()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
@@ -22,7 +23,7 @@ func TestReview_CreateReviewInvalidatesParkingReviewsAndSpot(t *testing.T) {
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
 	parkingCache := repomocks.NewMockParkingInvalidatorCache(ctrl)
-	service := NewReviewService(repo, cache, parkingCache)
+	service := application.NewReviewService(repo, cache, parkingCache)
 	reviewID := uuid.New()
 	parkingID := uuid.New()
 	userID := uuid.New()
@@ -47,7 +48,7 @@ func TestReview_CreateReviewRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	review := testReview(uuid.New(), uuid.New(), uuid.New())
 	dbErr := errors.New("db error")
 
@@ -66,7 +67,7 @@ func TestReview_GetReviewByIDUsesCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(nil, cache, nil)
+	service := application.NewReviewService(nil, cache, nil)
 	reviewID := uuid.New()
 	review := testReview(reviewID, uuid.New(), uuid.New())
 
@@ -87,7 +88,7 @@ func TestReview_GetReviewByIDCachesRepositoryResult(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	reviewID := uuid.New()
 	review := testReview(reviewID, uuid.New(), uuid.New())
 
@@ -110,7 +111,7 @@ func TestReview_GetReviewByIDRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	reviewID := uuid.New()
 
 	cache.EXPECT().GetReviewByID(ctx, reviewID).Return(nil, errors.New("cache miss"))
@@ -131,7 +132,7 @@ func TestReview_DeleteReviewInvalidatesCaches(t *testing.T) {
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
 	parkingCache := repomocks.NewMockParkingInvalidatorCache(ctrl)
-	service := NewReviewService(repo, cache, parkingCache)
+	service := application.NewReviewService(repo, cache, parkingCache)
 	reviewID := uuid.New()
 	parkingID := uuid.New()
 	userID := uuid.New()
@@ -154,7 +155,7 @@ func TestReview_DeleteReviewViaCacheMiss(t *testing.T) {
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
 	parkingCache := repomocks.NewMockParkingInvalidatorCache(ctrl)
-	service := NewReviewService(repo, cache, parkingCache)
+	service := application.NewReviewService(repo, cache, parkingCache)
 	reviewID := uuid.New()
 	parkingID := uuid.New()
 	userID := uuid.New()
@@ -178,7 +179,7 @@ func TestReview_DeleteReviewRepoDeleteError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	reviewID := uuid.New()
 	review := testReview(reviewID, uuid.New(), uuid.New())
 	dbErr := errors.New("db delete error")
@@ -197,7 +198,7 @@ func TestReview_DeleteReviewGetByIDNotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	reviewID := uuid.New()
 
 	cache.EXPECT().GetReviewByID(ctx, reviewID).Return(nil, errors.New("cache miss"))
@@ -216,7 +217,7 @@ func TestReview_GetReviewsByParkingIDUsesCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(nil, cache, nil)
+	service := application.NewReviewService(nil, cache, nil)
 	parkingID := uuid.New()
 	reviews := []*aggregate.Review{testReview(uuid.New(), parkingID, uuid.New())}
 
@@ -237,7 +238,7 @@ func TestReview_GetReviewsByParkingIDUsesRepositoryOnCacheMiss(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	parkingID := uuid.New()
 	reviews := []*aggregate.Review{testReview(uuid.New(), parkingID, uuid.New())}
 
@@ -260,7 +261,7 @@ func TestReview_GetReviewsByParkingIDRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetReviewsByParkingID(ctx, parkingID).Return(nil, errors.New("cache miss"))
@@ -280,7 +281,7 @@ func TestReview_CreateReviewReturnsAppError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockReviewRepository(ctrl)
 	cache := repomocks.NewMockReviewCache(ctrl)
-	service := NewReviewService(repo, cache, nil)
+	service := application.NewReviewService(repo, cache, nil)
 	review := testReview(uuid.New(), uuid.New(), uuid.New())
 
 	repo.EXPECT().Create(ctx, review).Return(uuid.Nil, repoerrs.ErrBookingNotFound)

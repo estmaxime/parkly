@@ -46,13 +46,9 @@ services:
         condition: service_healthy
     ports:
       - "8080:8080"
-#      - "8443:8443"
-#      - "443:443"
-#      - "80:80"
     environment:
       HTTP_HOST: 0.0.0.0
       HTTP_PORT: 8080
-      HTTP_ENABLE_TLS: false
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       REDIS_HOST: redis

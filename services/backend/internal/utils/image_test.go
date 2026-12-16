@@ -2,6 +2,8 @@ package utils_test
 
 import (
 	"testing"
+
+	"github.com/PureTeamLead/parkly/internal/utils"
 )
 
 func TestAvatarMIMEToExt(t *testing.T) {
@@ -24,7 +26,7 @@ func TestAvatarMIMEToExt(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			gotExt, gotOK := AvatarMIMEToExt(testCase.mimeType)
+			gotExt, gotOK := utils.AvatarMIMEToExt(testCase.mimeType)
 			if gotExt != testCase.wantExt || gotOK != testCase.wantOK {
 				t.Fatalf("expected (%q, %v), got (%q, %v)", testCase.wantExt, testCase.wantOK, gotExt, gotOK)
 			}

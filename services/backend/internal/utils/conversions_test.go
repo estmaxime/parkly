@@ -2,6 +2,8 @@ package utils_test
 
 import (
 	"testing"
+
+	"github.com/PureTeamLead/parkly/internal/utils"
 )
 
 func TestToStringPtr(t *testing.T) {
@@ -21,7 +23,7 @@ func TestToStringPtr(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			got := ToStringPtr(testCase.value)
+			got := utils.ToStringPtr(testCase.value)
 			if testCase.wantNil {
 				if got != nil {
 					t.Fatalf("expected nil, got %q", *got)
@@ -51,7 +53,7 @@ func TestFloat64Ptr(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			got := Float64Ptr(testCase.value)
+			got := utils.Float64Ptr(testCase.value)
 			if got == nil || *got != testCase.value {
 				t.Fatalf("expected pointer to %v, got %v", testCase.value, got)
 			}

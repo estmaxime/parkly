@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
 
@@ -28,7 +29,7 @@ func TestParkingRate_NewParkingRatesValidation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			rate, err := NewParkingRates(testCase.minHours, testCase.hourly, testCase.daily)
+			rate, err := entity.NewParkingRates(testCase.minHours, testCase.hourly, testCase.daily)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
@@ -41,7 +42,7 @@ func TestParkingRate_NewParkingRatesValidation(t *testing.T) {
 
 func TestParkingRate_UpdateMethods(t *testing.T) {
 	t.Parallel()
-	rate, err := NewParkingRates(1, float64Ptr(5), nil)
+	rate, err := entity.NewParkingRates(1, float64Ptr(5), nil)
 	if err != nil {
 		t.Fatalf("NewParkingRates returned error: %v", err)
 	}

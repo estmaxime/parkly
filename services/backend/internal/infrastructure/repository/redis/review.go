@@ -16,11 +16,11 @@ const (
 )
 
 type ReviewRepository struct {
-	rds *pkgredis.RedisClient
+	rds *pkgredis.Client
 	ttl time.Duration
 }
 
-func NewReviewRepository(rds *pkgredis.RedisClient) *ReviewRepository {
+func NewReviewRepository(rds *pkgredis.Client) *ReviewRepository {
 	return &ReviewRepository{rds: rds, ttl: reviewTTL}
 }
 

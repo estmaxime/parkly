@@ -17,7 +17,6 @@ import (
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
 	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
 	"github.com/PureTeamLead/parkly/pkg/hasher"
-	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	mailValidator "github.com/badoux/checkmail"
 	pswdValidator "github.com/go-passwd/validator"
 	"github.com/google/uuid"
@@ -41,18 +40,30 @@ type UserRepository interface {
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 }
 
-type UserCache interface {
-	SetUser(ctx context.Context, user *entity.User) error
-	GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
-	DeleteUser(ctx context.Context, id uuid.UUID) error
-}
-
 type RefreshTokenRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, token string, deviceID string, expiresAt time.Time) error
 	GetActiveSessionsByDeviceID(ctx context.Context, deviceID string) ([]entity.Session, error)
 	RevokeByID(ctx context.Context, id uuid.UUID) error
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeByUserDevice(ctx context.Context, userID uuid.UUID, deviceID string) error
+}
+
+type UserCache interface {
+	SetUser(ctx context.Context, user *entity.User) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+	DeleteUser(ctx context.Context, id uuid.UUID) error
+}
+
+type OAuthProviderRepository interface {
+	FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error)
+	Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error
+}
+
+type UserObjectStore interface {
+	UploadFile(ctx context.Context, body io.Reader, contentType string, key string) error
+	DownloadFile(ctx context.Context, key string, dst string) error
+	CreateUploadLink(ctx context.Context, contentType string, key string) (string, error)
+	CreateDownloadLink(ctx context.Context, key string) (string, error)
 }
 
 type UserParkingCache interface {
@@ -63,11 +74,6 @@ type UserBookingCache interface {
 	InvalidateBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) error
 }
 
-type OAuthProviderRepository interface {
-	FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error)
-	Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error
-}
-
 type UserService struct {
 	repo                 UserRepository
 	cache                UserCache
@@ -75,7 +81,7 @@ type UserService struct {
 	oauthProviderRepo    OAuthProviderRepository
 	parkingCache         UserParkingCache
 	bookingCache         UserBookingCache
-	objectStore          object.ObjectStore
+	objectStore          UserObjectStore
 	signingKey           []byte
 	accessTokenDuration  time.Duration
 	refreshTokenDuration time.Duration
@@ -88,7 +94,7 @@ func NewUserService(
 	cache UserCache,
 	parkingCache UserParkingCache,
 	bookingCache UserBookingCache,
-	objectStore object.ObjectStore,
+	objectStore UserObjectStore,
 	signingKey string,
 	accessTokenDuration time.Duration,
 	refreshTokenDuration time.Duration,
@@ -333,6 +339,7 @@ func (s *UserService) GetUsers(ctx context.Context, filter *dto.UserFilter, limi
 }
 
 func (s *UserService) CountUsers(ctx context.Context) (int64, error) {
+	const op = "UserService.CountUsers"
 	count, err := s.repo.Count(ctx)
 	if err != nil {
 		return 0, errs.MapRepoError(err)

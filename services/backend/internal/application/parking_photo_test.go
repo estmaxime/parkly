@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -24,8 +25,8 @@ func TestParkingPhoto_UploadWithFilePersistsMetadata(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -54,7 +55,7 @@ func TestParkingPhoto_UploadWithFileUnsupportedContentType(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
+	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
 
 	_, err := service.UploadPhotoWithFile(ctx, uuid.New(), "image/tiff", bytes.NewBufferString("tiff"))
 	if !errors.Is(err, errs.ErrorValidationFailed) {
@@ -67,7 +68,7 @@ func TestParkingPhoto_UploadWithFileCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
@@ -83,7 +84,7 @@ func TestParkingPhoto_UploadWithFileMaxPhotosReached(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(10, nil)
@@ -99,8 +100,8 @@ func TestParkingPhoto_UploadWithFileObjectStoreError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, nil, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -117,8 +118,8 @@ func TestParkingPhoto_UploadWithFileRepoAddError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, nil, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -138,8 +139,8 @@ func TestParkingPhoto_UploadURLReservesPhotoIDAndUploadLink(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, nil, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -160,7 +161,7 @@ func TestParkingPhoto_UploadURLRejectsUnsupportedContentType(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
+	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
 
 	_, _, err := service.UploadPhotoURL(ctx, uuid.New(), "image/tiff")
 	if !errors.Is(err, errs.ErrorValidationFailed) {
@@ -173,7 +174,7 @@ func TestParkingPhoto_UploadURLCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
@@ -189,7 +190,7 @@ func TestParkingPhoto_UploadURLMaxPhotosReached(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(10, nil)
@@ -205,8 +206,8 @@ func TestParkingPhoto_UploadURLObjectStoreError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, nil, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -226,7 +227,7 @@ func TestParkingPhoto_ConfirmPhotoUploadPersistsMetadataAndWarmsCache(t *testing
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	photoID := uuid.New()
 
@@ -255,7 +256,7 @@ func TestParkingPhoto_ConfirmPhotoUploadUnsupportedContentType(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
+	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
 
 	_, err := service.ConfirmPhotoUpload(ctx, uuid.New(), uuid.New(), "image/tiff")
 	if !errors.Is(err, errs.ErrorValidationFailed) {
@@ -268,7 +269,7 @@ func TestParkingPhoto_ConfirmPhotoUploadCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
@@ -284,7 +285,7 @@ func TestParkingPhoto_ConfirmPhotoUploadMaxPhotosReached(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(10, nil)
@@ -300,7 +301,7 @@ func TestParkingPhoto_ConfirmPhotoUploadRepoAddError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -319,8 +320,8 @@ func TestParkingPhoto_DownloadPhotoURLUsesCachedPhoto(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(nil, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, objectStore)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -341,7 +342,7 @@ func TestParkingPhoto_DownloadPhotoURLMapsMissingPhoto(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -358,8 +359,8 @@ func TestParkingPhoto_DownloadPhotoURLObjectStoreError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(nil, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, objectStore)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -377,7 +378,7 @@ func TestParkingPhoto_DownloadPhotoURLGenericRepoError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -396,8 +397,8 @@ func TestParkingPhoto_DownloadPhotoFileWritesAndOpensTempFile(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(nil, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, objectStore)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -423,7 +424,7 @@ func TestParkingPhoto_DownloadPhotoFileMapsMissingPhoto(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -440,8 +441,8 @@ func TestParkingPhoto_DownloadPhotoFileMapsObjectStoreFailure(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(nil, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, objectStore)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -461,7 +462,7 @@ func TestParkingPhoto_UpdatePhotoPromotesNewCover(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	oldCover := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	newCover := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -501,7 +502,7 @@ func TestParkingPhoto_UpdatePhotoChangesSortOrder(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	photo := testParkingPhoto(uuid.New(), parkingID, false, 1)
 	sortOrder := 4
@@ -529,7 +530,7 @@ func TestParkingPhoto_UpdatePhotoRejectsWrongParking(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 	sortOrder := 3
 
@@ -547,7 +548,7 @@ func TestParkingPhoto_UpdatePhotoNotFound(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -565,7 +566,7 @@ func TestParkingPhoto_UpdatePhotoUpdateError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	photo := testParkingPhoto(uuid.New(), parkingID, false, 1)
 	sortOrder := 2
@@ -587,7 +588,7 @@ func TestParkingPhoto_DeletePhotoPromotesRemainingPhoto(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	deleted := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	remaining := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -617,7 +618,7 @@ func TestParkingPhoto_DeletePhotoNotFound(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -634,7 +635,7 @@ func TestParkingPhoto_DeletePhotoWrongParking(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(nil, cache, nil)
+	service := application.NewParkingPhotoService(nil, cache, nil)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), true, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -651,7 +652,7 @@ func TestParkingPhoto_DeletePhotoRepoError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
 
@@ -672,7 +673,7 @@ func TestParkingPhoto_ReorderPhotosUpdatesAllSortOrders(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -707,7 +708,7 @@ func TestParkingPhoto_ReorderPhotosRejectsMissingPhotoIDs(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -726,7 +727,7 @@ func TestParkingPhoto_ReorderPhotosUnknownPhotoID(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 	existing := testParkingPhoto(uuid.New(), parkingID, true, 1)
 
@@ -744,7 +745,7 @@ func TestParkingPhoto_ReorderPhotosCacheError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return(nil, errors.New("cache miss"))
@@ -764,8 +765,8 @@ func TestParkingPhoto_BulkUploadPhotosPersistsAllMetadata(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -796,7 +797,7 @@ func TestParkingPhoto_BulkUploadPhotosPersistsAllMetadata(t *testing.T) {
 
 func TestParkingPhoto_BulkUploadPhotosRejectsEmptyInput(t *testing.T) {
 	t.Parallel()
-	service := NewParkingPhotoService(nil, nil, nil)
+	service := application.NewParkingPhotoService(nil, nil, nil)
 
 	_, err := service.BulkUploadPhotos(context.Background(), uuid.New(), nil)
 	if !errors.Is(err, errs.ErrorValidationFailed) {
@@ -809,7 +810,7 @@ func TestParkingPhoto_BulkUploadPhotosCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
@@ -825,7 +826,7 @@ func TestParkingPhoto_BulkUploadPhotosExceedsLimit(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(9, nil)
@@ -845,7 +846,7 @@ func TestParkingPhoto_BulkUploadPhotosInvalidContentType(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, nil, nil)
+	service := application.NewParkingPhotoService(photos, nil, nil)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -861,8 +862,8 @@ func TestParkingPhoto_BulkUploadPhotosObjectStoreError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, nil, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -879,8 +880,8 @@ func TestParkingPhoto_BulkUploadPhotosBulkAddError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(photos, nil, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore)
 	parkingID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -900,8 +901,8 @@ func TestParkingPhoto_BulkGetByParkingIDDownloadsInOrder(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(nil, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, objectStore)
 	parkingID := uuid.New()
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -933,8 +934,8 @@ func TestParkingPhoto_BulkGetByParkingIDClosesOpenedFilesOnDownloadError(t *test
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
-	service := NewParkingPhotoService(nil, cache, objectStore)
+	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, objectStore)
 	parkingID := uuid.New()
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -966,7 +967,7 @@ func TestParkingPhoto_BulkGetByParkingIDReturnsEmptyList(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := NewParkingPhotoService(nil, cache, nil)
+	service := application.NewParkingPhotoService(nil, cache, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return([]*aggregate.ParkingPhoto{}, nil)
@@ -986,7 +987,7 @@ func TestParkingPhoto_BulkGetByParkingIDCacheError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return(nil, errors.New("cache miss"))

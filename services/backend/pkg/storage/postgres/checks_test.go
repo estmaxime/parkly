@@ -6,72 +6,74 @@ import (
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 )
 
 func pgErr(code string) *pgconn.PgError { return &pgconn.PgError{Code: code} }
 
 func TestUniqueConstraintViolation(t *testing.T) {
 	t.Parallel()
-	if !UniqueConstraintViolation(pgErr(pgerrcode.UniqueViolation)) {
+	if !postgres.UniqueConstraintViolation(pgErr(pgerrcode.UniqueViolation)) {
 		t.Fatal("expected true for unique violation")
 	}
-	if UniqueConstraintViolation(pgErr(pgerrcode.ForeignKeyViolation)) {
+	if postgres.UniqueConstraintViolation(pgErr(pgerrcode.ForeignKeyViolation)) {
 		t.Fatal("expected false for non-unique error")
 	}
-	if UniqueConstraintViolation(nil) {
+	if postgres.UniqueConstraintViolation(nil) {
 		t.Fatal("expected false for nil")
 	}
 }
 
 func TestExclusionViolation(t *testing.T) {
 	t.Parallel()
-	if !ExclusionViolation(pgErr(pgerrcode.ExclusionViolation)) {
+	if !postgres.ExclusionViolation(pgErr(pgerrcode.ExclusionViolation)) {
 		t.Fatal("expected true")
 	}
-	if ExclusionViolation(pgErr(pgerrcode.UniqueViolation)) {
+	if postgres.ExclusionViolation(pgErr(pgerrcode.UniqueViolation)) {
 		t.Fatal("expected false")
 	}
 }
 
 func TestForeignKeyViolation(t *testing.T) {
 	t.Parallel()
-	if !ForeignKeyViolation(pgErr(pgerrcode.ForeignKeyViolation)) {
+	if !postgres.ForeignKeyViolation(pgErr(pgerrcode.ForeignKeyViolation)) {
 		t.Fatal("expected true")
 	}
-	if ForeignKeyViolation(pgErr(pgerrcode.UniqueViolation)) {
+	if postgres.ForeignKeyViolation(pgErr(pgerrcode.UniqueViolation)) {
 		t.Fatal("expected false")
 	}
 }
 
 func TestCheckViolation(t *testing.T) {
 	t.Parallel()
-	if !CheckViolation(pgErr(pgerrcode.CheckViolation)) {
+	if !postgres.CheckViolation(pgErr(pgerrcode.CheckViolation)) {
 		t.Fatal("expected true")
 	}
-	if CheckViolation(pgErr(pgerrcode.UniqueViolation)) {
+	if postgres.CheckViolation(pgErr(pgerrcode.UniqueViolation)) {
 		t.Fatal("expected false")
 	}
 }
 
 func TestNotNullViolation(t *testing.T) {
 	t.Parallel()
-	if !NotNullViolation(pgErr(pgerrcode.NotNullViolation)) {
+	if !postgres.NotNullViolation(pgErr(pgerrcode.NotNullViolation)) {
 		t.Fatal("expected true")
 	}
-	if NotNullViolation(pgErr(pgerrcode.UniqueViolation)) {
+	if postgres.NotNullViolation(pgErr(pgerrcode.UniqueViolation)) {
 		t.Fatal("expected false")
 	}
 }
 
 func TestNoRowsFound(t *testing.T) {
 	t.Parallel()
-	if !NoRowsFound(pgx.ErrNoRows) {
+	if !postgres.NoRowsFound(pgx.ErrNoRows) {
 		t.Fatal("expected true for pgx.ErrNoRows")
 	}
-	if NoRowsFound(pgErr(pgerrcode.UniqueViolation)) {
+	if postgres.NoRowsFound(pgErr(pgerrcode.UniqueViolation)) {
 		t.Fatal("expected false for pgErr")
 	}
-	if NoRowsFound(nil) {
+	if postgres.NoRowsFound(nil) {
 		t.Fatal("expected false for nil")
 	}
 }

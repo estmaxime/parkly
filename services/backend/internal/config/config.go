@@ -13,10 +13,8 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/oauth"
 	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
 	"github.com/PureTeamLead/parkly/pkg/push/expo"
-	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
-	"github.com/PureTeamLead/parkly/pkg/tls"
 	"github.com/PureTeamLead/parkly/pkg/validation"
 	"github.com/ilyakaznacheev/cleanenv"
 	"github.com/joho/godotenv"
@@ -34,8 +32,6 @@ type Config struct {
 	Swagger              httpserver.SwaggerConfig `yaml:"swagger" validate:"required"`
 	Admin                AdminCreds               `yaml:"admin"                 validate:"required"`
 	Stripe               stripe.Config            `yaml:"stripe" validate:"required"`
-	LocalStorage         local.StorageConfig      `yaml:"local_storage" validate:"required"`
-	TLSManager           tls.ManagerConfig        `yaml:"tls_manager"           validate:"required"`
 	TURN                 TURNConfig               `yaml:"turn"`
 	Notifications        expo.Config              `yaml:"notifications"`
 	BookingReminder      BookingReminderConfig    `yaml:"booking_reminder"`

@@ -99,10 +99,6 @@ func (h nopHandler) DeleteMessage(c echo.Context) error            { return h.no
 func (h nopHandler) RegisterPushToken(c echo.Context) error { return h.noContent(c) }
 func (h nopHandler) DeletePushToken(c echo.Context) error   { return h.noContent(c) }
 
-// FileHandler
-func (h nopHandler) Upload(c echo.Context) error   { return h.noContent(c) }
-func (h nopHandler) Download(c echo.Context) error { return h.noContent(c) }
-
 // HealthCheckHandler
 func (h nopHandler) Health(c echo.Context) error { return h.noContent(c) }
 func (h nopHandler) Ready(c echo.Context) error  { return h.noContent(c) }
@@ -116,7 +112,7 @@ func newTestRouter(t *testing.T) *Router {
 		h, h, h, h, h, h, h,
 		chatws.NewServer(zap.NewNop(), routeTestKey, nil, nil),
 		callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-		h, h, h, h,
+		h, h, h,
 		nil, routeTestKey,
 		false, nil,
 		zap.NewNop(),
@@ -193,7 +189,7 @@ func TestNewRouter_SetsValidatorWhenNonNil(t *testing.T) {
 		h, h, h, h, h, h, h,
 		chatws.NewServer(zap.NewNop(), routeTestKey, nil, nil),
 		callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-		h, h, h, h,
+		h, h, h,
 		stubValidator{}, routeTestKey,
 		false, nil,
 		zap.NewNop(), cors,
@@ -269,7 +265,6 @@ func TestRouter_ProtectedRoutesRequireJWT(t *testing.T) {
 		{http.MethodGet, "/api/chat/inbox"},
 		{http.MethodPost, "/api/chat/conversations"},
 		{http.MethodPost, "/api/notifications/push-tokens"},
-		{http.MethodPost, "/api/files"},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
@@ -328,7 +323,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, nil, h, h, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
 			},
 			method: http.MethodPost, path: "/api/oauth/google",
 		},
@@ -339,7 +334,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, nil, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
 			},
 			method: http.MethodGet, path: "/api/parking-photos/abc/url",
 		},
@@ -348,7 +343,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, h, h, h, h, chat,
 					nil, // callsWSServer
-					h, h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
 			},
 			method: http.MethodGet, path: "/api/calls/ice-servers",
 		},
@@ -358,27 +353,17 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, h, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, nil, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, nil, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
 			},
 			method: http.MethodPost, path: "/api/notifications/push-tokens",
 		},
 		{
-			// fileHandler is argument #12; fix position
-			name: "nil fileHandler → POST /api/files returns 404",
-			buildRouter: func() *Router {
-				return NewRouter(h, h, h, h, h, h, h, chat,
-					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, nil, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
-			},
-			method: http.MethodPost, path: "/api/files",
-		},
-		{
-			// healthHandler is argument #13
+			// healthHandler is argument #12
 			name: "nil healthHandler → GET /health returns 404",
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, h, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, h, nil, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, nil, nil, routeTestKey, false, nil, zap.NewNop(), cors)
 			},
 			method: http.MethodGet, path: "/health",
 		},
@@ -412,7 +397,7 @@ func TestRouter_SwaggerEnabled(t *testing.T) {
 		h, h, h, h, h, h, h,
 		chatws.NewServer(zap.NewNop(), routeTestKey, nil, nil),
 		callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-		h, h, h, h,
+		h, h, h,
 		nil, routeTestKey,
 		true, func() string { return `{"openapi":"3.1.0"}` },
 		zap.NewNop(),

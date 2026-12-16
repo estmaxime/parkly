@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
@@ -29,7 +30,7 @@ func TestBooking_NewBooking(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			booking, err := NewBooking(entity.NewParkingID(), entity.NewUserID(), testCase.start, testCase.end, testCase.totalPrice)
+			booking, err := aggregate.NewBooking(entity.NewParkingID(), entity.NewUserID(), testCase.start, testCase.end, testCase.totalPrice)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
@@ -43,7 +44,7 @@ func TestBooking_NewBooking(t *testing.T) {
 func TestBooking_StateUpdates(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	booking := &Booking{
+	booking := &aggregate.Booking{
 		ID:         entity.NewBookingID(),
 		ParkingID:  entity.NewParkingID(),
 		UserID:     entity.NewUserID(),

@@ -1,5 +1,4 @@
 # Parkly Backend
-
 REST API backend for the Parkly parking marketplace. Owners can list and manage parking spots; drivers can explore, book, and pay for them.
 
 **Stack:** Go 1.25 · Echo v4 · PostgreSQL 17 + PostGIS · Redis 7 · Cloudflare R2 (S3-compatible) · Stripe · JWT + Google OAuth2 · WebSocket
@@ -74,7 +73,7 @@ GOOGLE_CLIENT_SECRET=...
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 
-# Cloudflare R2 / AWS S3 (optional — uses local storage if omitted)
+# Cloudflare R2 / AWS S3 (required: avatars and parking photos are stored there)
 S3_ACCESS_KEY_ID=...
 S3_SECRET_ACCESS_KEY=...
 ```
@@ -104,7 +103,7 @@ redis:
   port: 6379
 
 s3:
-  endpoint: <cloudflare-r2-endpoint>   # or leave blank for local storage
+  endpoint: <cloudflare-r2-endpoint>
   bucket_name: parkly-bucket
 
 http_server:
@@ -224,9 +223,8 @@ backend/
     ├── oauth/                # Google OAuth2 client
     ├── payment/stripe/       # Stripe client
     ├── storage/
-    │   ├── object/           # Object storage (S3 + local)
+    │   ├── object/           # Object storage (S3)
     │   └── postgres/         # pgx connection pool + query builder
-    ├── tls/                  # ACME / Let's Encrypt TLS management
     └── validation/           # go-playground/validator adapter
 ```
 
@@ -366,13 +364,6 @@ Authentication uses **HTTPOnly cookies** (`access_token`, `refresh_token`). Incl
 | DELETE | `/chat/messages/:message_id` | JWT | Delete message |
 | GET | `/api/ws` | JWT (query token) | WebSocket connection |
 
-### Files — `/api/files`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/files` | JWT | Upload file |
-| GET | `/files/:file_id` | JWT | Download file |
-
 ### Admin — `/api/admin`
 
 Requires `admin` role.
@@ -411,8 +402,6 @@ make migrate-up
 ```
 
 The `app` service image is built from `Dockerfile` using a two-stage build (builder → alpine). It runs as a non-root user on port 8080.
-
-For TLS (Let's Encrypt), set `tls_manager.enable_tls: true` in config and expose ports 80 and 443 via the compose file.
 
 ---
 

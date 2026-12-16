@@ -20,11 +20,11 @@ const (
 )
 
 type ConversationRepository struct {
-	rds *pkgredis.RedisClient
+	rds *pkgredis.Client
 	ttl time.Duration
 }
 
-func NewConversationRepository(rds *pkgredis.RedisClient) *ConversationRepository {
+func NewConversationRepository(rds *pkgredis.Client) *ConversationRepository {
 	return &ConversationRepository{rds: rds, ttl: conversationTTL}
 }
 

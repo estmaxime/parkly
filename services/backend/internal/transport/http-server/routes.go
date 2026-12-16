@@ -105,11 +105,6 @@ type NotificationHandler interface {
 	DeletePushToken(c echo.Context) error
 }
 
-type FileHandler interface {
-	Upload(c echo.Context) error
-	Download(c echo.Context) error
-}
-
 type HealthCheckHandler interface {
 	Health(c echo.Context) error
 	Ready(c echo.Context) error
@@ -127,7 +122,6 @@ type Router struct {
 	oauthHandler        OAuthHandler
 	reviewHandler       ReviewHandler
 	notificationHandler NotificationHandler
-	fileHandler         FileHandler
 	healthHandler       HealthCheckHandler
 	e                   *echo.Echo
 	signingKey          []byte
@@ -157,7 +151,6 @@ func NewRouter(
 	callsWSServer *callsws.Server,
 	paymentHandler PaymentHandler,
 	notificationHandler NotificationHandler,
-	fileHandler FileHandler,
 	healthHandler HealthCheckHandler,
 	v validation.Validator,
 	signingKey []byte,
@@ -184,7 +177,6 @@ func NewRouter(
 		callsWSServer:       callsWSServer,
 		paymentHandler:      paymentHandler,
 		notificationHandler: notificationHandler,
-		fileHandler:         fileHandler,
 		healthHandler:       healthHandler,
 		signingKey:          signingKey,
 		swaggerEnabled:      swaggerEnabled,
@@ -236,7 +228,6 @@ func (r *Router) initRoutes() {
 	r.initCallRoutes(api)
 	r.initChatRoutes(api)
 	r.initNotificationRoutes(api)
-	r.initFileRoutes(api)
 }
 
 func (r *Router) initUserRoutes(api *echo.Group) {
@@ -392,16 +383,6 @@ func (r *Router) initNotificationRoutes(api *echo.Group) {
 	g := api.Group("/notifications", middleware.JWTAuth(r.signingKey, r.logger))
 	g.POST("/push-tokens", r.notificationHandler.RegisterPushToken)
 	g.DELETE("/push-tokens", r.notificationHandler.DeletePushToken)
-}
-
-func (r *Router) initFileRoutes(api *echo.Group) {
-	if r.fileHandler == nil {
-		return
-	}
-
-	g := api.Group("/files", middleware.JWTAuth(r.signingKey, r.logger))
-	g.POST("", r.fileHandler.Upload)
-	g.GET("/:file_id", r.fileHandler.Download)
 }
 
 func (r *Router) initSwaggerRoutes(api *echo.Group) {

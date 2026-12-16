@@ -24,11 +24,11 @@ const (
 )
 
 type MessageRepository struct {
-	rds    *pkgredis.RedisClient
+	rds    *pkgredis.Client
 	msgTTL time.Duration
 }
 
-func NewMessageRepository(rds *pkgredis.RedisClient) *MessageRepository {
+func NewMessageRepository(rds *pkgredis.Client) *MessageRepository {
 	return &MessageRepository{rds: rds, msgTTL: messageTTL}
 }
 

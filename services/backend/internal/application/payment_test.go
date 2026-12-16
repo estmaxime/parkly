@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -126,7 +127,7 @@ func (g *paymentGatewayStub) TestConnection(_ context.Context) error {
 }
 
 func (s *PaymentApplicationSuite) TestCreatePaymentValidation(t *testing.T) {
-	service := NewPaymentService(&paymentGatewayStub{}, nil, nil)
+	service := application.NewPaymentService(&paymentGatewayStub{}, nil, nil)
 	testCases := []struct {
 		name        string
 		amountCents int64
@@ -153,7 +154,7 @@ func (s *PaymentApplicationSuite) TestCreatePaymentCreatesCustomerAndPaymentReco
 	users := repomocks.NewMockUserPaymentRepository(ctrl)
 	payments := repomocks.NewMockPaymentRepository(ctrl)
 	gateway := &paymentGatewayStub{createCustomerResult: "cus_new"}
-	service := NewPaymentService(gateway, users, payments)
+	service := application.NewPaymentService(gateway, users, payments)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookingID := uuid.New()
@@ -191,7 +192,7 @@ func (s *PaymentApplicationSuite) TestCreatePaymentReturnsExistingIntentOnlyWhen
 		EphemeralKey: "eph",
 		CustomerID:   customerID,
 	}}
-	service := NewPaymentService(gateway, users, payments)
+	service := application.NewPaymentService(gateway, users, payments)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookingID := uuid.New()
@@ -217,7 +218,7 @@ func (s *PaymentApplicationSuite) TestCreatePaymentRejectsExistingIntentForDiffe
 	users := repomocks.NewMockUserPaymentRepository(ctrl)
 	payments := repomocks.NewMockPaymentRepository(ctrl)
 	gateway := &paymentGatewayStub{createResult: &pkgpayment.CreatePaymentResult{IntentID: "pi_existing", ClientSecret: "secret", EphemeralKey: "eph", CustomerID: "cus_test"}}
-	service := NewPaymentService(gateway, users, payments)
+	service := application.NewPaymentService(gateway, users, payments)
 	userID := uuid.New()
 	otherUserID := uuid.New()
 	parkingID := uuid.New()
@@ -252,7 +253,7 @@ func (s *PaymentApplicationSuite) TestGetPaymentMapsRepositoryResults(t *testing
 			ctrl := gomock.NewController(t)
 			ctx := context.Background()
 			payments := repomocks.NewMockPaymentRepository(ctrl)
-			service := NewPaymentService(nil, nil, payments)
+			service := application.NewPaymentService(nil, nil, payments)
 			paymentID := uuid.New()
 			if testCase.record != nil {
 				paymentID = testCase.record.ID
@@ -363,7 +364,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentBranches(t *testing.T)
 			bookingID := uuid.New()
 			records := testCase.payments(userID, parkingID, bookingID)
 			gateway := &paymentGatewayStub{intents: testCase.intents(records)}
-			service := NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments)
 			booking := bookingRecord(bookingID, userID, parkingID, 12.34)
 
 			payments.EXPECT().GetByBookingID(ctx, bookingID).Return(records, nil)
@@ -400,7 +401,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentFallsBackToUserPayment
 	gateway := &paymentGatewayStub{intents: map[string]*pkgpayment.PaymentIntentDetails{
 		intentID: succeededIntentWithMetadata(intentID, 500, map[string]string{testPaymentMetadataBookingID: bookingID.String()}),
 	}}
-	service := NewPaymentService(gateway, nil, payments)
+	service := application.NewPaymentService(gateway, nil, payments)
 
 	payments.EXPECT().GetByBookingID(ctx, bookingID).Return(nil, nil)
 	payments.EXPECT().GetByUserID(ctx, userID).Return([]*appdto.Payment{record}, nil)
@@ -431,7 +432,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentUsesClosestLegacyPayme
 		"pi_closest": succeededIntentWithMetadata("pi_closest", 500, nil),
 		"pi_later":   succeededIntentWithMetadata("pi_later", 500, nil),
 	}}
-	service := NewPaymentService(gateway, nil, payments)
+	service := application.NewPaymentService(gateway, nil, payments)
 
 	payments.EXPECT().GetByBookingID(ctx, bookingID).Return(nil, nil)
 	payments.EXPECT().GetByUserID(ctx, userID).Return([]*appdto.Payment{later, closest}, nil)
@@ -522,7 +523,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentRejectsInvalidCandidat
 				payments.EXPECT().GetByBookingID(ctx, bookingID).Return([]*appdto.Payment{payment}, nil)
 			}
 
-			service := NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments)
 			err := service.RefundBookingPayment(ctx, booking)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
@@ -551,7 +552,7 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventUpdatesPaymentStatus(t *
 			paymentID := uuid.New()
 			event := &pkgpayment.WebhookEvent{ID: uuid.NewString(), Type: testCase.eventType, IntentID: "pi_webhook"}
 			gateway := &paymentGatewayStub{webhookEvent: event}
-			service := NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments)
 			record := paymentRecord(paymentID, uuid.New(), uuid.New(), event.IntentID, entity.PaymentStatusPending, 100)
 
 			payments.EXPECT().GetEvent(ctx, event.ID).Return(false, nil)
@@ -587,7 +588,7 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventSkipsDuplicateOrUnlinked
 			ctx := context.Background()
 			payments := repomocks.NewMockPaymentRepository(ctrl)
 			gateway := &paymentGatewayStub{webhookEvent: testCase.event}
-			service := NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments)
 
 			payments.EXPECT().GetEvent(ctx, testCase.event.ID).Return(testCase.seen, nil)
 			if !testCase.seen {
@@ -627,7 +628,7 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventErrorBranches(t *testing
 			ctx := context.Background()
 			payments := repomocks.NewMockPaymentRepository(ctrl)
 			gateway := &paymentGatewayStub{webhookEvent: testCase.event, webhookErr: testCase.gatewayErr}
-			service := NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments)
 
 			if testCase.gatewayErr == nil {
 				payments.EXPECT().GetEvent(ctx, testCase.event.ID).Return(false, testCase.getErr)

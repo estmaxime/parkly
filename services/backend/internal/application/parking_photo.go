@@ -14,7 +14,6 @@ import (
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	"github.com/PureTeamLead/parkly/pkg/storage/object"
 	"github.com/google/uuid"
 )
 
@@ -47,13 +46,20 @@ type ParkingPhotoCache interface {
 	InvalidatePhoto(ctx context.Context, photoID uuid.UUID, parkingID uuid.UUID) error
 }
 
+type PhotoObjectStore interface {
+	UploadFile(ctx context.Context, body io.Reader, contentType string, key string) error
+	DownloadFile(ctx context.Context, key string, dst string) error
+	CreateUploadLink(ctx context.Context, contentType string, key string) (string, error)
+	CreateDownloadLink(ctx context.Context, key string) (string, error)
+}
+
 type ParkingPhotoService struct {
 	photos      ParkingPhotoRepository
 	cache       ParkingPhotoCache
-	objectStore object.ObjectStore
+	objectStore PhotoObjectStore
 }
 
-func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCache, objectStore object.ObjectStore) *ParkingPhotoService {
+func NewParkingPhotoService(photos ParkingPhotoRepository, cache ParkingPhotoCache, objectStore PhotoObjectStore) *ParkingPhotoService {
 	return &ParkingPhotoService{photos: photos, cache: cache, objectStore: objectStore}
 }
 

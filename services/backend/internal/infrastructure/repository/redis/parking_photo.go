@@ -16,11 +16,11 @@ const (
 )
 
 type ParkingPhotoRepository struct {
-	rds *pkgredis.RedisClient
+	rds *pkgredis.Client
 	ttl time.Duration
 }
 
-func NewParkingPhotoRepository(rds *pkgredis.RedisClient) *ParkingPhotoRepository {
+func NewParkingPhotoRepository(rds *pkgredis.Client) *ParkingPhotoRepository {
 	return &ParkingPhotoRepository{rds: rds, ttl: parkingPhotoTTL}
 }
 

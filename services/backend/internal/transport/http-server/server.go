@@ -2,10 +2,8 @@ package http_server
 
 import (
 	"context"
-	systemtls "crypto/tls"
 	"errors"
 	"fmt"
-	"github.com/PureTeamLead/parkly/pkg/tls"
 	"net/http"
 	"time"
 
@@ -36,10 +34,9 @@ type SwaggerConfig struct {
 type Server struct {
 	srv    *http.Server
 	logger *zap.Logger
-	certs  *tls.ManagerConfig
 }
 
-func NewServer(cfg *ServerConfig, handler http.Handler, logger *zap.Logger, certs *tls.ManagerConfig) *Server {
+func NewServer(cfg *ServerConfig, handler http.Handler, logger *zap.Logger) *Server {
 	addr := fmt.Sprintf("%s:%s", cfg.Host, cfg.Port)
 	return &Server{
 		srv: &http.Server{
@@ -51,15 +48,11 @@ func NewServer(cfg *ServerConfig, handler http.Handler, logger *zap.Logger, cert
 			IdleTimeout:       cfg.IdleTimeout,
 		},
 		logger: logger,
-		certs:  certs,
 	}
 }
 
 func (s *Server) Run() error {
-	if !s.certs.EnableTLS {
-		return s.runHTTP()
-	}
-	return s.runHTTPS()
+	return s.runHTTP()
 }
 
 func (s *Server) Shutdown() {
@@ -75,31 +68,6 @@ func (s *Server) runHTTP() error {
 	err := s.srv.ListenAndServe()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("failed server serving: %w", err)
-	}
-	return nil
-}
-
-func (s *Server) runHTTPS() error {
-	m, err := tls.GetCertManager(s.certs)
-	if err != nil {
-		return fmt.Errorf("failed to get TLS config: %w", err)
-	}
-
-	go func() {
-		certSrvErr := http.ListenAndServe(":80", m.HTTPHandler(s.srv.Handler))
-		if certSrvErr != nil {
-			s.logger.Error("failed to serving HTTP server for TLS challenge", zap.Error(certSrvErr))
-		}
-	}()
-
-	tlsConfig := m.TLSConfig()
-	tlsConfig.MinVersion = systemtls.VersionTLS12
-	s.srv.TLSConfig = tlsConfig
-
-	err = s.srv.ListenAndServeTLS("", "")
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		//s.logger.Error("Failed server serving with TLS", zap.Error(err))
-		return fmt.Errorf("failed server serving with TLS: %w", err)
 	}
 	return nil
 }

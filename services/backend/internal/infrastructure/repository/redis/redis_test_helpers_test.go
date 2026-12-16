@@ -11,7 +11,7 @@ import (
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
-func newTestRedisClient(t *testing.T) *pkgredis.RedisClient {
+func newTestRedisClient(t *testing.T) *pkgredis.Client {
 	t.Helper()
 	s := miniredis.RunT(t)
 	port := mustParseInt(t, s.Port())

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
@@ -26,7 +27,7 @@ func TestReview_NewReview(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			review, err := NewReview(entity.NewParkingID(), entity.NewUserID(), &description, testCase.rating, perks)
+			review, err := aggregate.NewReview(entity.NewParkingID(), entity.NewUserID(), &description, testCase.rating, perks)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}

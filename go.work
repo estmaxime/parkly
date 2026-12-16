@@ -1,0 +1,12 @@
+go 1.26.1
+
+use (
+	./services/backend
+	./services/booking-payment
+	./services/chatting
+	./services/find-parking
+	./services/notification
+	./services/parking-operation
+	./services/shared
+	./services/user
+)

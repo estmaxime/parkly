@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	repomocks "github.com/PureTeamLead/parkly/mocks/repository"
@@ -22,7 +23,7 @@ func TestBookingReminder_RunDispatchesReviewNotificationOnce(t *testing.T) {
 	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
 	notificationTTL := time.Minute
 	checkInterval := 5 * time.Minute
-	job := NewBookingReminderJob(reader, marker, notifier, notificationTTL, checkInterval, zap.NewNop())
+	job := application.NewBookingReminderJob(reader, marker, notifier, notificationTTL, checkInterval, zap.NewNop())
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -49,7 +50,7 @@ func TestBookingReminder_RunSkipsAlreadyNotifiedBooking(t *testing.T) {
 	reader := repomocks.NewMockBookingEndingReader(ctrl)
 	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
 	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
-	job := NewBookingReminderJob(reader, marker, notifier, time.Hour, time.Minute, zap.NewNop())
+	job := application.NewBookingReminderJob(reader, marker, notifier, time.Hour, time.Minute, zap.NewNop())
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -72,7 +73,7 @@ func TestBookingReminder_ReaderErrorSkipsTick(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	job := NewBookingReminderJob(reader, nil, nil, time.Hour, time.Minute, zap.NewNop())
+	job := application.NewBookingReminderJob(reader, nil, nil, time.Hour, time.Minute, zap.NewNop())
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -93,7 +94,7 @@ func TestBookingReminder_MarkerIsReviewNotifiedErrorSkipsBooking(t *testing.T) {
 	reader := repomocks.NewMockBookingEndingReader(ctrl)
 	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
 	// notifier should NOT be called when IsReviewNotified errors
-	job := NewBookingReminderJob(reader, marker, nil, time.Hour, time.Minute, zap.NewNop())
+	job := application.NewBookingReminderJob(reader, marker, nil, time.Hour, time.Minute, zap.NewNop())
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -118,7 +119,7 @@ func TestBookingReminder_MarkNotifiedErrorLogsAndContinues(t *testing.T) {
 	reader := repomocks.NewMockBookingEndingReader(ctrl)
 	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
 	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
-	job := NewBookingReminderJob(reader, marker, notifier, time.Hour, 5*time.Minute, zap.NewNop())
+	job := application.NewBookingReminderJob(reader, marker, notifier, time.Hour, 5*time.Minute, zap.NewNop())
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -147,7 +148,7 @@ func TestBookingReminder_NilLoggerDoesNotPanic(t *testing.T) {
 	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
 	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
 	// Passing nil logger should be replaced by zap.NewNop() inside constructor.
-	job := NewBookingReminderJob(reader, marker, notifier, time.Hour, time.Minute, nil)
+	job := application.NewBookingReminderJob(reader, marker, notifier, time.Hour, time.Minute, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -165,7 +166,7 @@ func TestBookingReminder_RunCancelledBeforeFirstTick(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	job := NewBookingReminderJob(reader, nil, nil, time.Hour, time.Hour, zap.NewNop())
+	job := application.NewBookingReminderJob(reader, nil, nil, time.Hour, time.Hour, zap.NewNop())
 
 	// Even with a pre-cancelled ctx, Run calls tick once immediately.
 	ctx, cancel := context.WithCancel(context.Background())

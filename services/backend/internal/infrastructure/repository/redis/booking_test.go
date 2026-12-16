@@ -10,6 +10,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -32,7 +33,7 @@ func TestBookingRepository_SetAndGetBooking(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewBookingRepository(cl)
+	repo := redis.NewBookingRepository(cl)
 	ctx := context.Background()
 
 	booking := newTestBooking()
@@ -54,7 +55,7 @@ func TestBookingRepository_DeleteBooking(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewBookingRepository(cl)
+	repo := redis.NewBookingRepository(cl)
 	ctx := context.Background()
 
 	booking := newTestBooking()
@@ -76,7 +77,7 @@ func TestBookingRepository_GetBookingByID_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewBookingRepository(cl)
+	repo := redis.NewBookingRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetBookingByID(ctx, uuid.New())
@@ -89,7 +90,7 @@ func TestBookingRepository_SetAndGetBookingsByUserID(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewBookingRepository(cl)
+	repo := redis.NewBookingRepository(cl)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -112,7 +113,7 @@ func TestBookingRepository_IsReviewNotified(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewBookingRepository(cl)
+	repo := redis.NewBookingRepository(cl)
 	ctx := context.Background()
 
 	bookingID := uuid.New()

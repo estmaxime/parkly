@@ -18,7 +18,6 @@ import (
 	"github.com/PureTeamLead/parkly/pkg/logger"
 	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
 	"github.com/PureTeamLead/parkly/pkg/push/expo"
-	"github.com/PureTeamLead/parkly/pkg/storage/object/local"
 	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
 	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
 	"github.com/PureTeamLead/parkly/pkg/validation"
@@ -32,12 +31,12 @@ type diContainer struct {
 	// log
 	l *zap.Logger
 
+	// infra
 	db     *postgres.DB
-	cache  *redis.RedisClient
+	cache  *redis.Client
 	s3     *s3.S3Client
 	stripe *stripe.Client
 	v      *validation.Validation
-	local  *local.StorageClient
 
 	// Repositories
 	oauthRepo        *postgresrepo.OAuthProviderRepository
@@ -84,7 +83,6 @@ type diContainer struct {
 	oauthHandler        *handler.OAuthHandler
 	chatHandler         *handler.ChatHandler
 	notificationHandler *handler.NotificationHandler
-	fileHandler         *handler.FileHandler
 
 	// Servers
 	httpServer    *http_server.Server
@@ -132,7 +130,7 @@ func (d *diContainer) DB(ctx context.Context) *postgres.DB {
 	return d.db
 }
 
-func (d *diContainer) Cache() *redis.RedisClient {
+func (d *diContainer) Cache() *redis.Client {
 	if d.cache == nil {
 		c, err := redis.NewClient(context.Background(), &d.cfg.RedisConfig)
 		if err != nil {
@@ -162,20 +160,6 @@ func (d *diContainer) S3() *s3.S3Client {
 	}
 
 	return d.s3
-}
-
-func (d *diContainer) LocalStorage() *local.StorageClient {
-	if d.local == nil {
-		localClient, err := local.NewClient(&d.cfg.LocalStorage)
-		if err != nil {
-			d.l.Error("failed to initialize local storage client", zap.Error(err))
-			os.Exit(1)
-		}
-
-		d.local = localClient
-	}
-
-	return d.local
 }
 
 func (d *diContainer) Stripe() *stripe.Client {
@@ -592,18 +576,6 @@ func (d *diContainer) NotificationHandler(ctx context.Context) *handler.Notifica
 	return d.notificationHandler
 }
 
-func (d *diContainer) FileHandler() *handler.FileHandler {
-	if d.fileHandler == nil {
-		d.fileHandler = handler.NewFileHandler(
-			d.LocalStorage(),
-			d.Logger(),
-			d.cfg.LocalStorage.MaxFileSizeMB,
-		)
-	}
-
-	return d.fileHandler
-}
-
 func (d *diContainer) ChatWSServer() *chatws.Server {
 	if d.chatWSServer == nil {
 		d.chatWSServer = chatws.NewServer(
@@ -660,7 +632,6 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.CallsWSServer(ctx),
 			d.PaymentHandler(ctx),
 			d.NotificationHandler(ctx),
-			d.FileHandler(),
 			d.HealthHandler(ctx),
 			d.Validator(),
 			[]byte(d.cfg.SigningKey),
@@ -669,7 +640,7 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.l,
 			d.cfg.HTTP.CORS,
 		)
-		d.httpServer = http_server.NewServer(&d.cfg.HTTP, router, d.l, &d.cfg.TLSManager)
+		d.httpServer = http_server.NewServer(&d.cfg.HTTP, router, d.l)
 	}
 
 	return d.httpServer

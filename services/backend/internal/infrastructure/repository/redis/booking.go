@@ -17,11 +17,11 @@ const (
 )
 
 type BookingRepository struct {
-	rds *pkgredis.RedisClient
+	rds *pkgredis.Client
 	ttl time.Duration
 }
 
-func NewBookingRepository(rds *pkgredis.RedisClient) *BookingRepository {
+func NewBookingRepository(rds *pkgredis.Client) *BookingRepository {
 	return &BookingRepository{rds: rds, ttl: bookingTTL}
 }
 

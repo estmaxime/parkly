@@ -10,6 +10,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -28,7 +29,7 @@ func TestConversationRepository_SetAndGetConversation(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewConversationRepository(cl)
+	repo := redis.NewConversationRepository(cl)
 	ctx := context.Background()
 
 	conv := newTestConversation()
@@ -50,7 +51,7 @@ func TestConversationRepository_GetConversation_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewConversationRepository(cl)
+	repo := redis.NewConversationRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetConversation(ctx, uuid.New())
@@ -63,7 +64,7 @@ func TestConversationRepository_SetAndGetInbox(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewConversationRepository(cl)
+	repo := redis.NewConversationRepository(cl)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -86,7 +87,7 @@ func TestConversationRepository_InvalidateConversation(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewConversationRepository(cl)
+	repo := redis.NewConversationRepository(cl)
 	ctx := context.Background()
 
 	conv := newTestConversation()

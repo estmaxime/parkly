@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
@@ -31,7 +32,7 @@ func TestParking_NewParkingValidation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			parking, err := NewParking(entity.NewUserID(), testCase.title, nil, testCase.spotType, testCase.size, location, rules, rate)
+			parking, err := aggregate.NewParking(entity.NewUserID(), testCase.title, nil, testCase.spotType, testCase.size, location, rules, rate)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
@@ -46,7 +47,7 @@ func TestParking_UpdateMethods(t *testing.T) {
 	t.Parallel()
 	location := &entity.Location{Address: "1 Main St", Latitude: 37.7, Longitude: -122.4}
 	rate := &entity.ParkingRate{HourlyRate: float64Ptr(8), MinimumBookingDurationHours: 1}
-	parking, err := NewParking(entity.NewUserID(), "Garage", nil, entity.SpotTypeGarage, entity.VehicleSizeSUV, location, &entity.AccessRules{}, rate)
+	parking, err := aggregate.NewParking(entity.NewUserID(), "Garage", nil, entity.SpotTypeGarage, entity.VehicleSizeSUV, location, &entity.AccessRules{}, rate)
 	if err != nil {
 		t.Fatalf("NewParking returned error: %v", err)
 	}

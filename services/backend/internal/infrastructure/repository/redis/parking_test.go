@@ -11,6 +11,7 @@ import (
 	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -39,7 +40,7 @@ func TestParkingRepository_SetAndGetParking(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingRepository(cl)
+	repo := redis.NewParkingRepository(cl)
 	ctx := context.Background()
 
 	parking := newTestParkingDTO()
@@ -61,7 +62,7 @@ func TestParkingRepository_DeleteParking(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingRepository(cl)
+	repo := redis.NewParkingRepository(cl)
 	ctx := context.Background()
 
 	parking := newTestParkingDTO()
@@ -83,7 +84,7 @@ func TestParkingRepository_GetParkingByID_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingRepository(cl)
+	repo := redis.NewParkingRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetParkingByID(ctx, uuid.New())
@@ -96,7 +97,7 @@ func TestParkingRepository_ExploreList(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingRepository(cl)
+	repo := redis.NewParkingRepository(cl)
 	ctx := context.Background()
 
 	// Verify initial miss

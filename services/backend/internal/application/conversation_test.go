@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -23,7 +24,7 @@ func TestConversation_GetOrCreate(t *testing.T) {
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
 	userRepo := repomocks.NewMockConversationUserRepository(ctrl)
-	service := NewConversationService(repo, cache, userRepo)
+	service := application.NewConversationService(repo, cache, userRepo)
 	senderID := uuid.New()
 	recipientID := uuid.New()
 	conversation := testConversation(uuid.New(), senderID, recipientID)
@@ -47,7 +48,7 @@ func TestConversation_GetOrCreateRejectsSelfConversation(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := NewConversationService(nil, nil, repomocks.NewMockConversationUserRepository(ctrl))
+	service := application.NewConversationService(nil, nil, repomocks.NewMockConversationUserRepository(ctrl))
 	userID := uuid.New()
 
 	_, err := service.GetOrCreate(ctx, userID, userID)
@@ -61,7 +62,7 @@ func TestConversation_GetOrCreateMapsMissingRecipient(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	userRepo := repomocks.NewMockConversationUserRepository(ctrl)
-	service := NewConversationService(nil, nil, userRepo)
+	service := application.NewConversationService(nil, nil, userRepo)
 	senderID := uuid.New()
 	recipientID := uuid.New()
 
@@ -78,7 +79,7 @@ func TestConversation_GetOrCreateMapsInternalRecipientError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	userRepo := repomocks.NewMockConversationUserRepository(ctrl)
-	service := NewConversationService(nil, nil, userRepo)
+	service := application.NewConversationService(nil, nil, userRepo)
 	senderID := uuid.New()
 	recipientID := uuid.New()
 
@@ -97,7 +98,7 @@ func TestConversation_GetOrCreateRepoError(t *testing.T) {
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
 	userRepo := repomocks.NewMockConversationUserRepository(ctrl)
-	service := NewConversationService(repo, cache, userRepo)
+	service := application.NewConversationService(repo, cache, userRepo)
 	senderID := uuid.New()
 	recipientID := uuid.New()
 
@@ -117,7 +118,7 @@ func TestConversation_GetConversationReturnsRepositoryConversation(t *testing.T)
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	convID := uuid.New()
 	requesterID := uuid.New()
 	conv := testConversation(convID, requesterID, uuid.New())
@@ -138,7 +139,7 @@ func TestConversation_GetConversationMapsRepositoryNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	convID := uuid.New()
 	requesterID := uuid.New()
 
@@ -155,7 +156,7 @@ func TestConversation_GetConversationMapsInternalError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	convID := uuid.New()
 	requesterID := uuid.New()
 
@@ -175,7 +176,7 @@ func TestConversation_GetInboxFallsBackToRepoAndCaches(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	userID := uuid.New()
 	convs := []*aggregate.Conversation{testConversation(uuid.New(), userID, uuid.New())}
 
@@ -197,7 +198,7 @@ func TestConversation_GetInboxUsesCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(nil, cache, nil)
+	service := application.NewConversationService(nil, cache, nil)
 	userID := uuid.New()
 	convs := []*aggregate.Conversation{testConversation(uuid.New(), userID, uuid.New())}
 
@@ -217,7 +218,7 @@ func TestConversation_GetInboxLaterPageSkipsCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	userID := uuid.New()
 	convs := []*aggregate.Conversation{testConversation(uuid.New(), userID, uuid.New())}
 
@@ -238,7 +239,7 @@ func TestConversation_GetInboxRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	userID := uuid.New()
 
 	cache.EXPECT().GetInbox(ctx, userID).Return(nil, errors.New("cache miss"))
@@ -258,7 +259,7 @@ func TestConversation_DeleteInboxInvalidatesCache(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	userID := uuid.New()
 
 	repo.EXPECT().DeleteInbox(ctx, userID).Return(nil)
@@ -274,7 +275,7 @@ func TestConversation_DeleteInboxRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	userID := uuid.New()
 
 	repo.EXPECT().DeleteInbox(ctx, userID).Return(errors.New("db error"))
@@ -292,7 +293,7 @@ func TestConversation_DeleteConversationUsesCachedConversation(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 	userAID := uuid.New()
 	userBID := uuid.New()
@@ -313,7 +314,7 @@ func TestConversation_DeleteConversationCacheMissFallsToRepo(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 	userAID := uuid.New()
 	userBID := uuid.New()
@@ -336,7 +337,7 @@ func TestConversation_DeleteConversationRepoDeleteError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 	conv := testConversation(convID, uuid.New(), uuid.New())
 
@@ -354,7 +355,7 @@ func TestConversation_DeleteConversationGetByIDNotFound(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 
 	cache.EXPECT().GetConversation(ctx, convID).Return(nil, errors.New("cache miss"))
@@ -372,7 +373,7 @@ func TestConversation_DeleteConversationGetByIDInternalError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 
 	cache.EXPECT().GetConversation(ctx, convID).Return(nil, errors.New("cache miss"))
@@ -392,7 +393,7 @@ func TestConversation_DeleteConversationForUserInvalidatesParticipantViews(t *te
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 	userAID := uuid.New()
 	userBID := uuid.New()
@@ -413,7 +414,7 @@ func TestConversation_DeleteConversationForUserNotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	convID := uuid.New()
 	userID := uuid.New()
 
@@ -430,7 +431,7 @@ func TestConversation_DeleteConversationForUserInternalError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
-	service := NewConversationService(repo, nil, nil)
+	service := application.NewConversationService(repo, nil, nil)
 	convID := uuid.New()
 	userID := uuid.New()
 
@@ -448,7 +449,7 @@ func TestConversation_DeleteConversationForUserDeleteError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockConversationRepository(ctrl)
 	cache := repomocks.NewMockConversationCache(ctrl)
-	service := NewConversationService(repo, cache, nil)
+	service := application.NewConversationService(repo, cache, nil)
 	convID := uuid.New()
 	userAID := uuid.New()
 	userBID := uuid.New()

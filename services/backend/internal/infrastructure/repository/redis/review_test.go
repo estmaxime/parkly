@@ -10,6 +10,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -32,7 +33,7 @@ func TestReviewRepository_SetAndGetReview(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewReviewRepository(cl)
+	repo := redis.NewReviewRepository(cl)
 	ctx := context.Background()
 
 	review := newTestReview()
@@ -54,7 +55,7 @@ func TestReviewRepository_DeleteReview(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewReviewRepository(cl)
+	repo := redis.NewReviewRepository(cl)
 	ctx := context.Background()
 
 	review := newTestReview()
@@ -76,7 +77,7 @@ func TestReviewRepository_GetReviewByID_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewReviewRepository(cl)
+	repo := redis.NewReviewRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetReviewByID(ctx, uuid.New())
@@ -89,7 +90,7 @@ func TestReviewRepository_SetAndGetReviewsByParkingID(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewReviewRepository(cl)
+	repo := redis.NewReviewRepository(cl)
 	ctx := context.Background()
 
 	parkingID := uuid.New()

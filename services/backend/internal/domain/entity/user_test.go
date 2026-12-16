@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 	"github.com/google/uuid"
 )
@@ -29,11 +30,11 @@ func TestUser_NewUserValidation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			user, err := NewUser(testCase.firstname, testCase.lastname, testCase.password, testCase.email, UserRoleRegular)
+			user, err := entity.NewUser(testCase.firstname, testCase.lastname, testCase.password, testCase.email, entity.UserRoleRegular)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
-			if testCase.wantErr == nil && user.Role != UserRoleRegular {
+			if testCase.wantErr == nil && user.Role != entity.UserRoleRegular {
 				t.Fatalf("expected regular role, got %s", user.Role)
 			}
 		})
@@ -59,7 +60,7 @@ func TestUser_NewOAuthUserValidation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			user, err := NewOAuthUser(testCase.firstname, testCase.lastname, testCase.email, OwnerRole)
+			user, err := entity.NewOAuthUser(testCase.firstname, testCase.lastname, testCase.email, entity.OwnerRole)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
@@ -72,7 +73,7 @@ func TestUser_NewOAuthUserValidation(t *testing.T) {
 
 func TestUser_UpdateMethods(t *testing.T) {
 	t.Parallel()
-	user, err := NewUser("Ada", "Lovelace", "hash", "ada@parkly.test", UserRoleRegular)
+	user, err := entity.NewUser("Ada", "Lovelace", "hash", "ada@parkly.test", entity.UserRoleRegular)
 	if err != nil {
 		t.Fatalf("NewUser returned error: %v", err)
 	}

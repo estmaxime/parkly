@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -24,7 +25,7 @@ func TestNotification_RegisterPushTokenNormalizesAndUpserts(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
-	service := NewNotificationService(tokenRepo, nil, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, nil, zap.NewNop())
 	userID := uuid.New()
 
 	tokenRepo.EXPECT().
@@ -33,7 +34,7 @@ func TestNotification_RegisterPushTokenNormalizesAndUpserts(t *testing.T) {
 			if token.UserID.UUID() != userID {
 				t.Fatalf("unexpected user id: %s", token.UserID)
 			}
-			if token.DeviceID != "device-1" || token.Provider != PushProviderExpo || token.Platform != PlatformIOS {
+			if token.DeviceID != "device-1" || token.Provider != application.PushProviderExpo || token.Platform != application.PlatformIOS {
 				t.Fatalf("token was not normalized: %+v", token)
 			}
 			if !token.Enabled {
@@ -52,7 +53,7 @@ func TestNotification_RegisterPushTokenRejectsInvalidInput(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
-	service := NewNotificationService(tokenRepo, nil, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, nil, zap.NewNop())
 	userID := uuid.New()
 	testCases := []struct {
 		name     string
@@ -84,7 +85,7 @@ func TestNotification_RegisterPushTokenUpsertError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
-	service := NewNotificationService(tokenRepo, nil, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, nil, zap.NewNop())
 	userID := uuid.New()
 
 	tokenRepo.EXPECT().Upsert(ctx, gomock.Any()).Return(errors.New("db error"))
@@ -102,10 +103,10 @@ func TestNotification_DeletePushTokenDisablesToken(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
-	service := NewNotificationService(tokenRepo, nil, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, nil, zap.NewNop())
 	userID := uuid.New()
 
-	tokenRepo.EXPECT().Disable(ctx, userID, "device-1", "ExpoPushToken[test_123]", PushProviderExpo).Return(nil)
+	tokenRepo.EXPECT().Disable(ctx, userID, "device-1", "ExpoPushToken[test_123]", application.PushProviderExpo).Return(nil)
 
 	err := service.DeletePushToken(ctx, userID, " device-1 ", "ExpoPushToken[test_123]", " EXPO ")
 	if err != nil {
@@ -116,7 +117,7 @@ func TestNotification_DeletePushTokenDisablesToken(t *testing.T) {
 func TestNotification_DeletePushTokenRejectsEmptyDevice(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	service := NewNotificationService(repomocks.NewMockPushTokenRepository(ctrl), nil, zap.NewNop())
+	service := application.NewNotificationService(repomocks.NewMockPushTokenRepository(ctrl), nil, zap.NewNop())
 
 	err := service.DeletePushToken(context.Background(), uuid.New(), "", "ExpoPushToken[test_123]", "expo")
 	if !errors.Is(err, errs.ErrorInvalidInput) {
@@ -127,7 +128,7 @@ func TestNotification_DeletePushTokenRejectsEmptyDevice(t *testing.T) {
 func TestNotification_DeletePushTokenRejectsInvalidProvider(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	service := NewNotificationService(repomocks.NewMockPushTokenRepository(ctrl), nil, zap.NewNop())
+	service := application.NewNotificationService(repomocks.NewMockPushTokenRepository(ctrl), nil, zap.NewNop())
 
 	err := service.DeletePushToken(context.Background(), uuid.New(), "device-1", "ExpoPushToken[test_123]", "apns")
 	if !errors.Is(err, errs.ErrorInvalidInput) {
@@ -138,7 +139,7 @@ func TestNotification_DeletePushTokenRejectsInvalidProvider(t *testing.T) {
 func TestNotification_DeletePushTokenRejectsInvalidToken(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
-	service := NewNotificationService(repomocks.NewMockPushTokenRepository(ctrl), nil, zap.NewNop())
+	service := application.NewNotificationService(repomocks.NewMockPushTokenRepository(ctrl), nil, zap.NewNop())
 
 	err := service.DeletePushToken(context.Background(), uuid.New(), "device-1", "not-expo-token", "expo")
 	if !errors.Is(err, errs.ErrorInvalidInput) {
@@ -151,10 +152,10 @@ func TestNotification_DeletePushTokenRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
-	service := NewNotificationService(tokenRepo, nil, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, nil, zap.NewNop())
 	userID := uuid.New()
 
-	tokenRepo.EXPECT().Disable(ctx, userID, "device-1", "ExpoPushToken[test_123]", PushProviderExpo).Return(errors.New("db error"))
+	tokenRepo.EXPECT().Disable(ctx, userID, "device-1", "ExpoPushToken[test_123]", application.PushProviderExpo).Return(errors.New("db error"))
 
 	err := service.DeletePushToken(ctx, userID, "device-1", "ExpoPushToken[test_123]", "expo")
 	if err == nil {
@@ -169,7 +170,7 @@ func TestNotification_NotifyChatMessageSendsPushAndRecordsTickets(t *testing.T) 
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl)
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	recipientID := uuid.New()
 	conversationID := uuid.New()
 	messageID := uuid.New()
@@ -180,7 +181,7 @@ func TestNotification_NotifyChatMessageSendsPushAndRecordsTickets(t *testing.T) 
 	var mu sync.Mutex
 	done := make(chan struct{})
 
-	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, PushProviderExpo).Return([]*aggregate.PushToken{first, second}, nil)
+	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, application.PushProviderExpo).Return([]*aggregate.PushToken{first, second}, nil)
 	longContent := strings.Repeat("x", 220)
 	sender.EXPECT().
 		SendPush(gomock.Any(), gomock.Any()).
@@ -216,12 +217,12 @@ func TestNotification_NotifyChatMessageNoTokensDoesNotSend(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl) // EXPECT no SendPush
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	recipientID := uuid.New()
 
 	done := make(chan struct{})
 	tokenRepo.EXPECT().
-		ListEnabledByUser(gomock.Any(), recipientID, PushProviderExpo).
+		ListEnabledByUser(gomock.Any(), recipientID, application.PushProviderExpo).
 		DoAndReturn(func(context.Context, uuid.UUID, string) ([]*aggregate.PushToken, error) {
 			close(done)
 			return []*aggregate.PushToken{}, nil
@@ -236,12 +237,12 @@ func TestNotification_NotifyChatMessageTokenRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl) // EXPECT no SendPush
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	recipientID := uuid.New()
 
 	done := make(chan struct{})
 	tokenRepo.EXPECT().
-		ListEnabledByUser(gomock.Any(), recipientID, PushProviderExpo).
+		ListEnabledByUser(gomock.Any(), recipientID, application.PushProviderExpo).
 		DoAndReturn(func(context.Context, uuid.UUID, string) ([]*aggregate.PushToken, error) {
 			close(done)
 			return nil, errors.New("redis error")
@@ -258,14 +259,14 @@ func TestNotification_NotifyBookingOverReviewSendsPushAndRecordsSuccess(t *testi
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl)
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	userID := uuid.New()
 	bookingID := uuid.New()
 	parkingID := uuid.New()
 	token := &aggregate.PushToken{ID: uuid.New(), UserID: entity.UserID(userID), Token: "ExpoPushToken[booking]"}
 	done := make(chan struct{})
 
-	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), userID, PushProviderExpo).Return([]*aggregate.PushToken{token}, nil)
+	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), userID, application.PushProviderExpo).Return([]*aggregate.PushToken{token}, nil)
 	sender.EXPECT().
 		SendPush(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, messages []dto.PushMessage) ([]dto.PushTicket, error) {
@@ -292,12 +293,12 @@ func TestNotification_NotifyBookingOverReviewNoTokensDoesNotSend(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl) // EXPECT no SendPush
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	userID := uuid.New()
 
 	done := make(chan struct{})
 	tokenRepo.EXPECT().
-		ListEnabledByUser(gomock.Any(), userID, PushProviderExpo).
+		ListEnabledByUser(gomock.Any(), userID, application.PushProviderExpo).
 		DoAndReturn(func(context.Context, uuid.UUID, string) ([]*aggregate.PushToken, error) {
 			close(done)
 			return []*aggregate.PushToken{}, nil
@@ -312,12 +313,12 @@ func TestNotification_NotifyBookingOverReviewTokenRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl) // EXPECT no SendPush
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	userID := uuid.New()
 
 	done := make(chan struct{})
 	tokenRepo.EXPECT().
-		ListEnabledByUser(gomock.Any(), userID, PushProviderExpo).
+		ListEnabledByUser(gomock.Any(), userID, application.PushProviderExpo).
 		DoAndReturn(func(context.Context, uuid.UUID, string) ([]*aggregate.PushToken, error) {
 			close(done)
 			return nil, errors.New("redis error")
@@ -334,13 +335,13 @@ func TestNotification_TruncatePushBodyShortBodyUnchanged(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl)
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	recipientID := uuid.New()
 
 	shortContent := "short message"
 	done := make(chan struct{})
 
-	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, PushProviderExpo).
+	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, application.PushProviderExpo).
 		Return([]*aggregate.PushToken{{ID: uuid.New(), UserID: entity.UserID(recipientID), Token: "ExpoPushToken[x]"}}, nil)
 	sender.EXPECT().
 		SendPush(gomock.Any(), gomock.Any()).
@@ -370,7 +371,7 @@ func TestNotification_NilLoggerDoesNotPanic(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	// Should not panic — nil logger is replaced by zap.NewNop()
-	service := NewNotificationService(tokenRepo, nil, nil)
+	service := application.NewNotificationService(tokenRepo, nil, nil)
 	if service == nil {
 		t.Fatal("expected non-nil service")
 	}
@@ -383,12 +384,12 @@ func TestNotification_NotifyChatMessageAllSuccesses(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl)
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	recipientID := uuid.New()
 	tok := &aggregate.PushToken{ID: uuid.New(), UserID: entity.UserID(recipientID), Token: "ExpoPushToken[all_ok]"}
 	done := make(chan struct{})
 
-	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, PushProviderExpo).Return([]*aggregate.PushToken{tok}, nil)
+	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, application.PushProviderExpo).Return([]*aggregate.PushToken{tok}, nil)
 	sender.EXPECT().SendPush(gomock.Any(), gomock.Any()).
 		Return([]dto.PushTicket{{Status: "ok", ID: "ticket-ok"}}, nil)
 	tokenRepo.EXPECT().MarkSuccesses(gomock.Any(), []uuid.UUID{tok.ID}).Return(nil)
@@ -411,12 +412,12 @@ func TestNotification_NotifyChatMessageAllFailures(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	tokenRepo := repomocks.NewMockPushTokenRepository(ctrl)
 	sender := repomocks.NewMockPushSender(ctrl)
-	service := NewNotificationService(tokenRepo, sender, zap.NewNop())
+	service := application.NewNotificationService(tokenRepo, sender, zap.NewNop())
 	recipientID := uuid.New()
 	tok := &aggregate.PushToken{ID: uuid.New(), UserID: entity.UserID(recipientID), Token: "ExpoPushToken[fail]"}
 	done := make(chan struct{})
 
-	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, PushProviderExpo).Return([]*aggregate.PushToken{tok}, nil)
+	tokenRepo.EXPECT().ListEnabledByUser(gomock.Any(), recipientID, application.PushProviderExpo).Return([]*aggregate.PushToken{tok}, nil)
 	sender.EXPECT().SendPush(gomock.Any(), gomock.Any()).
 		Return([]dto.PushTicket{{Status: "error", Error: "SomeOtherError"}}, nil)
 	tokenRepo.EXPECT().MarkSuccesses(gomock.Any(), gomock.Any()).Return(nil)

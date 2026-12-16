@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
 
@@ -28,7 +29,7 @@ func TestLocation_NewLocation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			location, err := NewLocation(testCase.address, testCase.latitude, testCase.longitude)
+			location, err := entity.NewLocation(testCase.address, testCase.latitude, testCase.longitude)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}

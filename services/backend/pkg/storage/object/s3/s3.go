@@ -3,19 +3,17 @@ package s3
 import (
 	"context"
 	"fmt"
-	"github.com/aws/aws-sdk-go-v2/credentials"
 	"io"
 	"os"
 	"time"
 
-	"github.com/PureTeamLead/parkly/pkg/storage/object"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
-
-var _ object.ObjectStore = (*S3Client)(nil)
 
 type S3Client struct {
 	client                     *s3.Client

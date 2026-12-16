@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
@@ -25,7 +26,7 @@ func TestMessage_NewMessageValidation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			msg, err := NewMessage(entity.NewConversationID(), entity.NewUserID(), testCase.content)
+			msg, err := aggregate.NewMessage(entity.NewConversationID(), entity.NewUserID(), testCase.content)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
@@ -39,7 +40,7 @@ func TestMessage_NewMessageValidation(t *testing.T) {
 func TestMessage_UpdateContentAndSender(t *testing.T) {
 	t.Parallel()
 	senderID := entity.NewUserID()
-	msg, err := NewMessage(entity.NewConversationID(), senderID, "hello")
+	msg, err := aggregate.NewMessage(entity.NewConversationID(), senderID, "hello")
 	if err != nil {
 		t.Fatalf("NewMessage returned error: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
 )
 
 // ---- UserDTO tests ----
@@ -33,7 +34,7 @@ func TestUserDTO_RoundTrip(t *testing.T) {
 		UpdatedAt:        now,
 	}
 
-	d := FromUserEntity(original)
+	d := dto.FromUserEntity(original)
 
 	got, err := d.ToEntity()
 	if err != nil {
@@ -79,7 +80,7 @@ func TestUserDTO_NilPhotoID(t *testing.T) {
 		UpdatedAt: now,
 	}
 
-	d := FromUserEntity(original)
+	d := dto.FromUserEntity(original)
 	if d.PhotoID.Valid {
 		t.Error("expected PhotoID.Valid=false for nil PhotoID")
 	}
@@ -96,7 +97,7 @@ func TestUserDTO_NilPhotoID(t *testing.T) {
 func TestUserDTO_ToEntity_InvalidRole(t *testing.T) {
 	t.Parallel()
 
-	d := &UserDTO{
+	d := &dto.UserDTO{
 		ID:        uuid.New(),
 		Email:     "bad@example.com",
 		Password:  "hashed",
@@ -135,7 +136,7 @@ func TestBookingDTO_RoundTrip(t *testing.T) {
 		UpdatedAt:  now,
 	}
 
-	d := FromBookingEntity(original)
+	d := dto.FromBookingEntity(original)
 
 	got, err := d.ToEntity()
 	if err != nil {
@@ -184,7 +185,7 @@ func TestReviewDTO_RoundTrip(t *testing.T) {
 		UpdatedAt: now,
 	}
 
-	d := FromReviewEntity(original)
+	d := dto.FromReviewEntity(original)
 
 	got, err := d.ToEntity()
 	if err != nil {
@@ -230,7 +231,7 @@ func TestReviewDTO_NilDescription(t *testing.T) {
 		UpdatedAt:   now,
 	}
 
-	d := FromReviewEntity(original)
+	d := dto.FromReviewEntity(original)
 	if d.ReviewText != nil {
 		t.Errorf("expected nil ReviewText, got %v", d.ReviewText)
 	}

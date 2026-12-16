@@ -3,10 +3,11 @@ package redis
 import (
 	"context"
 	"fmt"
+	"time"
+
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
-	"time"
 )
 
 const (
@@ -14,11 +15,11 @@ const (
 )
 
 type UserRepository struct {
-	rds *redis.RedisClient
+	rds *redis.Client
 	ttl time.Duration
 }
 
-func NewUserRepository(rds *redis.RedisClient) *UserRepository {
+func NewUserRepository(rds *redis.Client) *UserRepository {
 	return &UserRepository{
 		rds: rds,
 		ttl: userTTL,

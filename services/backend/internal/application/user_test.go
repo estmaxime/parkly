@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -25,9 +26,9 @@ func newUserServiceWithMocks(
 	cache *repomocks.MockUserCache,
 	parkingCache *repomocks.MockUserParkingCache,
 	bookingCache *repomocks.MockUserBookingCache,
-	objectStore *repomocks.MockObjectStore,
-) *UserService {
-	return NewUserService(
+	objectStore *repomocks.MockUserObjectStore,
+) *application.UserService {
+	return application.NewUserService(
 		repo,
 		refreshTokens,
 		oauth,
@@ -489,7 +490,7 @@ func (s *UserApplicationSuite) TestUploadWithFilePersistsAvatar(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockUserRepository(ctrl)
 	cache := repomocks.NewMockUserCache(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
+	objectStore := repomocks.NewMockUserObjectStore(ctrl)
 	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, objectStore)
 	userID := uuid.New()
 
@@ -512,7 +513,7 @@ func (s *UserApplicationSuite) TestUploadWithFilePersistsAvatar(t *testing.T) {
 func (s *UserApplicationSuite) TestUploadURLCreatesPresignedAvatarLink(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	objectStore := repomocks.NewMockObjectStore(ctrl)
+	objectStore := repomocks.NewMockUserObjectStore(ctrl)
 	service := newUserServiceWithMocks(nil, nil, nil, nil, nil, nil, objectStore)
 	userID := uuid.New()
 
@@ -590,7 +591,7 @@ func (s *UserApplicationSuite) TestDownloadAvatarURLReturnsPresignedURL(t *testi
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockUserRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
+	objectStore := repomocks.NewMockUserObjectStore(ctrl)
 	service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, objectStore)
 	userID := uuid.New()
 	photo := &entity.Photo{ID: uuid.New(), ContentType: "image/jpeg", StorageKey: "users/avatar.jpg"}
@@ -611,7 +612,7 @@ func (s *UserApplicationSuite) TestDownloadAvatarFileDownloadsAndOpensTempFile(t
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockUserRepository(ctrl)
-	objectStore := repomocks.NewMockObjectStore(ctrl)
+	objectStore := repomocks.NewMockUserObjectStore(ctrl)
 	service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, objectStore)
 	userID := uuid.New()
 	photo := &entity.Photo{ID: uuid.New(), ContentType: "image/jpeg", StorageKey: "users/avatar.jpg"}
@@ -650,7 +651,7 @@ func (s *UserApplicationSuite) TestDownloadAvatarFileMapsErrorBranches(t *testin
 			ctrl := gomock.NewController(t)
 			ctx := context.Background()
 			repo := repomocks.NewMockUserRepository(ctrl)
-			objectStore := repomocks.NewMockObjectStore(ctrl)
+			objectStore := repomocks.NewMockUserObjectStore(ctrl)
 			service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, objectStore)
 			userID := uuid.New()
 			photo := &entity.Photo{ID: uuid.New(), ContentType: "image/jpeg", StorageKey: "users/avatar.jpg"}

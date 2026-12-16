@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
@@ -19,7 +20,7 @@ func newMessageService(
 	t *testing.T,
 	ctrl *gomock.Controller,
 ) (
-	*MessageService,
+	*application.MessageService,
 	*repomocks.MockMessageRepository,
 	*repomocks.MockMessageCache,
 	*repomocks.MockConversationAccessor,
@@ -30,7 +31,7 @@ func newMessageService(
 	cache := repomocks.NewMockMessageCache(ctrl)
 	convs := repomocks.NewMockConversationAccessor(ctrl)
 	notifier := repomocks.NewMockChatMessageNotifier(ctrl)
-	svc := NewMessageService(repo, cache, convs, notifier)
+	svc := application.NewMessageService(repo, cache, convs, notifier)
 	return svc, repo, cache, convs, notifier
 }
 
@@ -670,7 +671,7 @@ func TestMessage_SendMessageNilNotifierDoesNotPanic(t *testing.T) {
 	repo := repomocks.NewMockMessageRepository(ctrl)
 	cache := repomocks.NewMockMessageCache(ctrl)
 	convs := repomocks.NewMockConversationAccessor(ctrl)
-	svc := NewMessageService(repo, cache, convs, nil) // nil notifier
+	svc := application.NewMessageService(repo, cache, convs, nil) // nil notifier
 	conversationID := uuid.New()
 	senderID := uuid.New()
 	recipientID := uuid.New()

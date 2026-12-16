@@ -6,11 +6,12 @@
 //	mockgen -source=internal/application/parking_photo.go -destination=mocks/repository/parking_photo_mock.go -package=repomocks
 //
 
-// Package repository is a generated GoMock package.
+// Package repomocks is a generated GoMock package.
 package repomocks
 
 import (
 	context "context"
+	io "io"
 	reflect "reflect"
 
 	aggregate "github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -279,4 +280,86 @@ func (m *MockParkingPhotoCache) SetPhotosByParkingID(ctx context.Context, parkin
 func (mr *MockParkingPhotoCacheMockRecorder) SetPhotosByParkingID(ctx, parkingID, photos any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetPhotosByParkingID", reflect.TypeOf((*MockParkingPhotoCache)(nil).SetPhotosByParkingID), ctx, parkingID, photos)
+}
+
+// MockPhotoObjectStore is a mock of PhotoObjectStore interface.
+type MockPhotoObjectStore struct {
+	ctrl     *gomock.Controller
+	recorder *MockPhotoObjectStoreMockRecorder
+	isgomock struct{}
+}
+
+// MockPhotoObjectStoreMockRecorder is the mock recorder for MockPhotoObjectStore.
+type MockPhotoObjectStoreMockRecorder struct {
+	mock *MockPhotoObjectStore
+}
+
+// NewMockPhotoObjectStore creates a new mock instance.
+func NewMockPhotoObjectStore(ctrl *gomock.Controller) *MockPhotoObjectStore {
+	mock := &MockPhotoObjectStore{ctrl: ctrl}
+	mock.recorder = &MockPhotoObjectStoreMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockPhotoObjectStore) EXPECT() *MockPhotoObjectStoreMockRecorder {
+	return m.recorder
+}
+
+// CreateDownloadLink mocks base method.
+func (m *MockPhotoObjectStore) CreateDownloadLink(ctx context.Context, key string) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateDownloadLink", ctx, key)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateDownloadLink indicates an expected call of CreateDownloadLink.
+func (mr *MockPhotoObjectStoreMockRecorder) CreateDownloadLink(ctx, key any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateDownloadLink", reflect.TypeOf((*MockPhotoObjectStore)(nil).CreateDownloadLink), ctx, key)
+}
+
+// CreateUploadLink mocks base method.
+func (m *MockPhotoObjectStore) CreateUploadLink(ctx context.Context, contentType, key string) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateUploadLink", ctx, contentType, key)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateUploadLink indicates an expected call of CreateUploadLink.
+func (mr *MockPhotoObjectStoreMockRecorder) CreateUploadLink(ctx, contentType, key any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateUploadLink", reflect.TypeOf((*MockPhotoObjectStore)(nil).CreateUploadLink), ctx, contentType, key)
+}
+
+// DownloadFile mocks base method.
+func (m *MockPhotoObjectStore) DownloadFile(ctx context.Context, key, dst string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DownloadFile", ctx, key, dst)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DownloadFile indicates an expected call of DownloadFile.
+func (mr *MockPhotoObjectStoreMockRecorder) DownloadFile(ctx, key, dst any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DownloadFile", reflect.TypeOf((*MockPhotoObjectStore)(nil).DownloadFile), ctx, key, dst)
+}
+
+// UploadFile mocks base method.
+func (m *MockPhotoObjectStore) UploadFile(ctx context.Context, body io.Reader, contentType, key string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UploadFile", ctx, body, contentType, key)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UploadFile indicates an expected call of UploadFile.
+func (mr *MockPhotoObjectStoreMockRecorder) UploadFile(ctx, body, contentType, key any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UploadFile", reflect.TypeOf((*MockPhotoObjectStore)(nil).UploadFile), ctx, body, contentType, key)
 }

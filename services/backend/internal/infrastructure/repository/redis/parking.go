@@ -3,8 +3,9 @@ package redis
 import (
 	"context"
 	"fmt"
-	application "github.com/PureTeamLead/parkly/internal/application/dto"
 	"time"
+
+	application "github.com/PureTeamLead/parkly/internal/application/dto"
 
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
@@ -17,11 +18,11 @@ const (
 )
 
 type ParkingRepository struct {
-	rds *pkgredis.RedisClient
+	rds *pkgredis.Client
 	ttl time.Duration
 }
 
-func NewParkingRepository(rds *pkgredis.RedisClient) *ParkingRepository {
+func NewParkingRepository(rds *pkgredis.Client) *ParkingRepository {
 	return &ParkingRepository{rds: rds, ttl: parkingTTL}
 }
 

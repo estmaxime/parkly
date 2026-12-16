@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -29,7 +30,7 @@ func TestUserRepository_SetAndGetUser(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewUserRepository(cl)
+	repo := redis.NewUserRepository(cl)
 	ctx := context.Background()
 
 	user := newTestUser()
@@ -51,7 +52,7 @@ func TestUserRepository_DeleteUser(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewUserRepository(cl)
+	repo := redis.NewUserRepository(cl)
 	ctx := context.Background()
 
 	user := newTestUser()
@@ -73,7 +74,7 @@ func TestUserRepository_GetByID_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewUserRepository(cl)
+	repo := redis.NewUserRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetByID(ctx, uuid.New())

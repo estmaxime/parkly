@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -26,7 +27,7 @@ func TestBooking_CreateBookingPersistsAndEnriches(t *testing.T) {
 	parkingInvalidator := repomocks.NewMockParkingBookingInvalidatorCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, parkingInvalidator, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, parkingInvalidator, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	parkingID := uuid.New()
 	userID := uuid.New()
@@ -61,7 +62,7 @@ func TestBooking_CreateBookingPersistsAndEnriches(t *testing.T) {
 
 func TestBooking_CreateBookingAggregateValidationError(t *testing.T) {
 	t.Parallel()
-	service := NewBookingService(nil, nil, nil, nil, nil, nil)
+	service := application.NewBookingService(nil, nil, nil, nil, nil, nil)
 	// totalPrice=0 triggers NewBooking validation failure
 	_, err := service.CreateBooking(context.Background(), uuid.New(), uuid.New(), time.Now(), time.Now().Add(time.Hour), 0)
 	if !errors.Is(err, errs.ErrorValidationFailed) {
@@ -74,7 +75,7 @@ func TestBooking_CreateBookingRepoCreateError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockBookingRepository(ctrl)
-	service := NewBookingService(repo, nil, nil, nil, nil, nil)
+	service := application.NewBookingService(repo, nil, nil, nil, nil, nil)
 	start := time.Now().Add(time.Hour)
 	end := start.Add(time.Hour)
 
@@ -95,7 +96,7 @@ func TestBooking_GetBookingByIDUsesCache(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -120,7 +121,7 @@ func TestBooking_GetBookingByIDCacheMissRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockBookingRepository(ctrl)
 	cache := repomocks.NewMockBookingCache(ctrl)
-	service := NewBookingService(repo, cache, nil, nil, nil, nil)
+	service := application.NewBookingService(repo, cache, nil, nil, nil, nil)
 	bookingID := uuid.New()
 
 	cache.EXPECT().GetBookingByID(ctx, bookingID).Return(nil, errors.New("cache miss"))
@@ -141,7 +142,7 @@ func TestBooking_GetBookingsByUserIDUsesFirstPageCache(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookings := []*aggregate.Booking{testBooking(uuid.New(), userID, parkingID, entity.BookingStatusPending)}
@@ -166,7 +167,7 @@ func TestBooking_GetBookingsByUserIDLoadsRepositoryForLaterPages(t *testing.T) {
 	repo := repomocks.NewMockBookingRepository(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookings := []*aggregate.Booking{testBooking(uuid.New(), userID, parkingID, entity.BookingStatusPending)}
@@ -190,7 +191,7 @@ func TestBooking_GetBookingsByUserIDCacheMissRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockBookingRepository(ctrl)
 	cache := repomocks.NewMockBookingCache(ctrl)
-	service := NewBookingService(repo, cache, nil, nil, nil, nil)
+	service := application.NewBookingService(repo, cache, nil, nil, nil, nil)
 	userID := uuid.New()
 
 	cache.EXPECT().GetBookingsByUserID(ctx, userID).Return(nil, errors.New("cache miss"))
@@ -207,7 +208,7 @@ func TestBooking_GetBookingsByUserIDLaterPageRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockBookingRepository(ctrl)
-	service := NewBookingService(repo, nil, nil, nil, nil, nil)
+	service := application.NewBookingService(repo, nil, nil, nil, nil, nil)
 	userID := uuid.New()
 
 	repo.EXPECT().GetByUserID(ctx, entity.UserID(userID), uint64(20), uint64(20)).Return(nil, errors.New("db error"))
@@ -227,7 +228,7 @@ func TestBooking_GetBookingsByParkingIDRequiresOwner(t *testing.T) {
 	repo := repomocks.NewMockBookingRepository(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
 	ownerID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -251,7 +252,7 @@ func TestBooking_GetBookingsByParkingIDRejectsNonOwner(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
-	service := NewBookingService(nil, nil, nil, parkingReader, nil, nil)
+	service := application.NewBookingService(nil, nil, nil, parkingReader, nil, nil)
 	ownerID := uuid.New()
 	callerID := uuid.New()
 	parkingID := uuid.New()
@@ -269,7 +270,7 @@ func TestBooking_GetBookingsByParkingIDParkingRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
-	service := NewBookingService(nil, nil, nil, parkingReader, nil, nil)
+	service := application.NewBookingService(nil, nil, nil, parkingReader, nil, nil)
 	parkingID := uuid.New()
 
 	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(nil, errors.New("db error"))
@@ -287,7 +288,7 @@ func TestBooking_GetBookingsByParkingIDAdminBypasses(t *testing.T) {
 	repo := repomocks.NewMockBookingRepository(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookings := []*aggregate.Booking{testBooking(uuid.New(), userID, parkingID, entity.BookingStatusActive)}
@@ -315,7 +316,7 @@ func TestBooking_GetAllBookings(t *testing.T) {
 	repo := repomocks.NewMockBookingRepository(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, nil, nil, parkingReader, userReader, nil)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	filterUserID := entity.UserID(userID)
@@ -340,7 +341,7 @@ func TestBooking_GetAllBookingsRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockBookingRepository(ctrl)
-	service := NewBookingService(repo, nil, nil, nil, nil, nil)
+	service := application.NewBookingService(repo, nil, nil, nil, nil, nil)
 
 	repo.EXPECT().GetAll(ctx, nil, uint64(20), uint64(0)).Return(nil, errors.New("db error"))
 
@@ -361,7 +362,7 @@ func TestBooking_DeleteBooking(t *testing.T) {
 	parkingInvalidator := repomocks.NewMockParkingBookingInvalidatorCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, parkingInvalidator, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, parkingInvalidator, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -388,7 +389,7 @@ func TestBooking_DeleteBookingRejectsNonOwner(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	ownerID := uuid.New()
 	callerID := uuid.New()
@@ -413,7 +414,7 @@ func TestBooking_DeleteBookingRepoDeleteError(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -434,7 +435,7 @@ func TestBooking_DeleteBookingRepoDeleteError(t *testing.T) {
 
 func TestBooking_ChangeBookingStatusInvalidStatusString(t *testing.T) {
 	t.Parallel()
-	service := NewBookingService(nil, nil, nil, nil, nil, nil)
+	service := application.NewBookingService(nil, nil, nil, nil, nil, nil)
 
 	err := service.ChangeBookingStatus(context.Background(), uuid.New(), "bad_status", uuid.New(), string(entity.AdminRole))
 	if !errors.Is(err, errs.ErrorValidationFailed) {
@@ -451,7 +452,7 @@ func TestBooking_ChangeBookingStatusRejectsWithRefundBeforeStatusChange(t *testi
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
 	refunder := repomocks.NewMockBookingPaymentRefunder(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, refunder)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, refunder)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	ownerID := uuid.New()
@@ -484,7 +485,7 @@ func TestBooking_ChangeBookingStatusStopsWhenRefundFails(t *testing.T) {
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
 	refunder := repomocks.NewMockBookingPaymentRefunder(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, refunder)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, refunder)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	ownerID := uuid.New()
@@ -513,7 +514,7 @@ func TestBooking_ChangeBookingStatusCancellingWithinTwoHoursIsRejected(t *testin
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -540,7 +541,7 @@ func TestBooking_ChangeBookingStatusAdminCancelsWithinTwoHours(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -567,7 +568,7 @@ func TestBooking_ChangeBookingStatusCompletedRequiresAdmin(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -590,7 +591,7 @@ func TestBooking_ChangeBookingStatusNonOwnerRejectsActive(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -616,7 +617,7 @@ func TestBooking_ChangeBookingStatusInvalidTransition(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(nil, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -642,7 +643,7 @@ func TestBooking_ChangeBookingStatusRepoChangeStatusError(t *testing.T) {
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	parkingID := uuid.New()
@@ -668,7 +669,7 @@ func TestBooking_ChangeBookingStatusActiveInvalidatesOverlappingPendingBookings(
 	cache := repomocks.NewMockBookingCache(ctrl)
 	parkingReader := repomocks.NewMockParkingReader(ctrl)
 	userReader := repomocks.NewMockBookingUserReader(ctrl)
-	service := NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
 	bookingID := uuid.New()
 	userID := uuid.New()
 	ownerID := uuid.New()

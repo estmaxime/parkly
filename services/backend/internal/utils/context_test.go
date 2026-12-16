@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/utils"
 	"github.com/google/uuid"
 )
 
@@ -23,7 +24,7 @@ func TestUserContextValues(t *testing.T) {
 	}{
 		{
 			name:         "values present",
-			ctx:          WithUserRole(WithUserID(context.Background(), userID), "admin"),
+			ctx:          utils.WithUserRole(utils.WithUserID(context.Background(), userID), "admin"),
 			wantUserID:   userID,
 			wantUserIDOK: true,
 			wantRole:     "admin",
@@ -39,12 +40,12 @@ func TestUserContextValues(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			gotUserID, gotUserIDOK := GetUserID(testCase.ctx)
+			gotUserID, gotUserIDOK := utils.GetUserID(testCase.ctx)
 			if gotUserIDOK != testCase.wantUserIDOK || gotUserID != testCase.wantUserID {
 				t.Fatalf("expected user id %s ok=%v, got %s ok=%v", testCase.wantUserID, testCase.wantUserIDOK, gotUserID, gotUserIDOK)
 			}
 
-			gotRole, gotRoleOK := GetUserRole(testCase.ctx)
+			gotRole, gotRoleOK := utils.GetUserRole(testCase.ctx)
 			if gotRoleOK != testCase.wantRoleOK || gotRole != testCase.wantRole {
 				t.Fatalf("expected role %q ok=%v, got %q ok=%v", testCase.wantRole, testCase.wantRoleOK, gotRole, gotRoleOK)
 			}
@@ -82,7 +83,7 @@ func TestStopWithContext(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			err := StopWithContext(ctx, testCase.stopFunc)
+			err := utils.StopWithContext(ctx, testCase.stopFunc)
 			if testCase.wantErrText == "" {
 				if err != nil {
 					t.Fatalf("expected nil error, got %v", err)
@@ -100,7 +101,7 @@ func TestStopWithContext(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		unblock := make(chan struct{})
 		cancel()
-		err := StopWithContext(ctx, func() error {
+		err := utils.StopWithContext(ctx, func() error {
 			<-unblock
 			return nil
 		})

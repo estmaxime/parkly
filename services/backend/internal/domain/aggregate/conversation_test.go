@@ -3,6 +3,7 @@ package aggregate_test
 import (
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 )
 
@@ -11,7 +12,7 @@ func TestConversation_Participants(t *testing.T) {
 	user1 := entity.NewUserID()
 	user2 := entity.NewUserID()
 	other := entity.NewUserID()
-	conversation := &Conversation{User1ID: user1, User2ID: user2}
+	conversation := &aggregate.Conversation{User1ID: user1, User2ID: user2}
 
 	testCases := []struct {
 		name        string

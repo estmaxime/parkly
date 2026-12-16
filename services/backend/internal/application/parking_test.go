@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/application"
 	"github.com/PureTeamLead/parkly/internal/application/dto"
 	"github.com/PureTeamLead/parkly/internal/application/errs"
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
@@ -25,7 +26,7 @@ func TestParking_ExploreListExcludesBookedParkingIDs(t *testing.T) {
 	cache := repomocks.NewMockParkingCache(ctrl)
 	bookingRepo := repomocks.NewMockParkingAvailabilityRepository(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingService(repo, cache, bookingRepo, photos)
+	service := application.NewParkingService(repo, cache, bookingRepo, photos)
 	bookedID := uuid.New()
 	availableID := uuid.New()
 	start := time.Now().Add(time.Hour)
@@ -57,7 +58,7 @@ func TestParking_ExploreListBookingRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	bookingRepo := repomocks.NewMockParkingAvailabilityRepository(ctrl)
-	service := NewParkingService(nil, nil, bookingRepo, nil)
+	service := application.NewParkingService(nil, nil, bookingRepo, nil)
 	start := time.Now().Add(time.Hour)
 	end := start.Add(time.Hour)
 	filter := &dto.ExploreParkingFilter{AvailableFrom: &start, AvailableTo: &end}
@@ -76,7 +77,7 @@ func TestParking_ExploreListRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	bookingRepo := repomocks.NewMockParkingAvailabilityRepository(ctrl)
-	service := NewParkingService(repo, nil, bookingRepo, nil)
+	service := application.NewParkingService(repo, nil, bookingRepo, nil)
 	start := time.Now().Add(time.Hour)
 	end := start.Add(time.Hour)
 	filter := &dto.ExploreParkingFilter{AvailableFrom: &start, AvailableTo: &end}
@@ -98,7 +99,7 @@ func TestParking_CreateListingPersistsAggregateAndInvalidatesLists(t *testing.T)
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	hourly := 6.5
 	daily := 40.0
@@ -170,7 +171,7 @@ func TestParking_CreateListingRejectsInvalidPayloadBranches(t *testing.T) {
 			t.Parallel()
 			input := base
 			testCase.mutate(&input)
-			service := NewParkingService(nil, nil, nil, nil)
+			service := application.NewParkingService(nil, nil, nil, nil)
 			if _, err := service.CreateListing(context.Background(), uuid.New(), input); err == nil {
 				t.Fatal("expected validation error")
 			}
@@ -183,7 +184,7 @@ func TestParking_CreateListingRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, nil)
+	service := application.NewParkingService(repo, nil, nil, nil)
 	hourly := 8.0
 	input := dto.CreateListingInput{
 		Title:          "Garage",
@@ -209,7 +210,7 @@ func TestParking_GetSpotCacheHit(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingService(nil, cache, nil, photos)
+	service := application.NewParkingService(nil, cache, nil, photos)
 	parkingID := uuid.New()
 	parking := testParkingDTO(parkingID, uuid.New())
 
@@ -232,7 +233,7 @@ func TestParking_GetSpotLoadsPhotosAfterCacheMiss(t *testing.T) {
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingService(repo, cache, nil, photos)
+	service := application.NewParkingService(repo, cache, nil, photos)
 	parkingID := uuid.New()
 	parking := testParkingDTO(parkingID, uuid.New())
 	photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
@@ -257,7 +258,7 @@ func TestParking_GetSpotPhotosError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingService(nil, cache, nil, photos)
+	service := application.NewParkingService(nil, cache, nil, photos)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, uuid.New()), nil)
@@ -275,7 +276,7 @@ func TestParking_GetSpotRepoCacheMissRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(nil, errors.New("cache miss"))
@@ -294,7 +295,7 @@ func TestParking_ListSpotsFirstPageCacheHit(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	parkings := []*dto.ExploreParking{testExploreParking(uuid.New())}
 
@@ -314,7 +315,7 @@ func TestParking_ListSpotsLaterPageSkipsCache(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, nil)
+	service := application.NewParkingService(repo, nil, nil, nil)
 	ownerID := uuid.New()
 	parkings := []*dto.ExploreParking{testExploreParking(uuid.New())}
 
@@ -335,7 +336,7 @@ func TestParking_ListSpotsFirstPageCacheMissFallsToRepo(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkings := []*dto.ExploreParking{testExploreParking(uuid.New())}
 
@@ -358,7 +359,7 @@ func TestParking_ListSpotsRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 
 	cache.EXPECT().GetParkingList(ctx, ownerID).Return(nil, errors.New("cache miss"))
@@ -378,7 +379,7 @@ func TestParking_ListSpotsDetailsAttachesPhotoIDs(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, photos)
+	service := application.NewParkingService(repo, nil, nil, photos)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	parking := testParkingDTO(parkingID, ownerID)
@@ -401,7 +402,7 @@ func TestParking_ListSpotsDetailsRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, nil)
+	service := application.NewParkingService(repo, nil, nil, nil)
 	ownerID := uuid.New()
 
 	repo.EXPECT().ListParking(ctx, ownerID, uint64(20), uint64(0)).Return(nil, errors.New("db error"))
@@ -418,7 +419,7 @@ func TestParking_ListSpotsDetailsPhotosError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, photos)
+	service := application.NewParkingService(repo, nil, nil, photos)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	parking := testParkingDTO(parkingID, ownerID)
@@ -439,7 +440,7 @@ func TestParking_CountParkings(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, nil)
+	service := application.NewParkingService(repo, nil, nil, nil)
 
 	repo.EXPECT().CountParkings(ctx).Return(int64(12), nil)
 
@@ -457,7 +458,7 @@ func TestParking_CountParkingsRepoError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := NewParkingService(repo, nil, nil, nil)
+	service := application.NewParkingService(repo, nil, nil, nil)
 
 	repo.EXPECT().CountParkings(ctx).Return(int64(0), errors.New("db error"))
 
@@ -475,7 +476,7 @@ func TestParking_UpdateSpotDetailsRequiresOwnershipAndPersists(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	title := "Updated"
@@ -510,7 +511,7 @@ func TestParking_UpdateSpotDetailsRejectsNonOwner(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	callerID := uuid.New()
 	parkingID := uuid.New()
@@ -529,7 +530,7 @@ func TestParking_UpdateSpotDetailsCacheMiss(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -550,7 +551,7 @@ func TestParking_UpdateSpotDetailsRepoUpdateError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -568,7 +569,7 @@ func TestParking_UpdateSpotDetailsInvalidSpotType(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	badType := "bad_type"
@@ -586,7 +587,7 @@ func TestParking_UpdateSpotDetailsInvalidVehicleSize(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	badSize := "bad_size"
@@ -607,7 +608,7 @@ func TestParking_UpdateLocationPersistsNewLocation(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	input := dto.LocationInput{Address: "2 Main St", Latitude: 37.7749, Longitude: -122.4194}
@@ -633,7 +634,7 @@ func TestParking_UpdateLocationRejectsNonOwner(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	callerID := uuid.New()
 	parkingID := uuid.New()
@@ -651,7 +652,7 @@ func TestParking_UpdateLocationInvalidLocation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -669,7 +670,7 @@ func TestParking_UpdateLocationRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -690,7 +691,7 @@ func TestParking_UpdatePricingRequiresOwnershipAndInvalidatesParking(t *testing.
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	hourly := 9.5
@@ -730,7 +731,7 @@ func TestParking_UpdatePricingRejectsNonPositiveRates(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			ctx := context.Background()
 			cache := repomocks.NewMockParkingCache(ctrl)
-			service := NewParkingService(nil, cache, nil, nil)
+			service := application.NewParkingService(nil, cache, nil, nil)
 			ownerID := uuid.New()
 			parkingID := uuid.New()
 
@@ -749,7 +750,7 @@ func TestParking_UpdatePricingRejectsNonOwner(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	callerID := uuid.New()
 	parkingID := uuid.New()
@@ -768,7 +769,7 @@ func TestParking_UpdatePricingRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	hourly := 10.0
@@ -790,7 +791,7 @@ func TestParking_UpdateRulesPersistsAccessRules(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 	entryCode := "1234"
@@ -827,7 +828,7 @@ func TestParking_UpdateRulesRejectsNonOwner(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	callerID := uuid.New()
 	parkingID := uuid.New()
@@ -845,7 +846,7 @@ func TestParking_UpdateRulesInvalidOvernightTime(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -865,7 +866,7 @@ func TestParking_UpdateRulesRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -886,7 +887,7 @@ func TestParking_DeleteParkingInvalidatesOwnerParking(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 
@@ -904,7 +905,7 @@ func TestParking_DeleteParkingRejectsNonOwner(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(nil, cache, nil, nil)
+	service := application.NewParkingService(nil, cache, nil, nil)
 	ownerID := uuid.New()
 	callerID := uuid.New()
 	parkingID := uuid.New()
@@ -923,7 +924,7 @@ func TestParking_DeleteParkingRepoError(t *testing.T) {
 	ctx := context.Background()
 	repo := repomocks.NewMockParkingRepository(ctrl)
 	cache := repomocks.NewMockParkingCache(ctrl)
-	service := NewParkingService(repo, cache, nil, nil)
+	service := application.NewParkingService(repo, cache, nil, nil)
 	ownerID := uuid.New()
 	parkingID := uuid.New()
 

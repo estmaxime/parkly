@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
 
@@ -33,7 +34,7 @@ func TestAccessRules_NewAccessRulesValidation(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			rules, err := NewAccessRules(testCase.noOvernightParking, testCase.requiresCallBeforeArrival, testCase.requiresEntryCode, nil, testCase.callBeforeArrivalMinutes, testCase.entryCode, testCase.overnightRemovalTime)
+			rules, err := entity.NewAccessRules(testCase.noOvernightParking, testCase.requiresCallBeforeArrival, testCase.requiresEntryCode, nil, testCase.callBeforeArrivalMinutes, testCase.entryCode, testCase.overnightRemovalTime)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
@@ -46,7 +47,7 @@ func TestAccessRules_NewAccessRulesValidation(t *testing.T) {
 
 func TestAccessRules_UpdateAndClear(t *testing.T) {
 	t.Parallel()
-	rules := &AccessRules{}
+	rules := &entity.AccessRules{}
 	removalTime := time.Date(2026, 1, 1, 22, 30, 0, 0, time.UTC)
 
 	rules.UpdateEntryInstructions("use side gate")

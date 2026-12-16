@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	pkgtls "github.com/PureTeamLead/parkly/pkg/tls"
 	"go.uber.org/zap"
 )
 
@@ -19,7 +18,7 @@ func TestNewServer_AddressAndTimeouts(t *testing.T) {
 		RWTimeout:   10 * time.Second,
 		IdleTimeout: 60 * time.Second,
 	}
-	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop(), &pkgtls.ManagerConfig{})
+	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop())
 	if s == nil {
 		t.Fatal("NewServer returned nil")
 	}
@@ -45,7 +44,7 @@ func TestNewServer_StoresHandlerAndLogger(t *testing.T) {
 	mux := http.NewServeMux()
 	logger := zap.NewNop()
 	cfg := &ServerConfig{Host: "0.0.0.0", Port: "8080", RWTimeout: time.Second, IdleTimeout: time.Second}
-	s := NewServer(cfg, mux, logger, &pkgtls.ManagerConfig{})
+	s := NewServer(cfg, mux, logger)
 	if s.srv.Handler != mux {
 		t.Fatal("handler not stored")
 	}
@@ -75,7 +74,7 @@ func TestServer_RunAndShutdown(t *testing.T) {
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	s := NewServer(cfg, mux, zap.NewNop(), &pkgtls.ManagerConfig{EnableTLS: false})
+	s := NewServer(cfg, mux, zap.NewNop())
 
 	runErr := make(chan error, 1)
 	go func() { runErr <- s.Run() }()
@@ -114,7 +113,7 @@ func TestServer_ShutdownWithoutRun(t *testing.T) {
 		RWTimeout:   5 * time.Second,
 		IdleTimeout: 5 * time.Second,
 	}
-	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop(), &pkgtls.ManagerConfig{})
+	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop())
 	s.Shutdown() // must not panic; http.Server.Shutdown is safe on unstarted servers
 }
 
@@ -134,27 +133,8 @@ func TestServer_RunHTTPPortAlreadyInUse(t *testing.T) {
 		RWTimeout:   5 * time.Second,
 		IdleTimeout: 5 * time.Second,
 	}
-	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop(), &pkgtls.ManagerConfig{EnableTLS: false})
+	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop())
 	if err := s.Run(); err == nil {
 		t.Fatal("expected error when port is already in use")
-	}
-}
-
-func TestServer_RunTLSGetCertManagerError(t *testing.T) {
-	t.Parallel()
-	cfg := &ServerConfig{
-		Host:        "127.0.0.1",
-		Port:        "19996",
-		RWTimeout:   5 * time.Second,
-		IdleTimeout: 5 * time.Second,
-	}
-	// /dev/null is a file, not a directory — MkdirAll will fail, so GetCertManager returns an error.
-	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop(), &pkgtls.ManagerConfig{
-		EnableTLS:     true,
-		CertsStoreDir: "/dev/null/no-such-dir",
-		HostWhitelist: []string{"localhost"},
-	})
-	if err := s.Run(); err == nil {
-		t.Fatal("expected error from Run when TLS cert manager cannot be initialised")
 	}
 }

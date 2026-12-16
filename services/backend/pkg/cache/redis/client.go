@@ -10,11 +10,11 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-type RedisClient struct {
+type Client struct {
 	c *redis.Client
 }
 
-func NewClient(ctx context.Context, cfg *Config) (*RedisClient, error) {
+func NewClient(ctx context.Context, cfg *Config) (*Client, error) {
 	const op = "redis.NewClient"
 
 	client := redis.NewClient(&redis.Options{
@@ -33,7 +33,7 @@ func NewClient(ctx context.Context, cfg *Config) (*RedisClient, error) {
 		MinIdleConns:    cfg.MinIdleConns,
 	})
 
-	c := &RedisClient{client}
+	c := &Client{client}
 
 	// Test connection
 	testCtx, cancel := context.WithTimeout(ctx, 5*time.Second)

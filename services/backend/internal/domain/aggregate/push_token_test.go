@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
@@ -12,7 +13,7 @@ func TestPushToken_Fields(t *testing.T) {
 	t.Parallel()
 	version := "1.2.3"
 	successAt := time.Now()
-	token := PushToken{
+	token := aggregate.PushToken{
 		ID:            uuid.New(),
 		UserID:        entity.NewUserID(),
 		DeviceID:      "device-1",

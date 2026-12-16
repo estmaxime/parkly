@@ -9,6 +9,7 @@ import (
 
 	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
 	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
 	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
 )
 
@@ -30,7 +31,7 @@ func TestParkingPhotoRepository_SetAndGetPhoto(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingPhotoRepository(cl)
+	repo := redis.NewParkingPhotoRepository(cl)
 	ctx := context.Background()
 
 	photo := newTestParkingPhoto()
@@ -55,7 +56,7 @@ func TestParkingPhotoRepository_DeletePhoto(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingPhotoRepository(cl)
+	repo := redis.NewParkingPhotoRepository(cl)
 	ctx := context.Background()
 
 	photo := newTestParkingPhoto()
@@ -77,7 +78,7 @@ func TestParkingPhotoRepository_GetPhotoByID_NotFound(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingPhotoRepository(cl)
+	repo := redis.NewParkingPhotoRepository(cl)
 	ctx := context.Background()
 
 	_, err := repo.GetPhotoByID(ctx, uuid.New())
@@ -90,7 +91,7 @@ func TestParkingPhotoRepository_SetAndGetPhotosByParkingID(t *testing.T) {
 	t.Parallel()
 
 	cl := newTestRedisClient(t)
-	repo := NewParkingPhotoRepository(cl)
+	repo := redis.NewParkingPhotoRepository(cl)
 	ctx := context.Background()
 
 	parkingID := uuid.New()

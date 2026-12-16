@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PureTeamLead/parkly/internal/domain/entity"
 	"github.com/PureTeamLead/parkly/internal/domain/errs"
 )
 
@@ -28,7 +29,7 @@ func TestPhoto_NewPhoto(t *testing.T) {
 		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			photo, err := NewPhoto(testCase.contentType, testCase.storageKey)
+			photo, err := entity.NewPhoto(testCase.contentType, testCase.storageKey)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
