@@ -2,9 +2,10 @@ package logger
 
 import (
 	"context"
-	"go.uber.org/zap/zapcore"
 	"os"
 	"sync"
+
+	"go.uber.org/zap/zapcore"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"

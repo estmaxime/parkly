@@ -10,19 +10,19 @@ import (
 //
 //	@Description	Booking details including parking location and entry access data.
 type Booking struct {
-	ID         string   `json:"id"`
-	ParkingID  string   `json:"parking_id"`
-	RenterName *string  `json:"renter_name,omitempty"`
-	UserID     string   `json:"user_id"`
-	Status     string   `json:"status"`
-	StartTime  string   `json:"start_time"`
-	EndTime    string   `json:"end_time"`
-	TotalPrice float64  `json:"total_price"`
-	CreatedAt  string   `json:"created_at"`
-	UpdatedAt  string   `json:"updated_at"`
-	EntryCode  *string  `json:"entry_code"`
-	Latitude   float64  `json:"latitude"`
-	Longitude  float64  `json:"longitude"`
+	ID         string  `json:"id"`
+	ParkingID  string  `json:"parking_id"`
+	RenterName *string `json:"renter_name,omitempty"`
+	UserID     string  `json:"user_id"`
+	Status     string  `json:"status"`
+	StartTime  string  `json:"start_time"`
+	EndTime    string  `json:"end_time"`
+	TotalPrice float64 `json:"total_price"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	EntryCode  *string `json:"entry_code"`
+	Latitude   float64 `json:"latitude"`
+	Longitude  float64 `json:"longitude"`
 }
 
 func BookingFromInfo(info *appdto.BookingInfo) Booking {

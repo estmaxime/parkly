@@ -2,45 +2,84 @@ package closer
 
 import (
 	"context"
-	"errors"
 	"log/slog"
+	"os"
+	"os/signal"
 	"sync"
 	"time"
 )
+
+// TODO: use single logger, not slog and zap combined
 
 type closeFn struct {
 	name string
 	fn   func(context.Context) error
 }
 
-// Works in LIFO order
-type closer struct {
-	mu    sync.Mutex
-	once  sync.Once
-	funcs []closeFn
+type Closer struct {
+	mu       sync.Mutex
+	once     sync.Once
+	done     chan struct{}
+	shutdown chan os.Signal
+	funcs    []closeFn
 }
 
-var globalCloser = &closer{}
-
-func Add(name string, fn func(context.Context) error) {
-	globalCloser.add(name, fn)
+func NewCloseFn(name string, fn func(context.Context) error) closeFn {
+	return closeFn{
+		name: name,
+		fn:   fn,
+	}
 }
 
-func CloseAll(ctx context.Context) error {
-	return globalCloser.closeAll(ctx)
+func NewCloser(closeDuration time.Duration, sigs ...os.Signal) *Closer {
+	c := &Closer{
+		done:     make(chan struct{}),
+		shutdown: make(chan os.Signal, 1),
+	}
+
+	if len(sigs) > 0 {
+		go func() {
+			signal.Notify(c.shutdown, sigs...)
+			<-c.shutdown
+			signal.Stop(c.shutdown)
+			ctx, cancel := context.WithTimeout(context.Background(), closeDuration)
+			c.CloseAll(ctx)
+			cancel()
+		}()
+	}
+
+	return c
 }
 
-func (c *closer) add(name string, fn func(context.Context) error) {
+func (c *Closer) Add(f ...closeFn) {
+	for _, fn := range f {
+		c.add(fn)
+	}
+}
+
+func (c *Closer) Signal() {
+	close(c.shutdown)
+}
+
+func (c *Closer) Wait() {
+	<-c.done
+}
+
+func (c *Closer) CloseAll(ctx context.Context) {
+	c.closeAll(ctx)
+}
+
+func (c *Closer) add(fn closeFn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.funcs = append(c.funcs, closeFn{name: name, fn: fn})
+	c.funcs = append(c.funcs, fn)
 }
 
-func (c *closer) closeAll(ctx context.Context) error {
-	var result error
-
+func (c *Closer) closeAll(ctx context.Context) {
 	c.once.Do(func() {
+		defer close(c.done)
+
 		c.mu.Lock()
 		funcs := c.funcs
 		c.funcs = nil
@@ -50,33 +89,25 @@ func (c *closer) closeAll(ctx context.Context) error {
 			return
 		}
 
-		slog.Info("начинаем плавное завершение", "count", len(funcs))
-
-		var errs []error
+		slog.Info("starting graceful shutdown", "count", len(funcs))
 
 		for i := len(funcs) - 1; i >= 0; i-- {
 			f := funcs[i]
 
 			start := time.Now()
-			slog.Info("закрываем ресурс", "name", f.name)
+			slog.Info("closing resource", "name", f.name)
 
 			if err := f.fn(ctx); err != nil {
-				slog.Error("ошибка при закрытии ресурса",
+				slog.Error("error closing resource",
 					"name", f.name,
 					"error", err,
 					"duration", time.Since(start),
 				)
-
-				errs = append(errs, err)
 			} else {
-				slog.Info("ресурс закрыт", "name", f.name, "duration", time.Since(start))
+				slog.Info("resource closed", "name", f.name, "duration", time.Since(start))
 			}
 		}
 
-		slog.Info("все ресурсы закрыты")
-
-		result = errors.Join(errs...)
+		slog.Info("All resources closed")
 	})
-
-	return result
 }

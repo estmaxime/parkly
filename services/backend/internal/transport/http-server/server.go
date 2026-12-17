@@ -55,13 +55,11 @@ func (s *Server) Run() error {
 	return s.runHTTP()
 }
 
-func (s *Server) Shutdown() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
+func (s *Server) Shutdown(ctx context.Context) error {
 	if err := s.srv.Shutdown(ctx); err != nil {
-		s.logger.Error("server shutdown failed", zap.Error(err))
+		return fmt.Errorf("server shutdown failed: %w", err)
 	}
+	return nil
 }
 
 func (s *Server) runHTTP() error {

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/estmaxime/parkly/internal/application"
@@ -31,11 +29,12 @@ const (
 )
 
 type App struct {
-	di             *diContainer
-	httpServer     *httpserver.Server
-	chatWSServer   *chatws.Server
-	callsWSServer  *callsws.Server
-	l              *zap.Logger
+	di            *diContainer
+	httpServer    *httpserver.Server
+	chatWSServer  *chatws.Server
+	callsWSServer *callsws.Server
+	l             *zap.Logger
+	closer        *closer.Closer
 }
 
 func New(configPath string) *App {
@@ -57,6 +56,7 @@ func New(configPath string) *App {
 	}
 
 	a.initDeps(ctx)
+	a.closer = a.di.Closer()
 	return a
 }
 
@@ -68,9 +68,6 @@ func (a *App) initDeps(ctx context.Context) {
 }
 
 func (a *App) Run() {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
 	a.l.Info(
 		"starting http server",
 		zap.String("host", a.di.cfg.HTTP.Host),
@@ -80,42 +77,32 @@ func (a *App) Run() {
 	go func() {
 		if err := a.httpServer.Run(); err != nil {
 			a.l.Error("http server error", zap.Error(err))
+			a.closer.Signal()
 		}
 	}()
 
 	if a.di.cfg.BookingReminder.Enabled {
-		go a.di.BookingReminderJob(ctx).Run(ctx)
+		job := a.di.BookingReminderJob(context.Background())
+		jobCtx, jobCancel := context.WithCancel(context.Background())
+		jobDone := make(chan struct{})
+
+		a.closer.Add(closer.NewCloseFn("Booking Reminder Job", func(ctx context.Context) error {
+			jobCancel()
+			select {
+			case <-jobDone:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}))
+
+		go func() {
+			defer close(jobDone)
+			job.Run(jobCtx)
+		}()
 	}
 
-	a.l.Info("chat ws server ready")
-
-	<-ctx.Done()
-	a.l.Info("shutdown signal received, shutting down gracefully...")
-
-	stop() // double killing process
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	a.shutdown(shutdownCtx)
-}
-
-func (a *App) shutdown(ctx context.Context) {
-	if a.chatWSServer != nil {
-		a.chatWSServer.Stop()
-	}
-
-	if a.callsWSServer != nil {
-		a.callsWSServer.Stop()
-	}
-
-	if a.httpServer != nil {
-		a.httpServer.Shutdown()
-	}
-
-	if err := closer.CloseAll(ctx); err != nil {
-		a.l.Error("error during shutdown", zap.Error(err))
-	}
-
+	a.closer.Wait()
 	a.l.Info("app shutdown complete")
 }
 

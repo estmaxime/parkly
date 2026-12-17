@@ -13,7 +13,7 @@ type ExploreParking struct {
 	Address             string
 	Lat                 float64
 	Lng                 float64
-	CoverPhotoID		sql.NullString
+	CoverPhotoID        sql.NullString
 	EasyAccess          sql.NullBool
 	Safe                sql.NullBool
 	AccurateListing     sql.NullBool

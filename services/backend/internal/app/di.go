@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"syscall"
 
 	swaggerdocs "github.com/estmaxime/parkly/docs/swagger"
 	"github.com/estmaxime/parkly/internal/application"
@@ -30,6 +31,9 @@ type diContainer struct {
 
 	// log
 	l *zap.Logger
+
+	// shutdown
+	closer *closer.Closer
 
 	// infra
 	db     *postgres.DB
@@ -91,22 +95,31 @@ type diContainer struct {
 }
 
 func newDIContainer(cfg *config.Config) *diContainer {
-	l := logger.InitLogger()
-	return &diContainer{cfg: cfg, l: l}
+	d := &diContainer{cfg: cfg}
+	d.Logger()
+	return d
 }
 
 func (d *diContainer) Config() *config.Config {
 	return d.cfg
 }
 
+func (d *diContainer) Closer() *closer.Closer {
+	if d.closer == nil {
+		d.closer = closer.NewCloser(shutdownTimeout, syscall.SIGINT, syscall.SIGTERM)
+	}
+
+	return d.closer
+}
+
 func (d *diContainer) Logger() *zap.Logger {
 	if d.l == nil {
 		d.l = logger.InitLogger()
-	}
 
-	closer.Add("Logger", func(_ context.Context) error {
-		return d.l.Sync()
-	})
+		d.Closer().Add(closer.NewCloseFn("Logger", func(_ context.Context) error {
+			return d.l.Sync()
+		}))
+	}
 
 	return d.l
 }
@@ -119,15 +132,19 @@ func (d *diContainer) DB(ctx context.Context) *postgres.DB {
 			os.Exit(1)
 		}
 
-		closer.Add("Postgres DB", func(_ context.Context) error {
+		d.Closer().Add(closer.NewCloseFn("Postgres DB", func(_ context.Context) error {
 			store.Close()
 			return nil
-		})
+		}))
 
 		d.db = store
 	}
 
 	return d.db
+}
+
+func (d *diContainer) SetupTracer(ctx context.Context) {
+
 }
 
 func (d *diContainer) Cache() *redis.Client {
@@ -138,9 +155,9 @@ func (d *diContainer) Cache() *redis.Client {
 			os.Exit(1)
 		}
 
-		closer.Add("Redis", func(ctx context.Context) error {
+		d.Closer().Add(closer.NewCloseFn("Redis", func(ctx context.Context) error {
 			return c.Close(ctx)
-		})
+		}))
 
 		d.cache = c
 	}
@@ -584,6 +601,11 @@ func (d *diContainer) ChatWSServer() *chatws.Server {
 			d.MessageService(context.Background()),
 			d.ConversationService(context.Background()),
 		)
+
+		d.Closer().Add(closer.NewCloseFn("Chat Web Socket server", func(ctx context.Context) error {
+			d.chatWSServer.Stop()
+			return nil
+		}))
 	}
 
 	return d.chatWSServer
@@ -604,6 +626,11 @@ func (d *diContainer) CallsWSServer(ctx context.Context) *callsws.Server {
 				Username:   d.cfg.TURN.Username,
 			},
 		)
+
+		d.Closer().Add(closer.NewCloseFn("Calls Web Socket server", func(ctx context.Context) error {
+			d.callsWSServer.Stop()
+			return nil
+		}))
 	}
 
 	return d.callsWSServer
@@ -641,6 +668,10 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.cfg.HTTP.CORS,
 		)
 		d.httpServer = http_server.NewServer(&d.cfg.HTTP, router, d.l)
+
+		d.Closer().Add(closer.NewCloseFn("HTTP Server", func(ctx context.Context) error {
+			return d.httpServer.Shutdown(ctx)
+		}))
 	}
 
 	return d.httpServer
