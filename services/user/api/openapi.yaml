@@ -640,7 +640,7 @@ components:
     User:
       type: object
       description: A user's full profile. Only the user themselves and admins see it.
-      required: [id, firstname, lastname, email, role, created_at, updated_at]
+      required: [id, firstname, lastname, email, role, has_avatar, created_at, updated_at]
       properties:
         id:
           type: string
@@ -653,11 +653,9 @@ components:
           $ref: '#/components/schemas/Email'
         role:
           $ref: '#/components/schemas/UserRole'
-        photo_id:
-          type: string
-          format: uuid
-          nullable: true
-          description: Set when the user has an avatar.
+        has_avatar:
+          type: boolean
+          description: Whether the user has an avatar. Download it with `GET /v1/users/me/avatar`.
         created_at:
           type: string
           format: date-time
@@ -668,7 +666,7 @@ components:
     UserProfile:
       type: object
       description: What any signed-in user may see about another user.
-      required: [id, firstname, lastname, role]
+      required: [id, firstname, lastname, role, has_avatar]
       properties:
         id:
           type: string
@@ -679,11 +677,9 @@ components:
           $ref: '#/components/schemas/Lastname'
         role:
           $ref: '#/components/schemas/UserRole'
-        photo_id:
-          type: string
-          format: uuid
-          nullable: true
-          description: Set when the user has an avatar.
+        has_avatar:
+          type: boolean
+          description: Whether the user has an avatar. Get a download URL with `GET /v1/users/{user_id}/avatar/url`.
 
     UserList:
       type: object
