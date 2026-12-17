@@ -81,7 +81,7 @@ func RequireRole(roles ...Role) echo.MiddlewareFunc {
 					zap.String("method", c.Request().Method))
 			}
 
-			return writeProblem(c, http.StatusForbidden, "Your role does not allow this action.")
+			return writeError(c, http.StatusForbidden, "Your role does not allow this action.")
 		}
 	}
 }

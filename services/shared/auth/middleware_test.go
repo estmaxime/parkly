@@ -13,7 +13,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/auth"
 )
 
-type problemBody struct {
+type errorBody struct {
 	Type   string `json:"type"`
 	Title  string `json:"title"`
 	Status int    `json:"status"`
@@ -40,7 +40,7 @@ func serve(t *testing.T, mw echo.MiddlewareFunc, req *http.Request) (*httptest.R
 	return rec, c, reached
 }
 
-func assertProblem(t *testing.T, rec *httptest.ResponseRecorder, status int) {
+func assertError(t *testing.T, rec *httptest.ResponseRecorder, status int) {
 	t.Helper()
 
 	if rec.Code != status {
@@ -48,16 +48,16 @@ func assertProblem(t *testing.T, rec *httptest.ResponseRecorder, status int) {
 	}
 
 	if got := rec.Header().Get(echo.HeaderContentType); got != "application/problem+json" {
-		t.Fatalf("expected problem content type, got %q", got)
+		t.Fatalf("expected error content type, got %q", got)
 	}
 
-	var body problemBody
+	var body errorBody
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode problem: %v", err)
+		t.Fatalf("decode error body: %v", err)
 	}
 
 	if body.Type != "about:blank" || body.Status != status || body.Title != http.StatusText(status) || body.Detail == "" {
-		t.Fatalf("unexpected problem body: %+v", body)
+		t.Fatalf("unexpected error body: %+v", body)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestJWTAuth(t *testing.T) {
 				t.Fatal("handler must not run without a valid token")
 			}
 
-			assertProblem(t, rec, http.StatusUnauthorized)
+			assertError(t, rec, http.StatusUnauthorized)
 
 			if got := rec.Header().Get(echo.HeaderWWWAuthenticate); got != testCase.wantChallenge {
 				t.Fatalf("expected WWW-Authenticate %q, got %q", testCase.wantChallenge, got)
@@ -156,7 +156,7 @@ func TestRequireRole(t *testing.T) {
 			}
 
 			if !testCase.want {
-				assertProblem(t, rec, http.StatusForbidden)
+				assertError(t, rec, http.StatusForbidden)
 			}
 		})
 	}
