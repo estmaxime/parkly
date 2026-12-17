@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
+	"github.com/estmaxime/parkly/internal/infrastructure/token"
 )
 
 var testKey = []byte("test-signing-key-that-is-long-enough-for-hmac")

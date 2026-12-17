@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	callsws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/calls"
-	chatws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/chat"
-	"github.com/PureTeamLead/parkly/pkg/validation"
+	callsws "github.com/estmaxime/parkly/internal/transport/http-server/ws/calls"
+	chatws "github.com/estmaxime/parkly/internal/transport/http-server/ws/chat"
+	"github.com/estmaxime/parkly/pkg/validation"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )

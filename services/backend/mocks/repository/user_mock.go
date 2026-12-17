@@ -15,8 +15,8 @@ import (
 	reflect "reflect"
 	time "time"
 
-	dto "github.com/PureTeamLead/parkly/internal/application/dto"
-	entity "github.com/PureTeamLead/parkly/internal/domain/entity"
+	dto "github.com/estmaxime/parkly/internal/application/dto"
+	entity "github.com/estmaxime/parkly/internal/domain/entity"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
 )

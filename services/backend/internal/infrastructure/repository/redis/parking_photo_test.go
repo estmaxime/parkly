@@ -7,10 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/redis"
-	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/redis"
+	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 )
 
 func newTestParkingPhoto() *aggregate.ParkingPhoto {

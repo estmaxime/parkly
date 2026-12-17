@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 	goredis "github.com/redis/go-redis/v9"
 )

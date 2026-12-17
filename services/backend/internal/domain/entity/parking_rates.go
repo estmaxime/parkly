@@ -2,7 +2,7 @@ package entity
 
 import (
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/domain/errs"
+	"github.com/estmaxime/parkly/internal/domain/errs"
 )
 
 type ParkingRate struct {

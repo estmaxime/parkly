@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/domain/errs"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/errs"
 )
 
 func TestMessage_NewMessageValidation(t *testing.T) {

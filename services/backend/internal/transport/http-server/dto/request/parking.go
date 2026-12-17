@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/application/dto"
 	"github.com/google/uuid"
 )
 

@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 

@@ -3,7 +3,7 @@ package response
 import (
 	"math"
 
-	"github.com/PureTeamLead/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/application/dto"
 )
 
 type ExploreParking struct {

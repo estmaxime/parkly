@@ -1,6 +1,6 @@
 package response
 
-import "github.com/PureTeamLead/parkly/internal/domain/aggregate"
+import "github.com/estmaxime/parkly/internal/domain/aggregate"
 
 type ParkingPhotoResponse struct {
 	ID        string `json:"id"`

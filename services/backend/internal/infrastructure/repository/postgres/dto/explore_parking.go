@@ -3,8 +3,8 @@ package dto
 import (
 	"database/sql"
 
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	appdto "github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 )
 
 type ExploreParking struct {

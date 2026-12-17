@@ -3,9 +3,9 @@ package handler
 import (
 	"context"
 	"fmt"
-	"github.com/PureTeamLead/parkly/internal/config"
-	"github.com/PureTeamLead/parkly/pkg/payment/stripe"
-	"github.com/PureTeamLead/parkly/pkg/storage/object/s3"
+	"github.com/estmaxime/parkly/internal/config"
+	"github.com/estmaxime/parkly/pkg/payment/stripe"
+	"github.com/estmaxime/parkly/pkg/storage/object/s3"
 	"net/http"
 	"time"
 

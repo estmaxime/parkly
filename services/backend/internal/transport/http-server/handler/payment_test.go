@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
-	apperrs "github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/mocks/handler"
+	appdto "github.com/estmaxime/parkly/internal/application/dto"
+	apperrs "github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/mocks/handler"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"

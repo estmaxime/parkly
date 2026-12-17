@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/config"
-	rediscfg "github.com/PureTeamLead/parkly/pkg/cache/redis"
-	postgrescfg "github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/estmaxime/parkly/internal/config"
+	rediscfg "github.com/estmaxime/parkly/pkg/cache/redis"
+	postgrescfg "github.com/estmaxime/parkly/pkg/storage/postgres"
 	healthlib "github.com/hellofresh/health-go/v5"
 	"go.uber.org/zap"
 )

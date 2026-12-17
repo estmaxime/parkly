@@ -3,7 +3,7 @@ package chat
 import (
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
 	"github.com/google/uuid"
 )
 

@@ -1,10 +1,10 @@
 package aggregate
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/errs"
+	"github.com/estmaxime/parkly/internal/domain/errs"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 )
 
 // Booking represents a reservation of a parking spot by a user.

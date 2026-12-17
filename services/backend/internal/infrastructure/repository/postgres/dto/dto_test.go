@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
 )
 
 // ---- UserDTO tests ----

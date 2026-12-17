@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	pkgpayment "github.com/PureTeamLead/parkly/pkg/payment"
+	pkgpayment "github.com/estmaxime/parkly/pkg/payment"
 	stripelib "github.com/stripe/stripe-go/v85"
 	"github.com/stripe/stripe-go/v85/webhook"
 )

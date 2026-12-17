@@ -1,7 +1,7 @@
 package dto
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	"time"
 
 	"github.com/google/uuid"

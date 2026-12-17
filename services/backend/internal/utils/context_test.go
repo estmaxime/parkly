@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/utils"
 	"github.com/google/uuid"
 )
 

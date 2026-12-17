@@ -3,7 +3,7 @@ package handler
 import (
 	"net/http"
 
-	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/estmaxime/parkly/internal/config"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )

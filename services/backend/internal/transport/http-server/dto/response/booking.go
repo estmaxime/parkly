@@ -3,7 +3,7 @@ package response
 import (
 	"time"
 
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
+	appdto "github.com/estmaxime/parkly/internal/application/dto"
 )
 
 // Booking is the HTTP response DTO for a booking entity.

@@ -14,7 +14,7 @@ import (
 	io "io"
 	reflect "reflect"
 
-	dto "github.com/PureTeamLead/parkly/internal/application/dto"
+	dto "github.com/estmaxime/parkly/internal/application/dto"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
 )

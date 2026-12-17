@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/pkg/cache/redis"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
 

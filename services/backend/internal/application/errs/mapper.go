@@ -3,7 +3,7 @@ package errs
 import (
 	"errors"
 
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 )
 
 func MapRepoError(err error) *AppError {

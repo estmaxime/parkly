@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/config"
+	"github.com/estmaxime/parkly/internal/config"
 	"go.uber.org/zap"
 )
 

@@ -3,8 +3,8 @@ package aggregate_test
 import (
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 )
 
 func TestConversation_Participants(t *testing.T) {

@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 

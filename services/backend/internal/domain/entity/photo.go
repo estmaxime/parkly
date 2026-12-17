@@ -1,7 +1,7 @@
 package entity
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/errs"
+	"github.com/estmaxime/parkly/internal/domain/errs"
 	"github.com/google/uuid"
 	"time"
 )

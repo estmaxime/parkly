@@ -7,13 +7,13 @@ import (
 	"io"
 	"os"
 
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/utils"
 
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
 )
 

@@ -6,9 +6,9 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
 

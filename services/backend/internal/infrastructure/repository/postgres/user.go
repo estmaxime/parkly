@@ -8,13 +8,13 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	appdto "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
+	appdto "github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
 

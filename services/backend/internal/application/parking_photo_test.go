@@ -7,12 +7,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/application"
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	repomocks "github.com/PureTeamLead/parkly/mocks/repository"
+	"github.com/estmaxime/parkly/internal/application"
+	"github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	repomocks "github.com/estmaxime/parkly/mocks/repository"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 )

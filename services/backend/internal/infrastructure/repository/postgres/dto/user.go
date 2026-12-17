@@ -2,8 +2,8 @@ package dto
 
 import (
 	"database/sql"
-	application "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	application "github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 	"time"
 )

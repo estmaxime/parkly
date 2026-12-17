@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/domain/errs"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/errs"
 )
 
 func TestAccessRules_NewAccessRulesValidation(t *testing.T) {

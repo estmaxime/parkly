@@ -7,8 +7,8 @@ import (
 	"fmt"
 	sq "github.com/Masterminds/squirrel"
 
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	pgstore "github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	pgstore "github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
 

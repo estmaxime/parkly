@@ -13,8 +13,8 @@ import (
 	context "context"
 	reflect "reflect"
 
-	aggregate "github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	entity "github.com/PureTeamLead/parkly/internal/domain/entity"
+	aggregate "github.com/estmaxime/parkly/internal/domain/aggregate"
+	entity "github.com/estmaxime/parkly/internal/domain/entity"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
 )

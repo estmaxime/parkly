@@ -9,15 +9,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/utils"
 
-	"github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
-	"github.com/PureTeamLead/parkly/pkg/hasher"
 	mailValidator "github.com/badoux/checkmail"
+	"github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/infrastructure/token"
+	"github.com/estmaxime/parkly/pkg/hasher"
 	pswdValidator "github.com/go-passwd/validator"
 	"github.com/google/uuid"
 )

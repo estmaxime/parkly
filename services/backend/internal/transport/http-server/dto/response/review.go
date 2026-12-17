@@ -1,7 +1,7 @@
 package response
 
 import (
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
 	"time"
 )
 

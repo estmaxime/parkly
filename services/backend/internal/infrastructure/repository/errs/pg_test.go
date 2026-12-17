@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 )
 
 func pgErr(code string) *pgconn.PgError { return &pgconn.PgError{Code: code} }

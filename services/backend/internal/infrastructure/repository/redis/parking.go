@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	application "github.com/PureTeamLead/parkly/internal/application/dto"
+	application "github.com/estmaxime/parkly/internal/application/dto"
 
-	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
+	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
 )
 

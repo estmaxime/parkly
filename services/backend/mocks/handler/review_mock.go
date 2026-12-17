@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	aggregate "github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	aggregate "github.com/estmaxime/parkly/internal/domain/aggregate"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
 )

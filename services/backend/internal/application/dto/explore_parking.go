@@ -3,8 +3,8 @@ package dto
 import (
 	"fmt"
 
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 )
 
 type ExploreParking struct {

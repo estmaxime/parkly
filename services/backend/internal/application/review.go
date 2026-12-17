@@ -3,8 +3,8 @@ package application
 import (
 	"context"
 
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
 	"github.com/google/uuid"
 )
 

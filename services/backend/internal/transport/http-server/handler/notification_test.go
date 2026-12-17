@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	apperrs "github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/mocks/handler"
+	apperrs "github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/mocks/handler"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"

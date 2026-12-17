@@ -2,14 +2,14 @@ package handler
 
 import (
 	"context"
-	"github.com/PureTeamLead/parkly/internal/application"
+	"github.com/estmaxime/parkly/internal/application"
 	"net/http"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/request"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/transport/http-server/dto/request"
+	"github.com/estmaxime/parkly/internal/transport/http-server/dto/response"
+	"github.com/estmaxime/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"

@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"github.com/PureTeamLead/parkly/internal/application/errs"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	domainerrs "github.com/PureTeamLead/parkly/internal/domain/errs"
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	domainerrs "github.com/estmaxime/parkly/internal/domain/errs"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
 )
 

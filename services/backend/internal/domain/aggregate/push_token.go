@@ -3,7 +3,7 @@ package aggregate
 import (
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	"github.com/google/uuid"
 )
 

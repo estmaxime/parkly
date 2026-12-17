@@ -6,12 +6,12 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	application "github.com/PureTeamLead/parkly/internal/application/dto"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
-	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	application "github.com/estmaxime/parkly/internal/application/dto"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
+	"github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
 

@@ -8,7 +8,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	pkgredis "github.com/PureTeamLead/parkly/pkg/cache/redis"
+	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 )
 
 func newTestRedisClient(t *testing.T) *pkgredis.Client {

@@ -3,7 +3,7 @@ package utils_test
 import (
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/utils"
 )
 
 func TestAvatarMIMEToExt(t *testing.T) {

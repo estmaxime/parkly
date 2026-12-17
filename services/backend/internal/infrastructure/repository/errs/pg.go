@@ -1,7 +1,7 @@
 package errs
 
 import (
-	"github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/estmaxime/parkly/pkg/storage/postgres"
 )
 
 // TranslatePG converts a raw pgconn error into a repository-level sentinel

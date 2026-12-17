@@ -3,7 +3,7 @@ package entity_test
 import (
 	"testing"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 )
 
 func TestParkingPerks_NewParkingPerks(t *testing.T) {

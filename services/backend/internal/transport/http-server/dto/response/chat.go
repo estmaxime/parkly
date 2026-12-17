@@ -3,7 +3,7 @@ package response
 import (
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
 )
 
 type Conversation struct {

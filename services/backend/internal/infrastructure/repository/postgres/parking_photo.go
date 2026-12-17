@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/application"
+	"github.com/estmaxime/parkly/internal/application"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	"github.com/PureTeamLead/parkly/internal/infrastructure/repository/postgres/dto"
-	pg "github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
+	pg "github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )

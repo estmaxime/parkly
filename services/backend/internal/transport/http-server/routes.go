@@ -3,12 +3,12 @@ package http_server
 import (
 	"net/http"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	callsws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/calls"
-	chatws "github.com/PureTeamLead/parkly/internal/transport/http-server/ws/chat"
-	"github.com/PureTeamLead/parkly/pkg/validation"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	callsws "github.com/estmaxime/parkly/internal/transport/http-server/ws/calls"
+	chatws "github.com/estmaxime/parkly/internal/transport/http-server/ws/chat"
+	"github.com/estmaxime/parkly/pkg/validation"
 
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/middleware"
+	"github.com/estmaxime/parkly/internal/transport/http-server/middleware"
 	"github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
 	echoSwagger "github.com/swaggo/echo-swagger"

@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	pgxmock "github.com/pashagolub/pgxmock/v3"
 
-	"github.com/PureTeamLead/parkly/internal/domain/entity"
-	repoerrs "github.com/PureTeamLead/parkly/internal/infrastructure/repository/errs"
-	pkgpostgres "github.com/PureTeamLead/parkly/pkg/storage/postgres"
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
+	pkgpostgres "github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 )
 

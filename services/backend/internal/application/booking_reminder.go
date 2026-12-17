@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/aggregate"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )

@@ -8,7 +8,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/utils"
 	"github.com/redis/go-redis/v9"
 )
 

@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/PureTeamLead/parkly/internal/infrastructure/token"
-	"github.com/PureTeamLead/parkly/internal/transport/http-server/dto/response"
-	"github.com/PureTeamLead/parkly/internal/utils"
+	"github.com/estmaxime/parkly/internal/infrastructure/token"
+	"github.com/estmaxime/parkly/internal/transport/http-server/dto/response"
+	"github.com/estmaxime/parkly/internal/utils"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )

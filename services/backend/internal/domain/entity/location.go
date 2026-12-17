@@ -1,6 +1,6 @@
 package entity
 
-import "github.com/PureTeamLead/parkly/internal/domain/errs"
+import "github.com/estmaxime/parkly/internal/domain/errs"
 
 type Location struct {
 	Address   string
