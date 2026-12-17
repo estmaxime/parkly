@@ -1,0 +1,626 @@
+openapi: 3.0.3
+info:
+  title: Parkly booking-payment API
+  version: 1.0.0
+  description: |
+    Bookings of parking listings and their Stripe payments.
+
+    The app books first and pays second: `POST /v1/bookings`, then
+    `POST /v1/payments` with the new booking's id. If the payment isn't
+    completed, the app deletes the booking again.
+
+    Prices are always computed here from the listing's rates. Clients never
+    send a price or an amount.
+servers:
+  - url: https://api.parkly.com
+    description: Production, through the gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: bookings
+    description: Booking a listing for a time window, and the booking's lifecycle.
+  - name: payments
+    description: Paying for a booking with Stripe.
+  - name: webhooks
+    description: Called by Stripe, not by the app.
+  - name: admin
+    description: Booking management. Needs the `admin` role.
+
+paths:
+  # ---------------------------------------------------------------- bookings
+  /v1/bookings:
+    post:
+      tags: [bookings]
+      operationId: createBooking
+      summary: Book a listing
+      description: |
+        The signed-in user books the listing for `[start_time, end_time)`. The
+        service prices the booking from the listing's current rates and checks
+        the listing's minimum booking duration. The new booking is `pending`
+        until the owner confirms it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '201':
+          description: The new booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: The listing doesn't exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        '409':
+          description: Another booking overlaps this time window.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    get:
+      tags: [bookings]
+      operationId: listParkingBookings
+      summary: List the bookings of a listing
+      description: Only the listing's owner or an admin.
+      parameters:
+        - name: parking_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: One page of the listing's bookings, by start time, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/bookings/mine:
+    get:
+      tags: [bookings]
+      operationId: listMyBookings
+      summary: List the signed-in user's bookings
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: One page of the user's bookings, by start time, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/bookings/{booking_id}:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+    get:
+      tags: [bookings]
+      operationId: getBooking
+      summary: Get a booking
+      description: The driver who booked, the listing's owner, or an admin.
+      responses:
+        '200':
+          description: The booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    delete:
+      tags: [bookings]
+      operationId: deleteBooking
+      summary: Delete a booking
+      description: |
+        The driver who booked, or an admin. The app uses it to undo a booking
+        whose payment wasn't completed. To call off a booking that stands, use
+        `POST /v1/bookings/{booking_id}/cancel`, which also refunds it.
+      responses:
+        '204':
+          description: The booking is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          description: The booking is paid. Cancel it instead, so the payment is refunded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/bookings/{booking_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+    post:
+      tags: [bookings]
+      operationId: cancelBooking
+      summary: Cancel a booking
+      description: The driver who booked, or an admin. A paid booking is refunded.
+      responses:
+        '200':
+          $ref: '#/components/responses/BookingAfterStatusChange'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StatusChangeNotAllowed'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/bookings/{booking_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+    post:
+      tags: [bookings]
+      operationId: confirmBooking
+      summary: Confirm a pending booking
+      description: The listing's owner, or an admin. The booking becomes `active`.
+      responses:
+        '200':
+          $ref: '#/components/responses/BookingAfterStatusChange'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StatusChangeNotAllowed'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/bookings/{booking_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+    post:
+      tags: [bookings]
+      operationId: rejectBooking
+      summary: Reject a pending booking
+      description: The listing's owner, or an admin. A paid booking is refunded.
+      responses:
+        '200':
+          $ref: '#/components/responses/BookingAfterStatusChange'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StatusChangeNotAllowed'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/bookings/{booking_id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/BookingID'
+    post:
+      tags: [bookings]
+      operationId: completeBooking
+      summary: Mark a booking as completed
+      description: Admin only. Bookings also complete on their own once their end time has passed.
+      responses:
+        '200':
+          $ref: '#/components/responses/BookingAfterStatusChange'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StatusChangeNotAllowed'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- payments
+  /v1/payments:
+    post:
+      tags: [payments]
+      operationId: createPayment
+      summary: Start paying for a booking
+      description: |
+        Only the driver who booked. Creates a Stripe PaymentIntent for the
+        booking's `total_price` and returns what the app's Stripe PaymentSheet
+        needs. Calling it again for the same booking while that payment is
+        unfinished returns the same payment (200).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '200':
+          description: The unfinished payment that already exists for this booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCheckout'
+        '201':
+          description: A new payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCheckout'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          description: The booking is already paid, or it is cancelled or rejected.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/payments/{payment_id}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentID'
+    get:
+      tags: [payments]
+      operationId: getPayment
+      summary: Get a payment
+      description: Only the user who paid, or an admin.
+      responses:
+        '200':
+          description: The payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- webhooks
+  /v1/webhooks/stripe:
+    post:
+      tags: [webhooks]
+      operationId: handleStripeWebhook
+      summary: Receive a Stripe event
+      description: |
+        Called by Stripe. Authenticated by the `Stripe-Signature` header, which
+        is checked against the raw request body, so this handler is written by
+        hand and not generated (see `api/oapi-codegen.yaml`). Each event is
+        applied at most once.
+      security: []
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A Stripe event object. See Stripe's API reference.
+      responses:
+        '200':
+          description: The event was applied, or had been applied before.
+        '400':
+          description: The signature or the payload is invalid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- admin
+  /v1/admin/bookings:
+    get:
+      tags: [admin]
+      operationId: adminListBookings
+      summary: List all bookings
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: user_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: parking_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: One page of bookings, by start time, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../../shared/openapi/common.yaml#/components/securitySchemes/bearerAuth'
+
+  parameters:
+    BookingID:
+      name: booking_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PaymentID:
+      name: payment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BookingAfterStatusChange:
+      description: The booking with its new status.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Booking'
+    StatusChangeNotAllowed:
+      description: The booking's current status doesn't allow this change.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+
+  schemas:
+    BookingStatus:
+      type: string
+      enum: [pending, active, completed, cancelled, rejected]
+      description: |
+        `pending` until the owner confirms (`active`) or rejects (`rejected`).
+        `active` becomes `completed` after the end time. The driver can
+        `cancel` a `pending` or `active` booking.
+
+    PaymentStatus:
+      type: string
+      enum: [pending, paid, failed, refunded, cancelled]
+
+    CreateBookingRequest:
+      type: object
+      required: [parking_id, start_time, end_time]
+      properties:
+        parking_id:
+          type: string
+          format: uuid
+        start_time:
+          type: string
+          format: date-time
+          description: RFC 3339, with a time zone offset.
+          example: '2026-12-20T09:00:00+02:00'
+        end_time:
+          type: string
+          format: date-time
+          description: RFC 3339, after `start_time`.
+          example: '2026-12-20T18:00:00+02:00'
+
+    BookedParking:
+      type: object
+      description: |
+        The listing as it was when it was booked, so the booking still shows
+        what was booked if the listing changes later.
+      required: [title, address, latitude, longitude]
+      properties:
+        title:
+          type: string
+        address:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+
+    Booking:
+      type: object
+      required:
+        - id
+        - parking_id
+        - parking
+        - user_id
+        - status
+        - start_time
+        - end_time
+        - total_price
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        parking_id:
+          type: string
+          format: uuid
+        parking:
+          $ref: '#/components/schemas/BookedParking'
+        user_id:
+          type: string
+          format: uuid
+          description: The driver. Their name comes from the user service, `GET /v1/users/{user_id}`.
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        total_price:
+          $ref: '../../shared/openapi/common.yaml#/components/schemas/Money'
+        entry_code:
+          type: string
+          nullable: true
+          description: |
+            The listing's entry code. Set only for the driver, and only while
+            the booking is `active`. Read from parking-operation when the
+            booking is fetched.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    BookingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+
+    CreatePaymentRequest:
+      type: object
+      required: [booking_id]
+      properties:
+        booking_id:
+          type: string
+          format: uuid
+
+    PaymentCheckout:
+      type: object
+      description: What the app passes to Stripe's PaymentSheet.
+      required: [payment_id, payment_intent_id, client_secret, ephemeral_key, customer_id, amount]
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        payment_intent_id:
+          type: string
+          example: pi_3Q...
+        client_secret:
+          type: string
+          description: The PaymentIntent's client secret.
+        ephemeral_key:
+          type: string
+          description: Lets the PaymentSheet show the customer's saved cards.
+        customer_id:
+          type: string
+          description: The Stripe customer id.
+          example: cus_R...
+        amount:
+          $ref: '../../shared/openapi/common.yaml#/components/schemas/Money'
+
+    Payment:
+      type: object
+      required: [id, user_id, booking_id, status, amount, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        booking_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount:
+          $ref: '../../shared/openapi/common.yaml#/components/schemas/Money'
+        payment_intent_id:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time

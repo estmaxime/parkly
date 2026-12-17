@@ -1,0 +1,1156 @@
+openapi: 3.0.3
+info:
+  title: Parkly parking-operation API
+  version: 1.0.0
+  description: |
+    Parking listings, their photos and their reviews. This service is the
+    source of truth for listings; search over them is find-parking's
+    `GET /v1/search/parkings`.
+
+    Endpoints that change a listing or its photos may only be called by the
+    listing's owner or an admin; anyone else gets 403. The service checks
+    this, because the listing id is in the URL.
+servers:
+  - url: https://api.parkly.com
+    description: Production, through the gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: listings
+    description: Creating, reading and editing parking listings.
+  - name: photos
+    description: Photos of a listing. At most 10 per listing.
+  - name: reviews
+    description: Drivers' reviews of a listing. One review per user per listing.
+  - name: admin
+    description: Listing management. Needs the `admin` role.
+
+paths:
+  # ---------------------------------------------------------------- listings
+  /v1/parkings:
+    post:
+      tags: [listings]
+      operationId: createParking
+      summary: Create a listing
+      description: The signed-in user becomes the listing's owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateParkingRequest'
+      responses:
+        '201':
+          description: The new listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/mine:
+    get:
+      tags: [listings]
+      operationId: listMyParkings
+      summary: List the signed-in user's listings
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: One page of the user's listings, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    get:
+      tags: [listings]
+      operationId: getParking
+      summary: Get a listing
+      description: Public, no access token needed. Never includes the entry code.
+      security: []
+      responses:
+        '200':
+          description: The listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    delete:
+      tags: [listings]
+      operationId: deleteParking
+      summary: Delete a listing
+      description: Owner or admin only. The listing is soft-deleted and disappears from search.
+      responses:
+        '204':
+          description: The listing is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/details:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    patch:
+      tags: [listings]
+      operationId: updateParkingDetails
+      summary: Change a listing's title, description, spot type or vehicle size
+      description: Owner or admin only. Send only the fields to change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDetailsRequest'
+      responses:
+        '200':
+          description: The updated listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/location:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    put:
+      tags: [listings]
+      operationId: updateParkingLocation
+      summary: Move a listing
+      description: Owner or admin only. Replaces the address and coordinates together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Location'
+      responses:
+        '200':
+          description: The updated listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/pricing:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    patch:
+      tags: [listings]
+      operationId: updateParkingPricing
+      summary: Change a listing's rates or minimum booking duration
+      description: Owner or admin only. Send only the fields to change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePricingRequest'
+      responses:
+        '200':
+          description: The updated listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parking'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/rules:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    get:
+      tags: [listings]
+      operationId: getParkingRules
+      summary: Get a listing's access rules, including the entry code
+      description: |
+        Owner or admin only, because the rules include the entry code. The
+        public listing (`GET /v1/parkings/{parking_id}`) has the same rules
+        without the code.
+      responses:
+        '200':
+          description: The access rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRules'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    patch:
+      tags: [listings]
+      operationId: updateParkingRules
+      summary: Change a listing's access rules
+      description: |
+        Owner or admin only. Send only the fields to change. Turning on
+        `no_overnight_parking` needs `overnight_removal_time`,
+        `requires_call_before_arrival` needs `call_before_arrival_minutes`, and
+        `requires_entry_code` needs `entry_code`, either in this request or
+        already set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRulesRequest'
+      responses:
+        '200':
+          description: The updated access rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRules'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- photos
+  /v1/parkings/{parking_id}/photos:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    post:
+      tags: [photos]
+      operationId: uploadParkingPhotos
+      summary: Upload photos through the API
+      description: |
+        Owner or admin only. Upload 1 to 10 images in the `images` field; the
+        listing may hold at most 10. For large files, upload straight to
+        storage instead: `POST .../photos/upload-url`, then
+        `POST .../photos/{photo_id}/confirm`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [images]
+              properties:
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: The new photos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingPhotoList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          description: The listing would have more than 10 photos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/photos/upload-url:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    post:
+      tags: [photos]
+      operationId: createParkingPhotoUploadUrl
+      summary: Get a pre-signed URL to upload a photo straight to storage
+      description: |
+        Owner or admin only. Step 1 of 2. `PUT` the image to `upload_url` with
+        the same `Content-Type`, then call
+        `POST /v1/parkings/{parking_id}/photos/{photo_id}/confirm`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoUploadRequest'
+      responses:
+        '200':
+          description: The id the photo will have, and where to upload it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoUploadUrl'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          description: The listing already has 10 photos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/photos/order:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    put:
+      tags: [photos]
+      operationId: reorderParkingPhotos
+      summary: Set the order of a listing's photos
+      description: Owner or admin only. List every photo of the listing exactly once, in the new order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderPhotosRequest'
+      responses:
+        '204':
+          description: The photos are reordered.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/photos/{photo_id}:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+      - $ref: '#/components/parameters/PhotoID'
+    patch:
+      tags: [photos]
+      operationId: updateParkingPhoto
+      summary: Make a photo the cover or move it
+      description: Owner or admin only. Send only the fields to change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePhotoRequest'
+      responses:
+        '204':
+          description: The photo is updated.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    delete:
+      tags: [photos]
+      operationId: deleteParkingPhoto
+      summary: Delete a photo
+      description: Owner or admin only.
+      responses:
+        '204':
+          description: The photo is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/photos/{photo_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+      - $ref: '#/components/parameters/PhotoID'
+    post:
+      tags: [photos]
+      operationId: confirmParkingPhotoUpload
+      summary: Add a photo uploaded through a pre-signed URL to the listing
+      description: Owner or admin only. Step 2 of 2, after the image was uploaded.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoUploadRequest'
+      responses:
+        '200':
+          description: The new photo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingPhoto'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          description: The listing doesn't exist, or nothing was uploaded for this photo id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        '409':
+          description: The photo is already confirmed, or the listing already has 10 photos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/photos/{photo_id}/url:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+      - $ref: '#/components/parameters/PhotoID'
+    get:
+      tags: [photos]
+      operationId: getParkingPhotoUrl
+      summary: Get a short-lived URL to download a photo
+      responses:
+        '200':
+          description: The pre-signed download URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoDownloadUrl'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/parkings/{parking_id}/photos/{photo_id}/file:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+      - $ref: '#/components/parameters/PhotoID'
+    get:
+      tags: [photos]
+      operationId: getParkingPhotoFile
+      summary: Download a photo through the API
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- reviews
+  /v1/parkings/{parking_id}/reviews:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    get:
+      tags: [reviews]
+      operationId: listParkingReviews
+      summary: List a listing's reviews
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: One page of reviews, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    post:
+      tags: [reviews]
+      operationId: createReview
+      summary: Review a listing
+      description: The signed-in user can review each listing once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewRequest'
+      responses:
+        '201':
+          description: The new review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          description: The user has already reviewed this listing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/reviews/{review_id}:
+    parameters:
+      - $ref: '#/components/parameters/ReviewID'
+    get:
+      tags: [reviews]
+      operationId: getReview
+      summary: Get a review
+      responses:
+        '200':
+          description: The review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    delete:
+      tags: [reviews]
+      operationId: deleteReview
+      summary: Delete a review
+      description: Only the review's author or an admin.
+      responses:
+        '204':
+          description: The review is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- admin
+  /v1/admin/parkings/count:
+    get:
+      tags: [admin]
+      operationId: countParkings
+      summary: Count all listings
+      responses:
+        '200':
+          description: The number of listings that aren't deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Count'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/admin/parkings/{parking_id}:
+    parameters:
+      - $ref: '#/components/parameters/ParkingID'
+    delete:
+      tags: [admin]
+      operationId: adminDeleteParking
+      summary: Delete any listing
+      responses:
+        '204':
+          description: The listing is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../../shared/openapi/common.yaml#/components/securitySchemes/bearerAuth'
+
+  parameters:
+    ParkingID:
+      name: parking_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PhotoID:
+      name: photo_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReviewID:
+      name: review_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    SpotType:
+      type: string
+      enum: [driveway, garage, street, electric_vehicle]
+
+    VehicleSize:
+      type: string
+      enum: [compact, suv, van]
+      description: The largest vehicle that fits.
+
+    Title:
+      type: string
+      minLength: 1
+      maxLength: 120
+      example: Covered garage near the station
+
+    Description:
+      type: string
+      maxLength: 2000
+      nullable: true
+
+    Location:
+      type: object
+      required: [address, latitude, longitude]
+      properties:
+        address:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 12 Khreshchatyk St, Kyiv
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 50.4501
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 30.5234
+
+    Rate:
+      type: number
+      format: double
+      minimum: 0
+      exclusiveMinimum: true
+      description: Price in the listing's currency.
+      example: 3.5
+
+    Pricing:
+      type: object
+      description: At least one of `hourly_rate` and `daily_rate` is set.
+      required: [minimum_booking_duration_hours]
+      properties:
+        hourly_rate:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          nullable: true
+          example: 3.5
+        daily_rate:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          nullable: true
+          example: 20
+        minimum_booking_duration_hours:
+          type: integer
+          minimum: 1
+          example: 2
+
+    TimeOfDay:
+      type: string
+      pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      description: Local time of day, `HH:MM` in 24-hour format.
+      example: '07:00'
+
+    PublicAccessRules:
+      type: object
+      description: How drivers get in and when they must leave. The entry code is never included.
+      required: [no_overnight_parking, requires_call_before_arrival, requires_entry_code]
+      properties:
+        no_overnight_parking:
+          type: boolean
+        overnight_removal_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          nullable: true
+          description: When `no_overnight_parking` is true, the local time (`HH:MM`) by which the vehicle must be gone.
+          example: '07:00'
+        requires_call_before_arrival:
+          type: boolean
+        call_before_arrival_minutes:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: When `requires_call_before_arrival` is true, how many minutes ahead to call.
+        requires_entry_code:
+          type: boolean
+        entry_instructions:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    AccessRules:
+      type: object
+      description: The full access rules, including the entry code. Only the owner and admins see them.
+      required: [no_overnight_parking, requires_call_before_arrival, requires_entry_code]
+      properties:
+        no_overnight_parking:
+          type: boolean
+        overnight_removal_time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          nullable: true
+          description: Local time (`HH:MM`). Required when `no_overnight_parking` is true.
+          example: '07:00'
+        requires_call_before_arrival:
+          type: boolean
+        call_before_arrival_minutes:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Required when `requires_call_before_arrival` is true.
+        requires_entry_code:
+          type: boolean
+        entry_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          nullable: true
+          description: Required when `requires_entry_code` is true.
+        entry_instructions:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    Rating:
+      type: object
+      required: [count]
+      properties:
+        average:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 5
+          nullable: true
+          description: Average of all review ratings. Null while there are no reviews.
+          example: 4.6
+        count:
+          type: integer
+          minimum: 0
+          example: 12
+
+    Parking:
+      type: object
+      required:
+        - id
+        - owner_id
+        - title
+        - location
+        - spot_type
+        - max_vehicle_size
+        - pricing
+        - rules
+        - rating
+        - total_bookings
+        - photo_ids
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+          description: The owner's user id. Their name and avatar come from the user service, `GET /v1/users/{user_id}`.
+        title:
+          $ref: '#/components/schemas/Title'
+        description:
+          $ref: '#/components/schemas/Description'
+        location:
+          $ref: '#/components/schemas/Location'
+        spot_type:
+          $ref: '#/components/schemas/SpotType'
+        max_vehicle_size:
+          $ref: '#/components/schemas/VehicleSize'
+        pricing:
+          $ref: '#/components/schemas/Pricing'
+        rules:
+          $ref: '#/components/schemas/PublicAccessRules'
+        rating:
+          $ref: '#/components/schemas/Rating'
+        total_bookings:
+          type: integer
+          minimum: 0
+          description: Bookings made for this listing. Kept up to date from booking-payment's events, so it can lag a little.
+        photo_ids:
+          type: array
+          description: The listing's photos, cover first, then in display order.
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ParkingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Parking'
+
+    CreateParkingRequest:
+      type: object
+      required: [title, location, spot_type, max_vehicle_size, pricing, rules]
+      properties:
+        title:
+          $ref: '#/components/schemas/Title'
+        description:
+          $ref: '#/components/schemas/Description'
+        location:
+          $ref: '#/components/schemas/Location'
+        spot_type:
+          $ref: '#/components/schemas/SpotType'
+        max_vehicle_size:
+          $ref: '#/components/schemas/VehicleSize'
+        pricing:
+          $ref: '#/components/schemas/Pricing'
+        rules:
+          $ref: '#/components/schemas/AccessRules'
+
+    UpdateDetailsRequest:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          $ref: '#/components/schemas/Title'
+        description:
+          $ref: '#/components/schemas/Description'
+        spot_type:
+          $ref: '#/components/schemas/SpotType'
+        max_vehicle_size:
+          $ref: '#/components/schemas/VehicleSize'
+
+    UpdatePricingRequest:
+      type: object
+      minProperties: 1
+      properties:
+        hourly_rate:
+          $ref: '#/components/schemas/Rate'
+        daily_rate:
+          $ref: '#/components/schemas/Rate'
+        minimum_booking_duration_hours:
+          type: integer
+          minimum: 1
+
+    UpdateRulesRequest:
+      type: object
+      minProperties: 1
+      properties:
+        no_overnight_parking:
+          type: boolean
+        overnight_removal_time:
+          $ref: '#/components/schemas/TimeOfDay'
+        requires_call_before_arrival:
+          type: boolean
+        call_before_arrival_minutes:
+          type: integer
+          minimum: 0
+        requires_entry_code:
+          type: boolean
+        entry_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        entry_instructions:
+          type: string
+          maxLength: 500
+
+    ImageContentType:
+      type: string
+      enum: [image/jpeg, image/png, image/gif, image/webp]
+
+    ParkingPhoto:
+      type: object
+      required: [id, parking_id, is_cover, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        parking_id:
+          type: string
+          format: uuid
+        is_cover:
+          type: boolean
+          description: The photo shown first in search results. Exactly one photo of a listing is the cover.
+        sort_order:
+          type: integer
+          minimum: 1
+
+    ParkingPhotoList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingPhoto'
+
+    PhotoUploadRequest:
+      type: object
+      required: [content_type]
+      properties:
+        content_type:
+          $ref: '#/components/schemas/ImageContentType'
+
+    PhotoUploadUrl:
+      type: object
+      required: [photo_id, upload_url]
+      properties:
+        photo_id:
+          type: string
+          format: uuid
+          description: The id the photo gets. Use it in the confirm call.
+        upload_url:
+          type: string
+          format: uri
+
+    PhotoDownloadUrl:
+      type: object
+      required: [photo_id, download_url]
+      properties:
+        photo_id:
+          type: string
+          format: uuid
+        download_url:
+          type: string
+          format: uri
+
+    UpdatePhotoRequest:
+      type: object
+      minProperties: 1
+      properties:
+        is_cover:
+          type: boolean
+          description: Send `true` to make this photo the cover; the previous cover stops being one. `false` is rejected, because a listing always has a cover.
+        sort_order:
+          type: integer
+          minimum: 1
+
+    ReorderPhotosRequest:
+      type: object
+      required: [photo_ids]
+      properties:
+        photo_ids:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+
+    ReviewTags:
+      type: object
+      description: What the reviewer liked. Each is false unless set.
+      properties:
+        easy_access:
+          type: boolean
+          default: false
+        safe:
+          type: boolean
+          default: false
+        accurate_listing:
+          type: boolean
+          default: false
+        great_host:
+          type: boolean
+          default: false
+        clean:
+          type: boolean
+          default: false
+
+    Review:
+      type: object
+      required: [id, parking_id, user_id, rating, tags, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        parking_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+          description: The author. Their name comes from the user service, `GET /v1/users/{user_id}`.
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        review_text:
+          type: string
+          maxLength: 2000
+          nullable: true
+        tags:
+          $ref: '#/components/schemas/ReviewTags'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ReviewList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+
+    CreateReviewRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        review_text:
+          type: string
+          maxLength: 2000
+        tags:
+          $ref: '#/components/schemas/ReviewTags'

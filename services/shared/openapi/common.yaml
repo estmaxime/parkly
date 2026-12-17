@@ -54,6 +54,24 @@ components:
           minimum: 0
           example: 1342
 
+    Money:
+      type: object
+      description: |
+        An amount of money. Always in the currency's smallest unit (cents for
+        EUR) as an integer, never a decimal, so no rounding errors creep in.
+      required: [amount_cents, currency]
+      properties:
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1250
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 code.
+          example: EUR
+
     Problem:
       type: object
       description: |

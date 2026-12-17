@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+
+package: oapi
+output: internal/transport/http/oapi/oapi.gen.go
+generate:
+  models: true
+  echo-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  # The Stripe webhook needs the raw request body to check its signature,
+  # so its handler is written by hand and registered next to the generated routes.
+  exclude-operation-ids:
+    - handleStripeWebhook
