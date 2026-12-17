@@ -1,0 +1,52 @@
+package redis
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/estmaxime/parkly/internal/domain/entity"
+	"github.com/estmaxime/parkly/pkg/cache/redis"
+	"github.com/google/uuid"
+)
+
+const (
+	userKeyPrefix = "users:"
+)
+
+type UserRepository struct {
+	rds *redis.Client
+	ttl time.Duration
+}
+
+func NewUserRepository(rds *redis.Client) *UserRepository {
+	return &UserRepository{
+		rds: rds,
+		ttl: userTTL,
+	}
+}
+
+func (r *UserRepository) SetUser(ctx context.Context, user *entity.User) error {
+	const op = "redis.(UserRepository).SetUser"
+	if err := r.rds.SetJSON(ctx, userKeyPrefix+user.ID.String(), user, r.ttl); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
+}
+
+func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
+	const op = "redis.(UserRepository).GetByID"
+	var user entity.User
+	if err := r.rds.GetJSON(ctx, userKeyPrefix+id.String(), &user); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+	return &user, nil
+}
+
+func (r *UserRepository) DeleteUser(ctx context.Context, id uuid.UUID) error {
+	const op = "redis.(UserRepository).DeleteUser"
+	if err := r.rds.Delete(ctx, userKeyPrefix+id.String()); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	return nil
+}
