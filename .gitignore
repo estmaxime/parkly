@@ -15,3 +15,5 @@ secrets
 
 .claude
 CLAUDE.md
+# Task checksum cache (sources/generates)
+.task/

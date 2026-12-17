@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  OAPI_CODEGEN: go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+  REDOCLY: npx --yes @redocly/cli@2.95.1
+
+tasks:
+  api-lint:
+    desc: Lint api/openapi.yaml with the rules in ../redocly.yaml
+    cmds:
+      - '{{.REDOCLY}} lint api/openapi.yaml --config ../redocly.yaml'
+
+  generate:
+    desc: Bundle api/openapi.yaml with the shared components, then generate the Echo server code from it
+    sources:
+      - api/openapi.yaml
+      - api/oapi-codegen.yaml
+      - ../shared/openapi/*.yaml
+    generates:
+      - api/openapi.bundled.yaml
+      - internal/transport/http/oapi/oapi.gen.go
+    cmds:
+      - '{{.REDOCLY}} bundle api/openapi.yaml --output api/openapi.bundled.yaml --config ../redocly.yaml'
+      - '{{.OAPI_CODEGEN}} -config api/oapi-codegen.yaml api/openapi.bundled.yaml'

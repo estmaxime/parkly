@@ -31,7 +31,7 @@ maestro --version
 cd backend
 cp .env.example .env
 cp configs/config.example.yaml configs/config.yaml
-make docker-up
+task docker-up
 ```
 
 The API runs at `http://localhost:8080`, with API routes under `http://localhost:8080/api`.
@@ -39,9 +39,9 @@ The API runs at `http://localhost:8080`, with API routes under `http://localhost
 Useful backend commands:
 
 ```bash
-make run-web
-make test
-make docker-down
+task run-web
+task test
+task docker-down
 ```
 
 Backend details live in [backend/README.md](backend/README.md).
@@ -82,7 +82,7 @@ Backend:
 
 ```bash
 cd backend
-make test
+task test
 ```
 
 Frontend static/unit checks:

@@ -11,6 +11,7 @@ REST API backend for the Parkly parking marketplace. Owners can list and manage 
 |---|---|---|
 | Go | ≥ 1.25 | |
 | Docker + Docker Compose | any recent | for local infra |
+| [Task](https://taskfile.dev/docs/installation) | v3 | task runner (`brew install go-task`) |
 | PostgreSQL | 17 + PostGIS 3.5 | geospatial queries |
 | Redis | 7 | caching, session storage |
 | `golang-migrate` CLI | latest | manual migration commands |
@@ -37,7 +38,7 @@ cp .env.example .env        # see Environment Variables section
 ### 2. Start everything
 
 ```bash
-make docker-up
+task docker-up
 ```
 
 Starts PostgreSQL (port 5432), Redis (port 6379), and the application (port 8080) via Docker Compose. Migrations run automatically on startup.
@@ -121,61 +122,64 @@ refresh_token_duration: 168h
 
 ---
 
-## Makefile Commands
+## Task Commands
+
+Tasks are defined in `Taskfile.yml`. Run them from this directory, or from `services/` with a `backend:` prefix (`task backend:test`). `task` on its own lists everything.
 
 ### Development
 
 | Command | Description |
 |---|---|
-| `make run-web` | Build binary and start the HTTP server |
-| `make build-web` | Compile binary to `./out/parkly-web` |
-| `make docker-up` | Start PostgreSQL + Redis containers |
-| `make docker-down` | Stop and remove containers |
+| `task run-web` | Build binary and start the HTTP server |
+| `task build-web` | Compile binary to `./out/parkly-web` |
+| `task docker-up` | Start PostgreSQL + Redis containers |
+| `task docker-down` | Stop and remove containers |
 
 ### Database
 
 | Command | Description |
 |---|---|
-| `make migrate-up` | Apply all pending migrations |
-| `make migrate-down` | Roll back all migrations |
+| `task migrate-up` | Apply all pending migrations |
+| `task migrate-down` | Roll back all migrations (`task migrate-down -- 1` rolls back one) |
 
-Target database is determined by `DB_URL`. Override at invocation:
+Target database is determined by `DB_URL`, built from `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` and `POSTGRES_DB`. Set them in the environment or override at invocation:
 ```bash
-make migrate-up POSTGRES_PASSWORD=secret POSTGRES_HOST=localhost
+task migrate-up POSTGRES_PASSWORD=secret POSTGRES_HOST=localhost
 ```
 
 ### Code Quality
 
 | Command | Description |
 |---|---|
-| `make fmt` | Run `go fmt ./...` |
-| `make vet` | Run `go vet ./...` |
-| `make lint` | Run `golangci-lint` (downloads if absent) |
-| `make check-quality` | Run lint + fmt + vet together |
+| `task fmt` | Run `go fmt ./...` |
+| `task vet` | Run `go vet ./...` |
+| `task lint` | Run `golangci-lint` (downloads if absent) |
+| `task check-quality` | Run lint + fmt + vet together |
 
 ### Testing
 
 | Command | Description |
 |---|---|
-| `make test` | Run all tests; emit `coverage.out` and `report.json` |
+| `task test` | Run all tests with the race detector; emit `coverage.out`. Extra flags go after `--`: `task test -- -run TestBooking` |
+| `task coverage` | Run tests and open the HTML coverage report |
 
 ### API Documentation
 
 | Command | Description |
 |---|---|
-| `make swagger` | (Re)generate OpenAPI artifacts into `docs/swagger/` |
-| `make swagger-check` | Verify generated artifacts are up to date (CI) |
-| `make swagger-download` | Download live OpenAPI JSON from `http://localhost:8080/api/openapi.json` |
-| `make swagger-markdown` | Export endpoint docs to `docs/export/api.md` |
-| `make swagger-docx` | Export endpoint docs to `docs/export/api.docx` (requires `pandoc`) |
+| `task swagger` | (Re)generate OpenAPI artifacts into `docs/swagger/` |
+| `task swagger-check` | Verify generated artifacts are up to date (CI) |
+| `task swagger-download` | Download live OpenAPI JSON from `http://localhost:8080/api/openapi.json` |
+| `task swagger-markdown` | Export endpoint docs to `docs/export/api.md` |
+| `task swagger-docx` | Export endpoint docs to `docs/export/api.docx` (requires `pandoc`) |
 
 ### Utilities
 
 | Command | Description |
 |---|---|
-| `make vendor` | Sync `vendor/` directory |
-| `make clean` | Remove binaries, coverage files |
-| `make help` | List all targets with descriptions |
+| `task vendor` | Sync `vendor/` directory |
+| `task clean` | Remove binaries, coverage files |
+| `task --list` | List all tasks with descriptions |
 
 ---
 
@@ -397,8 +401,8 @@ http://localhost:8080/api/swagger/index.html
 Build and run everything with Docker Compose (requires a populated `.env`):
 
 ```bash
-make docker-up
-make migrate-up
+task docker-up
+task migrate-up
 ```
 
 The `app` service image is built from `Dockerfile` using a two-stage build (builder → alpine). It runs as a non-root user on port 8080.

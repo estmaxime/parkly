@@ -3,11 +3,104 @@
 version: '3'
 
 vars:
-  GREETING: Hello, world!
+  APP: 'parkly'
+  WEB: '{{.APP}}-web'
+  WEB_APP_EXECUTABLE: ./out/{{.WEB}}
+  CONFIG_PATH: '{{.CONFIG_PATH | default "./configs/config.yaml"}}'
+  COMPOSE_FILE: '{{.COMPOSE_FILE | default "docker-compose.yaml"}}'
+
+  POSTGRES_USER: '{{.POSTGRES_USER | default "parkly"}}'
+  POSTGRES_PASSWORD: '{{.POSTGRES_PASSWORD | default ""}}'
+  POSTGRES_DB: '{{.POSTGRES_DB | default "parkly"}}'
+  POSTGRES_HOST: '{{.POSTGRES_HOST | default "localhost"}}'
+  DB_URL: >-
+    {{.DB_URL | default (printf "postgres://%s:%s@%s:5432/%s?sslmode=disable"
+    .POSTGRES_USER .POSTGRES_PASSWORD .POSTGRES_HOST .POSTGRES_DB)}}
+  MIGRATIONS_PATH: ./db/migrations
+
+  GOLANGCI_LINT: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+  SWAGGER_GEN: go run github.com/swaggo/swag/v2/cmd/swag@v2.0.0-rc5
+  OPENAPI_URL: '{{.OPENAPI_URL | default "http://localhost:8080/api/openapi.json"}}'
 
 tasks:
-  default:
-    desc: Print a greeting message
+  default: # TODO: rework
+    desc: Run quality checks and tests, then build and run the web server
     cmds:
-      - echo "{{.GREETING}}"
-    silent: true
+      - task: check-quality
+      - task: test
+      - task: run
+
+  build:
+    desc: Build the web server into ./out/{{.WEB}}
+    cmds:
+      - mkdir -p out/
+      - go build -o {{.WEB_APP_EXECUTABLE}} ./cmd/{{.WEB}}/main.go
+
+  run:
+    desc: Build the web server and run it with -config={{.CONFIG_PATH}}
+    cmds:
+      - task: build
+      - '{{.WEB_APP_EXECUTABLE}} -config={{.CONFIG_PATH}}'
+
+  clean:
+    desc: Remove binaries, coverage files and test reports
+    cmds:
+      - go clean
+      - rm -rf out/
+      - rm -f coverage*.out report.json
+
+  fmt-lint:
+    desc: Run lint, fmt and vet
+    cmds:
+      - '{{.GOLANGCI_LINT}} run'
+      - go fmt ./...
+      - go vet ./...
+
+  test:
+    desc: Run tests with the race detector and write coverage.out (extra flags go after --)
+    cmds:
+      - >-
+        go test -cover -race
+        ./internal/utils/
+        ./internal/domain/...
+        ./internal/application/
+        ./internal/infrastructure/...
+        ./internal/transport/http-server/handler/
+        ./internal/transport/http-server/middleware/
+        ./internal/transport/http-server
+
+  docker-up:
+    desc: Start the Docker Compose stack
+    cmds:
+      - docker compose -f {{.COMPOSE_FILE}} up -d
+
+  docker-down:
+    desc: Stop the Docker Compose stack
+    cmds:
+      - docker compose -f {{.COMPOSE_FILE}} down
+
+  migrate-up:
+    desc: Apply pending migrations to DB_URL
+    preconditions: &migrate-cli
+      - sh: command -v migrate
+        msg: 'The golang-migrate CLI is required. Install with: brew install golang-migrate'
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database '{{.DB_URL}}' up
+
+  migrate-down:
+    desc: Roll back migrations on DB_URL (all by default, or N with `-- N`)
+    preconditions: *migrate-cli
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database '{{.DB_URL}}' down {{.CLI_ARGS}}
+
+  swagger:
+    desc: Generate OpenAPI artifacts into docs/swagger
+    cmds:
+      - >-
+        {{.SWAGGER_GEN}} init
+        --v3.1
+        --generalInfo ./internal/transport/http-server/routes.go
+        --dir ./
+        --parseInternal
+        --output ./docs/swagger
+        --outputTypes go,json
