@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info:
+  title: Parkly shared API components
+  version: 1.0.0
+  description: |
+    Components that every service's spec reuses through `$ref`, so all services
+    describe auth and errors the same way. This file has no paths of its own.
+
+    Services reference it as `../../shared/openapi/common.yaml#/components/...`.
+    `task generate` bundles each service spec with `redocly bundle`, which copies
+    the referenced components into the service's self-contained spec before
+    oapi-codegen runs.
+
+    Errors follow RFC 9457 standard.
+paths: {}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Access token issued by the user service, sent as `Authorization: Bearer <token>`.'
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Number of items to skip before the first one returned.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+  schemas:
+    Count:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1342
+
+    Problem:
+      type: object
+      description: |
+        RFC 9457 problem details. `type` identifies the kind of error and is
+        what clients should branch on; `title` and `detail` are for people.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: URI that identifies the kind of error. `about:blank` when nothing more specific applies.
+          example: https://parkly.com/problems/validation
+        title:
+          type: string
+          description: Short summary of the kind of error. The same for every occurrence of a `type`.
+          example: Validation failed
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: The HTTP status code, repeated in the body.
+          example: 400
+        detail:
+          type: string
+          description: Explanation of this occurrence. Never contains internal error text.
+          example: The request has invalid fields.
+        instance:
+          type: string
+          format: uri-reference
+          description: The request path that failed.
+          example: /v1/notifications/devices/parkly-3f1c2a9e
+        errors:
+          type: array
+          description: Present only when request validation fails, with one entry per invalid field.
+          items:
+            $ref: '#/components/schemas/FieldError'
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: Name of the invalid field, as it appears in the request (body property, path or query parameter).
+          example: platform
+        message:
+          type: string
+          example: must be one of ios, android
+
+  responses:
+    BadRequest:
+      description: The request is malformed or has invalid fields. Field errors are listed in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: The access token is missing, invalid or expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The caller is signed in but may not do this.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The resource does not exist, or the caller may not see it.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The request conflicts with the current state of the resource.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnexpectedError:
+      description: Any other error, usually a 5xx.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

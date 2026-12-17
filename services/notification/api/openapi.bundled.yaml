@@ -1,0 +1,194 @@
+openapi: 3.0.3
+info:
+  title: Parkly notification API
+  version: 1.0.0
+  description: |
+    Registers the devices that receive push notifications.
+
+    Sending is not part of this API: the notification service consumes Kafka
+    events from other services (a new chat message, a finished booking) and
+    pushes to the devices registered here.
+servers:
+  - url: https://api.parkly.com
+    description: Production, through the gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: devices
+    description: Devices that receive push notifications for the signed-in user.
+paths:
+  /v1/notifications/devices/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceID'
+    put:
+      tags:
+        - devices
+      operationId: registerDevice
+      summary: Register a device for push notifications
+      description: |
+        Creates the device or replaces its token, platform and app version.
+        Safe to repeat: the app calls it after login, on every launch and
+        whenever Expo issues a new token.
+
+        The device belongs to the signed-in user. A push token belongs to one
+        user at a time, so if another user registered the same token before
+        (they used this phone earlier), it moves to this user and the previous
+        user stops getting pushes on it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDeviceRequest'
+      responses:
+        '204':
+          description: The device is registered.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+    delete:
+      tags:
+        - devices
+      operationId: removeDevice
+      summary: Stop push notifications to a device
+      description: |
+        Called on logout. The signed-in user stops getting pushes on this
+        device. Safe to repeat: removing a device that is not registered to
+        the user also returns 204.
+      responses:
+        '204':
+          description: The device no longer gets pushes for this user.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Access token issued by the user service, sent as `Authorization: Bearer <token>`.'
+  parameters:
+    DeviceID:
+      name: device_id
+      in: path
+      required: true
+      description: |
+        The app's installation ID. The mobile app creates it once
+        (`parkly-<uuid>`) and keeps it in secure storage.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: ^[A-Za-z0-9._-]+$
+        example: parkly-3f1c2a9e-6b0d-4c1e-9a57-2f0e8d4b7c11
+  schemas:
+    RegisterDeviceRequest:
+      type: object
+      required:
+        - token
+        - provider
+        - platform
+      properties:
+        token:
+          type: string
+          maxLength: 512
+          pattern: ^Expo(nent)?PushToken\[.+\]$
+          description: The device's push token, as the provider issued it.
+          example: ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]
+        provider:
+          $ref: '#/components/schemas/PushProvider'
+        platform:
+          $ref: '#/components/schemas/Platform'
+        app_version:
+          type: string
+          maxLength: 64
+          description: Version of the app installed on the device.
+          example: 1.4.0
+    PushProvider:
+      type: string
+      enum:
+        - expo
+      description: The service that delivers pushes to this device. Only Expo for now.
+    Platform:
+      type: string
+      enum:
+        - ios
+        - android
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          description: Name of the invalid field, as it appears in the request (body property, path or query parameter).
+          example: platform
+        message:
+          type: string
+          example: must be one of ios, android
+    Problem:
+      type: object
+      description: |
+        RFC 9457 problem details. `type` identifies the kind of error and is
+        what clients should branch on; `title` and `detail` are for people.
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: URI that identifies the kind of error. `about:blank` when nothing more specific applies.
+          example: https://parkly.com/problems/validation
+        title:
+          type: string
+          description: Short summary of the kind of error. The same for every occurrence of a `type`.
+          example: Validation failed
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: The HTTP status code, repeated in the body.
+          example: 400
+        detail:
+          type: string
+          description: Explanation of this occurrence. Never contains internal error text.
+          example: The request has invalid fields.
+        instance:
+          type: string
+          format: uri-reference
+          description: The request path that failed.
+          example: /v1/notifications/devices/parkly-3f1c2a9e
+        errors:
+          type: array
+          description: Present only when request validation fails, with one entry per invalid field.
+          items:
+            $ref: '#/components/schemas/FieldError'
+  responses:
+    UnexpectedError:
+      description: Any other error, usually a 5xx.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    BadRequest:
+      description: The request is malformed or has invalid fields. Field errors are listed in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: The access token is missing, invalid or expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

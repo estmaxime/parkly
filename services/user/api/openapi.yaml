@@ -1,0 +1,735 @@
+openapi: 3.0.3
+info:
+  title: Parkly user API
+  version: 1.0.0
+  description: |
+    Sign-up, sign-in and sessions, the signed-in user's own profile and avatar,
+    other users' public profiles, and the admin user list.
+
+    Endpoints that act on the signed-in user live under `/v1/users/me`, so the
+    user id always comes from the access token and never from the URL.
+servers:
+  - url: https://api.parkly.com
+    description: Production, through the gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: auth
+    description: Sign-up, sign-in and sessions. These endpoints need no access token.
+  - name: me
+    description: The signed-in user's own account.
+  - name: users
+    description: Other users' public profiles.
+  - name: admin
+    description: User management. Needs the `admin` role.
+
+paths:
+  # ---------------------------------------------------------------- auth
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Create an account with email and password
+      description: Creates the user and signs them in on this device.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: The account is created and the user is signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '409':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Conflict'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: The user is signed in on this device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          description: The email or password is wrong.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/auth/google:
+    post:
+      tags: [auth]
+      operationId: loginWithGoogle
+      summary: Sign in with Google
+      description: |
+        Verifies a Google ID token from the app's Google sign-in. The first
+        sign-in creates the account. Fails with 400 if Google hasn't verified
+        the email address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLoginRequest'
+      responses:
+        '200':
+          description: The user is signed in on this device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          description: Google rejected the ID token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshTokens
+      summary: Get a new access token
+      description: |
+        Exchanges a refresh token for a new access and refresh token pair. The
+        old refresh token stops working. The refresh token only works from the
+        device it was issued to.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: New tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          description: The refresh token is unknown, expired, revoked or was issued to another device.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Sign out on this device
+      description: Revokes the refresh token. Access tokens already issued stay valid until they expire.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '204':
+          description: The refresh token is revoked.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          description: The refresh token is unknown, expired, revoked or was issued to another device.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- me
+  /v1/users/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Get the signed-in user's profile
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    patch:
+      tags: [me]
+      operationId: updateMe
+      summary: Change the signed-in user's name
+      description: Send only the fields to change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMeRequest'
+      responses:
+        '200':
+          description: The updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    delete:
+      tags: [me]
+      operationId: deleteMe
+      summary: Delete the signed-in user's account
+      description: |
+        Deletes the account and revokes all its sessions. Other services
+        delete the user's data (listings, bookings, chats, devices) when they
+        receive the "user deleted" event.
+      responses:
+        '204':
+          description: The account is deleted.
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/users/me/role:
+    put:
+      tags: [me]
+      operationId: updateMyRole
+      summary: Switch between driver and parking owner
+      description: |
+        The access token carries the role, so it keeps the old role until it
+        expires. Call `/v1/auth/refresh` afterwards to get a token with the
+        new role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoleRequest'
+      responses:
+        '204':
+          description: The role is changed.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/users/me/avatar:
+    get:
+      tags: [me]
+      operationId: getMyAvatar
+      summary: Download the signed-in user's avatar image
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    put:
+      tags: [me]
+      operationId: uploadMyAvatar
+      summary: Upload a new avatar through the API
+      description: |
+        Replaces the avatar with the uploaded image. Allowed file extensions:
+        `.jpg`, `.jpeg`, `.png`, `.webp`. For large files, upload straight to
+        storage instead: `POST /v1/users/me/avatar/upload-url`, then
+        `POST /v1/users/me/avatar/confirm`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '204':
+          description: The avatar is replaced.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/users/me/avatar/upload-url:
+    post:
+      tags: [me]
+      operationId: createMyAvatarUploadUrl
+      summary: Get a pre-signed URL to upload an avatar straight to storage
+      description: |
+        Step 1 of 2. `PUT` the image to `upload_url` with the same
+        `Content-Type`, then call `POST /v1/users/me/avatar/confirm`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvatarUploadRequest'
+      responses:
+        '200':
+          description: The pre-signed upload URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarUploadUrl'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/users/me/avatar/confirm:
+    post:
+      tags: [me]
+      operationId: confirmMyAvatarUpload
+      summary: Make an uploaded image the avatar
+      description: Step 2 of 2, after the image was uploaded to the pre-signed URL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvatarUploadRequest'
+      responses:
+        '204':
+          description: The avatar is replaced.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: Nothing was uploaded to the pre-signed URL.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- users
+  /v1/users/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    get:
+      tags: [users]
+      operationId: getUser
+      summary: Get a user's public profile
+      description: Shows what other users may see. No email address.
+      responses:
+        '200':
+          description: The user's public profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/users/{user_id}/avatar/url:
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    get:
+      tags: [users]
+      operationId: getUserAvatarUrl
+      summary: Get a short-lived URL to download a user's avatar
+      responses:
+        '200':
+          description: The pre-signed download URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarDownloadUrl'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: The user doesn't exist or has no avatar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- admin
+  /v1/admin/users:
+    get:
+      tags: [admin]
+      operationId: listUsers
+      summary: List users
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+        - name: search
+          in: query
+          required: false
+          description: Matches name or email.
+          schema:
+            type: string
+            maxLength: 255
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRole'
+      responses:
+        '200':
+          description: One page of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/admin/users/count:
+    get:
+      tags: [admin]
+      operationId: countUsers
+      summary: Count all users
+      responses:
+        '200':
+          description: The number of users.
+          content:
+            application/json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Count'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/admin/users/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    delete:
+      tags: [admin]
+      operationId: deleteUser
+      summary: Delete a user's account
+      description: |
+        Same as the user deleting their own account. By default a parking
+        owner can't be deleted while their listings have bookings; set
+        `delete_listings_with_bookings` to delete those listings anyway. The
+        flag is passed on in the "user deleted" event.
+      parameters:
+        - name: delete_listings_with_bookings
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '204':
+          description: The account is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Conflict'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../../shared/openapi/common.yaml#/components/securitySchemes/bearerAuth'
+
+  parameters:
+    UserID:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [normal_user, parking_owner, admin]
+      description: |
+        `normal_user` is a driver, `parking_owner` also lists parking spots.
+        `admin` is only set on the admin account the service creates at startup.
+
+    SelfAssignableRole:
+      type: string
+      enum: [normal_user, parking_owner]
+      description: The roles a user may pick for themselves.
+
+    DeviceID:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: |
+        The app's installation ID (`parkly-<uuid>`, kept in secure storage).
+        Sessions are tied to it: a refresh token only works from the device it
+        was issued to.
+      example: parkly-3f1c2a9e-6b0d-4c1e-9a57-2f0e8d4b7c11
+
+    Firstname:
+      type: string
+      minLength: 2
+      maxLength: 50
+      example: Olena
+
+    Lastname:
+      type: string
+      minLength: 2
+      maxLength: 50
+      example: Kovalenko
+
+    Email:
+      type: string
+      format: email
+      maxLength: 255
+      example: olena@example.com
+
+    RegisterRequest:
+      type: object
+      required: [firstname, lastname, email, password, device_id]
+      properties:
+        firstname:
+          $ref: '#/components/schemas/Firstname'
+        lastname:
+          $ref: '#/components/schemas/Lastname'
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: At most 72 bytes, the bcrypt limit.
+        role:
+          allOf:
+            - $ref: '#/components/schemas/SelfAssignableRole'
+          default: normal_user
+        device_id:
+          $ref: '#/components/schemas/DeviceID'
+
+    LoginRequest:
+      type: object
+      required: [email, password, device_id]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          format: password
+          minLength: 1
+        device_id:
+          $ref: '#/components/schemas/DeviceID'
+
+    GoogleLoginRequest:
+      type: object
+      required: [id_token, device_id]
+      properties:
+        id_token:
+          type: string
+          minLength: 1
+          description: The ID token from Google sign-in in the app.
+        device_id:
+          $ref: '#/components/schemas/DeviceID'
+
+    RefreshTokenRequest:
+      type: object
+      required: [refresh_token, device_id]
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+        device_id:
+          $ref: '#/components/schemas/DeviceID'
+
+    AuthTokens:
+      type: object
+      required: [access_token, refresh_token, user_id, role]
+      properties:
+        access_token:
+          type: string
+          description: Short-lived JWT. Send it as `Authorization` `Bearer <token>`.
+        refresh_token:
+          type: string
+          description: Long-lived token for `/v1/auth/refresh` and `/v1/auth/logout`. Store it in secure storage.
+        user_id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    User:
+      type: object
+      description: A user's full profile. Only the user themselves and admins see it.
+      required: [id, firstname, lastname, email, role, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstname:
+          $ref: '#/components/schemas/Firstname'
+        lastname:
+          $ref: '#/components/schemas/Lastname'
+        email:
+          $ref: '#/components/schemas/Email'
+        role:
+          $ref: '#/components/schemas/UserRole'
+        photo_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set when the user has an avatar.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserProfile:
+      type: object
+      description: What any signed-in user may see about another user.
+      required: [id, firstname, lastname, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstname:
+          $ref: '#/components/schemas/Firstname'
+        lastname:
+          $ref: '#/components/schemas/Lastname'
+        role:
+          $ref: '#/components/schemas/UserRole'
+        photo_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set when the user has an avatar.
+
+    UserList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+
+    UpdateMeRequest:
+      type: object
+      minProperties: 1
+      properties:
+        firstname:
+          $ref: '#/components/schemas/Firstname'
+        lastname:
+          $ref: '#/components/schemas/Lastname'
+
+    UpdateRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/SelfAssignableRole'
+
+    AvatarUploadRequest:
+      type: object
+      required: [content_type]
+      properties:
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/gif, image/webp]
+
+    AvatarUploadUrl:
+      type: object
+      required: [upload_url]
+      properties:
+        upload_url:
+          type: string
+          format: uri
+
+    AvatarDownloadUrl:
+      type: object
+      required: [download_url]
+      properties:
+        download_url:
+          type: string
+          format: uri
