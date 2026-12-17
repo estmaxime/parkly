@@ -359,12 +359,12 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 // GetUserByID godoc
 //
 //	@Summary		Get user by ID
-//	@Description	Returns a single user profile by ID.
+//	@Description	Returns a user profile by ID. email and stripe_customer_id are returned only to that user or an admin.
 //	@Tags			Users
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			id		path		string					true	"User ID (UUID)"
-//	@Success		200		{object}	response.Response		"User fetched"
+//	@Success		200		{object}	response.Response{attached=response.User}	"User fetched"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
@@ -387,7 +387,12 @@ func (h *UserHandler) GetUserByID(c echo.Context) error {
 	}
 
 	logging.Info("fetched user", zap.String("id", id.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("user fetched", response.UserFromApplication(user)))
+
+	if canSeePrivateProfile(c, id) {
+		return c.JSON(http.StatusOK, response.NewOkResponse("user fetched", response.UserFromApplication(user)))
+	}
+
+	return c.JSON(http.StatusOK, response.NewOkResponse("user fetched", response.PublicUserFromApplication(user)))
 }
 
 // UpdateName godoc
@@ -402,6 +407,7 @@ func (h *UserHandler) GetUserByID(c echo.Context) error {
 //	@Param			request	body		request.UpdateName		true	"Update name payload"
 //	@Success		200		{object}	response.Response		"Name updated"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden: id is not the signed-in user"
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/users/{id}/name [patch]
@@ -416,6 +422,9 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 		return validationError(c, logging, err)
 	}
 	id, _ := uuid.Parse(r.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
+	}
 
 	if err := h.service.UpdateName(c.Request().Context(), id, r.Firstname, r.Lastname); err != nil {
 		return handleError(c, err, logging)
@@ -611,6 +620,7 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 //	@Param			request	body		request.UpdateUserRole	true	"New role"
 //	@Success		200		{object}	response.Response		"Role updated"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden: id is not the signed-in user"
 //	@Failure		404		{object}	response.APIErrorResponse	"User not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/users/{id}/role [patch]
@@ -625,6 +635,9 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 		return validationError(c, logging, err)
 	}
 	id, _ := uuid.Parse(req.ID)
+	if err := requireJWTUser(c, id); err != nil {
+		return handleError(c, err, logging)
+	}
 
 	if err := h.service.UpdateRole(c.Request().Context(), id, req.Role); err != nil {
 		return handleError(c, err, logging)
@@ -681,6 +694,19 @@ func requireJWTUser(c echo.Context, userID uuid.UUID) error {
 		return errs.ErrNotOwner("authenticated user does not match user id")
 	}
 	return nil
+}
+
+// canSeePrivateProfile reports whether the caller may see the private fields
+// (email, stripe_customer_id) of userID's profile: only that user or an admin.
+func canSeePrivateProfile(c echo.Context, userID uuid.UUID) bool {
+	ctx := c.Request().Context()
+	if callerID, ok := utils.GetUserID(ctx); ok && callerID == userID {
+		return true
+	}
+
+	role, _ := utils.GetUserRole(ctx)
+
+	return role == string(entity.AdminRole)
 }
 
 var allowedAvatarExtensions = map[string]struct{}{

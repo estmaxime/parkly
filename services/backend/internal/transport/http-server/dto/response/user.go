@@ -23,6 +23,18 @@ type User struct {
 	UpdatedAt        string  `json:"updated_at"`
 }
 
+// PublicUser is a user profile as other users see it: User without the
+// private fields (email, stripe_customer_id).
+type PublicUser struct {
+	ID        string  `json:"id"`
+	Firstname string  `json:"firstname"`
+	Lastname  string  `json:"lastname"`
+	Role      string  `json:"role"`
+	PhotoID   *string `json:"photo_id,omitempty"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
+}
+
 type AvatarUploadURLResponse struct {
 	UploadURL string `json:"upload_url"`
 }
@@ -52,6 +64,24 @@ func UserFromApplication(user *appdto.User) *User {
 		StripeCustomerID: user.StripeCustomerID,
 		CreatedAt:        user.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		UpdatedAt:        user.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+// PublicUserFromApplication maps user to the profile other users may see.
+func PublicUserFromApplication(user *appdto.User) *PublicUser {
+	full := UserFromApplication(user)
+	if full == nil {
+		return nil
+	}
+
+	return &PublicUser{
+		ID:        full.ID,
+		Firstname: full.Firstname,
+		Lastname:  full.Lastname,
+		Role:      full.Role,
+		PhotoID:   full.PhotoID,
+		CreatedAt: full.CreatedAt,
+		UpdatedAt: full.UpdatedAt,
 	}
 }
 
