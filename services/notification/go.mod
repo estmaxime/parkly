@@ -2,7 +2,10 @@ module github.com/estmaxime/parkly/services/notification
 
 go 1.26.1
 
-require go.uber.org/zap v1.27.1
+require (
+	github.com/google/uuid v1.6.0
+	go.uber.org/zap v1.27.1
+)
 
 require (
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect

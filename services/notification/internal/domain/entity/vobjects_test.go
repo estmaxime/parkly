@@ -1,0 +1,48 @@
+package entity_test
+
+import (
+	"testing"
+
+	"github.com/estmaxime/parkly/services/notification/internal/domain/entity"
+	"github.com/google/uuid"
+)
+
+func TestValueObjectIDs_ParseAndString(t *testing.T) {
+	t.Parallel()
+	raw := uuid.New()
+	rawString := raw.String()
+	testCases := []struct {
+		name      string
+		parse     func(string) (string, uuid.UUID, error)
+		generated func() uuid.UUID
+	}{
+		{
+			name: "user",
+			parse: func(value string) (string, uuid.UUID, error) {
+				id, err := entity.NewUserIDFromString(value)
+				return id.String(), id.UUID(), err
+			},
+			generated: func() uuid.UUID { return entity.NewUserID().UUID() },
+		},
+	}
+
+	for _, testCase := range testCases {
+		testCase := testCase
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			stringID, parsedUUID, err := testCase.parse(rawString)
+			if err != nil {
+				t.Fatalf("parse valid id: %v", err)
+			}
+			if stringID != rawString || parsedUUID != raw {
+				t.Fatalf("unexpected parsed id: string=%s uuid=%s", stringID, parsedUUID)
+			}
+			if generated := testCase.generated(); generated == uuid.Nil {
+				t.Fatal("expected generated id")
+			}
+			if _, _, err = testCase.parse("bad"); err == nil {
+				t.Fatal("expected parse error for invalid uuid")
+			}
+		})
+	}
+}
