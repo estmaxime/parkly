@@ -5,6 +5,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 const (
@@ -21,7 +23,7 @@ func Test_CloserAdd(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := NewCloser(tc.timeout, syscall.SIGINT, syscall.SIGTERM)
+			c := NewCloser(zap.NewNop(), tc.timeout, syscall.SIGINT, syscall.SIGTERM)
 
 			dependency := struct {
 				closed bool

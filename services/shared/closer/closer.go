@@ -33,7 +33,7 @@ func NewCloseFn(name string, fn func(context.Context) error) closeFn {
 }
 
 func NewCloser(l *zap.Logger, timeout time.Duration, sigs ...os.Signal) *Closer {
-	c := &Closer{done: make(chan struct{}), stop: make(chan struct{})}
+	c := &Closer{logger: l, done: make(chan struct{}), stop: make(chan struct{})}
 	sigCh := make(chan os.Signal, 1)
 	if len(sigs) > 0 {
 		signal.Notify(sigCh, sigs...)

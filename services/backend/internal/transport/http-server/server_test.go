@@ -1,6 +1,7 @@
 package http_server
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"strconv"
@@ -93,7 +94,12 @@ func TestServer_RunAndShutdown(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	s.Shutdown()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := s.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("Shutdown returned error: %v", err)
+	}
 
 	select {
 	case err := <-runErr:
@@ -114,7 +120,10 @@ func TestServer_ShutdownWithoutRun(t *testing.T) {
 		IdleTimeout: 5 * time.Second,
 	}
 	s := NewServer(cfg, http.DefaultServeMux, zap.NewNop())
-	s.Shutdown() // must not panic; http.Server.Shutdown is safe on unstarted servers
+	// http.Server.Shutdown is safe on unstarted servers.
+	if err := s.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown on an unstarted server returned error: %v", err)
+	}
 }
 
 func TestServer_RunHTTPPortAlreadyInUse(t *testing.T) {
