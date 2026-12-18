@@ -1,3 +1,14 @@
+// Package auth issues and checks access tokens and guards Echo routes by role.
+//
+// Access tokens are JWTs signed with Ed25519 (JWT alg "EdDSA"). Only the user
+// service holds the private key and signs tokens; every other service verifies
+// them with the public key, so no other service can mint a token even if its
+// config leaks.
+//
+// The "kid" header names the key that signed a token, and a Verifier accepts
+// several keys at once. To rotate: give every service the new public key, switch
+// the user service to the new private key, then drop the old public key once the
+// last token it signed has expired.
 package auth
 
 import (
@@ -16,10 +27,13 @@ import (
 	"github.com/estmaxime/parkly/services/shared/logger"
 )
 
+// clockSkew is how far apart the clocks of the signing and verifying services may be.
 const clockSkew = 30 * time.Second
 
 var (
-	ErrInvalidToken  = errors.New("invalid access token")
+	// ErrInvalidToken wraps every reason Verify rejects a token.
+	ErrInvalidToken = errors.New("invalid access token")
+	// ErrInvalidConfig is returned when a Signer or Verifier is built with bad settings.
 	ErrInvalidConfig = errors.New("invalid auth config")
 
 	errUnknownKeyID = errors.New("unknown key id")
@@ -27,11 +41,14 @@ var (
 	errNoRole       = errors.New("missing role")
 )
 
+// Claims are the claims of an access token: the user ID in "sub", the role in "role".
 type Claims struct {
 	jwt.RegisteredClaims
+
 	Role Role `json:"role"`
 }
 
+// Identity is the user a verified access token belongs to.
 type Identity struct {
 	UserID uuid.UUID
 	Role   Role
@@ -171,6 +188,7 @@ func JWTAuth(v *Verifier) echo.MiddlewareFunc {
 			tokenString, ok := bearerToken(c.Request().Header.Get(echo.HeaderAuthorization))
 			if !ok {
 				c.Response().Header().Set(echo.HeaderWWWAuthenticate, "Bearer")
+
 				return writeError(c, http.StatusUnauthorized, "A bearer access token is required.")
 			}
 
@@ -181,12 +199,14 @@ func JWTAuth(v *Verifier) echo.MiddlewareFunc {
 				}
 
 				c.Response().Header().Set(echo.HeaderWWWAuthenticate, `Bearer error="invalid_token"`)
+
 				return writeError(c, http.StatusUnauthorized, "The access token is invalid or expired.")
 			}
 
 			ctx := WithUserID(c.Request().Context(), identity.UserID)
 			ctx = WithRole(ctx, identity.Role)
 			c.SetRequest(c.Request().WithContext(ctx))
+
 			return next(c)
 		}
 	}
