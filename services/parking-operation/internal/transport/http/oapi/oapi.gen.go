@@ -92,12 +92,14 @@ func (e VehicleSize) Valid() bool {
 	}
 }
 
-// AccessRules The full access rules, including the entry code. Only the owner and admins see them.
+// AccessRules How drivers get in and when they must leave.
 type AccessRules struct {
 	// CallBeforeArrivalMinutes Required when `requires_call_before_arrival` is true.
 	CallBeforeArrivalMinutes *int `json:"call_before_arrival_minutes"`
 
-	// EntryCode Required when `requires_entry_code` is true.
+	// EntryCode Required when `requires_entry_code` is true. In responses it is
+	// only included for the listing's owner, an admin, or a driver whose
+	// booking at the listing is `active`; for anyone else it is `null`.
 	EntryCode          *string `json:"entry_code"`
 	EntryInstructions  *string `json:"entry_instructions"`
 	NoOvernightParking bool    `json:"no_overnight_parking"`
@@ -108,6 +110,24 @@ type AccessRules struct {
 	OvernightRemovalTime      *string `json:"overnight_removal_time"`
 	RequiresCallBeforeArrival bool    `json:"requires_call_before_arrival"`
 	RequiresEntryCode         bool    `json:"requires_entry_code"`
+}
+
+// AccessRulesUpdate Only the fields sent change. Turning on `no_overnight_parking` needs
+// `overnight_removal_time`, `requires_call_before_arrival` needs
+// `call_before_arrival_minutes`, and `requires_entry_code` needs
+// `entry_code`, either in this request or already set.
+type AccessRulesUpdate struct {
+	CallBeforeArrivalMinutes *int    `json:"call_before_arrival_minutes,omitempty"`
+	EntryCode                *string `json:"entry_code,omitempty"`
+	EntryInstructions        *string `json:"entry_instructions,omitempty"`
+	NoOvernightParking       *bool   `json:"no_overnight_parking,omitempty"`
+
+	// OvernightRemovalTime Local time of day, `HH:MM` in 24-hour format.
+	//
+	// Example: 07:00
+	OvernightRemovalTime      *TimeOfDay `json:"overnight_removal_time,omitempty"`
+	RequiresCallBeforeArrival *bool      `json:"requires_call_before_arrival,omitempty"`
+	RequiresEntryCode         *bool      `json:"requires_entry_code,omitempty"`
 }
 
 // Count defines model for Count.
@@ -127,7 +147,7 @@ type CreateParkingRequest struct {
 	// Pricing At least one of `hourly_rate` and `daily_rate` is set.
 	Pricing Pricing `json:"pricing"`
 
-	// Rules The full access rules, including the entry code. Only the owner and admins see them.
+	// Rules How drivers get in and when they must leave.
 	Rules    AccessRules `json:"rules"`
 	SpotType SpotType    `json:"spot_type"`
 
@@ -193,9 +213,9 @@ type Parking struct {
 	Pricing Pricing `json:"pricing"`
 	Rating  Rating  `json:"rating"`
 
-	// Rules How drivers get in and when they must leave. The entry code is never included.
-	Rules    PublicAccessRules `json:"rules"`
-	SpotType SpotType          `json:"spot_type"`
+	// Rules How drivers get in and when they must leave.
+	Rules    AccessRules `json:"rules"`
+	SpotType SpotType    `json:"spot_type"`
 
 	// Title Example: Covered garage near the station
 	Title Title `json:"title"`
@@ -255,6 +275,20 @@ type Pricing struct {
 	MinimumBookingDurationHours int `json:"minimum_booking_duration_hours"`
 }
 
+// PricingUpdate Only the fields sent change.
+type PricingUpdate struct {
+	// DailyRate Price in the listing's currency.
+	//
+	// Example: 3.5
+	DailyRate *Rate `json:"daily_rate,omitempty"`
+
+	// HourlyRate Price in the listing's currency.
+	//
+	// Example: 3.5
+	HourlyRate                  *Rate `json:"hourly_rate,omitempty"`
+	MinimumBookingDurationHours *int  `json:"minimum_booking_duration_hours,omitempty"`
+}
+
 // Problem RFC 9457 problem details. `type` identifies the kind of error and is
 // what clients should branch on; `title` and `detail` are for people.
 type Problem struct {
@@ -285,21 +319,6 @@ type Problem struct {
 	//
 	// Example: https://parkly.com/problems/validation
 	Type string `json:"type"`
-}
-
-// PublicAccessRules How drivers get in and when they must leave. The entry code is never included.
-type PublicAccessRules struct {
-	// CallBeforeArrivalMinutes When `requires_call_before_arrival` is true, how many minutes ahead to call.
-	CallBeforeArrivalMinutes *int    `json:"call_before_arrival_minutes"`
-	EntryInstructions        *string `json:"entry_instructions"`
-	NoOvernightParking       bool    `json:"no_overnight_parking"`
-
-	// OvernightRemovalTime When `no_overnight_parking` is true, the local time (`HH:MM`) by which the vehicle must be gone.
-	//
-	// Example: 07:00
-	OvernightRemovalTime      *string `json:"overnight_removal_time"`
-	RequiresCallBeforeArrival bool    `json:"requires_call_before_arrival"`
-	RequiresEntryCode         bool    `json:"requires_entry_code"`
 }
 
 // Rate Price in the listing's currency.
@@ -364,13 +383,23 @@ type TimeOfDay = string
 // Title Example: Covered garage near the station
 type Title = string
 
-// UpdateDetailsRequest defines model for UpdateDetailsRequest.
-type UpdateDetailsRequest struct {
+// UpdateParkingRequest defines model for UpdateParkingRequest.
+type UpdateParkingRequest struct {
 	Description *Description `json:"description"`
+	Location    *Location    `json:"location,omitempty"`
 
 	// MaxVehicleSize The largest vehicle that fits.
 	MaxVehicleSize *VehicleSize `json:"max_vehicle_size,omitempty"`
-	SpotType       *SpotType    `json:"spot_type,omitempty"`
+
+	// Pricing Only the fields sent change.
+	Pricing *PricingUpdate `json:"pricing,omitempty"`
+
+	// Rules Only the fields sent change. Turning on `no_overnight_parking` needs
+	// `overnight_removal_time`, `requires_call_before_arrival` needs
+	// `call_before_arrival_minutes`, and `requires_entry_code` needs
+	// `entry_code`, either in this request or already set.
+	Rules    *AccessRulesUpdate `json:"rules,omitempty"`
+	SpotType *SpotType          `json:"spot_type,omitempty"`
 
 	// Title Example: Covered garage near the station
 	Title *Title `json:"title,omitempty"`
@@ -381,35 +410,6 @@ type UpdatePhotoRequest struct {
 	// IsCover Send `true` to make this photo the cover; the previous cover stops being one. `false` is rejected, because a listing always has a cover.
 	IsCover   *bool `json:"is_cover,omitempty"`
 	SortOrder *int  `json:"sort_order,omitempty"`
-}
-
-// UpdatePricingRequest defines model for UpdatePricingRequest.
-type UpdatePricingRequest struct {
-	// DailyRate Price in the listing's currency.
-	//
-	// Example: 3.5
-	DailyRate *Rate `json:"daily_rate,omitempty"`
-
-	// HourlyRate Price in the listing's currency.
-	//
-	// Example: 3.5
-	HourlyRate                  *Rate `json:"hourly_rate,omitempty"`
-	MinimumBookingDurationHours *int  `json:"minimum_booking_duration_hours,omitempty"`
-}
-
-// UpdateRulesRequest defines model for UpdateRulesRequest.
-type UpdateRulesRequest struct {
-	CallBeforeArrivalMinutes *int    `json:"call_before_arrival_minutes,omitempty"`
-	EntryCode                *string `json:"entry_code,omitempty"`
-	EntryInstructions        *string `json:"entry_instructions,omitempty"`
-	NoOvernightParking       *bool   `json:"no_overnight_parking,omitempty"`
-
-	// OvernightRemovalTime Local time of day, `HH:MM` in 24-hour format.
-	//
-	// Example: 07:00
-	OvernightRemovalTime      *TimeOfDay `json:"overnight_removal_time,omitempty"`
-	RequiresCallBeforeArrival *bool      `json:"requires_call_before_arrival,omitempty"`
-	RequiresEntryCode         *bool      `json:"requires_entry_code,omitempty"`
 }
 
 // VehicleSize The largest vehicle that fits.
@@ -476,11 +476,8 @@ type ListParkingReviewsParams struct {
 // CreateParkingJSONRequestBody defines body for CreateParking for application/json ContentType.
 type CreateParkingJSONRequestBody = CreateParkingRequest
 
-// UpdateParkingDetailsJSONRequestBody defines body for UpdateParkingDetails for application/json ContentType.
-type UpdateParkingDetailsJSONRequestBody = UpdateDetailsRequest
-
-// UpdateParkingLocationJSONRequestBody defines body for UpdateParkingLocation for application/json ContentType.
-type UpdateParkingLocationJSONRequestBody = Location
+// UpdateParkingJSONRequestBody defines body for UpdateParking for application/json ContentType.
+type UpdateParkingJSONRequestBody = UpdateParkingRequest
 
 // UploadParkingPhotosMultipartRequestBody defines body for UploadParkingPhotos for multipart/form-data ContentType.
 type UploadParkingPhotosMultipartRequestBody UploadParkingPhotosMultipartBody
@@ -497,14 +494,8 @@ type UpdateParkingPhotoJSONRequestBody = UpdatePhotoRequest
 // ConfirmParkingPhotoUploadJSONRequestBody defines body for ConfirmParkingPhotoUpload for application/json ContentType.
 type ConfirmParkingPhotoUploadJSONRequestBody = PhotoUploadRequest
 
-// UpdateParkingPricingJSONRequestBody defines body for UpdateParkingPricing for application/json ContentType.
-type UpdateParkingPricingJSONRequestBody = UpdatePricingRequest
-
 // CreateReviewJSONRequestBody defines body for CreateReview for application/json ContentType.
 type CreateReviewJSONRequestBody = CreateReviewRequest
-
-// UpdateParkingRulesJSONRequestBody defines body for UpdateParkingRules for application/json ContentType.
-type UpdateParkingRulesJSONRequestBody = UpdateRulesRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -526,12 +517,9 @@ type ServerInterface interface {
 	// GetParking Get a listing
 	// (GET /v1/parkings/{parking_id})
 	GetParking(ctx echo.Context, parkingId ParkingID) error
-	// UpdateParkingDetails Change a listing's title, description, spot type or vehicle size
-	// (PATCH /v1/parkings/{parking_id}/details)
-	UpdateParkingDetails(ctx echo.Context, parkingId ParkingID) error
-	// UpdateParkingLocation Move a listing
-	// (PUT /v1/parkings/{parking_id}/location)
-	UpdateParkingLocation(ctx echo.Context, parkingId ParkingID) error
+	// UpdateParking Change a listing
+	// (PATCH /v1/parkings/{parking_id})
+	UpdateParking(ctx echo.Context, parkingId ParkingID) error
 	// UploadParkingPhotos Upload photos through the API
 	// (POST /v1/parkings/{parking_id}/photos)
 	UploadParkingPhotos(ctx echo.Context, parkingId ParkingID) error
@@ -556,21 +544,12 @@ type ServerInterface interface {
 	// GetParkingPhotoUrl Get a short-lived URL to download a photo
 	// (GET /v1/parkings/{parking_id}/photos/{photo_id}/url)
 	GetParkingPhotoUrl(ctx echo.Context, parkingId ParkingID, photoId PhotoID) error
-	// UpdateParkingPricing Change a listing's rates or minimum booking duration
-	// (PATCH /v1/parkings/{parking_id}/pricing)
-	UpdateParkingPricing(ctx echo.Context, parkingId ParkingID) error
 	// ListParkingReviews List a listing's reviews
 	// (GET /v1/parkings/{parking_id}/reviews)
 	ListParkingReviews(ctx echo.Context, parkingId ParkingID, params ListParkingReviewsParams) error
 	// CreateReview Review a listing
 	// (POST /v1/parkings/{parking_id}/reviews)
 	CreateReview(ctx echo.Context, parkingId ParkingID) error
-	// GetParkingRules Get a listing's access rules, including the entry code
-	// (GET /v1/parkings/{parking_id}/rules)
-	GetParkingRules(ctx echo.Context, parkingId ParkingID) error
-	// UpdateParkingRules Change a listing's access rules
-	// (PATCH /v1/parkings/{parking_id}/rules)
-	UpdateParkingRules(ctx echo.Context, parkingId ParkingID) error
 	// DeleteReview Delete a review
 	// (DELETE /v1/reviews/{review_id})
 	DeleteReview(ctx echo.Context, reviewId ReviewID) error
@@ -675,8 +654,8 @@ func (w *ServerInterfaceWrapper) GetParking(ctx echo.Context) error {
 	return err
 }
 
-// UpdateParkingDetails converts echo context to params.
-func (w *ServerInterfaceWrapper) UpdateParkingDetails(ctx echo.Context) error {
+// UpdateParking converts echo context to params.
+func (w *ServerInterfaceWrapper) UpdateParking(ctx echo.Context) error {
 	var err error
 	// ------------- Path parameter "parking_id" -------------
 	var parkingId ParkingID
@@ -687,23 +666,7 @@ func (w *ServerInterfaceWrapper) UpdateParkingDetails(ctx echo.Context) error {
 	}
 
 	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.UpdateParkingDetails(ctx, parkingId)
-	return err
-}
-
-// UpdateParkingLocation converts echo context to params.
-func (w *ServerInterfaceWrapper) UpdateParkingLocation(ctx echo.Context) error {
-	var err error
-	// ------------- Path parameter "parking_id" -------------
-	var parkingId ParkingID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "parking_id", ctx.Param("parking_id"), &parkingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter parking_id: %s", err))
-	}
-
-	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.UpdateParkingLocation(ctx, parkingId)
+	err = w.Handler.UpdateParking(ctx, parkingId)
 	return err
 }
 
@@ -875,22 +838,6 @@ func (w *ServerInterfaceWrapper) GetParkingPhotoUrl(ctx echo.Context) error {
 	return err
 }
 
-// UpdateParkingPricing converts echo context to params.
-func (w *ServerInterfaceWrapper) UpdateParkingPricing(ctx echo.Context) error {
-	var err error
-	// ------------- Path parameter "parking_id" -------------
-	var parkingId ParkingID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "parking_id", ctx.Param("parking_id"), &parkingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter parking_id: %s", err))
-	}
-
-	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.UpdateParkingPricing(ctx, parkingId)
-	return err
-}
-
 // ListParkingReviews converts echo context to params.
 func (w *ServerInterfaceWrapper) ListParkingReviews(ctx echo.Context) error {
 	var err error
@@ -936,38 +883,6 @@ func (w *ServerInterfaceWrapper) CreateReview(ctx echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.CreateReview(ctx, parkingId)
-	return err
-}
-
-// GetParkingRules converts echo context to params.
-func (w *ServerInterfaceWrapper) GetParkingRules(ctx echo.Context) error {
-	var err error
-	// ------------- Path parameter "parking_id" -------------
-	var parkingId ParkingID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "parking_id", ctx.Param("parking_id"), &parkingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter parking_id: %s", err))
-	}
-
-	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.GetParkingRules(ctx, parkingId)
-	return err
-}
-
-// UpdateParkingRules converts echo context to params.
-func (w *ServerInterfaceWrapper) UpdateParkingRules(ctx echo.Context) error {
-	var err error
-	// ------------- Path parameter "parking_id" -------------
-	var parkingId ParkingID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "parking_id", ctx.Param("parking_id"), &parkingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter parking_id: %s", err))
-	}
-
-	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.UpdateParkingRules(ctx, parkingId)
 	return err
 }
 
@@ -1054,11 +969,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/v1/parkings/mine", wrapper.ListMyParkings, options.OperationMiddlewares["listMyParkings"]...)
 	router.DELETE(options.BaseURL+"/v1/parkings/:parking_id", wrapper.DeleteParking, options.OperationMiddlewares["deleteParking"]...)
 	router.GET(options.BaseURL+"/v1/parkings/:parking_id", wrapper.GetParking, options.OperationMiddlewares["getParking"]...)
-	router.PATCH(options.BaseURL+"/v1/parkings/:parking_id/details", wrapper.UpdateParkingDetails, options.OperationMiddlewares["updateParkingDetails"]...)
-	router.PUT(options.BaseURL+"/v1/parkings/:parking_id/location", wrapper.UpdateParkingLocation, options.OperationMiddlewares["updateParkingLocation"]...)
-	router.PATCH(options.BaseURL+"/v1/parkings/:parking_id/pricing", wrapper.UpdateParkingPricing, options.OperationMiddlewares["updateParkingPricing"]...)
-	router.GET(options.BaseURL+"/v1/parkings/:parking_id/rules", wrapper.GetParkingRules, options.OperationMiddlewares["getParkingRules"]...)
-	router.PATCH(options.BaseURL+"/v1/parkings/:parking_id/rules", wrapper.UpdateParkingRules, options.OperationMiddlewares["updateParkingRules"]...)
+	router.PATCH(options.BaseURL+"/v1/parkings/:parking_id", wrapper.UpdateParking, options.OperationMiddlewares["updateParking"]...)
 	router.POST(options.BaseURL+"/v1/parkings/:parking_id/photos", wrapper.UploadParkingPhotos, options.OperationMiddlewares["uploadParkingPhotos"]...)
 	router.POST(options.BaseURL+"/v1/parkings/:parking_id/photos/upload-url", wrapper.CreateParkingPhotoUploadUrl, options.OperationMiddlewares["createParkingPhotoUploadUrl"]...)
 	router.PUT(options.BaseURL+"/v1/parkings/:parking_id/photos/order", wrapper.ReorderParkingPhotos, options.OperationMiddlewares["reorderParkingPhotos"]...)
@@ -1530,6 +1441,22 @@ func (response GetParking400ApplicationProblemPlusJSONResponse) VisitGetParkingR
 	return err
 }
 
+type GetParking401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetParking401ApplicationProblemPlusJSONResponse) VisitGetParkingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetParking404ApplicationProblemPlusJSONResponse struct {
 	NotFoundApplicationProblemPlusJSONResponse
 }
@@ -1563,18 +1490,18 @@ func (response GetParkingdefaultApplicationProblemPlusJSONResponse) VisitGetPark
 	return err
 }
 
-type UpdateParkingDetailsRequestObject struct {
+type UpdateParkingRequestObject struct {
 	ParkingId ParkingID `json:"parking_id"`
-	Body      *UpdateParkingDetailsJSONRequestBody
+	Body      *UpdateParkingJSONRequestBody
 }
 
-type UpdateParkingDetailsResponseObject interface {
-	VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error
+type UpdateParkingResponseObject interface {
+	VisitUpdateParkingResponse(w http.ResponseWriter) error
 }
 
-type UpdateParkingDetails200JSONResponse Parking
+type UpdateParking200JSONResponse Parking
 
-func (response UpdateParkingDetails200JSONResponse) VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error {
+func (response UpdateParking200JSONResponse) VisitUpdateParkingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1586,11 +1513,11 @@ func (response UpdateParkingDetails200JSONResponse) VisitUpdateParkingDetailsRes
 	return err
 }
 
-type UpdateParkingDetails400ApplicationProblemPlusJSONResponse struct {
+type UpdateParking400ApplicationProblemPlusJSONResponse struct {
 	BadRequestApplicationProblemPlusJSONResponse
 }
 
-func (response UpdateParkingDetails400ApplicationProblemPlusJSONResponse) VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error {
+func (response UpdateParking400ApplicationProblemPlusJSONResponse) VisitUpdateParkingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
@@ -1602,11 +1529,11 @@ func (response UpdateParkingDetails400ApplicationProblemPlusJSONResponse) VisitU
 	return err
 }
 
-type UpdateParkingDetails401ApplicationProblemPlusJSONResponse struct {
+type UpdateParking401ApplicationProblemPlusJSONResponse struct {
 	UnauthorizedApplicationProblemPlusJSONResponse
 }
 
-func (response UpdateParkingDetails401ApplicationProblemPlusJSONResponse) VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error {
+func (response UpdateParking401ApplicationProblemPlusJSONResponse) VisitUpdateParkingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
@@ -1618,11 +1545,11 @@ func (response UpdateParkingDetails401ApplicationProblemPlusJSONResponse) VisitU
 	return err
 }
 
-type UpdateParkingDetails403ApplicationProblemPlusJSONResponse struct {
+type UpdateParking403ApplicationProblemPlusJSONResponse struct {
 	ForbiddenApplicationProblemPlusJSONResponse
 }
 
-func (response UpdateParkingDetails403ApplicationProblemPlusJSONResponse) VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error {
+func (response UpdateParking403ApplicationProblemPlusJSONResponse) VisitUpdateParkingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
@@ -1634,11 +1561,11 @@ func (response UpdateParkingDetails403ApplicationProblemPlusJSONResponse) VisitU
 	return err
 }
 
-type UpdateParkingDetails404ApplicationProblemPlusJSONResponse struct {
+type UpdateParking404ApplicationProblemPlusJSONResponse struct {
 	NotFoundApplicationProblemPlusJSONResponse
 }
 
-func (response UpdateParkingDetails404ApplicationProblemPlusJSONResponse) VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error {
+func (response UpdateParking404ApplicationProblemPlusJSONResponse) VisitUpdateParkingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
@@ -1650,116 +1577,12 @@ func (response UpdateParkingDetails404ApplicationProblemPlusJSONResponse) VisitU
 	return err
 }
 
-type UpdateParkingDetailsdefaultApplicationProblemPlusJSONResponse struct {
+type UpdateParkingdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
 }
 
-func (response UpdateParkingDetailsdefaultApplicationProblemPlusJSONResponse) VisitUpdateParkingDetailsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingLocationRequestObject struct {
-	ParkingId ParkingID `json:"parking_id"`
-	Body      *UpdateParkingLocationJSONRequestBody
-}
-
-type UpdateParkingLocationResponseObject interface {
-	VisitUpdateParkingLocationResponse(w http.ResponseWriter) error
-}
-
-type UpdateParkingLocation200JSONResponse Parking
-
-func (response UpdateParkingLocation200JSONResponse) VisitUpdateParkingLocationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingLocation400ApplicationProblemPlusJSONResponse struct {
-	BadRequestApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingLocation400ApplicationProblemPlusJSONResponse) VisitUpdateParkingLocationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingLocation401ApplicationProblemPlusJSONResponse struct {
-	UnauthorizedApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingLocation401ApplicationProblemPlusJSONResponse) VisitUpdateParkingLocationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingLocation403ApplicationProblemPlusJSONResponse struct {
-	ForbiddenApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingLocation403ApplicationProblemPlusJSONResponse) VisitUpdateParkingLocationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingLocation404ApplicationProblemPlusJSONResponse struct {
-	NotFoundApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingLocation404ApplicationProblemPlusJSONResponse) VisitUpdateParkingLocationResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingLocationdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response UpdateParkingLocationdefaultApplicationProblemPlusJSONResponse) VisitUpdateParkingLocationResponse(w http.ResponseWriter) error {
+func (response UpdateParkingdefaultApplicationProblemPlusJSONResponse) VisitUpdateParkingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -2602,110 +2425,6 @@ func (response GetParkingPhotoUrldefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
-type UpdateParkingPricingRequestObject struct {
-	ParkingId ParkingID `json:"parking_id"`
-	Body      *UpdateParkingPricingJSONRequestBody
-}
-
-type UpdateParkingPricingResponseObject interface {
-	VisitUpdateParkingPricingResponse(w http.ResponseWriter) error
-}
-
-type UpdateParkingPricing200JSONResponse Parking
-
-func (response UpdateParkingPricing200JSONResponse) VisitUpdateParkingPricingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingPricing400ApplicationProblemPlusJSONResponse struct {
-	BadRequestApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingPricing400ApplicationProblemPlusJSONResponse) VisitUpdateParkingPricingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingPricing401ApplicationProblemPlusJSONResponse struct {
-	UnauthorizedApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingPricing401ApplicationProblemPlusJSONResponse) VisitUpdateParkingPricingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingPricing403ApplicationProblemPlusJSONResponse struct {
-	ForbiddenApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingPricing403ApplicationProblemPlusJSONResponse) VisitUpdateParkingPricingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingPricing404ApplicationProblemPlusJSONResponse struct {
-	NotFoundApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingPricing404ApplicationProblemPlusJSONResponse) VisitUpdateParkingPricingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingPricingdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response UpdateParkingPricingdefaultApplicationProblemPlusJSONResponse) VisitUpdateParkingPricingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListParkingReviewsRequestObject struct {
 	ParkingId ParkingID `json:"parking_id"`
 	Params    ListParkingReviewsParams
@@ -2885,213 +2604,6 @@ type CreateReviewdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateReviewdefaultApplicationProblemPlusJSONResponse) VisitCreateReviewResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetParkingRulesRequestObject struct {
-	ParkingId ParkingID `json:"parking_id"`
-}
-
-type GetParkingRulesResponseObject interface {
-	VisitGetParkingRulesResponse(w http.ResponseWriter) error
-}
-
-type GetParkingRules200JSONResponse AccessRules
-
-func (response GetParkingRules200JSONResponse) VisitGetParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetParkingRules400ApplicationProblemPlusJSONResponse struct {
-	BadRequestApplicationProblemPlusJSONResponse
-}
-
-func (response GetParkingRules400ApplicationProblemPlusJSONResponse) VisitGetParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetParkingRules401ApplicationProblemPlusJSONResponse struct {
-	UnauthorizedApplicationProblemPlusJSONResponse
-}
-
-func (response GetParkingRules401ApplicationProblemPlusJSONResponse) VisitGetParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetParkingRules403ApplicationProblemPlusJSONResponse struct {
-	ForbiddenApplicationProblemPlusJSONResponse
-}
-
-func (response GetParkingRules403ApplicationProblemPlusJSONResponse) VisitGetParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetParkingRules404ApplicationProblemPlusJSONResponse struct {
-	NotFoundApplicationProblemPlusJSONResponse
-}
-
-func (response GetParkingRules404ApplicationProblemPlusJSONResponse) VisitGetParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetParkingRulesdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response GetParkingRulesdefaultApplicationProblemPlusJSONResponse) VisitGetParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingRulesRequestObject struct {
-	ParkingId ParkingID `json:"parking_id"`
-	Body      *UpdateParkingRulesJSONRequestBody
-}
-
-type UpdateParkingRulesResponseObject interface {
-	VisitUpdateParkingRulesResponse(w http.ResponseWriter) error
-}
-
-type UpdateParkingRules200JSONResponse AccessRules
-
-func (response UpdateParkingRules200JSONResponse) VisitUpdateParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingRules400ApplicationProblemPlusJSONResponse struct {
-	BadRequestApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingRules400ApplicationProblemPlusJSONResponse) VisitUpdateParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingRules401ApplicationProblemPlusJSONResponse struct {
-	UnauthorizedApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingRules401ApplicationProblemPlusJSONResponse) VisitUpdateParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingRules403ApplicationProblemPlusJSONResponse struct {
-	ForbiddenApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingRules403ApplicationProblemPlusJSONResponse) VisitUpdateParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingRules404ApplicationProblemPlusJSONResponse struct {
-	NotFoundApplicationProblemPlusJSONResponse
-}
-
-func (response UpdateParkingRules404ApplicationProblemPlusJSONResponse) VisitUpdateParkingRulesResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateParkingRulesdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response UpdateParkingRulesdefaultApplicationProblemPlusJSONResponse) VisitUpdateParkingRulesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3307,12 +2819,9 @@ type StrictServerInterface interface {
 	// GetParking Get a listing
 	// (GET /v1/parkings/{parking_id})
 	GetParking(ctx context.Context, request GetParkingRequestObject) (GetParkingResponseObject, error)
-	// UpdateParkingDetails Change a listing's title, description, spot type or vehicle size
-	// (PATCH /v1/parkings/{parking_id}/details)
-	UpdateParkingDetails(ctx context.Context, request UpdateParkingDetailsRequestObject) (UpdateParkingDetailsResponseObject, error)
-	// UpdateParkingLocation Move a listing
-	// (PUT /v1/parkings/{parking_id}/location)
-	UpdateParkingLocation(ctx context.Context, request UpdateParkingLocationRequestObject) (UpdateParkingLocationResponseObject, error)
+	// UpdateParking Change a listing
+	// (PATCH /v1/parkings/{parking_id})
+	UpdateParking(ctx context.Context, request UpdateParkingRequestObject) (UpdateParkingResponseObject, error)
 	// UploadParkingPhotos Upload photos through the API
 	// (POST /v1/parkings/{parking_id}/photos)
 	UploadParkingPhotos(ctx context.Context, request UploadParkingPhotosRequestObject) (UploadParkingPhotosResponseObject, error)
@@ -3337,21 +2846,12 @@ type StrictServerInterface interface {
 	// GetParkingPhotoUrl Get a short-lived URL to download a photo
 	// (GET /v1/parkings/{parking_id}/photos/{photo_id}/url)
 	GetParkingPhotoUrl(ctx context.Context, request GetParkingPhotoUrlRequestObject) (GetParkingPhotoUrlResponseObject, error)
-	// UpdateParkingPricing Change a listing's rates or minimum booking duration
-	// (PATCH /v1/parkings/{parking_id}/pricing)
-	UpdateParkingPricing(ctx context.Context, request UpdateParkingPricingRequestObject) (UpdateParkingPricingResponseObject, error)
 	// ListParkingReviews List a listing's reviews
 	// (GET /v1/parkings/{parking_id}/reviews)
 	ListParkingReviews(ctx context.Context, request ListParkingReviewsRequestObject) (ListParkingReviewsResponseObject, error)
 	// CreateReview Review a listing
 	// (POST /v1/parkings/{parking_id}/reviews)
 	CreateReview(ctx context.Context, request CreateReviewRequestObject) (CreateReviewResponseObject, error)
-	// GetParkingRules Get a listing's access rules, including the entry code
-	// (GET /v1/parkings/{parking_id}/rules)
-	GetParkingRules(ctx context.Context, request GetParkingRulesRequestObject) (GetParkingRulesResponseObject, error)
-	// UpdateParkingRules Change a listing's access rules
-	// (PATCH /v1/parkings/{parking_id}/rules)
-	UpdateParkingRules(ctx context.Context, request UpdateParkingRulesRequestObject) (UpdateParkingRulesResponseObject, error)
 	// DeleteReview Delete a review
 	// (DELETE /v1/reviews/{review_id})
 	DeleteReview(ctx context.Context, request DeleteReviewRequestObject) (DeleteReviewResponseObject, error)
@@ -3544,13 +3044,13 @@ func (sh *strictHandler) GetParking(ctx echo.Context, parkingId ParkingID) error
 	return nil
 }
 
-// UpdateParkingDetails operation middleware
-func (sh *strictHandler) UpdateParkingDetails(ctx echo.Context, parkingId ParkingID) error {
-	var request UpdateParkingDetailsRequestObject
+// UpdateParking operation middleware
+func (sh *strictHandler) UpdateParking(ctx echo.Context, parkingId ParkingID) error {
+	var request UpdateParkingRequestObject
 
 	request.ParkingId = parkingId
 
-	var body UpdateParkingDetailsJSONRequestBody
+	var body UpdateParkingJSONRequestBody
 	var err error
 	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
 		// A request validator built on kin-openapi's openapi3filter with
@@ -3574,66 +3074,18 @@ func (sh *strictHandler) UpdateParkingDetails(ctx echo.Context, parkingId Parkin
 	request.Body = &body
 
 	handler := func(ctx echo.Context, request any) (any, error) {
-		return sh.ssi.UpdateParkingDetails(ctx.Request().Context(), request.(UpdateParkingDetailsRequestObject))
+		return sh.ssi.UpdateParking(ctx.Request().Context(), request.(UpdateParkingRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateParkingDetails")
+		handler = middleware(handler, "UpdateParking")
 	}
 
 	response, err := handler(ctx, request)
 
 	if err != nil {
 		return err
-	} else if validResponse, ok := response.(UpdateParkingDetailsResponseObject); ok {
-		return validResponse.VisitUpdateParkingDetailsResponse(ctx.Response())
-	} else if response != nil {
-		return fmt.Errorf("unexpected response type: %T", response)
-	}
-	return nil
-}
-
-// UpdateParkingLocation operation middleware
-func (sh *strictHandler) UpdateParkingLocation(ctx echo.Context, parkingId ParkingID) error {
-	var request UpdateParkingLocationRequestObject
-
-	request.ParkingId = parkingId
-
-	var body UpdateParkingLocationJSONRequestBody
-	var err error
-	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
-		// A request validator built on kin-openapi's openapi3filter with
-		// KeepValidatedValue leaves the value it validated on the body. Bind
-		// that value, matching member names exactly, so the handler receives
-		// what was validated instead of a second, case-insensitive decode.
-		// Otherwise bind only the request body, so that path and query
-		// parameters are not also bound into the body struct.
-		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-			err = binder.BindBody(ctx, &body)
-		}
-	} else {
-		// A custom binder is installed on the Echo instance; defer to it
-		// entirely, since echo.Binder does not expose body-only binding and
-		// the binder may do more than decode (for example call ctx.Validate).
-		err = ctx.Bind(&body)
-	}
-	if err != nil {
-		return err
-	}
-	request.Body = &body
-
-	handler := func(ctx echo.Context, request any) (any, error) {
-		return sh.ssi.UpdateParkingLocation(ctx.Request().Context(), request.(UpdateParkingLocationRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateParkingLocation")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		return err
-	} else if validResponse, ok := response.(UpdateParkingLocationResponseObject); ok {
-		return validResponse.VisitUpdateParkingLocationResponse(ctx.Response())
+	} else if validResponse, ok := response.(UpdateParkingResponseObject); ok {
+		return validResponse.VisitUpdateParkingResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
@@ -3943,54 +3395,6 @@ func (sh *strictHandler) GetParkingPhotoUrl(ctx echo.Context, parkingId ParkingI
 	return nil
 }
 
-// UpdateParkingPricing operation middleware
-func (sh *strictHandler) UpdateParkingPricing(ctx echo.Context, parkingId ParkingID) error {
-	var request UpdateParkingPricingRequestObject
-
-	request.ParkingId = parkingId
-
-	var body UpdateParkingPricingJSONRequestBody
-	var err error
-	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
-		// A request validator built on kin-openapi's openapi3filter with
-		// KeepValidatedValue leaves the value it validated on the body. Bind
-		// that value, matching member names exactly, so the handler receives
-		// what was validated instead of a second, case-insensitive decode.
-		// Otherwise bind only the request body, so that path and query
-		// parameters are not also bound into the body struct.
-		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-			err = binder.BindBody(ctx, &body)
-		}
-	} else {
-		// A custom binder is installed on the Echo instance; defer to it
-		// entirely, since echo.Binder does not expose body-only binding and
-		// the binder may do more than decode (for example call ctx.Validate).
-		err = ctx.Bind(&body)
-	}
-	if err != nil {
-		return err
-	}
-	request.Body = &body
-
-	handler := func(ctx echo.Context, request any) (any, error) {
-		return sh.ssi.UpdateParkingPricing(ctx.Request().Context(), request.(UpdateParkingPricingRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateParkingPricing")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		return err
-	} else if validResponse, ok := response.(UpdateParkingPricingResponseObject); ok {
-		return validResponse.VisitUpdateParkingPricingResponse(ctx.Response())
-	} else if response != nil {
-		return fmt.Errorf("unexpected response type: %T", response)
-	}
-	return nil
-}
-
 // ListParkingReviews operation middleware
 func (sh *strictHandler) ListParkingReviews(ctx echo.Context, parkingId ParkingID, params ListParkingReviewsParams) error {
 	var request ListParkingReviewsRequestObject
@@ -4065,79 +3469,6 @@ func (sh *strictHandler) CreateReview(ctx echo.Context, parkingId ParkingID) err
 	return nil
 }
 
-// GetParkingRules operation middleware
-func (sh *strictHandler) GetParkingRules(ctx echo.Context, parkingId ParkingID) error {
-	var request GetParkingRulesRequestObject
-
-	request.ParkingId = parkingId
-
-	handler := func(ctx echo.Context, request any) (any, error) {
-		return sh.ssi.GetParkingRules(ctx.Request().Context(), request.(GetParkingRulesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetParkingRules")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		return err
-	} else if validResponse, ok := response.(GetParkingRulesResponseObject); ok {
-		return validResponse.VisitGetParkingRulesResponse(ctx.Response())
-	} else if response != nil {
-		return fmt.Errorf("unexpected response type: %T", response)
-	}
-	return nil
-}
-
-// UpdateParkingRules operation middleware
-func (sh *strictHandler) UpdateParkingRules(ctx echo.Context, parkingId ParkingID) error {
-	var request UpdateParkingRulesRequestObject
-
-	request.ParkingId = parkingId
-
-	var body UpdateParkingRulesJSONRequestBody
-	var err error
-	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
-		// A request validator built on kin-openapi's openapi3filter with
-		// KeepValidatedValue leaves the value it validated on the body. Bind
-		// that value, matching member names exactly, so the handler receives
-		// what was validated instead of a second, case-insensitive decode.
-		// Otherwise bind only the request body, so that path and query
-		// parameters are not also bound into the body struct.
-		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-			err = binder.BindBody(ctx, &body)
-		}
-	} else {
-		// A custom binder is installed on the Echo instance; defer to it
-		// entirely, since echo.Binder does not expose body-only binding and
-		// the binder may do more than decode (for example call ctx.Validate).
-		err = ctx.Bind(&body)
-	}
-	if err != nil {
-		return err
-	}
-	request.Body = &body
-
-	handler := func(ctx echo.Context, request any) (any, error) {
-		return sh.ssi.UpdateParkingRules(ctx.Request().Context(), request.(UpdateParkingRulesRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateParkingRules")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		return err
-	} else if validResponse, ok := response.(UpdateParkingRulesResponseObject); ok {
-		return validResponse.VisitUpdateParkingRulesResponse(ctx.Response())
-	} else if response != nil {
-		return fmt.Errorf("unexpected response type: %T", response)
-	}
-	return nil
-}
-
 // DeleteReview operation middleware
 func (sh *strictHandler) DeleteReview(ctx echo.Context, reviewId ReviewID) error {
 	var request DeleteReviewRequestObject
@@ -4193,94 +3524,92 @@ func (sh *strictHandler) GetReview(ctx echo.Context, reviewId ReviewID) error {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"7Jn72dXsfwMAAP//",
+	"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",
+	"9/ZLP527AHT16er/AwAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
