@@ -29,11 +29,14 @@ type PaymentApplicationSuite struct{}
 
 func TestPaymentApplicationSuite(t *testing.T) {
 	testCases := []applicationTestCase[PaymentApplicationSuite]{
-		{name: "CreatePaymentValidation", run: (*PaymentApplicationSuite).TestCreatePaymentValidation},
-		{name: "CreatePaymentCreatesCustomerAndPaymentRecord", run: (*PaymentApplicationSuite).TestCreatePaymentCreatesCustomerAndPaymentRecord},
+		{name: "CreatePaymentRejectsOtherCurrency", run: (*PaymentApplicationSuite).TestCreatePaymentRejectsOtherCurrency},
+		{name: "CreatePaymentChargesBookingPrice", run: (*PaymentApplicationSuite).TestCreatePaymentChargesBookingPrice},
+		{name: "CreatePaymentRejectsNonBooker", run: (*PaymentApplicationSuite).TestCreatePaymentRejectsNonBooker},
+		{name: "CreatePaymentRejectsCancelledOrRejectedBooking", run: (*PaymentApplicationSuite).TestCreatePaymentRejectsCancelledOrRejectedBooking},
+		{name: "CreatePaymentBookingNotFound", run: (*PaymentApplicationSuite).TestCreatePaymentBookingNotFound},
 		{name: "CreatePaymentReturnsExistingIntentOnlyWhenRecordMatchesRequest", run: (*PaymentApplicationSuite).TestCreatePaymentReturnsExistingIntentOnlyWhenRecordMatchesRequest},
 		{name: "CreatePaymentRejectsExistingIntentForDifferentRequest", run: (*PaymentApplicationSuite).TestCreatePaymentRejectsExistingIntentForDifferentRequest},
-		{name: "GetPaymentMapsRepositoryResults", run: (*PaymentApplicationSuite).TestGetPaymentMapsRepositoryResults},
+		{name: "GetPaymentChecksOwnership", run: (*PaymentApplicationSuite).TestGetPaymentChecksOwnership},
 		{name: "RefundBookingPaymentBranches", run: (*PaymentApplicationSuite).TestRefundBookingPaymentBranches},
 		{name: "RefundBookingPaymentFallsBackToUserPayments", run: (*PaymentApplicationSuite).TestRefundBookingPaymentFallsBackToUserPayments},
 		{name: "RefundBookingPaymentUsesClosestLegacyPaymentAfterBookingCreation", run: (*PaymentApplicationSuite).TestRefundBookingPaymentUsesClosestLegacyPaymentAfterBookingCreation},
@@ -52,6 +55,8 @@ type paymentGatewayStub struct {
 	createResult         *pkgpayment.CreatePaymentResult
 	createErr            error
 	createOptions        []*pkgpayment.CreatePaymentIntentOptions
+	createAmounts        []int64
+	createCurrencies     []string
 	intents              map[string]*pkgpayment.PaymentIntentDetails
 	getIntentErr         error
 	refundErr            error
@@ -76,8 +81,11 @@ func (g *paymentGatewayStub) CreateCustomer(_ context.Context, _, _ string) (str
 	return "cus_test", nil
 }
 
-func (g *paymentGatewayStub) CreatePaymentIntent(_ context.Context, _ string, _ int64, _ string, options *pkgpayment.CreatePaymentIntentOptions) (*pkgpayment.CreatePaymentResult, error) {
+func (g *paymentGatewayStub) CreatePaymentIntent(_ context.Context, _ string, amountCents int64, currency string, options *pkgpayment.CreatePaymentIntentOptions) (*pkgpayment.CreatePaymentResult, error) {
 	g.createOptions = append(g.createOptions, options)
+	g.createAmounts = append(g.createAmounts, amountCents)
+	g.createCurrencies = append(g.createCurrencies, currency)
+
 	if g.createErr != nil {
 		return nil, g.createErr
 	}
@@ -126,21 +134,25 @@ func (g *paymentGatewayStub) TestConnection(_ context.Context) error {
 	return nil
 }
 
-func (s *PaymentApplicationSuite) TestCreatePaymentValidation(t *testing.T) {
-	service := application.NewPaymentService(&paymentGatewayStub{}, nil, nil)
-	testCases := []struct {
-		name        string
-		amountCents int64
-		currency    string
-	}{
-		{name: "non-positive amount", amountCents: 0, currency: "eur"},
-		{name: "empty currency", amountCents: 100, currency: ""},
-	}
+// payableBooking is a pending booking of userID for parkingID, priced at 16.00.
+func payableBooking(bookingID, userID, parkingID uuid.UUID) *aggregate.Booking {
+	booking := bookingRecord(bookingID, userID, parkingID, 16)
+	booking.Status = entity.BookingStatusPending
 
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			_, err := service.CreatePayment(context.Background(), uuid.New(), nil, nil, testCase.amountCents, testCase.currency)
+	return booking
+}
+
+func (s *PaymentApplicationSuite) TestCreatePaymentRejectsOtherCurrency(t *testing.T) {
+	t.Parallel()
+
+	for _, currency := range []string{"usd", "GBP"} {
+		t.Run(currency, func(t *testing.T) {
+			t.Parallel()
+
+			// The currency is checked before anything is loaded, so no dependencies are needed.
+			service := application.NewPaymentService(&paymentGatewayStub{}, nil, nil, nil)
+
+			_, err := service.CreatePayment(context.Background(), uuid.New(), uuid.New(), currency)
 			if !errors.Is(err, errs.ErrorValidationFailed) {
 				t.Fatalf("expected validation error, got %v", err)
 			}
@@ -148,35 +160,122 @@ func (s *PaymentApplicationSuite) TestCreatePaymentValidation(t *testing.T) {
 	}
 }
 
-func (s *PaymentApplicationSuite) TestCreatePaymentCreatesCustomerAndPaymentRecord(t *testing.T) {
+func (s *PaymentApplicationSuite) TestCreatePaymentChargesBookingPrice(t *testing.T) {
+	t.Parallel()
+
+	// The client never sends the amount; an empty or lower-case currency is fine.
+	for _, currency := range []string{"", "eur", "EUR"} {
+		t.Run("currency "+currency, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			ctx := context.Background()
+			users := repomocks.NewMockUserPaymentRepository(ctrl)
+			payments := repomocks.NewMockPaymentRepository(ctrl)
+			bookings := repomocks.NewMockPaymentBookingReader(ctrl)
+			gateway := &paymentGatewayStub{createCustomerResult: "cus_new"}
+			service := application.NewPaymentService(gateway, users, payments, bookings)
+			userID := uuid.New()
+			parkingID := uuid.New()
+			bookingID := uuid.New()
+
+			bookings.EXPECT().GetByID(ctx, entity.BookingID(bookingID)).Return(payableBooking(bookingID, userID, parkingID), nil)
+			users.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(&entity.User{ID: entity.UserID(userID), Email: "driver@parkly.local"}, nil)
+			users.EXPECT().UpdateStripeID(ctx, entity.UserID(userID), "cus_new").Return(nil)
+			payments.EXPECT().GetByStripePaymentIntentID(ctx, "pi_created").Return(nil, repoerrs.ErrPaymentNotFound)
+			payments.EXPECT().
+				CreatePayment(ctx, gomock.Any()).
+				DoAndReturn(func(_ context.Context, payment *appdto.Payment) error {
+					if payment.UserID != userID || payment.SpotID == nil || *payment.SpotID != parkingID || payment.BookingID == nil || *payment.BookingID != bookingID {
+						t.Fatalf("unexpected persisted payment: %+v", payment)
+					}
+
+					if payment.PriceCents != 1600 {
+						t.Fatalf("expected the booking's 1600 cents to be stored, got %d", payment.PriceCents)
+					}
+
+					return nil
+				})
+
+			response, err := service.CreatePayment(ctx, userID, bookingID, currency)
+			if err != nil {
+				t.Fatalf("CreatePayment returned error: %v", err)
+			}
+
+			if response.IntentID != "pi_created" || len(gateway.createOptions) != 1 || gateway.createOptions[0].IdempotencyKey == "" {
+				t.Fatalf("unexpected payment response/options: response=%+v options=%+v", response, gateway.createOptions)
+			}
+
+			if gateway.createAmounts[0] != 1600 || gateway.createCurrencies[0] != application.PaymentCurrency {
+				t.Fatalf("expected 1600 %s to be charged, got %d %s", application.PaymentCurrency, gateway.createAmounts[0], gateway.createCurrencies[0])
+			}
+		})
+	}
+}
+
+func (s *PaymentApplicationSuite) TestCreatePaymentRejectsNonBooker(t *testing.T) {
+	t.Parallel()
+
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	users := repomocks.NewMockUserPaymentRepository(ctrl)
-	payments := repomocks.NewMockPaymentRepository(ctrl)
-	gateway := &paymentGatewayStub{createCustomerResult: "cus_new"}
-	service := application.NewPaymentService(gateway, users, payments)
-	userID := uuid.New()
-	parkingID := uuid.New()
+	bookings := repomocks.NewMockPaymentBookingReader(ctrl)
+	gateway := &paymentGatewayStub{}
+	// No users or payments repository: nothing past the booking check may run.
+	service := application.NewPaymentService(gateway, nil, nil, bookings)
 	bookingID := uuid.New()
 
-	users.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(&entity.User{ID: entity.UserID(userID), Email: "driver@parkly.local"}, nil)
-	users.EXPECT().UpdateStripeID(ctx, entity.UserID(userID), "cus_new").Return(nil)
-	payments.EXPECT().GetByStripePaymentIntentID(ctx, "pi_created").Return(nil, repoerrs.ErrPaymentNotFound)
-	payments.EXPECT().
-		CreatePayment(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, payment *appdto.Payment) error {
-			if payment.UserID != userID || payment.SpotID == nil || *payment.SpotID != parkingID || payment.BookingID == nil || *payment.BookingID != bookingID {
-				t.Fatalf("unexpected persisted payment: %+v", payment)
-			}
-			return nil
-		})
+	bookings.EXPECT().GetByID(ctx, entity.BookingID(bookingID)).Return(payableBooking(bookingID, uuid.New(), uuid.New()), nil)
 
-	response, err := service.CreatePayment(ctx, userID, &parkingID, &bookingID, 1234, "eur")
-	if err != nil {
-		t.Fatalf("CreatePayment returned error: %v", err)
+	_, err := service.CreatePayment(ctx, uuid.New(), bookingID, "EUR")
+	if !errors.Is(err, errs.ErrorNotOwner) {
+		t.Fatalf("expected not-owner error, got %v", err)
 	}
-	if response.IntentID != "pi_created" || len(gateway.createOptions) != 1 || gateway.createOptions[0].IdempotencyKey == "" {
-		t.Fatalf("unexpected payment response/options: response=%+v options=%+v", response, gateway.createOptions)
+
+	if len(gateway.createOptions) != 0 {
+		t.Fatalf("no payment intent may be created, got %d", len(gateway.createOptions))
+	}
+}
+
+func (s *PaymentApplicationSuite) TestCreatePaymentRejectsCancelledOrRejectedBooking(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []entity.BookingStatus{entity.BookingStatusCancelled, entity.BookingStatusRejected} {
+		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			ctx := context.Background()
+			bookings := repomocks.NewMockPaymentBookingReader(ctrl)
+			service := application.NewPaymentService(&paymentGatewayStub{}, nil, nil, bookings)
+			userID := uuid.New()
+			bookingID := uuid.New()
+			booking := payableBooking(bookingID, userID, uuid.New())
+			booking.Status = status
+
+			bookings.EXPECT().GetByID(ctx, entity.BookingID(bookingID)).Return(booking, nil)
+
+			_, err := service.CreatePayment(ctx, userID, bookingID, "EUR")
+			if !errors.Is(err, errs.ErrorValidationFailed) {
+				t.Fatalf("expected validation error, got %v", err)
+			}
+		})
+	}
+}
+
+func (s *PaymentApplicationSuite) TestCreatePaymentBookingNotFound(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	ctx := context.Background()
+	bookings := repomocks.NewMockPaymentBookingReader(ctrl)
+	service := application.NewPaymentService(&paymentGatewayStub{}, nil, nil, bookings)
+	bookingID := uuid.New()
+
+	bookings.EXPECT().GetByID(ctx, entity.BookingID(bookingID)).Return(nil, repoerrs.ErrBookingNotFound)
+
+	_, err := service.CreatePayment(ctx, uuid.New(), bookingID, "EUR")
+	if !errors.Is(err, errs.ErrorBookingNotFound) {
+		t.Fatalf("expected booking not found, got %v", err)
 	}
 }
 
@@ -185,6 +284,7 @@ func (s *PaymentApplicationSuite) TestCreatePaymentReturnsExistingIntentOnlyWhen
 	ctx := context.Background()
 	users := repomocks.NewMockUserPaymentRepository(ctrl)
 	payments := repomocks.NewMockPaymentRepository(ctrl)
+	bookings := repomocks.NewMockPaymentBookingReader(ctrl)
 	customerID := "cus_existing"
 	gateway := &paymentGatewayStub{createResult: &pkgpayment.CreatePaymentResult{
 		IntentID:     "pi_existing",
@@ -192,18 +292,19 @@ func (s *PaymentApplicationSuite) TestCreatePaymentReturnsExistingIntentOnlyWhen
 		EphemeralKey: "eph",
 		CustomerID:   customerID,
 	}}
-	service := application.NewPaymentService(gateway, users, payments)
+	service := application.NewPaymentService(gateway, users, payments, bookings)
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookingID := uuid.New()
 	paymentID := uuid.New()
-	existing := paymentRecord(paymentID, userID, parkingID, "pi_existing", entity.PaymentStatusPending, 1234)
+	existing := paymentRecord(paymentID, userID, parkingID, "pi_existing", entity.PaymentStatusPending, 1600)
 	existing.BookingID = &bookingID
 
+	bookings.EXPECT().GetByID(ctx, entity.BookingID(bookingID)).Return(payableBooking(bookingID, userID, parkingID), nil)
 	users.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(&entity.User{ID: entity.UserID(userID), Email: "driver@parkly.local", StripeCustomerID: &customerID}, nil)
 	payments.EXPECT().GetByStripePaymentIntentID(ctx, "pi_existing").Return(existing, nil)
 
-	response, err := service.CreatePayment(ctx, userID, &parkingID, &bookingID, 1234, "eur")
+	response, err := service.CreatePayment(ctx, userID, bookingID, "EUR")
 	if err != nil {
 		t.Fatalf("CreatePayment returned error: %v", err)
 	}
@@ -217,43 +318,82 @@ func (s *PaymentApplicationSuite) TestCreatePaymentRejectsExistingIntentForDiffe
 	ctx := context.Background()
 	users := repomocks.NewMockUserPaymentRepository(ctrl)
 	payments := repomocks.NewMockPaymentRepository(ctrl)
+	bookings := repomocks.NewMockPaymentBookingReader(ctrl)
 	gateway := &paymentGatewayStub{createResult: &pkgpayment.CreatePaymentResult{IntentID: "pi_existing", ClientSecret: "secret", EphemeralKey: "eph", CustomerID: "cus_test"}}
-	service := application.NewPaymentService(gateway, users, payments)
+	service := application.NewPaymentService(gateway, users, payments, bookings)
 	userID := uuid.New()
 	otherUserID := uuid.New()
 	parkingID := uuid.New()
 	bookingID := uuid.New()
-	existing := paymentRecord(uuid.New(), otherUserID, parkingID, "pi_existing", entity.PaymentStatusPending, 1234)
+	existing := paymentRecord(uuid.New(), otherUserID, parkingID, "pi_existing", entity.PaymentStatusPending, 1600)
 	existing.BookingID = &bookingID
 
+	bookings.EXPECT().GetByID(ctx, entity.BookingID(bookingID)).Return(payableBooking(bookingID, userID, parkingID), nil)
 	users.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(&entity.User{ID: entity.UserID(userID), Email: "driver@parkly.local"}, nil)
 	users.EXPECT().UpdateStripeID(ctx, entity.UserID(userID), "cus_test").Return(nil)
 	payments.EXPECT().GetByStripePaymentIntentID(ctx, "pi_existing").Return(existing, nil)
 
-	_, err := service.CreatePayment(ctx, userID, &parkingID, &bookingID, 1234, "eur")
+	_, err := service.CreatePayment(ctx, userID, bookingID, "EUR")
 	if !errors.Is(err, errs.ErrorInternal) {
 		t.Fatalf("expected internal mismatch error, got %v", err)
 	}
 }
 
-func (s *PaymentApplicationSuite) TestGetPaymentMapsRepositoryResults(t *testing.T) {
+func (s *PaymentApplicationSuite) TestGetPaymentChecksOwnership(t *testing.T) {
+	t.Parallel()
+
+	payerID := uuid.New()
 	testCases := []struct {
-		name    string
-		record  *appdto.Payment
-		repoErr error
-		wantErr error
+		name       string
+		record     *appdto.Payment
+		repoErr    error
+		callerID   uuid.UUID
+		callerRole entity.UserRole
+		wantErr    error
 	}{
-		{name: "found", record: paymentRecord(uuid.New(), uuid.New(), uuid.New(), "pi_found", entity.PaymentStatusPaid, 100)},
-		{name: "not found", repoErr: repoerrs.ErrPaymentNotFound, wantErr: errs.ErrorPaymentNotFound},
+		{
+			name:       "payer",
+			record:     paymentRecord(uuid.New(), payerID, uuid.New(), "pi_found", entity.PaymentStatusPaid, 100),
+			callerID:   payerID,
+			callerRole: entity.UserRoleRegular,
+		},
+		{
+			name:       "admin",
+			record:     paymentRecord(uuid.New(), payerID, uuid.New(), "pi_found", entity.PaymentStatusPaid, 100),
+			callerID:   uuid.New(),
+			callerRole: entity.AdminRole,
+		},
+		{
+			name:       "another user",
+			record:     paymentRecord(uuid.New(), payerID, uuid.New(), "pi_found", entity.PaymentStatusPaid, 100),
+			callerID:   uuid.New(),
+			callerRole: entity.UserRoleRegular,
+			wantErr:    errs.ErrorNotOwner,
+		},
+		{
+			name:       "parking owner",
+			record:     paymentRecord(uuid.New(), payerID, uuid.New(), "pi_found", entity.PaymentStatusPaid, 100),
+			callerID:   uuid.New(),
+			callerRole: entity.OwnerRole,
+			wantErr:    errs.ErrorNotOwner,
+		},
+		{
+			name:       "not found",
+			repoErr:    repoerrs.ErrPaymentNotFound,
+			callerID:   payerID,
+			callerRole: entity.UserRoleRegular,
+			wantErr:    errs.ErrorPaymentNotFound,
+		},
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			ctrl := gomock.NewController(t)
 			ctx := context.Background()
 			payments := repomocks.NewMockPaymentRepository(ctrl)
-			service := application.NewPaymentService(nil, nil, payments)
+			service := application.NewPaymentService(nil, nil, payments, nil)
 			paymentID := uuid.New()
 			if testCase.record != nil {
 				paymentID = testCase.record.ID
@@ -261,12 +401,16 @@ func (s *PaymentApplicationSuite) TestGetPaymentMapsRepositoryResults(t *testing
 
 			payments.EXPECT().GetPaymentByID(ctx, paymentID).Return(testCase.record, testCase.repoErr)
 
-			result, err := service.GetPayment(ctx, paymentID)
+			result, err := service.GetPayment(ctx, paymentID, testCase.callerID, string(testCase.callerRole))
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
 			if testCase.wantErr == nil && result.ID != paymentID {
 				t.Fatalf("unexpected payment result: %+v", result)
+			}
+
+			if testCase.wantErr != nil && result != nil {
+				t.Fatalf("expected no payment on error, got %+v", result)
 			}
 		})
 	}
@@ -364,7 +508,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentBranches(t *testing.T)
 			bookingID := uuid.New()
 			records := testCase.payments(userID, parkingID, bookingID)
 			gateway := &paymentGatewayStub{intents: testCase.intents(records)}
-			service := application.NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments, nil)
 			booking := bookingRecord(bookingID, userID, parkingID, 12.34)
 
 			payments.EXPECT().GetByBookingID(ctx, bookingID).Return(records, nil)
@@ -401,7 +545,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentFallsBackToUserPayment
 	gateway := &paymentGatewayStub{intents: map[string]*pkgpayment.PaymentIntentDetails{
 		intentID: succeededIntentWithMetadata(intentID, 500, map[string]string{testPaymentMetadataBookingID: bookingID.String()}),
 	}}
-	service := application.NewPaymentService(gateway, nil, payments)
+	service := application.NewPaymentService(gateway, nil, payments, nil)
 
 	payments.EXPECT().GetByBookingID(ctx, bookingID).Return(nil, nil)
 	payments.EXPECT().GetByUserID(ctx, userID).Return([]*appdto.Payment{record}, nil)
@@ -432,7 +576,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentUsesClosestLegacyPayme
 		"pi_closest": succeededIntentWithMetadata("pi_closest", 500, nil),
 		"pi_later":   succeededIntentWithMetadata("pi_later", 500, nil),
 	}}
-	service := application.NewPaymentService(gateway, nil, payments)
+	service := application.NewPaymentService(gateway, nil, payments, nil)
 
 	payments.EXPECT().GetByBookingID(ctx, bookingID).Return(nil, nil)
 	payments.EXPECT().GetByUserID(ctx, userID).Return([]*appdto.Payment{later, closest}, nil)
@@ -523,7 +667,7 @@ func (s *PaymentApplicationSuite) TestRefundBookingPaymentRejectsInvalidCandidat
 				payments.EXPECT().GetByBookingID(ctx, bookingID).Return([]*appdto.Payment{payment}, nil)
 			}
 
-			service := application.NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments, nil)
 			err := service.RefundBookingPayment(ctx, booking)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
@@ -552,7 +696,7 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventUpdatesPaymentStatus(t *
 			paymentID := uuid.New()
 			event := &pkgpayment.WebhookEvent{ID: uuid.NewString(), Type: testCase.eventType, IntentID: "pi_webhook"}
 			gateway := &paymentGatewayStub{webhookEvent: event}
-			service := application.NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments, nil)
 			record := paymentRecord(paymentID, uuid.New(), uuid.New(), event.IntentID, entity.PaymentStatusPending, 100)
 
 			payments.EXPECT().GetEvent(ctx, event.ID).Return(false, nil)
@@ -588,7 +732,7 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventSkipsDuplicateOrUnlinked
 			ctx := context.Background()
 			payments := repomocks.NewMockPaymentRepository(ctrl)
 			gateway := &paymentGatewayStub{webhookEvent: testCase.event}
-			service := application.NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments, nil)
 
 			payments.EXPECT().GetEvent(ctx, testCase.event.ID).Return(testCase.seen, nil)
 			if !testCase.seen {
@@ -628,7 +772,7 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventErrorBranches(t *testing
 			ctx := context.Background()
 			payments := repomocks.NewMockPaymentRepository(ctrl)
 			gateway := &paymentGatewayStub{webhookEvent: testCase.event, webhookErr: testCase.gatewayErr}
-			service := application.NewPaymentService(gateway, nil, payments)
+			service := application.NewPaymentService(gateway, nil, payments, nil)
 
 			if testCase.gatewayErr == nil {
 				payments.EXPECT().GetEvent(ctx, testCase.event.ID).Return(false, testCase.getErr)

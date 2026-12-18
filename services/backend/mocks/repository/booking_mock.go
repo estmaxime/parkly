@@ -6,7 +6,7 @@
 //	mockgen -source=internal/application/booking.go -destination=mocks/repository/booking_mock.go -package=repomocks
 //
 
-// Package repository is a generated GoMock package.
+// Package repomocks is a generated GoMock package.
 package repomocks
 
 import (

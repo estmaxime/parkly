@@ -6,7 +6,7 @@
 //	mockgen -source=internal/application/payment.go -destination=mocks/repository/payment_mock.go -package=repomocks
 //
 
-// Package repository is a generated GoMock package.
+// Package repomocks is a generated GoMock package.
 package repomocks
 
 import (
@@ -14,6 +14,7 @@ import (
 	reflect "reflect"
 
 	dto "github.com/estmaxime/parkly/internal/application/dto"
+	aggregate "github.com/estmaxime/parkly/internal/domain/aggregate"
 	entity "github.com/estmaxime/parkly/internal/domain/entity"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
@@ -226,4 +227,43 @@ func (m *MockPaymentRepository) GetPaymentByID(ctx context.Context, id uuid.UUID
 func (mr *MockPaymentRepositoryMockRecorder) GetPaymentByID(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPaymentByID", reflect.TypeOf((*MockPaymentRepository)(nil).GetPaymentByID), ctx, id)
+}
+
+// MockPaymentBookingReader is a mock of PaymentBookingReader interface.
+type MockPaymentBookingReader struct {
+	ctrl     *gomock.Controller
+	recorder *MockPaymentBookingReaderMockRecorder
+	isgomock struct{}
+}
+
+// MockPaymentBookingReaderMockRecorder is the mock recorder for MockPaymentBookingReader.
+type MockPaymentBookingReaderMockRecorder struct {
+	mock *MockPaymentBookingReader
+}
+
+// NewMockPaymentBookingReader creates a new mock instance.
+func NewMockPaymentBookingReader(ctrl *gomock.Controller) *MockPaymentBookingReader {
+	mock := &MockPaymentBookingReader{ctrl: ctrl}
+	mock.recorder = &MockPaymentBookingReaderMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockPaymentBookingReader) EXPECT() *MockPaymentBookingReaderMockRecorder {
+	return m.recorder
+}
+
+// GetByID mocks base method.
+func (m *MockPaymentBookingReader) GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetByID", ctx, bookingID)
+	ret0, _ := ret[0].(*aggregate.Booking)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetByID indicates an expected call of GetByID.
+func (mr *MockPaymentBookingReaderMockRecorder) GetByID(ctx, bookingID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByID", reflect.TypeOf((*MockPaymentBookingReader)(nil).GetByID), ctx, bookingID)
 }

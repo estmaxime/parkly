@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -12,7 +14,11 @@ import (
 	"github.com/google/uuid"
 )
 
-const bookingCancellationCutoff = 2 * time.Hour
+const (
+	bookingCancellationCutoff = 2 * time.Hour
+	hoursPerDay               = 24
+	centsPerUnit              = 100
+)
 
 type BookingRepository interface {
 	Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error)
@@ -82,7 +88,30 @@ func NewBookingService(
 	}
 }
 
-func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*dto.BookingInfo, error) {
+// CreateBooking books a listing for userID. The price is computed here from the listing's rates
+// (see bookingPrice), never taken from the client, and a booking shorter than the listing's
+// minimum duration is rejected.
+func (s *BookingService) CreateBooking(
+	ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time,
+) (*dto.BookingInfo, error) {
+	if !endTime.After(startTime) {
+		return nil, errs.ErrValidationFailed("end_time must be after start_time")
+	}
+
+	parking, err := s.parkingRepo.GetParkingByID(ctx, parkingID)
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	if parking == nil || parking.Parking == nil {
+		return nil, errs.ErrParkingNotFound("the parking with the specified ID does not exist")
+	}
+
+	totalPrice, err := bookingPrice(parking.Parking.Rate, startTime, endTime)
+	if err != nil {
+		return nil, err
+	}
+
 	booking, err := aggregate.NewBooking(entity.ParkingID(parkingID), entity.UserID(userID), startTime, endTime, totalPrice)
 	if err != nil {
 		return nil, errs.NewAppError("invalid booking payload", errs.ErrorValidationFailed, err)
@@ -96,14 +125,16 @@ func (s *BookingService) CreateBooking(ctx context.Context, parkingID, userID uu
 
 	_ = s.cache.SetBooking(ctx, booking)
 	_ = s.cache.DeleteBookingsByUserID(ctx, userID)
-	_ = s.parkingInvalidator.InvalidateParking(ctx, parkingID, userID)
+	_ = s.parkingInvalidator.InvalidateParking(ctx, parkingID, parking.Parking.OwnerID.UUID())
 
-	return s.enrichBooking(ctx, booking), nil
+	return s.bookingInfo(ctx, booking, parking, userID), nil
 }
 
-func (s *BookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*dto.BookingInfo, error) {
+// GetBookingByID returns a booking. callerID decides whether the response carries the entry
+// code (see canSeeEntryCode); checking that the caller may read the booking is up to the caller.
+func (s *BookingService) GetBookingByID(ctx context.Context, bookingID, callerID uuid.UUID) (*dto.BookingInfo, error) {
 	if cached, err := s.cache.GetBookingByID(ctx, bookingID); err == nil {
-		return s.enrichBooking(ctx, cached), nil
+		return s.enrichBooking(ctx, cached, callerID), nil
 	}
 
 	booking, err := s.repo.GetByID(ctx, entity.BookingID(bookingID))
@@ -112,13 +143,18 @@ func (s *BookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID
 	}
 
 	_ = s.cache.SetBooking(ctx, booking)
-	return s.enrichBooking(ctx, booking), nil
+
+	return s.enrichBooking(ctx, booking, callerID), nil
 }
 
-func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*dto.BookingInfo, error) {
+// GetBookingsByUserID lists userID's bookings. callerID decides whether the responses carry the
+// entry code (see canSeeEntryCode).
+func (s *BookingService) GetBookingsByUserID(
+	ctx context.Context, userID, callerID uuid.UUID, limit, offset uint64,
+) ([]*dto.BookingInfo, error) {
 	if offset == 0 {
 		if cached, err := s.cache.GetBookingsByUserID(ctx, userID); err == nil {
-			return s.enrichBookings(ctx, cached), nil
+			return s.enrichBookings(ctx, cached, callerID), nil
 		}
 	}
 
@@ -130,7 +166,8 @@ func (s *BookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UU
 	if offset == 0 {
 		_ = s.cache.SetBookingsByUserID(ctx, userID, bookings)
 	}
-	return s.enrichBookings(ctx, bookings), nil
+
+	return s.enrichBookings(ctx, bookings, callerID), nil
 }
 
 func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, callerID uuid.UUID, callerRole string, limit, offset uint64) ([]*dto.BookingInfo, error) {
@@ -148,19 +185,22 @@ func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID u
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	return s.enrichBookings(ctx, bookings), nil
+
+	return s.enrichBookings(ctx, bookings, callerID), nil
 }
 
+// GetAllBookings lists bookings for the admin view, which never carries entry codes.
 func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*dto.BookingInfo, error) {
 	bookings, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	return s.enrichBookings(ctx, bookings), nil
+
+	return s.enrichBookings(ctx, bookings, uuid.Nil), nil
 }
 
 func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID, callerID uuid.UUID, callerRole string) error {
-	info, err := s.GetBookingByID(ctx, bookingID)
+	info, err := s.GetBookingByID(ctx, bookingID, callerID)
 	if err != nil {
 		return err
 	}
@@ -175,7 +215,7 @@ func (s *BookingService) DeleteBooking(ctx context.Context, bookingID uuid.UUID,
 	}
 
 	_ = s.cache.InvalidateBooking(ctx, bookingID, booking.UserID.UUID())
-	_ = s.parkingInvalidator.InvalidateParking(ctx, booking.ParkingID.UUID(), booking.UserID.UUID())
+	s.invalidateParking(ctx, booking.ParkingID.UUID())
 	return nil
 }
 
@@ -185,7 +225,7 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		return errs.NewAppError("invalid booking status", errs.ErrorValidationFailed, err)
 	}
 
-	info, err := s.GetBookingByID(ctx, bookingID)
+	info, err := s.GetBookingByID(ctx, bookingID, callerID)
 	if err != nil {
 		return err
 	}
@@ -270,33 +310,100 @@ func bookingStatusRefundsPayment(status entity.BookingStatus) bool {
 	return status == entity.BookingStatusCancelled || status == entity.BookingStatusRejected
 }
 
-// enrichBooking decorates a booking with entry code and coordinates from the
-// associated parking spot. Parking lookup failures are silently ignored so
-// that a missing or deleted parking does not break the booking response.
-func (s *BookingService) enrichBooking(ctx context.Context, booking *aggregate.Booking) *dto.BookingInfo {
-	info := &dto.BookingInfo{Booking: booking}
+// bookingPrice prices a booking from the listing's rates with the formula the app uses for the
+// subtotal it shows before booking (frontend/src/app/booking/book-now.tsx), so the app shows what
+// is charged: the hourly rate (or, for a listing without one, the daily rate / 24 rounded to
+// cents) times the booked hours, rounded to cents. A booking shorter than the listing's minimum
+// duration is rejected.
+func bookingPrice(rate entity.ParkingRate, startTime, endTime time.Time) (float64, error) {
+	duration := endTime.Sub(startTime)
+	if duration < time.Duration(rate.MinimumBookingDurationHours)*time.Hour {
+		return 0, errs.ErrValidationFailed(fmt.Sprintf(
+			"this parking must be booked for at least %d hour(s)", rate.MinimumBookingDurationHours,
+		))
+	}
+
+	var hourlyRate float64
+
+	switch {
+	case rate.HourlyRate != nil:
+		hourlyRate = *rate.HourlyRate
+	case rate.DailyRate != nil:
+		hourlyRate = roundToCents(*rate.DailyRate / hoursPerDay)
+	default:
+		return 0, errs.ErrInvalidParkingPricing("the parking has no rate to price the booking with")
+	}
+
+	return roundToCents(hourlyRate * duration.Hours()), nil
+}
+
+func roundToCents(amount float64) float64 {
+	return math.Round(amount*centsPerUnit) / centsPerUnit
+}
+
+// canSeeEntryCode reports whether a booking response may carry the listing's entry code: only
+// the driver who made the booking gets it, and only while the booking is active.
+func canSeeEntryCode(booking *aggregate.Booking, callerID uuid.UUID) bool {
+	return booking.Status == entity.BookingStatusActive && booking.UserID.UUID() == callerID
+}
+
+// enrichBooking decorates a booking with coordinates and, for callerID if allowed, the entry
+// code from the associated parking spot. Parking lookup failures are silently ignored so that a
+// missing or deleted parking does not break the booking response.
+func (s *BookingService) enrichBooking(
+	ctx context.Context, booking *aggregate.Booking, callerID uuid.UUID,
+) *dto.BookingInfo {
 	parking, err := s.parkingRepo.GetParkingByID(ctx, booking.ParkingID.UUID())
-	if err != nil || parking == nil || parking.Parking == nil {
-		s.attachRenterName(ctx, info)
-		return info
+	if err != nil {
+		parking = nil
 	}
-	if parking.Parking.Rules != nil {
-		info.EntryCode = parking.Parking.Rules.EntryCode
+
+	return s.bookingInfo(ctx, booking, parking, callerID)
+}
+
+// bookingInfo builds the response for booking from its already loaded parking, which may be nil.
+func (s *BookingService) bookingInfo(
+	ctx context.Context, booking *aggregate.Booking, parking *dto.Parking, callerID uuid.UUID,
+) *dto.BookingInfo {
+	info := &dto.BookingInfo{Booking: booking}
+
+	if parking != nil && parking.Parking != nil {
+		if parking.Parking.Rules != nil && canSeeEntryCode(booking, callerID) {
+			info.EntryCode = parking.Parking.Rules.EntryCode
+		}
+
+		if parking.Parking.Location != nil {
+			info.Latitude = parking.Parking.Location.Latitude
+			info.Longitude = parking.Parking.Location.Longitude
+		}
 	}
-	if parking.Parking.Location != nil {
-		info.Latitude = parking.Parking.Location.Latitude
-		info.Longitude = parking.Parking.Location.Longitude
-	}
+
 	s.attachRenterName(ctx, info)
+
 	return info
 }
 
-func (s *BookingService) enrichBookings(ctx context.Context, bookings []*aggregate.Booking) []*dto.BookingInfo {
+func (s *BookingService) enrichBookings(
+	ctx context.Context, bookings []*aggregate.Booking, callerID uuid.UUID,
+) []*dto.BookingInfo {
 	infos := make([]*dto.BookingInfo, 0, len(bookings))
 	for _, b := range bookings {
-		infos = append(infos, s.enrichBooking(ctx, b))
+		infos = append(infos, s.enrichBooking(ctx, b, callerID))
 	}
 	return infos
+}
+
+// invalidateParking evicts the listing's cached entries after its bookings changed: the listing
+// itself, its owner's list (it carries total_bookings) and the explore list. The owner is looked
+// up; if that fails, the listing and the explore list are still evicted.
+func (s *BookingService) invalidateParking(ctx context.Context, parkingID uuid.UUID) {
+	ownerID := uuid.Nil
+
+	if parking, err := s.parkingRepo.GetParkingByID(ctx, parkingID); err == nil && parking != nil && parking.Parking != nil {
+		ownerID = parking.Parking.OwnerID.UUID()
+	}
+
+	_ = s.parkingInvalidator.InvalidateParking(ctx, parkingID, ownerID)
 }
 
 func (s *BookingService) attachRenterName(ctx context.Context, info *dto.BookingInfo) {

@@ -6,7 +6,7 @@
 //	mockgen -source=internal/transport/http-server/handler/payment.go -destination=mocks/handler/payment_mock.go -package=handlermocks PaymentService
 //
 
-// Package handler is a generated GoMock package.
+// Package handlermocks is a generated GoMock package.
 package handlermocks
 
 import (
@@ -43,33 +43,33 @@ func (m *MockPaymentService) EXPECT() *MockPaymentServiceMockRecorder {
 }
 
 // CreatePayment mocks base method.
-func (m *MockPaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, parkingID, bookingID *uuid.UUID, amountCents int64, currency string) (*dto.CreatePaymentResponse, error) {
+func (m *MockPaymentService) CreatePayment(ctx context.Context, userID, bookingID uuid.UUID, currency string) (*dto.CreatePaymentResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreatePayment", ctx, userID, parkingID, bookingID, amountCents, currency)
+	ret := m.ctrl.Call(m, "CreatePayment", ctx, userID, bookingID, currency)
 	ret0, _ := ret[0].(*dto.CreatePaymentResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // CreatePayment indicates an expected call of CreatePayment.
-func (mr *MockPaymentServiceMockRecorder) CreatePayment(ctx, userID, parkingID, bookingID, amountCents, currency any) *gomock.Call {
+func (mr *MockPaymentServiceMockRecorder) CreatePayment(ctx, userID, bookingID, currency any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePayment", reflect.TypeOf((*MockPaymentService)(nil).CreatePayment), ctx, userID, parkingID, bookingID, amountCents, currency)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePayment", reflect.TypeOf((*MockPaymentService)(nil).CreatePayment), ctx, userID, bookingID, currency)
 }
 
 // GetPayment mocks base method.
-func (m *MockPaymentService) GetPayment(ctx context.Context, paymentID uuid.UUID) (*dto.Payment, error) {
+func (m *MockPaymentService) GetPayment(ctx context.Context, paymentID, callerID uuid.UUID, callerRole string) (*dto.Payment, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetPayment", ctx, paymentID)
+	ret := m.ctrl.Call(m, "GetPayment", ctx, paymentID, callerID, callerRole)
 	ret0, _ := ret[0].(*dto.Payment)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetPayment indicates an expected call of GetPayment.
-func (mr *MockPaymentServiceMockRecorder) GetPayment(ctx, paymentID any) *gomock.Call {
+func (mr *MockPaymentServiceMockRecorder) GetPayment(ctx, paymentID, callerID, callerRole any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPayment", reflect.TypeOf((*MockPaymentService)(nil).GetPayment), ctx, paymentID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPayment", reflect.TypeOf((*MockPaymentService)(nil).GetPayment), ctx, paymentID, callerID, callerRole)
 }
 
 // HandleWebhookEvent mocks base method.

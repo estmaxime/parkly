@@ -1,10 +1,12 @@
 package request
 
 type CreateBooking struct {
-	ParkingID  string  `json:"parking_id"  validate:"required,uuid"`
-	StartTime  string  `json:"start_time"  validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
-	EndTime    string  `json:"end_time"    validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
-	TotalPrice float64 `json:"total_price" validate:"required,gt=0"`
+	ParkingID string `json:"parking_id" validate:"required,uuid"`
+	StartTime string `json:"start_time" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	EndTime   string `json:"end_time"   validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	// TotalPrice is still accepted so older app versions keep working, but it is ignored:
+	// the server prices every booking from the listing's rates.
+	TotalPrice float64 `json:"total_price"`
 }
 
 type GetBooking struct {

@@ -421,6 +421,7 @@ func (d *diContainer) PaymentService(ctx context.Context) *application.PaymentSe
 			d.Stripe(),
 			d.UserRepo(ctx),
 			d.PaymentRepo(ctx),
+			d.BookingRepo(ctx),
 		)
 	}
 

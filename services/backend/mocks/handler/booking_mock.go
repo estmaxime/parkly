@@ -6,7 +6,7 @@
 //	mockgen -source=internal/transport/http-server/handler/booking.go -destination=mocks/handler/booking_mock.go -package=handlermocks BookingService
 //
 
-// Package handler is a generated GoMock package.
+// Package handlermocks is a generated GoMock package.
 package handlermocks
 
 import (
@@ -58,18 +58,18 @@ func (mr *MockBookingServiceMockRecorder) ChangeBookingStatus(ctx, bookingID, st
 }
 
 // CreateBooking mocks base method.
-func (m *MockBookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*dto.BookingInfo, error) {
+func (m *MockBookingService) CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time) (*dto.BookingInfo, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreateBooking", ctx, parkingID, userID, startTime, endTime, totalPrice)
+	ret := m.ctrl.Call(m, "CreateBooking", ctx, parkingID, userID, startTime, endTime)
 	ret0, _ := ret[0].(*dto.BookingInfo)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // CreateBooking indicates an expected call of CreateBooking.
-func (mr *MockBookingServiceMockRecorder) CreateBooking(ctx, parkingID, userID, startTime, endTime, totalPrice any) *gomock.Call {
+func (mr *MockBookingServiceMockRecorder) CreateBooking(ctx, parkingID, userID, startTime, endTime any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateBooking", reflect.TypeOf((*MockBookingService)(nil).CreateBooking), ctx, parkingID, userID, startTime, endTime, totalPrice)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateBooking", reflect.TypeOf((*MockBookingService)(nil).CreateBooking), ctx, parkingID, userID, startTime, endTime)
 }
 
 // DeleteBooking mocks base method.
@@ -102,18 +102,18 @@ func (mr *MockBookingServiceMockRecorder) GetAllBookings(ctx, filter, limit, off
 }
 
 // GetBookingByID mocks base method.
-func (m *MockBookingService) GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*dto.BookingInfo, error) {
+func (m *MockBookingService) GetBookingByID(ctx context.Context, bookingID, callerID uuid.UUID) (*dto.BookingInfo, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetBookingByID", ctx, bookingID)
+	ret := m.ctrl.Call(m, "GetBookingByID", ctx, bookingID, callerID)
 	ret0, _ := ret[0].(*dto.BookingInfo)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetBookingByID indicates an expected call of GetBookingByID.
-func (mr *MockBookingServiceMockRecorder) GetBookingByID(ctx, bookingID any) *gomock.Call {
+func (mr *MockBookingServiceMockRecorder) GetBookingByID(ctx, bookingID, callerID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBookingByID", reflect.TypeOf((*MockBookingService)(nil).GetBookingByID), ctx, bookingID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBookingByID", reflect.TypeOf((*MockBookingService)(nil).GetBookingByID), ctx, bookingID, callerID)
 }
 
 // GetBookingsByParkingID mocks base method.
@@ -132,16 +132,16 @@ func (mr *MockBookingServiceMockRecorder) GetBookingsByParkingID(ctx, parkingID,
 }
 
 // GetBookingsByUserID mocks base method.
-func (m *MockBookingService) GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*dto.BookingInfo, error) {
+func (m *MockBookingService) GetBookingsByUserID(ctx context.Context, userID, callerID uuid.UUID, limit, offset uint64) ([]*dto.BookingInfo, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetBookingsByUserID", ctx, userID, limit, offset)
+	ret := m.ctrl.Call(m, "GetBookingsByUserID", ctx, userID, callerID, limit, offset)
 	ret0, _ := ret[0].([]*dto.BookingInfo)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetBookingsByUserID indicates an expected call of GetBookingsByUserID.
-func (mr *MockBookingServiceMockRecorder) GetBookingsByUserID(ctx, userID, limit, offset any) *gomock.Call {
+func (mr *MockBookingServiceMockRecorder) GetBookingsByUserID(ctx, userID, callerID, limit, offset any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBookingsByUserID", reflect.TypeOf((*MockBookingService)(nil).GetBookingsByUserID), ctx, userID, limit, offset)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBookingsByUserID", reflect.TypeOf((*MockBookingService)(nil).GetBookingsByUserID), ctx, userID, callerID, limit, offset)
 }

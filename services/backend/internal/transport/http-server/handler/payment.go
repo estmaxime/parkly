@@ -15,8 +15,8 @@ import (
 )
 
 type PaymentService interface {
-	CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, bookingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error)
-	GetPayment(ctx context.Context, paymentID uuid.UUID) (*appdto.Payment, error)
+	CreatePayment(ctx context.Context, userID, bookingID uuid.UUID, currency string) (*appdto.CreatePaymentResponse, error)
+	GetPayment(ctx context.Context, paymentID, callerID uuid.UUID, callerRole string) (*appdto.Payment, error)
 	HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error
 }
 
@@ -29,6 +29,24 @@ func NewPaymentHandler(service PaymentService, l *zap.Logger) *PaymentHandler {
 	return &PaymentHandler{service: service, l: l}
 }
 
+// CreatePayment godoc
+//
+//	@Summary		Create payment
+//	@Description	Starts the Stripe payment of a booking. Only the driver who made the booking can pay for it.
+//	@Description	The amount is the booking's total price and the currency is EUR: amount_cents and parking_id in the request
+//	@Description	are ignored, and any other currency is rejected with 400. A cancelled or rejected booking cannot be paid.
+//	@Tags			Payments
+//	@Accept			json
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			request	body		request.CreatePayment										true	"Create payment payload"
+//	@Success		201		{object}	response.Response{attached=response.CreatePaymentResponse}	"Created"
+//	@Failure		400		{object}	response.APIErrorResponse									"Bad request"
+//	@Failure		401		{object}	response.APIErrorResponse									"Unauthorized"
+//	@Failure		403		{object}	response.APIErrorResponse									"Forbidden"
+//	@Failure		404		{object}	response.APIErrorResponse									"Booking not found"
+//	@Failure		500		{object}	response.APIErrorResponse									"Internal server error"
+//	@Router			/payments [post]
 func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreatePayment")
 
@@ -45,25 +63,12 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 		return validationError(c, logging, err)
 	}
 
-	var parkingID *uuid.UUID
-	if req.ParkingID != "" {
-		id, err := uuid.Parse(req.ParkingID)
-		if err != nil {
-			return badRequest(c, logging, err, "invalid parking_id")
-		}
-		parkingID = &id
+	bookingID, err := uuid.Parse(req.BookingID)
+	if err != nil {
+		return badRequest(c, logging, err, "invalid booking_id")
 	}
 
-	var bookingID *uuid.UUID
-	if req.BookingID != "" {
-		id, err := uuid.Parse(req.BookingID)
-		if err != nil {
-			return badRequest(c, logging, err, "invalid booking_id")
-		}
-		bookingID = &id
-	}
-
-	result, err := h.service.CreatePayment(c.Request().Context(), userID, parkingID, bookingID, req.AmountCents, req.Currency)
+	result, err := h.service.CreatePayment(c.Request().Context(), userID, bookingID, req.Currency)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -78,8 +83,30 @@ func (h *PaymentHandler) CreatePayment(c echo.Context) error {
 	}))
 }
 
+// GetPayment godoc
+//
+//	@Summary		Get payment
+//	@Description	Returns a payment by ID. Only the user who made the payment or an admin can read it.
+//	@Tags			Payments
+//	@Produce		json
+//	@Security		parkly_access
+//	@Param			id	path		string													true	"Payment ID (UUID)"
+//	@Success		200	{object}	response.Response{attached=response.PaymentResponse}	"Payment fetched"
+//	@Failure		400	{object}	response.APIErrorResponse								"Bad request"
+//	@Failure		401	{object}	response.APIErrorResponse								"Unauthorized"
+//	@Failure		403	{object}	response.APIErrorResponse								"Forbidden"
+//	@Failure		404	{object}	response.APIErrorResponse								"Not found"
+//	@Failure		500	{object}	response.APIErrorResponse								"Internal server error"
+//	@Router			/payments/{id} [get]
 func (h *PaymentHandler) GetPayment(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetPayment")
+
+	callerID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	callerRole, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.GetPayment
 	if err := c.Bind(&req); err != nil {
@@ -90,7 +117,7 @@ func (h *PaymentHandler) GetPayment(c echo.Context) error {
 	}
 	paymentID, _ := uuid.Parse(req.ID)
 
-	payment, err := h.service.GetPayment(c.Request().Context(), paymentID)
+	payment, err := h.service.GetPayment(c.Request().Context(), paymentID, callerID, callerRole)
 	if err != nil {
 		return handleError(c, err, logging)
 	}

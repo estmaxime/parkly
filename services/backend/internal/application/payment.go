@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	appdto "github.com/estmaxime/parkly/internal/application/dto"
@@ -17,6 +18,10 @@ import (
 	stripepkg "github.com/estmaxime/parkly/pkg/payment/stripe"
 	"github.com/google/uuid"
 )
+
+// PaymentCurrency is the only currency payments are charged in. The monolith has no currency
+// setting; this is what the app sends (DEFAULT_PAYMENT_CURRENCY in the frontend).
+const PaymentCurrency = "EUR"
 
 const (
 	legacyPaymentMatchWindow = 30 * time.Minute
@@ -42,10 +47,16 @@ type PaymentRepository interface {
 	GetEvent(ctx context.Context, eventID string) (bool, error)
 }
 
+// PaymentBookingReader loads the booking a payment is for.
+type PaymentBookingReader interface {
+	GetByID(ctx context.Context, bookingID entity.BookingID) (*aggregate.Booking, error)
+}
+
 type PaymentService struct {
 	gateway  pkgpayment.Service
 	users    UserPaymentRepository
 	payments PaymentRepository
+	bookings PaymentBookingReader
 }
 
 type refundCandidate struct {
@@ -63,44 +74,50 @@ func NewPaymentService(
 	gateway pkgpayment.Service,
 	users UserPaymentRepository,
 	payments PaymentRepository,
+	bookings PaymentBookingReader,
 ) *PaymentService {
 	return &PaymentService{
 		gateway:  gateway,
 		users:    users,
 		payments: payments,
+		bookings: bookings,
 	}
 }
 
-func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, parkingID *uuid.UUID, bookingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error) {
+// CreatePayment starts the payment of a booking by the driver who made it. The amount is the
+// booking's total price and the currency is PaymentCurrency: the client sets neither. currency is
+// what the client asked for; it may be empty, and any other currency than PaymentCurrency is
+// rejected.
+func (s *PaymentService) CreatePayment(
+	ctx context.Context, userID, bookingUUID uuid.UUID, currency string,
+) (*appdto.CreatePaymentResponse, error) {
 	const op = "PaymentService.CreatePayment"
 
+	if currency != "" && !strings.EqualFold(currency, PaymentCurrency) {
+		return nil, errs.ErrValidationFailed("only " + PaymentCurrency + " payments are supported")
+	}
+
+	booking, err := s.payableBooking(ctx, userID, bookingUUID)
+	if err != nil {
+		return nil, err
+	}
+
+	amountCents := bookingTotalCents(booking)
 	if amountCents <= 0 {
 		return nil, errs.ErrValidationFailed("payment amount must be positive")
 	}
-	if currency == "" {
-		return nil, errs.ErrValidationFailed("currency is required")
-	}
 
-	user, err := s.users.GetByID(ctx, entity.UserID(userID))
+	parkingUUID := booking.ParkingID.UUID()
+	parkingID, bookingID := &parkingUUID, &bookingUUID
+
+	customerID, err := s.stripeCustomerID(ctx, userID)
 	if err != nil {
-		return nil, errs.MapRepoError(err)
+		return nil, err
 	}
 
-	customerID := ""
-	if user.StripeCustomerID != nil && *user.StripeCustomerID != "" {
-		customerID = *user.StripeCustomerID
-	} else {
-		cid, createErr := s.gateway.CreateCustomer(ctx, user.Email, userID.String())
-		if createErr != nil {
-			return nil, errs.ErrInternal(fmt.Sprintf("%s: create stripe customer", op), createErr)
-		}
-		if saveErr := s.users.UpdateStripeID(ctx, entity.UserID(userID), cid); saveErr != nil {
-			return nil, errs.ErrInternal(fmt.Sprintf("%s: save stripe customer id", op), saveErr)
-		}
-		customerID = cid
-	}
+	options := createPaymentIntentOptions(userID, parkingID, bookingID)
 
-	result, err := s.gateway.CreatePaymentIntent(ctx, customerID, amountCents, currency, createPaymentIntentOptions(userID, parkingID, bookingID))
+	result, err := s.gateway.CreatePaymentIntent(ctx, customerID, amountCents, PaymentCurrency, options)
 	if err != nil {
 		return nil, errs.ErrInternal(fmt.Sprintf("%s: create payment intent", op), err)
 	}
@@ -150,7 +167,10 @@ func (s *PaymentService) CreatePayment(ctx context.Context, userID uuid.UUID, pa
 	}, nil
 }
 
-func (s *PaymentService) GetPayment(ctx context.Context, paymentID uuid.UUID) (*appdto.Payment, error) {
+// GetPayment returns a payment to the user who made it or to an admin.
+func (s *PaymentService) GetPayment(
+	ctx context.Context, paymentID, callerID uuid.UUID, callerRole string,
+) (*appdto.Payment, error) {
 	record, err := s.payments.GetPaymentByID(ctx, paymentID)
 	if err != nil {
 		if errors.Is(err, repoerrs.ErrPaymentNotFound) {
@@ -158,6 +178,11 @@ func (s *PaymentService) GetPayment(ctx context.Context, paymentID uuid.UUID) (*
 		}
 		return nil, errs.ErrInternal("failed to retrieve payment", err)
 	}
+
+	if callerRole != string(entity.AdminRole) && record.UserID != callerID {
+		return nil, errs.ErrNotOwner("only the user who made the payment or an admin can read it")
+	}
+
 	return record, nil
 }
 
@@ -342,6 +367,50 @@ func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte,
 	}
 
 	return nil
+}
+
+// payableBooking loads the booking to be paid and checks that userID may pay for it now: only the
+// driver who made it may, and not once it is cancelled or rejected.
+func (s *PaymentService) payableBooking(ctx context.Context, userID, bookingID uuid.UUID) (*aggregate.Booking, error) {
+	booking, err := s.bookings.GetByID(ctx, entity.BookingID(bookingID))
+	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	if booking.UserID.UUID() != userID {
+		return nil, errs.ErrNotOwner("only the driver who made the booking can pay for it")
+	}
+
+	if booking.Status == entity.BookingStatusCancelled || booking.Status == entity.BookingStatusRejected {
+		return nil, errs.ErrValidationFailed("a cancelled or rejected booking cannot be paid")
+	}
+
+	return booking, nil
+}
+
+// stripeCustomerID returns userID's Stripe customer, creating and saving it the first time.
+func (s *PaymentService) stripeCustomerID(ctx context.Context, userID uuid.UUID) (string, error) {
+	const op = "PaymentService.CreatePayment"
+
+	user, err := s.users.GetByID(ctx, entity.UserID(userID))
+	if err != nil {
+		return "", errs.MapRepoError(err)
+	}
+
+	if user.StripeCustomerID != nil && *user.StripeCustomerID != "" {
+		return *user.StripeCustomerID, nil
+	}
+
+	customerID, err := s.gateway.CreateCustomer(ctx, user.Email, userID.String())
+	if err != nil {
+		return "", errs.ErrInternal(op+": create stripe customer", err)
+	}
+
+	if err = s.users.UpdateStripeID(ctx, entity.UserID(userID), customerID); err != nil {
+		return "", errs.ErrInternal(op+": save stripe customer id", err)
+	}
+
+	return customerID, nil
 }
 
 func (s *PaymentService) setStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error {

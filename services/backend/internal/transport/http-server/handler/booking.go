@@ -16,9 +16,9 @@ import (
 )
 
 type BookingService interface {
-	CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time, totalPrice float64) (*appdto.BookingInfo, error)
-	GetBookingByID(ctx context.Context, bookingID uuid.UUID) (*appdto.BookingInfo, error)
-	GetBookingsByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*appdto.BookingInfo, error)
+	CreateBooking(ctx context.Context, parkingID, userID uuid.UUID, startTime, endTime time.Time) (*appdto.BookingInfo, error)
+	GetBookingByID(ctx context.Context, bookingID, callerID uuid.UUID) (*appdto.BookingInfo, error)
+	GetBookingsByUserID(ctx context.Context, userID, callerID uuid.UUID, limit, offset uint64) ([]*appdto.BookingInfo, error)
 	GetBookingsByParkingID(ctx context.Context, parkingID uuid.UUID, callerID uuid.UUID, callerRole string, limit, offset uint64) ([]*appdto.BookingInfo, error)
 	GetAllBookings(ctx context.Context, filter *appdto.BookingFilter, limit, offset uint64) ([]*appdto.BookingInfo, error)
 	DeleteBooking(ctx context.Context, bookingID uuid.UUID, callerID uuid.UUID, callerRole string) error
@@ -37,7 +37,9 @@ func NewBookingHandler(service BookingService, l *zap.Logger) *BookingHandler {
 // CreateBooking godoc
 //
 //	@Summary		Create booking
-//	@Description	Creates a booking for a parking spot.
+//	@Description	Creates a pending booking for a parking spot.
+//	@Description	The price is computed from the listing's rates; total_price in the request is ignored.
+//	@Description	A booking shorter than the listing's minimum duration is rejected with 400.
 //	@Tags			Bookings
 //	@Accept			json
 //	@Produce		json
@@ -46,6 +48,7 @@ func NewBookingHandler(service BookingService, l *zap.Logger) *BookingHandler {
 //	@Success		201		{object}	response.Response{attached=response.Booking}	"Created"
 //	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
+//	@Failure		404		{object}	response.APIErrorResponse	"Parking not found"
 //	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/bookings [post]
 func (h *BookingHandler) CreateBooking(c echo.Context) error {
@@ -79,7 +82,7 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 		return badRequest(c, logging, err, "invalid end_time, expected RFC3339 format")
 	}
 
-	info, err := h.service.CreateBooking(c.Request().Context(), parkingID, userID, startTime, endTime, req.TotalPrice)
+	info, err := h.service.CreateBooking(c.Request().Context(), parkingID, userID, startTime, endTime)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -91,7 +94,8 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 // GetBookingByID godoc
 //
 //	@Summary		Get booking by ID
-//	@Description	Returns booking details by booking ID, including parking entry code and coordinates.
+//	@Description	Returns booking details by booking ID, including parking coordinates.
+//	@Description	The parking entry code is included only for the driver who made the booking, and only while it is active.
 //	@Tags			Bookings
 //	@Produce		json
 //	@Security		parkly_access
@@ -120,7 +124,7 @@ func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 	}
 	bookingID, _ := uuid.Parse(req.ID)
 
-	info, err := h.service.GetBookingByID(c.Request().Context(), bookingID)
+	info, err := h.service.GetBookingByID(c.Request().Context(), bookingID, callerID)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -136,7 +140,8 @@ func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 // GetBookingsByUserID godoc
 //
 //	@Summary		List user bookings
-//	@Description	Returns paginated bookings for a user, including parking entry code and coordinates.
+//	@Description	Returns paginated bookings for a user, including parking coordinates.
+//	@Description	The parking entry code is included only for the driver who made the booking, and only while it is active.
 //	@Tags			Bookings
 //	@Produce		json
 //	@Security		parkly_access
@@ -175,7 +180,7 @@ func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 		limit = 20
 	}
 
-	infos, err := h.service.GetBookingsByUserID(c.Request().Context(), userID, limit, req.Offset)
+	infos, err := h.service.GetBookingsByUserID(c.Request().Context(), userID, callerID, limit, req.Offset)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -234,7 +239,7 @@ func (h *BookingHandler) GetBookingsByParkingID(c echo.Context) error {
 // GetAllBookings godoc
 //
 //	@Summary		List all bookings (admin)
-//	@Description	Returns paginated bookings across all users, including parking entry code and coordinates.
+//	@Description	Returns paginated bookings across all users, including parking coordinates. Entry codes are not included.
 //	@Tags			Bookings
 //	@Produce		json
 //	@Security		parkly_access

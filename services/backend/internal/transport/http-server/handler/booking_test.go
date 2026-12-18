@@ -95,8 +95,24 @@ func TestBookingHandlerSuccess(t *testing.T) {
 			role:   string(entity.UserRoleRegular),
 			run:    (*BookingHandler).CreateBooking,
 			setup: func(svc *handlermocks.MockBookingService) {
+				// The client's total_price (12.5) is not passed on: the service prices the booking.
 				svc.EXPECT().
-					CreateBooking(gomock.Any(), parkingID, userID, start, end, 12.5).
+					CreateBooking(gomock.Any(), parkingID, userID, start, end).
+					Return(info, nil)
+			},
+			wantStatus: http.StatusCreated,
+			wantMsg:    "booking created",
+		},
+		{
+			name:   "create without total_price",
+			method: http.MethodPost,
+			target: "/bookings",
+			body:   `{"parking_id":"` + parkingID.String() + `","start_time":"` + start.Format(time.RFC3339) + `","end_time":"` + end.Format(time.RFC3339) + `"}`,
+			role:   string(entity.UserRoleRegular),
+			run:    (*BookingHandler).CreateBooking,
+			setup: func(svc *handlermocks.MockBookingService) {
+				svc.EXPECT().
+					CreateBooking(gomock.Any(), parkingID, userID, start, end).
 					Return(info, nil)
 			},
 			wantStatus: http.StatusCreated,
@@ -112,7 +128,7 @@ func TestBookingHandlerSuccess(t *testing.T) {
 			run:        (*BookingHandler).GetBookingByID,
 			setup: func(svc *handlermocks.MockBookingService) {
 				svc.EXPECT().
-					GetBookingByID(gomock.Any(), bookingID).
+					GetBookingByID(gomock.Any(), bookingID, userID).
 					Return(info, nil)
 			},
 			wantStatus: http.StatusOK,
@@ -128,7 +144,7 @@ func TestBookingHandlerSuccess(t *testing.T) {
 			run:        (*BookingHandler).GetBookingByID,
 			setup: func(svc *handlermocks.MockBookingService) {
 				svc.EXPECT().
-					GetBookingByID(gomock.Any(), bookingID).
+					GetBookingByID(gomock.Any(), bookingID, userID).
 					Return(newBookingInfoFixture(t, bookingID, parkingID, otherUserID), nil)
 			},
 			wantStatus: http.StatusForbidden,
@@ -144,7 +160,7 @@ func TestBookingHandlerSuccess(t *testing.T) {
 			run:        (*BookingHandler).GetBookingsByUserID,
 			setup: func(svc *handlermocks.MockBookingService) {
 				svc.EXPECT().
-					GetBookingsByUserID(gomock.Any(), userID, uint64(20), uint64(0)).
+					GetBookingsByUserID(gomock.Any(), userID, userID, uint64(20), uint64(0)).
 					Return([]*appdto.BookingInfo{info}, nil)
 			},
 			wantStatus: http.StatusOK,
@@ -343,7 +359,7 @@ func TestBookingHandlerServiceErrors(t *testing.T) {
 			role:   string(entity.UserRoleRegular),
 			run:    (*BookingHandler).CreateBooking,
 			setup: func(svc *handlermocks.MockBookingService) {
-				svc.EXPECT().CreateBooking(gomock.Any(), parkingID, userID, start, end, 12.5).Return(nil, serviceErr)
+				svc.EXPECT().CreateBooking(gomock.Any(), parkingID, userID, start, end).Return(nil, serviceErr)
 			},
 		},
 		{
@@ -355,7 +371,7 @@ func TestBookingHandlerServiceErrors(t *testing.T) {
 			role:       string(entity.UserRoleRegular),
 			run:        (*BookingHandler).GetBookingByID,
 			setup: func(svc *handlermocks.MockBookingService) {
-				svc.EXPECT().GetBookingByID(gomock.Any(), bookingID).Return(nil, serviceErr)
+				svc.EXPECT().GetBookingByID(gomock.Any(), bookingID, userID).Return(nil, serviceErr)
 			},
 		},
 		{
@@ -367,7 +383,7 @@ func TestBookingHandlerServiceErrors(t *testing.T) {
 			role:       string(entity.UserRoleRegular),
 			run:        (*BookingHandler).GetBookingsByUserID,
 			setup: func(svc *handlermocks.MockBookingService) {
-				svc.EXPECT().GetBookingsByUserID(gomock.Any(), userID, uint64(20), uint64(0)).Return(nil, serviceErr)
+				svc.EXPECT().GetBookingsByUserID(gomock.Any(), userID, userID, uint64(20), uint64(0)).Return(nil, serviceErr)
 			},
 		},
 		{

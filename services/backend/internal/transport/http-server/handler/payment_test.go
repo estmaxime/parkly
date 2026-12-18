@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"testing"
@@ -9,6 +8,7 @@ import (
 
 	appdto "github.com/estmaxime/parkly/internal/application/dto"
 	apperrs "github.com/estmaxime/parkly/internal/application/errs"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	"github.com/estmaxime/parkly/mocks/handler"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
@@ -21,6 +21,13 @@ func TestPaymentHandlerCreatePayment(t *testing.T) {
 	parkingID := uuid.New()
 	bookingID := uuid.New()
 	paymentID := uuid.New()
+	created := &appdto.CreatePaymentResponse{
+		PaymentID:    paymentID,
+		IntentID:     "pi_123",
+		ClientSecret: "secret",
+		EphemeralKey: "ek",
+		CustomerID:   "cus_123",
+	}
 	testCases := []struct {
 		name       string
 		body       string
@@ -31,55 +38,65 @@ func TestPaymentHandlerCreatePayment(t *testing.T) {
 	}{
 		{
 			name:       "missing authentication",
-			body:       `{"amount_cents":1200,"currency":"usd"}`,
+			body:       `{"booking_id":"` + bookingID.String() + `","currency":"EUR"}`,
 			wantStatus: http.StatusUnauthorized,
 			wantMsg:    "missing authentication",
 		},
 		{
-			name:       "validation error",
-			body:       `{"amount_cents":0,"currency":"usd"}`,
+			name:       "missing booking id",
+			body:       `{"amount_cents":1200,"currency":"EUR"}`,
 			authUserID: &userID,
 			wantStatus: http.StatusBadRequest,
 			wantMsg:    "validation failed",
 		},
 		{
-			name:       "invalid parking id",
-			body:       `{"amount_cents":1200,"currency":"usd","parking_id":"not-a-uuid"}`,
+			name:       "invalid booking id",
+			body:       `{"currency":"EUR","booking_id":"not-a-uuid"}`,
 			authUserID: &userID,
 			wantStatus: http.StatusBadRequest,
 			wantMsg:    "validation failed",
+		},
+		{
+			name:       "not the booker",
+			body:       `{"currency":"EUR","booking_id":"` + bookingID.String() + `"}`,
+			authUserID: &userID,
+			setup: func(svc *handlermocks.MockPaymentService) {
+				svc.EXPECT().
+					CreatePayment(gomock.Any(), userID, bookingID, "EUR").
+					Return(nil, apperrs.ErrNotOwner("only the driver who made the booking can pay for it"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "only the driver who made the booking can pay for it",
 		},
 		{
 			name:       "service error",
-			body:       `{"amount_cents":1200,"currency":"usd"}`,
+			body:       `{"currency":"usd","booking_id":"` + bookingID.String() + `"}`,
 			authUserID: &userID,
 			setup: func(svc *handlermocks.MockPaymentService) {
 				svc.EXPECT().
-					CreatePayment(gomock.Any(), userID, nil, nil, int64(1200), "usd").
-					Return(nil, apperrs.ErrInvalidInput("payment rejected", nil))
+					CreatePayment(gomock.Any(), userID, bookingID, "usd").
+					Return(nil, apperrs.ErrValidationFailed("only EUR payments are supported"))
 			},
 			wantStatus: http.StatusBadRequest,
-			wantMsg:    "payment rejected",
+			wantMsg:    "only EUR payments are supported",
 		},
 		{
-			name:       "success",
-			body:       `{"amount_cents":1200,"currency":"usd","parking_id":"` + parkingID.String() + `","booking_id":"` + bookingID.String() + `"}`,
+			// amount_cents and parking_id are still accepted but never reach the service.
+			name:       "success ignores client amount and parking",
+			body:       `{"amount_cents":1,"currency":"EUR","parking_id":"` + parkingID.String() + `","booking_id":"` + bookingID.String() + `"}`,
 			authUserID: &userID,
 			setup: func(svc *handlermocks.MockPaymentService) {
-				svc.EXPECT().
-					CreatePayment(gomock.Any(), userID, gomock.Any(), gomock.Any(), int64(1200), "usd").
-					DoAndReturn(func(_ context.Context, gotUserID uuid.UUID, gotParkingID *uuid.UUID, gotBookingID *uuid.UUID, amountCents int64, currency string) (*appdto.CreatePaymentResponse, error) {
-						if gotUserID != userID || gotParkingID == nil || *gotParkingID != parkingID || gotBookingID == nil || *gotBookingID != bookingID || amountCents != 1200 || currency != "usd" {
-							t.Fatalf("unexpected CreatePayment args user=%s parking=%v booking=%v amount=%d currency=%q", gotUserID, gotParkingID, gotBookingID, amountCents, currency)
-						}
-						return &appdto.CreatePaymentResponse{
-							PaymentID:    paymentID,
-							IntentID:     "pi_123",
-							ClientSecret: "secret",
-							EphemeralKey: "ek",
-							CustomerID:   "cus_123",
-						}, nil
-					})
+				svc.EXPECT().CreatePayment(gomock.Any(), userID, bookingID, "EUR").Return(created, nil)
+			},
+			wantStatus: http.StatusCreated,
+			wantMsg:    "payment created",
+		},
+		{
+			name:       "success with booking id only",
+			body:       `{"booking_id":"` + bookingID.String() + `"}`,
+			authUserID: &userID,
+			setup: func(svc *handlermocks.MockPaymentService) {
+				svc.EXPECT().CreatePayment(gomock.Any(), userID, bookingID, "").Return(created, nil)
 			},
 			wantStatus: http.StatusCreated,
 			wantMsg:    "payment created",
@@ -117,45 +134,87 @@ func TestPaymentHandlerGetPayment(t *testing.T) {
 	t.Parallel()
 	paymentID := uuid.New()
 	userID := uuid.New()
+	adminID := uuid.New()
 	intentID := "pi_123"
+	payment := &appdto.Payment{
+		ID:                    paymentID,
+		UserID:                userID,
+		Status:                "paid",
+		StripePaymentIntentID: &intentID,
+		PriceCents:            1200,
+		CreatedAt:             time.Unix(100, 0),
+	}
 	testCases := []struct {
 		name       string
 		id         string
+		authUserID *uuid.UUID
+		role       string
 		setup      func(*handlermocks.MockPaymentService)
 		wantStatus int
 		wantMsg    string
 	}{
 		{
+			name:       "missing authentication",
+			id:         paymentID.String(),
+			wantStatus: http.StatusUnauthorized,
+			wantMsg:    "missing authentication",
+		},
+		{
 			name:       "invalid id",
 			id:         "not-a-uuid",
+			authUserID: &userID,
+			role:       string(entity.UserRoleRegular),
 			wantStatus: http.StatusBadRequest,
 			wantMsg:    "validation failed",
 		},
 		{
-			name: "not found",
-			id:   paymentID.String(),
+			name:       "not found",
+			id:         paymentID.String(),
+			authUserID: &userID,
+			role:       string(entity.UserRoleRegular),
 			setup: func(svc *handlermocks.MockPaymentService) {
 				svc.EXPECT().
-					GetPayment(gomock.Any(), paymentID).
+					GetPayment(gomock.Any(), paymentID, userID, string(entity.UserRoleRegular)).
 					Return(nil, apperrs.ErrPaymentNotFound("payment missing"))
 			},
 			wantStatus: http.StatusNotFound,
 			wantMsg:    "payment missing",
 		},
 		{
-			name: "success",
-			id:   paymentID.String(),
+			name:       "another user's payment",
+			id:         paymentID.String(),
+			authUserID: &userID,
+			role:       string(entity.UserRoleRegular),
 			setup: func(svc *handlermocks.MockPaymentService) {
 				svc.EXPECT().
-					GetPayment(gomock.Any(), paymentID).
-					Return(&appdto.Payment{
-						ID:                    paymentID,
-						UserID:                userID,
-						Status:                "paid",
-						StripePaymentIntentID: &intentID,
-						PriceCents:            1200,
-						CreatedAt:             time.Unix(100, 0),
-					}, nil)
+					GetPayment(gomock.Any(), paymentID, userID, string(entity.UserRoleRegular)).
+					Return(nil, apperrs.ErrNotOwner("only the user who made the payment or an admin can read it"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "only the user who made the payment or an admin can read it",
+		},
+		{
+			name:       "payer",
+			id:         paymentID.String(),
+			authUserID: &userID,
+			role:       string(entity.UserRoleRegular),
+			setup: func(svc *handlermocks.MockPaymentService) {
+				svc.EXPECT().
+					GetPayment(gomock.Any(), paymentID, userID, string(entity.UserRoleRegular)).
+					Return(payment, nil)
+			},
+			wantStatus: http.StatusOK,
+			wantMsg:    "payment fetched",
+		},
+		{
+			name:       "admin",
+			id:         paymentID.String(),
+			authUserID: &adminID,
+			role:       string(entity.AdminRole),
+			setup: func(svc *handlermocks.MockPaymentService) {
+				svc.EXPECT().
+					GetPayment(gomock.Any(), paymentID, adminID, string(entity.AdminRole)).
+					Return(payment, nil)
 			},
 			wantStatus: http.StatusOK,
 			wantMsg:    "payment fetched",
@@ -172,6 +231,10 @@ func TestPaymentHandlerGetPayment(t *testing.T) {
 			}
 			_, c, rec := newJSONContext(t, http.MethodGet, "/payments/"+testCase.id, "")
 			setPathParam(c, "id", testCase.id)
+
+			if testCase.authUserID != nil {
+				withUser(c, *testCase.authUserID, testCase.role)
+			}
 			h := NewPaymentHandler(svc, zap.NewNop())
 			if err := h.GetPayment(c); err != nil {
 				t.Fatalf("GetPayment: %v", err)
