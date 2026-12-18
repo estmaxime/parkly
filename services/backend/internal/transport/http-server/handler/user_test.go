@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"testing"
@@ -352,12 +353,36 @@ func TestUserHandlerManagementEndpoints(t *testing.T) {
 			body:       `{"firstname":"Janet","lastname":"Driver"}`,
 			paramName:  "id",
 			paramValue: userID.String(),
+			authUserID: &userID,
 			run:        (*UserHandler).UpdateName,
 			setup: func(svc *handlermocks.MockUserService) {
 				svc.EXPECT().UpdateName(gomock.Any(), userID, "Janet", "Driver").Return(nil)
 			},
 			wantStatus: http.StatusOK,
 			wantMsg:    "name updated",
+		},
+		{
+			name:       "update name forbidden",
+			method:     http.MethodPatch,
+			target:     "/users/" + userID.String() + "/name",
+			body:       `{"firstname":"Janet","lastname":"Driver"}`,
+			paramName:  "id",
+			paramValue: userID.String(),
+			authUserID: &otherID,
+			run:        (*UserHandler).UpdateName,
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "authenticated user does not match user id",
+		},
+		{
+			name:       "update name missing authentication",
+			method:     http.MethodPatch,
+			target:     "/users/" + userID.String() + "/name",
+			body:       `{"firstname":"Janet","lastname":"Driver"}`,
+			paramName:  "id",
+			paramValue: userID.String(),
+			run:        (*UserHandler).UpdateName,
+			wantStatus: http.StatusUnauthorized,
+			wantMsg:    "missing authentication",
 		},
 		{
 			name:       "create avatar upload url",
@@ -409,12 +434,36 @@ func TestUserHandlerManagementEndpoints(t *testing.T) {
 			body:       `{"role":"parking_owner"}`,
 			paramName:  "id",
 			paramValue: userID.String(),
+			authUserID: &userID,
 			run:        (*UserHandler).UpdateUserRole,
 			setup: func(svc *handlermocks.MockUserService) {
 				svc.EXPECT().UpdateRole(gomock.Any(), userID, string(entity.OwnerRole)).Return(nil)
 			},
 			wantStatus: http.StatusOK,
 			wantMsg:    "user role updated",
+		},
+		{
+			name:       "update user role forbidden",
+			method:     http.MethodPatch,
+			target:     "/users/" + userID.String() + "/role",
+			body:       `{"role":"parking_owner"}`,
+			paramName:  "id",
+			paramValue: userID.String(),
+			authUserID: &otherID,
+			run:        (*UserHandler).UpdateUserRole,
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "authenticated user does not match user id",
+		},
+		{
+			name:       "update user role missing authentication",
+			method:     http.MethodPatch,
+			target:     "/users/" + userID.String() + "/role",
+			body:       `{"role":"parking_owner"}`,
+			paramName:  "id",
+			paramValue: userID.String(),
+			run:        (*UserHandler).UpdateUserRole,
+			wantStatus: http.StatusUnauthorized,
+			wantMsg:    "missing authentication",
 		},
 		{
 			name:       "get avatar file",
@@ -458,6 +507,76 @@ func TestUserHandlerManagementEndpoints(t *testing.T) {
 				if got.Message != testCase.wantMsg {
 					t.Fatalf("expected message %q, got %q", testCase.wantMsg, got.Message)
 				}
+			}
+		})
+	}
+}
+
+func TestUserHandlerGetUserByIDPrivateFields(t *testing.T) {
+	t.Parallel()
+
+	userID := uuid.New()
+	otherID := uuid.New()
+	stripeCustomerID := "cus_123"
+	testCases := []struct {
+		name        string
+		authUserID  *uuid.UUID
+		authRole    entity.UserRole
+		wantPrivate bool
+	}{
+		{name: "own profile", authUserID: &userID, authRole: entity.UserRoleRegular, wantPrivate: true},
+		{name: "admin", authUserID: &otherID, authRole: entity.AdminRole, wantPrivate: true},
+		{name: "other regular user", authUserID: &otherID, authRole: entity.UserRoleRegular},
+		{name: "other parking owner", authUserID: &otherID, authRole: entity.OwnerRole},
+		{name: "missing authentication"},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			svc := handlermocks.NewMockUserService(ctrl)
+			user := userDTOFixture(userID)
+			user.StripeCustomerID = &stripeCustomerID
+			svc.EXPECT().GetUserByID(gomock.Any(), userID).Return(user, nil)
+
+			_, c, rec := newJSONContext(t, http.MethodGet, "/users/"+userID.String(), "")
+			setPathParam(c, "id", userID.String())
+
+			if testCase.authUserID != nil {
+				withUser(c, *testCase.authUserID, string(testCase.authRole))
+			}
+
+			h := NewUserHandler(svc, zap.NewNop())
+			if err := h.GetUserByID(c); err != nil {
+				t.Fatalf("GetUserByID: %v", err)
+			}
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, rec.Code, rec.Body.String())
+			}
+
+			var body struct {
+				Attached map[string]any `json:"attached"`
+			}
+
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode response: %v; body=%s", err, rec.Body.String())
+			}
+
+			if body.Attached["id"] != userID.String() || body.Attached["firstname"] != "Jane" {
+				t.Fatalf("expected public profile fields, got %v", body.Attached)
+			}
+
+			email, hasEmail := body.Attached["email"]
+			stripeID, hasStripeID := body.Attached["stripe_customer_id"]
+
+			switch {
+			case testCase.wantPrivate && (email != "jane@example.com" || stripeID != stripeCustomerID):
+				t.Fatalf("expected email and stripe_customer_id, got %v", body.Attached)
+			case !testCase.wantPrivate && (hasEmail || hasStripeID):
+				t.Fatalf("expected email and stripe_customer_id to be hidden, got %v", body.Attached)
 			}
 		})
 	}
@@ -705,6 +824,7 @@ func TestUserHandlerServiceErrors(t *testing.T) {
 			body:       `{"firstname":"Janet","lastname":"Driver"}`,
 			paramName:  "id",
 			paramValue: userID.String(),
+			auth:       true,
 			run:        (*UserHandler).UpdateName,
 			setup: func(svc *handlermocks.MockUserService) {
 				svc.EXPECT().UpdateName(gomock.Any(), userID, "Janet", "Driver").Return(serviceErr)
@@ -754,6 +874,7 @@ func TestUserHandlerServiceErrors(t *testing.T) {
 			body:       `{"role":"parking_owner"}`,
 			paramName:  "id",
 			paramValue: userID.String(),
+			auth:       true,
 			run:        (*UserHandler).UpdateUserRole,
 			setup: func(svc *handlermocks.MockUserService) {
 				svc.EXPECT().UpdateRole(gomock.Any(), userID, string(entity.OwnerRole)).Return(serviceErr)
