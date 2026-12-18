@@ -12,13 +12,20 @@ export function filterParkingSpotsByDistance(
   const center = { latitude, longitude };
 
   const withDistance = spots
-    .map((spot) => ({
-      spot,
-      distance: distanceMeters(center, {
+    .map((spot) => {
+      const distance = distanceMeters(center, {
         latitude: spot.latitude,
         longitude: spot.longitude,
-      }),
-    }))
+      });
+
+      return {
+        spot: {
+          ...spot,
+          distanceMeters: distance,
+        },
+        distance,
+      };
+    })
     .sort((a, b) => a.distance - b.distance);
 
   const nearby = withDistance

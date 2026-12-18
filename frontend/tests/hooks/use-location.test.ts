@@ -1,7 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as Location from 'expo-location';
 
-import { _resetLocationPermissionPrompt, useLocation } from '@/hooks/use-location';
+import {
+  _resetLocationPermissionPrompt,
+  type LocationData,
+  useLocation,
+} from '@/hooks/use-location';
 
 jest.mock('expo-location', () => ({
   __esModule: true,
@@ -290,8 +294,8 @@ describe('useLocation', () => {
     mockGetForegroundPermissionsAsync.mockReturnValueOnce(pendingPermission.promise as never);
     mockRequestForegroundPermissionsAsync.mockResolvedValueOnce(deniedPermission as never);
 
-    let firstRequest!: Promise<void>;
-    let secondRequest!: Promise<void>;
+    let firstRequest!: Promise<LocationData | null>;
+    let secondRequest!: Promise<LocationData | null>;
 
     act(() => {
       firstRequest = result.current.requestPermission();
@@ -341,7 +345,7 @@ describe('useLocation', () => {
     const pendingPermission = deferred<typeof grantedPermission>();
     mockGetForegroundPermissionsAsync.mockReturnValueOnce(pendingPermission.promise as never);
 
-    let request!: Promise<void>;
+    let request!: Promise<LocationData | null>;
     act(() => {
       request = result.current.requestPermission();
     });
@@ -363,7 +367,7 @@ describe('useLocation', () => {
     const rejectedPermission = deferred<typeof grantedPermission>();
     mockGetForegroundPermissionsAsync.mockReturnValueOnce(rejectedPermission.promise as never);
 
-    let rejectedRequest!: Promise<void>;
+    let rejectedRequest!: Promise<LocationData | null>;
     act(() => {
       rejectedRequest = next.result.current.requestPermission();
     });
@@ -388,7 +392,7 @@ describe('useLocation', () => {
       expect(result.current.permissionStatus).toBe('denied');
     });
 
-    let request!: Promise<void>;
+    let request!: Promise<LocationData | null>;
     act(() => {
       request = result.current.requestPermission();
     });
@@ -416,7 +420,7 @@ describe('useLocation', () => {
       expect(next.result.current.permissionStatus).toBe('denied');
     });
 
-    let rejectedRequest!: Promise<void>;
+    let rejectedRequest!: Promise<LocationData | null>;
     act(() => {
       rejectedRequest = next.result.current.requestPermission();
     });
@@ -446,7 +450,7 @@ describe('useLocation', () => {
       expect(result.current.permissionStatus).toBe('undetermined');
     });
 
-    let request!: Promise<void>;
+    let request!: Promise<LocationData | null>;
     act(() => {
       request = result.current.requestPermission();
     });
@@ -502,7 +506,7 @@ describe('useLocation', () => {
       expect(result.current.permissionStatus).toBe('undetermined');
     });
 
-    let request!: Promise<void>;
+    let request!: Promise<LocationData | null>;
     act(() => {
       request = result.current.requestPermission();
     });
@@ -531,7 +535,7 @@ describe('useLocation', () => {
       expect(next.result.current.permissionStatus).toBe('undetermined');
     });
 
-    let rejectedRequest!: Promise<void>;
+    let rejectedRequest!: Promise<LocationData | null>;
     act(() => {
       rejectedRequest = next.result.current.requestPermission();
     });

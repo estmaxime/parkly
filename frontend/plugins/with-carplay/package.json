@@ -1,0 +1,7 @@
+{
+  "name": "with-carplay",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "description": "Expo config plugin that injects Apple CarPlay support during prebuild."
+}
