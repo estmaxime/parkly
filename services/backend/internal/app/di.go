@@ -382,6 +382,7 @@ func (d *diContainer) ParkingPhotoService(ctx context.Context) *application.Park
 			d.ParkingPhotoRepo(ctx),
 			d.ParkingPhotoCache(),
 			d.S3(),
+			d.ParkingRepo(ctx),
 		)
 	}
 
@@ -394,6 +395,7 @@ func (d *diContainer) ReviewService(ctx context.Context) *application.ReviewServ
 			d.ReviewRepo(ctx),
 			d.ReviewCache(),
 			d.ParkingCache(),
+			d.ParkingRepo(ctx),
 		)
 	}
 

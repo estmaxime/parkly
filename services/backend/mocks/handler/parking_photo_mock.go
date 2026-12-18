@@ -6,7 +6,7 @@
 //	mockgen -source=internal/transport/http-server/handler/parking_photo.go -destination=mocks/handler/parking_photo_mock.go -package=handlermocks ParkingPhotoService
 //
 
-// Package handler is a generated GoMock package.
+// Package handlermocks is a generated GoMock package.
 package handlermocks
 
 import (
@@ -45,47 +45,47 @@ func (m *MockParkingPhotoService) EXPECT() *MockParkingPhotoServiceMockRecorder 
 }
 
 // BulkUploadPhotos mocks base method.
-func (m *MockParkingPhotoService) BulkUploadPhotos(ctx context.Context, parkingID uuid.UUID, inputs []dto.PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
+func (m *MockParkingPhotoService) BulkUploadPhotos(ctx context.Context, userID, parkingID uuid.UUID, role string, inputs []dto.PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "BulkUploadPhotos", ctx, parkingID, inputs)
+	ret := m.ctrl.Call(m, "BulkUploadPhotos", ctx, userID, parkingID, role, inputs)
 	ret0, _ := ret[0].([]*aggregate.ParkingPhoto)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // BulkUploadPhotos indicates an expected call of BulkUploadPhotos.
-func (mr *MockParkingPhotoServiceMockRecorder) BulkUploadPhotos(ctx, parkingID, inputs any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) BulkUploadPhotos(ctx, userID, parkingID, role, inputs any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BulkUploadPhotos", reflect.TypeOf((*MockParkingPhotoService)(nil).BulkUploadPhotos), ctx, parkingID, inputs)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BulkUploadPhotos", reflect.TypeOf((*MockParkingPhotoService)(nil).BulkUploadPhotos), ctx, userID, parkingID, role, inputs)
 }
 
 // ConfirmPhotoUpload mocks base method.
-func (m *MockParkingPhotoService) ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error) {
+func (m *MockParkingPhotoService) ConfirmPhotoUpload(ctx context.Context, userID, parkingID, photoID uuid.UUID, role, contentType string) (*aggregate.ParkingPhoto, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ConfirmPhotoUpload", ctx, parkingID, photoID, contentType)
+	ret := m.ctrl.Call(m, "ConfirmPhotoUpload", ctx, userID, parkingID, photoID, role, contentType)
 	ret0, _ := ret[0].(*aggregate.ParkingPhoto)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ConfirmPhotoUpload indicates an expected call of ConfirmPhotoUpload.
-func (mr *MockParkingPhotoServiceMockRecorder) ConfirmPhotoUpload(ctx, parkingID, photoID, contentType any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) ConfirmPhotoUpload(ctx, userID, parkingID, photoID, role, contentType any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConfirmPhotoUpload", reflect.TypeOf((*MockParkingPhotoService)(nil).ConfirmPhotoUpload), ctx, parkingID, photoID, contentType)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConfirmPhotoUpload", reflect.TypeOf((*MockParkingPhotoService)(nil).ConfirmPhotoUpload), ctx, userID, parkingID, photoID, role, contentType)
 }
 
 // DeletePhoto mocks base method.
-func (m *MockParkingPhotoService) DeletePhoto(ctx context.Context, parkingID, photoID uuid.UUID) error {
+func (m *MockParkingPhotoService) DeletePhoto(ctx context.Context, userID, parkingID, photoID uuid.UUID, role string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeletePhoto", ctx, parkingID, photoID)
+	ret := m.ctrl.Call(m, "DeletePhoto", ctx, userID, parkingID, photoID, role)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeletePhoto indicates an expected call of DeletePhoto.
-func (mr *MockParkingPhotoServiceMockRecorder) DeletePhoto(ctx, parkingID, photoID any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) DeletePhoto(ctx, userID, parkingID, photoID, role any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePhoto", reflect.TypeOf((*MockParkingPhotoService)(nil).DeletePhoto), ctx, parkingID, photoID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePhoto", reflect.TypeOf((*MockParkingPhotoService)(nil).DeletePhoto), ctx, userID, parkingID, photoID, role)
 }
 
 // DownloadPhotoFile mocks base method.
@@ -120,37 +120,37 @@ func (mr *MockParkingPhotoServiceMockRecorder) DownloadPhotoURL(ctx, photoID any
 }
 
 // ReorderPhotos mocks base method.
-func (m *MockParkingPhotoService) ReorderPhotos(ctx context.Context, parkingID uuid.UUID, photoIDs []uuid.UUID) error {
+func (m *MockParkingPhotoService) ReorderPhotos(ctx context.Context, userID, parkingID uuid.UUID, role string, photoIDs []uuid.UUID) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReorderPhotos", ctx, parkingID, photoIDs)
+	ret := m.ctrl.Call(m, "ReorderPhotos", ctx, userID, parkingID, role, photoIDs)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // ReorderPhotos indicates an expected call of ReorderPhotos.
-func (mr *MockParkingPhotoServiceMockRecorder) ReorderPhotos(ctx, parkingID, photoIDs any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) ReorderPhotos(ctx, userID, parkingID, role, photoIDs any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReorderPhotos", reflect.TypeOf((*MockParkingPhotoService)(nil).ReorderPhotos), ctx, parkingID, photoIDs)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReorderPhotos", reflect.TypeOf((*MockParkingPhotoService)(nil).ReorderPhotos), ctx, userID, parkingID, role, photoIDs)
 }
 
 // UpdatePhoto mocks base method.
-func (m *MockParkingPhotoService) UpdatePhoto(ctx context.Context, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error {
+func (m *MockParkingPhotoService) UpdatePhoto(ctx context.Context, userID, parkingID, photoID uuid.UUID, role string, isCover *bool, sortOrder *int) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdatePhoto", ctx, parkingID, photoID, isCover, sortOrder)
+	ret := m.ctrl.Call(m, "UpdatePhoto", ctx, userID, parkingID, photoID, role, isCover, sortOrder)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdatePhoto indicates an expected call of UpdatePhoto.
-func (mr *MockParkingPhotoServiceMockRecorder) UpdatePhoto(ctx, parkingID, photoID, isCover, sortOrder any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) UpdatePhoto(ctx, userID, parkingID, photoID, role, isCover, sortOrder any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePhoto", reflect.TypeOf((*MockParkingPhotoService)(nil).UpdatePhoto), ctx, parkingID, photoID, isCover, sortOrder)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePhoto", reflect.TypeOf((*MockParkingPhotoService)(nil).UpdatePhoto), ctx, userID, parkingID, photoID, role, isCover, sortOrder)
 }
 
 // UploadPhotoURL mocks base method.
-func (m *MockParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (string, uuid.UUID, error) {
+func (m *MockParkingPhotoService) UploadPhotoURL(ctx context.Context, userID, parkingID uuid.UUID, role, contentType string) (string, uuid.UUID, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UploadPhotoURL", ctx, parkingID, contentType)
+	ret := m.ctrl.Call(m, "UploadPhotoURL", ctx, userID, parkingID, role, contentType)
 	ret0, _ := ret[0].(string)
 	ret1, _ := ret[1].(uuid.UUID)
 	ret2, _ := ret[2].(error)
@@ -158,22 +158,22 @@ func (m *MockParkingPhotoService) UploadPhotoURL(ctx context.Context, parkingID 
 }
 
 // UploadPhotoURL indicates an expected call of UploadPhotoURL.
-func (mr *MockParkingPhotoServiceMockRecorder) UploadPhotoURL(ctx, parkingID, contentType any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) UploadPhotoURL(ctx, userID, parkingID, role, contentType any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UploadPhotoURL", reflect.TypeOf((*MockParkingPhotoService)(nil).UploadPhotoURL), ctx, parkingID, contentType)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UploadPhotoURL", reflect.TypeOf((*MockParkingPhotoService)(nil).UploadPhotoURL), ctx, userID, parkingID, role, contentType)
 }
 
 // UploadPhotoWithFile mocks base method.
-func (m *MockParkingPhotoService) UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
+func (m *MockParkingPhotoService) UploadPhotoWithFile(ctx context.Context, userID, parkingID uuid.UUID, role, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UploadPhotoWithFile", ctx, parkingID, contentType, body)
+	ret := m.ctrl.Call(m, "UploadPhotoWithFile", ctx, userID, parkingID, role, contentType, body)
 	ret0, _ := ret[0].(*aggregate.ParkingPhoto)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // UploadPhotoWithFile indicates an expected call of UploadPhotoWithFile.
-func (mr *MockParkingPhotoServiceMockRecorder) UploadPhotoWithFile(ctx, parkingID, contentType, body any) *gomock.Call {
+func (mr *MockParkingPhotoServiceMockRecorder) UploadPhotoWithFile(ctx, userID, parkingID, role, contentType, body any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UploadPhotoWithFile", reflect.TypeOf((*MockParkingPhotoService)(nil).UploadPhotoWithFile), ctx, parkingID, contentType, body)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UploadPhotoWithFile", reflect.TypeOf((*MockParkingPhotoService)(nil).UploadPhotoWithFile), ctx, userID, parkingID, role, contentType, body)
 }

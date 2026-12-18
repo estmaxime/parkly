@@ -11,11 +11,23 @@ import (
 	"github.com/estmaxime/parkly/internal/application/dto"
 	"github.com/estmaxime/parkly/internal/application/errs"
 	"github.com/estmaxime/parkly/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/internal/domain/entity"
 	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	repomocks "github.com/estmaxime/parkly/mocks/repository"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 )
+
+// photoOwnerRole is the role of the caller in tests where that caller owns the parking.
+const photoOwnerRole = string(entity.OwnerRole)
+
+// expectOwnedParking makes parkingID resolve to a listing owned by a new user and returns that user's ID.
+func expectOwnedParking(parkings *repomocks.MockParkingReader, parkingID uuid.UUID) uuid.UUID {
+	ownerID := uuid.New()
+	parkings.EXPECT().GetParkingByID(gomock.Any(), parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
+
+	return ownerID
+}
 
 // ── UploadPhotoWithFile ───────────────────────────────────────────────────────
 
@@ -26,8 +38,10 @@ func TestParkingPhoto_UploadWithFilePersistsMetadata(t *testing.T) {
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/png", gomock.Any()).Return(nil)
@@ -42,7 +56,7 @@ func TestParkingPhoto_UploadWithFilePersistsMetadata(t *testing.T) {
 	cache.EXPECT().SetPhoto(ctx, gomock.Any()).Return(nil)
 	cache.EXPECT().DeletePhotosByParkingID(ctx, parkingID).Return(nil)
 
-	photo, err := service.UploadPhotoWithFile(ctx, parkingID, "image/png", bytes.NewBufferString("png"))
+	photo, err := service.UploadPhotoWithFile(ctx, ownerID, parkingID, photoOwnerRole, "image/png", bytes.NewBufferString("png"))
 	if err != nil {
 		t.Fatalf("UploadPhotoWithFile returned error: %v", err)
 	}
@@ -55,9 +69,9 @@ func TestParkingPhoto_UploadWithFileUnsupportedContentType(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
+	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil, nil)
 
-	_, err := service.UploadPhotoWithFile(ctx, uuid.New(), "image/tiff", bytes.NewBufferString("tiff"))
+	_, err := service.UploadPhotoWithFile(ctx, uuid.New(), uuid.New(), photoOwnerRole, "image/tiff", bytes.NewBufferString("tiff"))
 	if !errors.Is(err, errs.ErrorValidationFailed) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -68,12 +82,14 @@ func TestParkingPhoto_UploadWithFileCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
 
-	_, err := service.UploadPhotoWithFile(ctx, parkingID, "image/jpeg", bytes.NewBufferString("jpg"))
+	_, err := service.UploadPhotoWithFile(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg", bytes.NewBufferString("jpg"))
 	if err == nil {
 		t.Fatal("expected error from CountByParkingID")
 	}
@@ -84,12 +100,14 @@ func TestParkingPhoto_UploadWithFileMaxPhotosReached(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(10, nil)
 
-	_, err := service.UploadPhotoWithFile(ctx, parkingID, "image/jpeg", bytes.NewBufferString("jpg"))
+	_, err := service.UploadPhotoWithFile(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg", bytes.NewBufferString("jpg"))
 	if err == nil {
 		t.Fatal("expected max-photos error")
 	}
@@ -101,13 +119,15 @@ func TestParkingPhoto_UploadWithFileObjectStoreError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/jpeg", gomock.Any()).Return(errors.New("s3 error"))
 
-	_, err := service.UploadPhotoWithFile(ctx, parkingID, "image/jpeg", bytes.NewBufferString("jpg"))
+	_, err := service.UploadPhotoWithFile(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg", bytes.NewBufferString("jpg"))
 	if !errors.Is(err, errs.ErrorInternal) {
 		t.Fatalf("expected internal error, got %v", err)
 	}
@@ -119,14 +139,16 @@ func TestParkingPhoto_UploadWithFileRepoAddError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/jpeg", gomock.Any()).Return(nil)
 	photos.EXPECT().Add(ctx, gomock.Any()).Return(errors.New("db error"))
 
-	_, err := service.UploadPhotoWithFile(ctx, parkingID, "image/jpeg", bytes.NewBufferString("jpg"))
+	_, err := service.UploadPhotoWithFile(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg", bytes.NewBufferString("jpg"))
 	if err == nil {
 		t.Fatal("expected error from repo.Add")
 	}
@@ -140,15 +162,17 @@ func TestParkingPhoto_UploadURLReservesPhotoIDAndUploadLink(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().
 		CreateUploadLink(ctx, "image/jpeg", gomock.Any()).
 		Return("https://upload.parkly.test", nil)
 
-	url, photoID, err := service.UploadPhotoURL(ctx, parkingID, "image/jpeg")
+	url, photoID, err := service.UploadPhotoURL(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg")
 	if err != nil {
 		t.Fatalf("UploadPhotoURL returned error: %v", err)
 	}
@@ -161,9 +185,9 @@ func TestParkingPhoto_UploadURLRejectsUnsupportedContentType(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
+	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil, nil)
 
-	_, _, err := service.UploadPhotoURL(ctx, uuid.New(), "image/tiff")
+	_, _, err := service.UploadPhotoURL(ctx, uuid.New(), uuid.New(), photoOwnerRole, "image/tiff")
 	if !errors.Is(err, errs.ErrorValidationFailed) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -174,12 +198,14 @@ func TestParkingPhoto_UploadURLCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
 
-	_, _, err := service.UploadPhotoURL(ctx, parkingID, "image/jpeg")
+	_, _, err := service.UploadPhotoURL(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg")
 	if err == nil {
 		t.Fatal("expected error from CountByParkingID")
 	}
@@ -190,12 +216,14 @@ func TestParkingPhoto_UploadURLMaxPhotosReached(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(10, nil)
 
-	_, _, err := service.UploadPhotoURL(ctx, parkingID, "image/jpeg")
+	_, _, err := service.UploadPhotoURL(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg")
 	if err == nil {
 		t.Fatal("expected max-photos error")
 	}
@@ -207,13 +235,15 @@ func TestParkingPhoto_UploadURLObjectStoreError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().CreateUploadLink(ctx, "image/jpeg", gomock.Any()).Return("", errors.New("s3 error"))
 
-	_, _, err := service.UploadPhotoURL(ctx, parkingID, "image/jpeg")
+	_, _, err := service.UploadPhotoURL(ctx, ownerID, parkingID, photoOwnerRole, "image/jpeg")
 	if !errors.Is(err, errs.ErrorInternal) {
 		t.Fatalf("expected internal error, got %v", err)
 	}
@@ -227,8 +257,10 @@ func TestParkingPhoto_ConfirmPhotoUploadPersistsMetadataAndWarmsCache(t *testing
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photoID := uuid.New()
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
@@ -243,7 +275,7 @@ func TestParkingPhoto_ConfirmPhotoUploadPersistsMetadataAndWarmsCache(t *testing
 	cache.EXPECT().SetPhoto(ctx, gomock.Any()).Return(nil)
 	cache.EXPECT().DeletePhotosByParkingID(ctx, parkingID).Return(nil)
 
-	photo, err := service.ConfirmPhotoUpload(ctx, parkingID, photoID, "image/jpeg")
+	photo, err := service.ConfirmPhotoUpload(ctx, ownerID, parkingID, photoID, photoOwnerRole, "image/jpeg")
 	if err != nil {
 		t.Fatalf("ConfirmPhotoUpload returned error: %v", err)
 	}
@@ -256,9 +288,9 @@ func TestParkingPhoto_ConfirmPhotoUploadUnsupportedContentType(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
-	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil)
+	service := application.NewParkingPhotoService(repomocks.NewMockParkingPhotoRepository(ctrl), nil, nil, nil)
 
-	_, err := service.ConfirmPhotoUpload(ctx, uuid.New(), uuid.New(), "image/tiff")
+	_, err := service.ConfirmPhotoUpload(ctx, uuid.New(), uuid.New(), uuid.New(), photoOwnerRole, "image/tiff")
 	if !errors.Is(err, errs.ErrorValidationFailed) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -269,12 +301,14 @@ func TestParkingPhoto_ConfirmPhotoUploadCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
 
-	_, err := service.ConfirmPhotoUpload(ctx, parkingID, uuid.New(), "image/jpeg")
+	_, err := service.ConfirmPhotoUpload(ctx, ownerID, parkingID, uuid.New(), photoOwnerRole, "image/jpeg")
 	if err == nil {
 		t.Fatal("expected error from CountByParkingID")
 	}
@@ -285,12 +319,14 @@ func TestParkingPhoto_ConfirmPhotoUploadMaxPhotosReached(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(10, nil)
 
-	_, err := service.ConfirmPhotoUpload(ctx, parkingID, uuid.New(), "image/jpeg")
+	_, err := service.ConfirmPhotoUpload(ctx, ownerID, parkingID, uuid.New(), photoOwnerRole, "image/jpeg")
 	if err == nil {
 		t.Fatal("expected max-photos error")
 	}
@@ -301,13 +337,15 @@ func TestParkingPhoto_ConfirmPhotoUploadRepoAddError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	photos.EXPECT().Add(ctx, gomock.Any()).Return(errors.New("db error"))
 
-	_, err := service.ConfirmPhotoUpload(ctx, parkingID, uuid.New(), "image/jpeg")
+	_, err := service.ConfirmPhotoUpload(ctx, ownerID, parkingID, uuid.New(), photoOwnerRole, "image/jpeg")
 	if err == nil {
 		t.Fatal("expected error from repo.Add")
 	}
@@ -321,7 +359,7 @@ func TestParkingPhoto_DownloadPhotoURLUsesCachedPhoto(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, objectStore)
+	service := application.NewParkingPhotoService(nil, cache, objectStore, nil)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -342,7 +380,7 @@ func TestParkingPhoto_DownloadPhotoURLMapsMissingPhoto(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -360,7 +398,7 @@ func TestParkingPhoto_DownloadPhotoURLObjectStoreError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, objectStore)
+	service := application.NewParkingPhotoService(nil, cache, objectStore, nil)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -378,7 +416,7 @@ func TestParkingPhoto_DownloadPhotoURLGenericRepoError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -398,7 +436,7 @@ func TestParkingPhoto_DownloadPhotoFileWritesAndOpensTempFile(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, objectStore)
+	service := application.NewParkingPhotoService(nil, cache, objectStore, nil)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -424,7 +462,7 @@ func TestParkingPhoto_DownloadPhotoFileMapsMissingPhoto(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil, nil)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
@@ -442,7 +480,7 @@ func TestParkingPhoto_DownloadPhotoFileMapsObjectStoreFailure(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, objectStore)
+	service := application.NewParkingPhotoService(nil, cache, objectStore, nil)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
@@ -462,8 +500,10 @@ func TestParkingPhoto_UpdatePhotoPromotesNewCover(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	oldCover := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	newCover := testParkingPhoto(uuid.New(), parkingID, false, 2)
 	isCover := true
@@ -491,7 +531,7 @@ func TestParkingPhoto_UpdatePhotoPromotesNewCover(t *testing.T) {
 	cache.EXPECT().SetPhoto(ctx, gomock.Any()).Return(nil).Times(2)
 	cache.EXPECT().DeletePhotosByParkingID(ctx, parkingID).Return(nil)
 
-	if err := service.UpdatePhoto(ctx, parkingID, newCover.ID, &isCover, nil); err != nil {
+	if err := service.UpdatePhoto(ctx, ownerID, parkingID, newCover.ID, photoOwnerRole, &isCover, nil); err != nil {
 		t.Fatalf("UpdatePhoto returned error: %v", err)
 	}
 }
@@ -502,8 +542,10 @@ func TestParkingPhoto_UpdatePhotoChangesSortOrder(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photo := testParkingPhoto(uuid.New(), parkingID, false, 1)
 	sortOrder := 4
 
@@ -519,7 +561,7 @@ func TestParkingPhoto_UpdatePhotoChangesSortOrder(t *testing.T) {
 	cache.EXPECT().SetPhoto(ctx, photo).Return(nil)
 	cache.EXPECT().DeletePhotosByParkingID(ctx, parkingID).Return(nil)
 
-	if err := service.UpdatePhoto(ctx, parkingID, photo.ID, nil, &sortOrder); err != nil {
+	if err := service.UpdatePhoto(ctx, ownerID, parkingID, photo.ID, photoOwnerRole, nil, &sortOrder); err != nil {
 		t.Fatalf("UpdatePhoto returned error: %v", err)
 	}
 }
@@ -530,13 +572,16 @@ func TestParkingPhoto_UpdatePhotoRejectsWrongParking(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
+	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), false, 1)
 	sortOrder := 3
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
 
-	err := service.UpdatePhoto(ctx, uuid.New(), photo.ID, nil, &sortOrder)
+	err := service.UpdatePhoto(ctx, ownerID, parkingID, photo.ID, photoOwnerRole, nil, &sortOrder)
 	if !errors.Is(err, errs.ErrorPhotoNotBelonging) {
 		t.Fatalf("expected photo-not-belonging error, got %v", err)
 	}
@@ -548,13 +593,16 @@ func TestParkingPhoto_UpdatePhotoNotFound(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
+	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
 	photos.EXPECT().GetByID(ctx, photoID).Return(nil, repoerrs.ErrParkingPhotoNotFound)
 
-	err := service.UpdatePhoto(ctx, uuid.New(), photoID, nil, nil)
+	err := service.UpdatePhoto(ctx, ownerID, parkingID, photoID, photoOwnerRole, nil, nil)
 	if !errors.Is(err, errs.ErrorParkingPhotoNotFound) {
 		t.Fatalf("expected photo-not-found error, got %v", err)
 	}
@@ -566,15 +614,17 @@ func TestParkingPhoto_UpdatePhotoUpdateError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photo := testParkingPhoto(uuid.New(), parkingID, false, 1)
 	sortOrder := 2
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
 	photos.EXPECT().Update(ctx, gomock.Any()).Return(errors.New("db error"))
 
-	err := service.UpdatePhoto(ctx, parkingID, photo.ID, nil, &sortOrder)
+	err := service.UpdatePhoto(ctx, ownerID, parkingID, photo.ID, photoOwnerRole, nil, &sortOrder)
 	if err == nil {
 		t.Fatal("expected error from repo.Update")
 	}
@@ -588,8 +638,10 @@ func TestParkingPhoto_DeletePhotoPromotesRemainingPhoto(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	deleted := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	remaining := testParkingPhoto(uuid.New(), parkingID, false, 2)
 
@@ -607,7 +659,7 @@ func TestParkingPhoto_DeletePhotoPromotesRemainingPhoto(t *testing.T) {
 		})
 	cache.EXPECT().SetPhoto(ctx, remaining).Return(nil)
 
-	if err := service.DeletePhoto(ctx, parkingID, deleted.ID); err != nil {
+	if err := service.DeletePhoto(ctx, ownerID, parkingID, deleted.ID, photoOwnerRole); err != nil {
 		t.Fatalf("DeletePhoto returned error: %v", err)
 	}
 }
@@ -618,13 +670,16 @@ func TestParkingPhoto_DeletePhotoNotFound(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
+	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photoID := uuid.New()
 
 	cache.EXPECT().GetPhotoByID(ctx, photoID).Return(nil, errors.New("cache miss"))
 	photos.EXPECT().GetByID(ctx, photoID).Return(nil, repoerrs.ErrParkingPhotoNotFound)
 
-	err := service.DeletePhoto(ctx, uuid.New(), photoID)
+	err := service.DeletePhoto(ctx, ownerID, parkingID, photoID, photoOwnerRole)
 	if !errors.Is(err, errs.ErrorParkingPhotoNotFound) {
 		t.Fatalf("expected photo-not-found error, got %v", err)
 	}
@@ -635,12 +690,15 @@ func TestParkingPhoto_DeletePhotoWrongParking(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(nil, cache, nil, parkings)
+	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photo := testParkingPhoto(uuid.New(), uuid.New(), true, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
 
-	err := service.DeletePhoto(ctx, uuid.New(), photo.ID)
+	err := service.DeletePhoto(ctx, ownerID, parkingID, photo.ID, photoOwnerRole)
 	if !errors.Is(err, errs.ErrorPhotoNotBelonging) {
 		t.Fatalf("expected photo-not-belonging error, got %v", err)
 	}
@@ -652,14 +710,16 @@ func TestParkingPhoto_DeletePhotoRepoError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
 
 	cache.EXPECT().GetPhotoByID(ctx, photo.ID).Return(photo, nil)
 	photos.EXPECT().Delete(ctx, photo.ID).Return(errors.New("db error"))
 
-	err := service.DeletePhoto(ctx, parkingID, photo.ID)
+	err := service.DeletePhoto(ctx, ownerID, parkingID, photo.ID, photoOwnerRole)
 	if err == nil {
 		t.Fatal("expected error from repo.Delete")
 	}
@@ -673,8 +733,10 @@ func TestParkingPhoto_ReorderPhotosUpdatesAllSortOrders(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
 	first.Photo.StorageKey = "parkings/test/first.jpg"
@@ -697,7 +759,7 @@ func TestParkingPhoto_ReorderPhotosUpdatesAllSortOrders(t *testing.T) {
 	cache.EXPECT().SetPhoto(ctx, gomock.Any()).Return(nil).Times(2)
 	cache.EXPECT().DeletePhotosByParkingID(ctx, parkingID).Return(nil)
 
-	if err := service.ReorderPhotos(ctx, parkingID, []uuid.UUID{second.ID, first.ID}); err != nil {
+	if err := service.ReorderPhotos(ctx, ownerID, parkingID, photoOwnerRole, []uuid.UUID{second.ID, first.ID}); err != nil {
 		t.Fatalf("ReorderPhotos returned error: %v", err)
 	}
 }
@@ -708,14 +770,16 @@ func TestParkingPhoto_ReorderPhotosRejectsMissingPhotoIDs(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return([]*aggregate.ParkingPhoto{first, second}, nil)
 
-	err := service.ReorderPhotos(ctx, parkingID, []uuid.UUID{first.ID})
+	err := service.ReorderPhotos(ctx, ownerID, parkingID, photoOwnerRole, []uuid.UUID{first.ID})
 	if !errors.Is(err, errs.ErrorValidationFailed) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -727,13 +791,15 @@ func TestParkingPhoto_ReorderPhotosUnknownPhotoID(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 	existing := testParkingPhoto(uuid.New(), parkingID, true, 1)
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return([]*aggregate.ParkingPhoto{existing}, nil)
 
-	err := service.ReorderPhotos(ctx, parkingID, []uuid.UUID{uuid.New()})
+	err := service.ReorderPhotos(ctx, ownerID, parkingID, photoOwnerRole, []uuid.UUID{uuid.New()})
 	if !errors.Is(err, errs.ErrorPhotoNotBelonging) {
 		t.Fatalf("expected photo-not-belonging error, got %v", err)
 	}
@@ -745,13 +811,15 @@ func TestParkingPhoto_ReorderPhotosCacheError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return(nil, errors.New("cache miss"))
 	photos.EXPECT().GetByParkingID(ctx, parkingID).Return(nil, errors.New("db error"))
 
-	err := service.ReorderPhotos(ctx, parkingID, []uuid.UUID{uuid.New()})
+	err := service.ReorderPhotos(ctx, ownerID, parkingID, photoOwnerRole, []uuid.UUID{uuid.New()})
 	if err == nil {
 		t.Fatal("expected error from repo")
 	}
@@ -766,8 +834,10 @@ func TestParkingPhoto_BulkUploadPhotosPersistsAllMetadata(t *testing.T) {
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, cache, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/jpeg", gomock.Any()).Return(nil)
@@ -783,7 +853,7 @@ func TestParkingPhoto_BulkUploadPhotosPersistsAllMetadata(t *testing.T) {
 	cache.EXPECT().SetPhoto(ctx, gomock.Any()).Return(nil).Times(2)
 	cache.EXPECT().DeletePhotosByParkingID(ctx, parkingID).Return(nil)
 
-	result, err := service.BulkUploadPhotos(ctx, parkingID, []dto.PhotoUploadInput{
+	result, err := service.BulkUploadPhotos(ctx, ownerID, parkingID, photoOwnerRole, []dto.PhotoUploadInput{
 		{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")},
 		{ContentType: "image/png", Body: bytes.NewBufferString("png")},
 	})
@@ -797,9 +867,10 @@ func TestParkingPhoto_BulkUploadPhotosPersistsAllMetadata(t *testing.T) {
 
 func TestParkingPhoto_BulkUploadPhotosRejectsEmptyInput(t *testing.T) {
 	t.Parallel()
-	service := application.NewParkingPhotoService(nil, nil, nil)
 
-	_, err := service.BulkUploadPhotos(context.Background(), uuid.New(), nil)
+	service := application.NewParkingPhotoService(nil, nil, nil, nil)
+
+	_, err := service.BulkUploadPhotos(context.Background(), uuid.New(), uuid.New(), photoOwnerRole, nil)
 	if !errors.Is(err, errs.ErrorValidationFailed) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -810,12 +881,16 @@ func TestParkingPhoto_BulkUploadPhotosCountError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, errors.New("db error"))
 
-	_, err := service.BulkUploadPhotos(ctx, parkingID, []dto.PhotoUploadInput{{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")}})
+	_, err := service.BulkUploadPhotos(ctx, ownerID, parkingID, photoOwnerRole, []dto.PhotoUploadInput{
+		{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")},
+	})
 	if err == nil {
 		t.Fatal("expected error from CountByParkingID")
 	}
@@ -826,8 +901,10 @@ func TestParkingPhoto_BulkUploadPhotosExceedsLimit(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(9, nil)
 
@@ -835,7 +912,8 @@ func TestParkingPhoto_BulkUploadPhotosExceedsLimit(t *testing.T) {
 	for i := range inputs {
 		inputs[i] = dto.PhotoUploadInput{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")}
 	}
-	_, err := service.BulkUploadPhotos(ctx, parkingID, inputs)
+
+	_, err := service.BulkUploadPhotos(ctx, ownerID, parkingID, photoOwnerRole, inputs)
 	if err == nil {
 		t.Fatal("expected max-photos-reached error")
 	}
@@ -846,12 +924,16 @@ func TestParkingPhoto_BulkUploadPhotosInvalidContentType(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, nil)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, nil, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 
-	_, err := service.BulkUploadPhotos(ctx, parkingID, []dto.PhotoUploadInput{{ContentType: "image/tiff", Body: bytes.NewBufferString("tiff")}})
+	_, err := service.BulkUploadPhotos(ctx, ownerID, parkingID, photoOwnerRole, []dto.PhotoUploadInput{
+		{ContentType: "image/tiff", Body: bytes.NewBufferString("tiff")},
+	})
 	if !errors.Is(err, errs.ErrorValidationFailed) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -863,13 +945,17 @@ func TestParkingPhoto_BulkUploadPhotosObjectStoreError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/jpeg", gomock.Any()).Return(errors.New("s3 error"))
 
-	_, err := service.BulkUploadPhotos(ctx, parkingID, []dto.PhotoUploadInput{{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")}})
+	_, err := service.BulkUploadPhotos(ctx, ownerID, parkingID, photoOwnerRole, []dto.PhotoUploadInput{
+		{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")},
+	})
 	if !errors.Is(err, errs.ErrorInternal) {
 		t.Fatalf("expected internal error, got %v", err)
 	}
@@ -881,14 +967,18 @@ func TestParkingPhoto_BulkUploadPhotosBulkAddError(t *testing.T) {
 	ctx := context.Background()
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(photos, nil, objectStore)
+	parkings := repomocks.NewMockParkingReader(ctrl)
+	service := application.NewParkingPhotoService(photos, nil, objectStore, parkings)
 	parkingID := uuid.New()
+	ownerID := expectOwnedParking(parkings, parkingID)
 
 	photos.EXPECT().CountByParkingID(ctx, parkingID).Return(0, nil)
 	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/jpeg", gomock.Any()).Return(nil)
 	photos.EXPECT().BulkAdd(ctx, gomock.Any()).Return(errors.New("db error"))
 
-	_, err := service.BulkUploadPhotos(ctx, parkingID, []dto.PhotoUploadInput{{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")}})
+	_, err := service.BulkUploadPhotos(ctx, ownerID, parkingID, photoOwnerRole, []dto.PhotoUploadInput{
+		{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")},
+	})
 	if err == nil {
 		t.Fatal("expected error from repo.BulkAdd")
 	}
@@ -902,7 +992,7 @@ func TestParkingPhoto_BulkGetByParkingIDDownloadsInOrder(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, objectStore)
+	service := application.NewParkingPhotoService(nil, cache, objectStore, nil)
 	parkingID := uuid.New()
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -935,7 +1025,7 @@ func TestParkingPhoto_BulkGetByParkingIDClosesOpenedFilesOnDownloadError(t *test
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	objectStore := repomocks.NewMockPhotoObjectStore(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, objectStore)
+	service := application.NewParkingPhotoService(nil, cache, objectStore, nil)
 	parkingID := uuid.New()
 	first := testParkingPhoto(uuid.New(), parkingID, true, 1)
 	second := testParkingPhoto(uuid.New(), parkingID, false, 2)
@@ -967,7 +1057,7 @@ func TestParkingPhoto_BulkGetByParkingIDReturnsEmptyList(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
-	service := application.NewParkingPhotoService(nil, cache, nil)
+	service := application.NewParkingPhotoService(nil, cache, nil, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return([]*aggregate.ParkingPhoto{}, nil)
@@ -987,7 +1077,7 @@ func TestParkingPhoto_BulkGetByParkingIDCacheError(t *testing.T) {
 	ctx := context.Background()
 	cache := repomocks.NewMockParkingPhotoCache(ctrl)
 	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingPhotoService(photos, cache, nil)
+	service := application.NewParkingPhotoService(photos, cache, nil, nil)
 	parkingID := uuid.New()
 
 	cache.EXPECT().GetPhotosByParkingID(ctx, parkingID).Return(nil, errors.New("cache miss"))
@@ -996,5 +1086,218 @@ func TestParkingPhoto_BulkGetByParkingIDCacheError(t *testing.T) {
 	_, err := service.BulkGetPhotosByParkingID(ctx, parkingID)
 	if err == nil {
 		t.Fatal("expected error from repo")
+	}
+}
+
+// ── Access control ────────────────────────────────────────────────────────────
+
+type photoWriteMocks struct {
+	photos      *repomocks.MockParkingPhotoRepository
+	cache       *repomocks.MockParkingPhotoCache
+	objectStore *repomocks.MockPhotoObjectStore
+}
+
+func newPhotoWriteMocks(ctrl *gomock.Controller) photoWriteMocks {
+	return photoWriteMocks{
+		photos:      repomocks.NewMockParkingPhotoRepository(ctrl),
+		cache:       repomocks.NewMockParkingPhotoCache(ctrl),
+		objectStore: repomocks.NewMockPhotoObjectStore(ctrl),
+	}
+}
+
+// photoWriteCase is one photo write. expectSuccess sets up the mocks for a call that goes
+// through, and call runs the write as the given caller against photo's parking.
+type photoWriteCase struct {
+	name          string
+	expectSuccess func(m photoWriteMocks, photo *aggregate.ParkingPhoto)
+	call          func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error
+}
+
+func photoWriteCases() []photoWriteCase {
+	return []photoWriteCase{
+		{
+			name: "UploadPhotoWithFile",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.photos.EXPECT().CountByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(0, nil)
+				m.objectStore.EXPECT().UploadFile(gomock.Any(), gomock.Any(), "image/jpeg", gomock.Any()).Return(nil)
+				m.photos.EXPECT().Add(gomock.Any(), gomock.Any()).Return(nil)
+				m.cache.EXPECT().SetPhoto(gomock.Any(), gomock.Any()).Return(nil)
+				m.cache.EXPECT().DeletePhotosByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				_, err := s.UploadPhotoWithFile(
+					context.Background(), userID, photo.ParkingID.UUID(), role, "image/jpeg", bytes.NewBufferString("jpg"),
+				)
+
+				return err
+			},
+		},
+		{
+			name: "UploadPhotoURL",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.photos.EXPECT().CountByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(0, nil)
+				m.objectStore.EXPECT().CreateUploadLink(gomock.Any(), "image/jpeg", gomock.Any()).Return("https://upload.parkly.test", nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				_, _, err := s.UploadPhotoURL(context.Background(), userID, photo.ParkingID.UUID(), role, "image/jpeg")
+
+				return err
+			},
+		},
+		{
+			name: "ConfirmPhotoUpload",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.photos.EXPECT().CountByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(0, nil)
+				m.photos.EXPECT().Add(gomock.Any(), gomock.Any()).Return(nil)
+				m.cache.EXPECT().SetPhoto(gomock.Any(), gomock.Any()).Return(nil)
+				m.cache.EXPECT().DeletePhotosByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				_, err := s.ConfirmPhotoUpload(context.Background(), userID, photo.ParkingID.UUID(), photo.ID, role, "image/jpeg")
+
+				return err
+			},
+		},
+		{
+			name: "UpdatePhoto",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.cache.EXPECT().GetPhotoByID(gomock.Any(), photo.ID).Return(photo, nil)
+				m.photos.EXPECT().Update(gomock.Any(), photo).Return(nil)
+				m.cache.EXPECT().SetPhoto(gomock.Any(), photo).Return(nil)
+				m.cache.EXPECT().DeletePhotosByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				return s.UpdatePhoto(context.Background(), userID, photo.ParkingID.UUID(), photo.ID, role, nil, intPtr(2))
+			},
+		},
+		{
+			name: "DeletePhoto",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.cache.EXPECT().GetPhotoByID(gomock.Any(), photo.ID).Return(photo, nil)
+				m.photos.EXPECT().Delete(gomock.Any(), photo.ID).Return(nil)
+				m.cache.EXPECT().InvalidatePhoto(gomock.Any(), photo.ID, photo.ParkingID.UUID()).Return(nil)
+				m.photos.EXPECT().GetByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return([]*aggregate.ParkingPhoto{}, nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				return s.DeletePhoto(context.Background(), userID, photo.ParkingID.UUID(), photo.ID, role)
+			},
+		},
+		{
+			name: "ReorderPhotos",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.cache.EXPECT().GetPhotosByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return([]*aggregate.ParkingPhoto{photo}, nil)
+				m.photos.EXPECT().UpdateAll(gomock.Any(), []*aggregate.ParkingPhoto{photo}).Return(nil)
+				m.cache.EXPECT().SetPhoto(gomock.Any(), photo).Return(nil)
+				m.cache.EXPECT().DeletePhotosByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				return s.ReorderPhotos(context.Background(), userID, photo.ParkingID.UUID(), role, []uuid.UUID{photo.ID})
+			},
+		},
+		{
+			name: "BulkUploadPhotos",
+			expectSuccess: func(m photoWriteMocks, photo *aggregate.ParkingPhoto) {
+				m.photos.EXPECT().CountByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(0, nil)
+				m.objectStore.EXPECT().UploadFile(gomock.Any(), gomock.Any(), "image/jpeg", gomock.Any()).Return(nil)
+				m.photos.EXPECT().BulkAdd(gomock.Any(), gomock.Any()).Return(nil)
+				m.cache.EXPECT().SetPhoto(gomock.Any(), gomock.Any()).Return(nil)
+				m.cache.EXPECT().DeletePhotosByParkingID(gomock.Any(), photo.ParkingID.UUID()).Return(nil)
+			},
+			call: func(s *application.ParkingPhotoService, userID uuid.UUID, role string, photo *aggregate.ParkingPhoto) error {
+				_, err := s.BulkUploadPhotos(context.Background(), userID, photo.ParkingID.UUID(), role, []dto.PhotoUploadInput{
+					{ContentType: "image/jpeg", Body: bytes.NewBufferString("jpg")},
+				})
+
+				return err
+			},
+		},
+	}
+}
+
+func TestParkingPhoto_WritesAllowOwnerAndAdmin(t *testing.T) {
+	t.Parallel()
+
+	callers := []struct {
+		name    string
+		isOwner bool
+		role    string
+	}{
+		{name: "owner", isOwner: true, role: string(entity.OwnerRole)},
+		{name: "admin", isOwner: false, role: string(entity.AdminRole)},
+	}
+
+	for _, writeCase := range photoWriteCases() {
+		for _, caller := range callers {
+			t.Run(writeCase.name+"/"+caller.name, func(t *testing.T) {
+				t.Parallel()
+				ctrl := gomock.NewController(t)
+				m := newPhotoWriteMocks(ctrl)
+				parkings := repomocks.NewMockParkingReader(ctrl)
+				service := application.NewParkingPhotoService(m.photos, m.cache, m.objectStore, parkings)
+				parkingID := uuid.New()
+				ownerID := expectOwnedParking(parkings, parkingID)
+				photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
+
+				userID := uuid.New()
+				if caller.isOwner {
+					userID = ownerID
+				}
+
+				writeCase.expectSuccess(m, photo)
+
+				if err := writeCase.call(service, userID, caller.role, photo); err != nil {
+					t.Fatalf("%s as %s returned error: %v", writeCase.name, caller.name, err)
+				}
+			})
+		}
+	}
+}
+
+func TestParkingPhoto_WritesRejectNonOwner(t *testing.T) {
+	t.Parallel()
+
+	roles := []string{string(entity.OwnerRole), string(entity.UserRoleRegular)}
+
+	for _, writeCase := range photoWriteCases() {
+		for _, role := range roles {
+			t.Run(writeCase.name+"/"+role, func(t *testing.T) {
+				t.Parallel()
+				ctrl := gomock.NewController(t)
+				// No expectations on these mocks: a rejected caller must not touch photos, cache or storage.
+				m := newPhotoWriteMocks(ctrl)
+				parkings := repomocks.NewMockParkingReader(ctrl)
+				service := application.NewParkingPhotoService(m.photos, m.cache, m.objectStore, parkings)
+				parkingID := uuid.New()
+				expectOwnedParking(parkings, parkingID)
+				photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
+
+				err := writeCase.call(service, uuid.New(), role, photo)
+				if !errors.Is(err, errs.ErrorNotOwner) {
+					t.Fatalf("expected not-owner error, got %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestParkingPhoto_WritesMissingParking(t *testing.T) {
+	t.Parallel()
+
+	for _, writeCase := range photoWriteCases() {
+		t.Run(writeCase.name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
+			m := newPhotoWriteMocks(ctrl)
+			parkings := repomocks.NewMockParkingReader(ctrl)
+			service := application.NewParkingPhotoService(m.photos, m.cache, m.objectStore, parkings)
+			photo := testParkingPhoto(uuid.New(), uuid.New(), true, 1)
+
+			parkings.EXPECT().GetParkingByID(gomock.Any(), photo.ParkingID.UUID()).Return(nil, repoerrs.ErrParkingNotFound)
+
+			err := writeCase.call(service, uuid.New(), string(entity.AdminRole), photo)
+			if !errors.Is(err, errs.ErrorParkingNotFound) {
+				t.Fatalf("expected parking-not-found error, got %v", err)
+			}
+		})
 	}
 }

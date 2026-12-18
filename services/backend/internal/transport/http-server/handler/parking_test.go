@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	appdto "github.com/estmaxime/parkly/internal/application/dto"
@@ -564,6 +566,119 @@ func TestParkingHandlerSuccess(t *testing.T) {
 			got := decodeResponse(t, rec)
 			if got.Message != testCase.wantMsg {
 				t.Fatalf("expected message %q, got %q", testCase.wantMsg, got.Message)
+			}
+		})
+	}
+}
+
+func newParkingDTOWithEntryCodeFixture(t *testing.T, parkingID, ownerID uuid.UUID, entryCode string) *appdto.Parking {
+	t.Helper()
+
+	parkingDTO := newParkingDTOFixture(t, parkingID, ownerID)
+
+	rules, err := entity.NewAccessRules(false, false, true, nil, nil, &entryCode, nil)
+	if err != nil {
+		t.Fatalf("create rules: %v", err)
+	}
+
+	parkingDTO.Parking.Rules = rules
+
+	return parkingDTO
+}
+
+func decodeAttachedObject(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+
+	var body struct {
+		Attached map[string]any `json:"attached"`
+	}
+
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v; body=%s", err, rec.Body.String())
+	}
+
+	if body.Attached == nil {
+		t.Fatalf("expected an attached object, body=%s", rec.Body.String())
+	}
+
+	return body.Attached
+}
+
+func TestParkingHandlerEntryCodeVisibility(t *testing.T) {
+	t.Parallel()
+
+	const entryCode = "4821"
+
+	ownerID := uuid.New()
+	parkingID := uuid.New()
+
+	testCases := []struct {
+		name          string
+		target        string
+		paramName     string
+		auth          bool
+		run           func(*ParkingHandler, echo.Context) error
+		wantEntryCode bool
+	}{
+		{
+			name:          "public detail omits entry code",
+			target:        "/parkings/" + parkingID.String(),
+			paramName:     "id",
+			run:           (*ParkingHandler).GetSpot,
+			wantEntryCode: false,
+		},
+		{
+			name:          "owner detail keeps entry code",
+			target:        "/parkings/owner/" + parkingID.String(),
+			paramName:     "parking_id",
+			auth:          true,
+			run:           (*ParkingHandler).GetParking,
+			wantEntryCode: true,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
+			svc := handlermocks.NewMockParkingService(ctrl)
+			svc.EXPECT().
+				GetSpot(gomock.Any(), parkingID).
+				Return(newParkingDTOWithEntryCodeFixture(t, parkingID, ownerID, entryCode), nil)
+
+			_, c, rec := newJSONContext(t, http.MethodGet, testCase.target, "")
+			setPathParam(c, testCase.paramName, parkingID.String())
+
+			if testCase.auth {
+				withUser(c, ownerID, string(entity.OwnerRole))
+			}
+
+			h := NewParkingHandler(svc, zap.NewNop())
+
+			if err := testCase.run(h, c); err != nil {
+				t.Fatalf("handler run: %v", err)
+			}
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, rec.Code, rec.Body.String())
+			}
+
+			attached := decodeAttachedObject(t, rec)
+			if attached["requires_entry_code"] != true {
+				t.Fatalf("expected requires_entry_code true, got %v", attached["requires_entry_code"])
+			}
+
+			got, present := attached["entry_code"]
+			if !testCase.wantEntryCode {
+				if present {
+					t.Fatalf("expected no entry_code in the response, got %v", got)
+				}
+
+				return
+			}
+
+			if got != entryCode {
+				t.Fatalf("expected entry_code %q, got %v", entryCode, got)
 			}
 		})
 	}

@@ -18,7 +18,7 @@ type ReviewService interface {
 	CreateReview(ctx context.Context, review *aggregate.Review) (uuid.UUID, error)
 	GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error)
 	GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error)
-	DeleteReview(ctx context.Context, id uuid.UUID) error
+	DeleteReview(ctx context.Context, userID, id uuid.UUID, role string) error
 }
 
 type ReviewHandler struct {
@@ -160,18 +160,26 @@ func (h *ReviewHandler) GetReviewsByParkingID(c echo.Context) error {
 // DeleteReview godoc
 //
 //	@Summary		Delete review
-//	@Description	Deletes a review by ID. Only the review author may delete it.
+//	@Description	Deletes a review by ID. Only the review's author or an admin may delete it.
 //	@Tags			Reviews
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			id	path		string					true	"Review ID (UUID)"
 //	@Success		200	{object}	response.Response		"Review deleted"
 //	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403	{object}	response.APIErrorResponse	"Not the review's author or an admin"
 //	@Failure		404	{object}	response.APIErrorResponse	"Review not found"
 //	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/reviews/{id} [delete]
 func (h *ReviewHandler) DeleteReview(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteReview")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.DeleteReview
 	if err := c.Bind(&req); err != nil {
@@ -182,7 +190,7 @@ func (h *ReviewHandler) DeleteReview(c echo.Context) error {
 	}
 	id, _ := uuid.Parse(req.ID)
 
-	if err := h.service.DeleteReview(c.Request().Context(), id); err != nil {
+	if err := h.service.DeleteReview(c.Request().Context(), userID, id, role); err != nil {
 		return handleError(c, err, logging)
 	}
 

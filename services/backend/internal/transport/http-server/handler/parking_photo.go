@@ -10,21 +10,36 @@ import (
 	"github.com/estmaxime/parkly/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/internal/transport/http-server/dto/request"
 	"github.com/estmaxime/parkly/internal/transport/http-server/dto/response"
+	"github.com/estmaxime/parkly/internal/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 )
 
 type ParkingPhotoService interface {
-	UploadPhotoWithFile(ctx context.Context, parkingID uuid.UUID, contentType string, body io.Reader) (*aggregate.ParkingPhoto, error)
-	UploadPhotoURL(ctx context.Context, parkingID uuid.UUID, contentType string) (string, uuid.UUID, error)
-	ConfirmPhotoUpload(ctx context.Context, parkingID, photoID uuid.UUID, contentType string) (*aggregate.ParkingPhoto, error)
+	UploadPhotoWithFile(
+		ctx context.Context,
+		userID, parkingID uuid.UUID,
+		role, contentType string,
+		body io.Reader,
+	) (*aggregate.ParkingPhoto, error)
+	UploadPhotoURL(ctx context.Context, userID, parkingID uuid.UUID, role, contentType string) (string, uuid.UUID, error)
+	ConfirmPhotoUpload(
+		ctx context.Context,
+		userID, parkingID, photoID uuid.UUID,
+		role, contentType string,
+	) (*aggregate.ParkingPhoto, error)
 	DownloadPhotoFile(ctx context.Context, photoID uuid.UUID) (io.ReadCloser, string, error)
 	DownloadPhotoURL(ctx context.Context, photoID uuid.UUID) (string, error)
-	UpdatePhoto(ctx context.Context, parkingID, photoID uuid.UUID, isCover *bool, sortOrder *int) error
-	DeletePhoto(ctx context.Context, parkingID, photoID uuid.UUID) error
-	ReorderPhotos(ctx context.Context, parkingID uuid.UUID, photoIDs []uuid.UUID) error
-	BulkUploadPhotos(ctx context.Context, parkingID uuid.UUID, inputs []appdto.PhotoUploadInput) ([]*aggregate.ParkingPhoto, error)
+	UpdatePhoto(ctx context.Context, userID, parkingID, photoID uuid.UUID, role string, isCover *bool, sortOrder *int) error
+	DeletePhoto(ctx context.Context, userID, parkingID, photoID uuid.UUID, role string) error
+	ReorderPhotos(ctx context.Context, userID, parkingID uuid.UUID, role string, photoIDs []uuid.UUID) error
+	BulkUploadPhotos(
+		ctx context.Context,
+		userID, parkingID uuid.UUID,
+		role string,
+		inputs []appdto.PhotoUploadInput,
+	) ([]*aggregate.ParkingPhoto, error)
 }
 
 type ParkingPhotoHandler struct {
@@ -48,12 +63,20 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 //	@Param			image		formData	file					true	"Image file (jpg, jpeg, png, webp)"
 //	@Success		201			{object}	response.Response		"Photo added"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
 //	@Failure		409			{object}	response.APIErrorResponse	"Photo already exists"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos [post]
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var p request.AddParkingPhoto
 	if err := c.Bind(&p); err != nil {
@@ -80,7 +103,7 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 		return badRequest(c, logging, fmt.Errorf("missing content-type"), "image content type is required")
 	}
 
-	photo, err := h.service.UploadPhotoWithFile(c.Request().Context(), parkingID, contentType, src)
+	photo, err := h.service.UploadPhotoWithFile(c.Request().Context(), userID, parkingID, role, contentType, src)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -100,11 +123,19 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 //	@Param			request		body		request.CreateParkingPhotoUploadURL		true	"Content-type of the image"
 //	@Success		200			{object}	response.Response						"Upload URL and photo ID returned"
 //	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
+//	@Failure		403			{object}	response.APIErrorResponse				"Not the listing's owner or an admin"
 //	@Failure		404			{object}	response.APIErrorResponse				"Parking not found"
 //	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
 //	@Router			/parkings/{parking_id}/photos/upload-url [post]
 func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingPhotoUploadURL")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.CreateParkingPhotoUploadURL
 	if err := c.Bind(&req); err != nil {
@@ -115,7 +146,7 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 	}
 	parkingID, _ := uuid.Parse(req.ParkingID)
 
-	uploadURL, photoID, err := h.service.UploadPhotoURL(c.Request().Context(), parkingID, req.ContentType)
+	uploadURL, photoID, err := h.service.UploadPhotoURL(c.Request().Context(), userID, parkingID, role, req.ContentType)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -136,11 +167,19 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 //	@Param			request		body		request.ConfirmParkingPhotoUpload	true	"Photo ID and content-type"
 //	@Success		200			{object}	response.Response					"Photo confirmed"
 //	@Failure		400			{object}	response.APIErrorResponse			"Bad request"
+//	@Failure		403			{object}	response.APIErrorResponse			"Not the listing's owner or an admin"
 //	@Failure		404			{object}	response.APIErrorResponse			"Parking or photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse			"Internal server error"
 //	@Router			/parkings/{parking_id}/photos/confirm [post]
 func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmParkingPhotoUpload")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.ConfirmParkingPhotoUpload
 	if err := c.Bind(&req); err != nil {
@@ -152,7 +191,7 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	parkingID, _ := uuid.Parse(req.ParkingID)
 	photoID, _ := uuid.Parse(req.PhotoID)
 
-	photo, err := h.service.ConfirmPhotoUpload(c.Request().Context(), parkingID, photoID, req.ContentType)
+	photo, err := h.service.ConfirmPhotoUpload(c.Request().Context(), userID, parkingID, photoID, role, req.ContentType)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -205,11 +244,19 @@ func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 //	@Param			request		body		request.UpdateParkingPhoto	true	"Photo ID and fields to update"
 //	@Success		200			{object}	response.Response			"Photo updated"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos [patch]
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.UpdateParkingPhoto
 	if err := c.Bind(&req); err != nil {
@@ -221,7 +268,8 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	parkingID, _ := uuid.Parse(req.ParkingID)
 	photoID, _ := uuid.Parse(req.PhotoID)
 
-	if err := h.service.UpdatePhoto(c.Request().Context(), parkingID, photoID, req.IsCover, req.SortOrder); err != nil {
+	err := h.service.UpdatePhoto(c.Request().Context(), userID, parkingID, photoID, role, req.IsCover, req.SortOrder)
+	if err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photo updated", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
@@ -240,11 +288,19 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 //	@Param			request		body		request.DeleteParkingPhoto	true	"Photo ID to delete"
 //	@Success		200			{object}	response.Response			"Photo deleted"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos [delete]
 func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteParkingPhoto")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.DeleteParkingPhoto
 	if err := c.Bind(&req); err != nil {
@@ -256,7 +312,7 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	parkingID, _ := uuid.Parse(req.ParkingID)
 	photoID, _ := uuid.Parse(req.PhotoID)
 
-	if err := h.service.DeletePhoto(c.Request().Context(), parkingID, photoID); err != nil {
+	if err := h.service.DeletePhoto(c.Request().Context(), userID, parkingID, photoID, role); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photo deleted", zap.String("parking_id", parkingID.String()), zap.String("photo_id", photoID.String()))
@@ -310,12 +366,20 @@ func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 //	@Param			images		formData	file					true	"Image files (jpg, jpeg, png, webp) — repeat field for multiple files"
 //	@Success		201			{object}	response.Response		"Photos uploaded"
 //	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
+//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
 //	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
 //	@Failure		422			{object}	response.APIErrorResponse	"Photo limit exceeded"
 //	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
 //	@Router			/parkings/{parking_id}/photos/bulk [post]
 func (h *ParkingPhotoHandler) BulkUploadParkingPhotos(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "BulkUploadParkingPhotos")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.BulkAddParkingPhotos
 	if err := c.Bind(&req); err != nil {
@@ -357,7 +421,7 @@ func (h *ParkingPhotoHandler) BulkUploadParkingPhotos(c echo.Context) error {
 		inputs = append(inputs, appdto.PhotoUploadInput{ContentType: ct, Body: src})
 	}
 
-	photos, err := h.service.BulkUploadPhotos(c.Request().Context(), parkingID, inputs)
+	photos, err := h.service.BulkUploadPhotos(c.Request().Context(), userID, parkingID, role, inputs)
 	if err != nil {
 		return handleError(c, err, logging)
 	}
@@ -367,6 +431,13 @@ func (h *ParkingPhotoHandler) BulkUploadParkingPhotos(c echo.Context) error {
 
 func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ReorderParkingPhotos")
+
+	userID, ok := utils.GetUserID(c.Request().Context())
+	if !ok {
+		return unauthorized(c, logging)
+	}
+
+	role, _ := utils.GetUserRole(c.Request().Context())
 
 	var req request.ReorderParkingPhotos
 	if err := c.Bind(&req); err != nil {
@@ -386,7 +457,7 @@ func (h *ParkingPhotoHandler) ReorderParkingPhotos(c echo.Context) error {
 		photoIDs = append(photoIDs, id)
 	}
 
-	if err := h.service.ReorderPhotos(c.Request().Context(), parkingID, photoIDs); err != nil {
+	if err := h.service.ReorderPhotos(c.Request().Context(), userID, parkingID, role, photoIDs); err != nil {
 		return handleError(c, err, logging)
 	}
 	logging.Info("parking photos reordered", zap.String("parking_id", parkingID.String()), zap.Int("count", len(photoIDs)))

@@ -6,7 +6,7 @@
 //	mockgen -source=internal/transport/http-server/handler/review.go -destination=mocks/handler/review_mock.go -package=handlermocks ReviewService
 //
 
-// Package handler is a generated GoMock package.
+// Package handlermocks is a generated GoMock package.
 package handlermocks
 
 import (
@@ -58,17 +58,17 @@ func (mr *MockReviewServiceMockRecorder) CreateReview(ctx, review any) *gomock.C
 }
 
 // DeleteReview mocks base method.
-func (m *MockReviewService) DeleteReview(ctx context.Context, id uuid.UUID) error {
+func (m *MockReviewService) DeleteReview(ctx context.Context, userID, id uuid.UUID, role string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteReview", ctx, id)
+	ret := m.ctrl.Call(m, "DeleteReview", ctx, userID, id, role)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeleteReview indicates an expected call of DeleteReview.
-func (mr *MockReviewServiceMockRecorder) DeleteReview(ctx, id any) *gomock.Call {
+func (mr *MockReviewServiceMockRecorder) DeleteReview(ctx, userID, id, role any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteReview", reflect.TypeOf((*MockReviewService)(nil).DeleteReview), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteReview", reflect.TypeOf((*MockReviewService)(nil).DeleteReview), ctx, userID, id, role)
 }
 
 // GetReviewByID mocks base method.

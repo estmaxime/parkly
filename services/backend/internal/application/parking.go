@@ -422,8 +422,19 @@ func (s *ParkingService) ownerParking(ctx context.Context, ownerID, parkingID uu
 	if err != nil {
 		return nil, err
 	}
-	if role != string(entity.AdminRole) && p.Parking.OwnerID.UUID() != ownerID {
-		return nil, errs.ErrNotOwner("user does not own this parking spot")
+
+	if authErr := authorizeParkingOwner(p, ownerID, role); authErr != nil {
+		return nil, authErr
 	}
+
 	return p, nil
+}
+
+// authorizeParkingOwner lets only the listing's owner or an admin change a parking listing.
+func authorizeParkingOwner(p *dto.Parking, userID uuid.UUID, role string) error {
+	if role != string(entity.AdminRole) && p.Parking.OwnerID.UUID() != userID {
+		return errs.ErrNotOwner("user does not own this parking spot")
+	}
+
+	return nil
 }

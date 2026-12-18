@@ -191,7 +191,7 @@ func TestReviewHandlerReadAndDelete(t *testing.T) {
 			paramName: "id",
 			setup: func(svc *handlermocks.MockReviewService) {
 				svc.EXPECT().
-					DeleteReview(gomock.Any(), reviewID).
+					DeleteReview(gomock.Any(), userID, reviewID, string(entity.UserRoleRegular)).
 					Return(nil)
 			},
 			wantStatus: http.StatusOK,
@@ -204,11 +204,24 @@ func TestReviewHandlerReadAndDelete(t *testing.T) {
 			paramName: "id",
 			setup: func(svc *handlermocks.MockReviewService) {
 				svc.EXPECT().
-					DeleteReview(gomock.Any(), reviewID).
+					DeleteReview(gomock.Any(), userID, reviewID, string(entity.UserRoleRegular)).
 					Return(apperrs.ErrReviewNotFound("review missing"))
 			},
 			wantStatus: http.StatusNotFound,
 			wantMsg:    "review missing",
+		},
+		{
+			name:      "delete not author",
+			id:        reviewID.String(),
+			run:       (*ReviewHandler).DeleteReview,
+			paramName: "id",
+			setup: func(svc *handlermocks.MockReviewService) {
+				svc.EXPECT().
+					DeleteReview(gomock.Any(), userID, reviewID, string(entity.UserRoleRegular)).
+					Return(apperrs.ErrNotOwner("only the review's author or an admin can delete it"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "only the review's author or an admin can delete it",
 		},
 	}
 
@@ -222,6 +235,7 @@ func TestReviewHandlerReadAndDelete(t *testing.T) {
 			}
 			_, c, rec := newJSONContext(t, http.MethodGet, "/reviews/"+testCase.id, "")
 			setPathParam(c, testCase.paramName, testCase.id)
+			withUser(c, userID, string(entity.UserRoleRegular))
 			h := NewReviewHandler(svc, zap.NewNop())
 			if err := testCase.run(h, c); err != nil {
 				t.Fatalf("handler run: %v", err)
@@ -234,5 +248,30 @@ func TestReviewHandlerReadAndDelete(t *testing.T) {
 				t.Fatalf("expected message %q, got %q", testCase.wantMsg, got.Message)
 			}
 		})
+	}
+}
+
+func TestReviewHandlerDeleteUnauthorized(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	svc := handlermocks.NewMockReviewService(ctrl)
+	reviewID := uuid.New()
+	_, c, rec := newJSONContext(t, http.MethodDelete, "/reviews/"+reviewID.String(), "")
+	setPathParam(c, "id", reviewID.String())
+
+	h := NewReviewHandler(svc, zap.NewNop())
+
+	if err := h.DeleteReview(c); err != nil {
+		t.Fatalf("handler run: %v", err)
+	}
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status %d, got %d body=%s", http.StatusUnauthorized, rec.Code, rec.Body.String())
+	}
+
+	got := decodeResponse(t, rec)
+	if got.Message != "missing authentication" {
+		t.Fatalf("expected missing authentication, got %q", got.Message)
 	}
 }

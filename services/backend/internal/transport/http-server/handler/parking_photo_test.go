@@ -68,6 +68,9 @@ func textprotoMIMEHeader(values map[string]string) textproto.MIMEHeader {
 
 func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 	t.Parallel()
+
+	callerID := uuid.New()
+	callerRole := string(entity.OwnerRole)
 	parkingID := uuid.New()
 	photoID := uuid.New()
 	otherPhotoID := uuid.New()
@@ -98,7 +101,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).CreateParkingPhotoUploadURL,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					UploadPhotoURL(gomock.Any(), parkingID, "image/jpeg").
+					UploadPhotoURL(gomock.Any(), callerID, parkingID, callerRole, "image/jpeg").
 					Return("https://upload.test/photo", photoID, nil)
 			},
 			wantStatus: http.StatusOK,
@@ -114,7 +117,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).CreateParkingPhotoUploadURL,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					UploadPhotoURL(gomock.Any(), parkingID, "image/jpeg").
+					UploadPhotoURL(gomock.Any(), callerID, parkingID, callerRole, "image/jpeg").
 					Return("", uuid.Nil, apperrs.ErrParkingNotFound("parking missing"))
 			},
 			wantStatus: http.StatusNotFound,
@@ -130,7 +133,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).ConfirmParkingPhotoUpload,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					ConfirmPhotoUpload(gomock.Any(), parkingID, photoID, "image/jpeg").
+					ConfirmPhotoUpload(gomock.Any(), callerID, parkingID, photoID, callerRole, "image/jpeg").
 					Return(parkingPhoto, nil)
 			},
 			wantStatus: http.StatusOK,
@@ -146,7 +149,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).ConfirmParkingPhotoUpload,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					ConfirmPhotoUpload(gomock.Any(), parkingID, photoID, "image/jpeg").
+					ConfirmPhotoUpload(gomock.Any(), callerID, parkingID, photoID, callerRole, "image/jpeg").
 					Return(nil, apperrs.ErrParkingPhotoNotFound("photo missing"))
 			},
 			wantStatus: http.StatusNotFound,
@@ -192,7 +195,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).UpdateParkingPhoto,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					UpdatePhoto(gomock.Any(), parkingID, photoID, &isCover, &sortOrder).
+					UpdatePhoto(gomock.Any(), callerID, parkingID, photoID, callerRole, &isCover, &sortOrder).
 					Return(nil)
 			},
 			wantStatus: http.StatusOK,
@@ -208,7 +211,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).UpdateParkingPhoto,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					UpdatePhoto(gomock.Any(), parkingID, photoID, &isCover, &sortOrder).
+					UpdatePhoto(gomock.Any(), callerID, parkingID, photoID, callerRole, &isCover, &sortOrder).
 					Return(apperrs.ErrParkingPhotoNotFound("photo missing"))
 			},
 			wantStatus: http.StatusNotFound,
@@ -224,7 +227,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).DeleteParkingPhoto,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					DeletePhoto(gomock.Any(), parkingID, photoID).
+					DeletePhoto(gomock.Any(), callerID, parkingID, photoID, callerRole).
 					Return(nil)
 			},
 			wantStatus: http.StatusOK,
@@ -240,7 +243,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).DeleteParkingPhoto,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					DeletePhoto(gomock.Any(), parkingID, photoID).
+					DeletePhoto(gomock.Any(), callerID, parkingID, photoID, callerRole).
 					Return(apperrs.ErrParkingPhotoNotFound("photo missing"))
 			},
 			wantStatus: http.StatusNotFound,
@@ -285,7 +288,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).ReorderParkingPhotos,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					ReorderPhotos(gomock.Any(), parkingID, []uuid.UUID{photoID, otherPhotoID}).
+					ReorderPhotos(gomock.Any(), callerID, parkingID, callerRole, []uuid.UUID{photoID, otherPhotoID}).
 					Return(nil)
 			},
 			wantStatus: http.StatusOK,
@@ -301,11 +304,91 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			run:        (*ParkingPhotoHandler).ReorderParkingPhotos,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					ReorderPhotos(gomock.Any(), parkingID, []uuid.UUID{photoID, otherPhotoID}).
+					ReorderPhotos(gomock.Any(), callerID, parkingID, callerRole, []uuid.UUID{photoID, otherPhotoID}).
 					Return(apperrs.ErrParkingPhotoNotFound("photo missing"))
 			},
 			wantStatus: http.StatusNotFound,
 			wantMsg:    "photo missing",
+		},
+		{
+			name:       "create upload url not owner",
+			method:     http.MethodPost,
+			target:     "/parkings/" + parkingID.String() + "/photos/upload-url",
+			body:       `{"content_type":"image/jpeg"}`,
+			paramName:  "parking_id",
+			paramValue: parkingID.String(),
+			run:        (*ParkingPhotoHandler).CreateParkingPhotoUploadURL,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					UploadPhotoURL(gomock.Any(), callerID, parkingID, callerRole, "image/jpeg").
+					Return("", uuid.Nil, apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
+		},
+		{
+			name:       "confirm upload not owner",
+			method:     http.MethodPost,
+			target:     "/parkings/" + parkingID.String() + "/photos/confirm",
+			body:       `{"photo_id":"` + photoID.String() + `","content_type":"image/jpeg"}`,
+			paramName:  "parking_id",
+			paramValue: parkingID.String(),
+			run:        (*ParkingPhotoHandler).ConfirmParkingPhotoUpload,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					ConfirmPhotoUpload(gomock.Any(), callerID, parkingID, photoID, callerRole, "image/jpeg").
+					Return(nil, apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
+		},
+		{
+			name:       "update photo not owner",
+			method:     http.MethodPatch,
+			target:     "/parkings/" + parkingID.String() + "/photos",
+			body:       `{"photo_id":"` + photoID.String() + `","is_cover":true,"sort_order":2}`,
+			paramName:  "parking_id",
+			paramValue: parkingID.String(),
+			run:        (*ParkingPhotoHandler).UpdateParkingPhoto,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					UpdatePhoto(gomock.Any(), callerID, parkingID, photoID, callerRole, &isCover, &sortOrder).
+					Return(apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
+		},
+		{
+			name:       "delete photo not owner",
+			method:     http.MethodDelete,
+			target:     "/parkings/" + parkingID.String() + "/photos",
+			body:       `{"photo_id":"` + photoID.String() + `"}`,
+			paramName:  "parking_id",
+			paramValue: parkingID.String(),
+			run:        (*ParkingPhotoHandler).DeleteParkingPhoto,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					DeletePhoto(gomock.Any(), callerID, parkingID, photoID, callerRole).
+					Return(apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
+		},
+		{
+			name:       "reorder not owner",
+			method:     http.MethodPatch,
+			target:     "/parkings/" + parkingID.String() + "/photos/reorder",
+			body:       `{"photo_ids":["` + photoID.String() + `","` + otherPhotoID.String() + `"]}`,
+			paramName:  "parking_id",
+			paramValue: parkingID.String(),
+			run:        (*ParkingPhotoHandler).ReorderParkingPhotos,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					ReorderPhotos(gomock.Any(), callerID, parkingID, callerRole, []uuid.UUID{photoID, otherPhotoID}).
+					Return(apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
 		},
 		{
 			name:       "reorder validation error",
@@ -330,6 +413,7 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 			}
 			_, c, rec := newJSONContext(t, testCase.method, testCase.target, testCase.body)
 			setPathParam(c, testCase.paramName, testCase.paramValue)
+			withUser(c, callerID, callerRole)
 			h := NewParkingPhotoHandler(svc, zap.NewNop())
 			if err := testCase.run(h, c); err != nil {
 				t.Fatalf("handler run: %v", err)
@@ -349,10 +433,14 @@ func TestParkingPhotoHandlerJSONEndpoints(t *testing.T) {
 
 func TestParkingPhotoHandlerMultipartEndpoints(t *testing.T) {
 	t.Parallel()
+
+	callerID := uuid.New()
+	callerRole := string(entity.OwnerRole)
 	parkingID := uuid.New()
 	photo := newParkingPhotoFixture(t, parkingID, false, 1)
 	testCases := []struct {
 		name       string
+		bulk       bool
 		run        func(*ParkingPhotoHandler, echo.Context) error
 		setup      func(*handlermocks.MockParkingPhotoService)
 		wantStatus int
@@ -363,7 +451,7 @@ func TestParkingPhotoHandlerMultipartEndpoints(t *testing.T) {
 			run:  (*ParkingPhotoHandler).AddParkingPhoto,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					UploadPhotoWithFile(gomock.Any(), parkingID, "image/jpeg", gomock.Any()).
+					UploadPhotoWithFile(gomock.Any(), callerID, parkingID, callerRole, "image/jpeg", gomock.Any()).
 					Return(photo, nil)
 			},
 			wantStatus: http.StatusCreated,
@@ -371,11 +459,14 @@ func TestParkingPhotoHandlerMultipartEndpoints(t *testing.T) {
 		},
 		{
 			name: "bulk upload success",
+			bulk: true,
 			run:  (*ParkingPhotoHandler).BulkUploadParkingPhotos,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					BulkUploadPhotos(gomock.Any(), parkingID, gomock.Any()).
-					DoAndReturn(func(_ context.Context, _ uuid.UUID, inputs []appdto.PhotoUploadInput) ([]*aggregate.ParkingPhoto, error) {
+					BulkUploadPhotos(gomock.Any(), callerID, parkingID, callerRole, gomock.Any()).
+					DoAndReturn(func(
+						_ context.Context, _, _ uuid.UUID, _ string, inputs []appdto.PhotoUploadInput,
+					) ([]*aggregate.ParkingPhoto, error) {
 						if len(inputs) != 1 || inputs[0].ContentType != "image/jpeg" || inputs[0].Body == nil {
 							t.Fatalf("unexpected bulk inputs: %#v", inputs)
 						}
@@ -390,7 +481,7 @@ func TestParkingPhotoHandlerMultipartEndpoints(t *testing.T) {
 			run:  (*ParkingPhotoHandler).AddParkingPhoto,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					UploadPhotoWithFile(gomock.Any(), parkingID, "image/jpeg", gomock.Any()).
+					UploadPhotoWithFile(gomock.Any(), callerID, parkingID, callerRole, "image/jpeg", gomock.Any()).
 					Return(nil, apperrs.ErrParkingNotFound("parking missing"))
 			},
 			wantStatus: http.StatusNotFound,
@@ -398,14 +489,38 @@ func TestParkingPhotoHandlerMultipartEndpoints(t *testing.T) {
 		},
 		{
 			name: "bulk upload service error",
+			bulk: true,
 			run:  (*ParkingPhotoHandler).BulkUploadParkingPhotos,
 			setup: func(svc *handlermocks.MockParkingPhotoService) {
 				svc.EXPECT().
-					BulkUploadPhotos(gomock.Any(), parkingID, gomock.Any()).
+					BulkUploadPhotos(gomock.Any(), callerID, parkingID, callerRole, gomock.Any()).
 					Return(nil, apperrs.ErrParkingNotFound("parking missing"))
 			},
 			wantStatus: http.StatusNotFound,
 			wantMsg:    "parking missing",
+		},
+		{
+			name: "add photo not owner",
+			run:  (*ParkingPhotoHandler).AddParkingPhoto,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					UploadPhotoWithFile(gomock.Any(), callerID, parkingID, callerRole, "image/jpeg", gomock.Any()).
+					Return(nil, apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
+		},
+		{
+			name: "bulk upload not owner",
+			bulk: true,
+			run:  (*ParkingPhotoHandler).BulkUploadParkingPhotos,
+			setup: func(svc *handlermocks.MockParkingPhotoService) {
+				svc.EXPECT().
+					BulkUploadPhotos(gomock.Any(), callerID, parkingID, callerRole, gomock.Any()).
+					Return(nil, apperrs.ErrNotOwner("user does not own this parking spot"))
+			},
+			wantStatus: http.StatusForbidden,
+			wantMsg:    "user does not own this parking spot",
 		},
 	}
 
@@ -416,10 +531,11 @@ func TestParkingPhotoHandlerMultipartEndpoints(t *testing.T) {
 			svc := handlermocks.NewMockParkingPhotoService(ctrl)
 			testCase.setup(svc)
 			c, rec := newMultipartContext(t, "/parkings/"+parkingID.String()+"/photos", "image", "photo.jpg", "image/jpeg", []byte("image-bytes"))
-			if testCase.name == "bulk upload success" || testCase.name == "bulk upload service error" {
+			if testCase.bulk {
 				c, rec = newMultipartContext(t, "/parkings/"+parkingID.String()+"/photos/bulk", "images", "photo.jpg", "image/jpeg", []byte("image-bytes"))
 			}
 			setPathParam(c, "parking_id", parkingID.String())
+			withUser(c, callerID, callerRole)
 			h := NewParkingPhotoHandler(svc, zap.NewNop())
 			if err := testCase.run(h, c); err != nil {
 				t.Fatalf("handler run: %v", err)
@@ -471,6 +587,7 @@ func TestParkingPhotoHandlerMultipartValidationErrors(t *testing.T) {
 			svc := handlermocks.NewMockParkingPhotoService(ctrl)
 			c, rec := newMultipartContext(t, testCase.target, testCase.fieldName, "photo.jpg", "image/jpeg", []byte("image-bytes"))
 			setPathParam(c, "parking_id", parkingID.String())
+			withUser(c, uuid.New(), string(entity.OwnerRole))
 			h := NewParkingPhotoHandler(svc, zap.NewNop())
 			if err := testCase.run(h, c); err != nil {
 				t.Fatalf("handler run: %v", err)
@@ -515,12 +632,57 @@ func TestParkingPhotoHandlerValidationErrors(t *testing.T) {
 			svc := handlermocks.NewMockParkingPhotoService(ctrl)
 			_, c, rec := newJSONContext(t, testCase.method, testCase.target, testCase.body)
 			setPathParam(c, testCase.paramName, testCase.paramValue)
+			withUser(c, uuid.New(), string(entity.OwnerRole))
 			h := NewParkingPhotoHandler(svc, zap.NewNop())
 			if err := testCase.run(h, c); err != nil {
 				t.Fatalf("handler run: %v", err)
 			}
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("expected status %d, got %d body=%s", http.StatusBadRequest, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestParkingPhotoHandlerUnauthorized(t *testing.T) {
+	t.Parallel()
+
+	parkingID := uuid.New()
+	testCases := []struct {
+		name string
+		run  func(*ParkingPhotoHandler, echo.Context) error
+	}{
+		{name: "add", run: (*ParkingPhotoHandler).AddParkingPhoto},
+		{name: "bulk", run: (*ParkingPhotoHandler).BulkUploadParkingPhotos},
+		{name: "upload url", run: (*ParkingPhotoHandler).CreateParkingPhotoUploadURL},
+		{name: "confirm", run: (*ParkingPhotoHandler).ConfirmParkingPhotoUpload},
+		{name: "update", run: (*ParkingPhotoHandler).UpdateParkingPhoto},
+		{name: "delete", run: (*ParkingPhotoHandler).DeleteParkingPhoto},
+		{name: "reorder", run: (*ParkingPhotoHandler).ReorderParkingPhotos},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			svc := handlermocks.NewMockParkingPhotoService(ctrl)
+			_, c, rec := newJSONContext(t, http.MethodPost, "/parkings/"+parkingID.String()+"/photos", `{}`)
+			setPathParam(c, "parking_id", parkingID.String())
+
+			h := NewParkingPhotoHandler(svc, zap.NewNop())
+
+			if err := testCase.run(h, c); err != nil {
+				t.Fatalf("handler run: %v", err)
+			}
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("expected status %d, got %d body=%s", http.StatusUnauthorized, rec.Code, rec.Body.String())
+			}
+
+			got := decodeResponse(t, rec)
+			if got.Message != "missing authentication" {
+				t.Fatalf("expected missing authentication, got %q", got.Message)
 			}
 		})
 	}

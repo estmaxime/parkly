@@ -190,7 +190,11 @@ func (s *BookingService) GetBookingsByParkingID(ctx context.Context, parkingID u
 }
 
 // GetAllBookings lists bookings for the admin view, which never carries entry codes.
-func (s *BookingService) GetAllBookings(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*dto.BookingInfo, error) {
+func (s *BookingService) GetAllBookings(
+	ctx context.Context,
+	filter *dto.BookingFilter,
+	limit, offset uint64,
+) ([]*dto.BookingInfo, error) {
 	bookings, err := s.repo.GetAll(ctx, filter, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)

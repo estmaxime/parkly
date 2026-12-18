@@ -108,6 +108,16 @@ func ParkingFromApplication(p *dto.Parking) ParkingResponse {
 	return pr
 }
 
+// PublicParkingFromApplication builds the response for the public, unauthenticated
+// parking detail endpoint. It leaves out the entry code, which only the owner may see
+// (drivers get it from their booking).
+func PublicParkingFromApplication(p *dto.Parking) ParkingResponse {
+	pr := ParkingFromApplication(p)
+	pr.EntryCode = nil
+
+	return pr
+}
+
 func ParkingOwnerFromApplication(owner *dto.ParkingOwner) *ParkingOwnerResponse {
 	if owner == nil {
 		return nil

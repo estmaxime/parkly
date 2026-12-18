@@ -113,7 +113,7 @@ func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 // GetSpot godoc
 //
 //	@Summary		All public parking details
-//	@Description	Returns public details for one parking listing, including photo IDs.
+//	@Description	Returns public details for one parking listing, including photo IDs. The entry code is never included.
 //	@Tags			Parkings
 //	@Produce		json
 //	@Param			id	path		string				true	"Parking ID (UUID)"
@@ -139,7 +139,10 @@ func (h *ParkingHandler) GetSpot(c echo.Context) error {
 		return handleError(c, err, logging)
 	}
 	logging.Info("public parking details fetched", zap.String("parking_id", id.String()))
-	return c.JSON(http.StatusOK, response.NewOkResponse("public parking details fetched", response.ParkingFromApplication(details)))
+
+	resp := response.PublicParkingFromApplication(details)
+
+	return c.JSON(http.StatusOK, response.NewOkResponse("public parking details fetched", resp))
 }
 
 // CreateParkingListing godoc
