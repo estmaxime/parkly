@@ -236,8 +236,9 @@ describe('ExploreScreenRoute', () => {
       error: null,
       requestPermission: jest.fn(),
     });
-    mockUseExploreMapState.mockReturnValueOnce(
+    mockUseExploreMapState.mockImplementationOnce((_location, options) =>
       makeExploreMapState({
+        currentRegion: options?.initialRegion,
         userPoint: { x: 120, y: 220 },
       }),
     );

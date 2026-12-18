@@ -91,8 +91,16 @@ function withCarPlayAppDelegate(config) {
       throw new Error('with-carplay: expected Swift AppDelegate.');
     }
 
+    // Other config plugins put their own lines inside the startup block, between
+    // the window setup and startReactNative (@react-native-firebase/app inserts
+    // FirebaseApp.configure() there). Those lines are captured as `hoisted` and
+    // kept above the iOS 13 check, so they still run on every launch.
+    const otherLines = '((?:(?!#if\\b|#endif\\b)[^\\n]*\\n)*?)';
     const generatedStartupBlockPattern = new RegExp(
-      `#if os\\(iOS\\) \\|\\| os\\(tvOS\\)\\n    // @generated begin ${APP_DELEGATE_SCENE_MARKER} - expo config plugin[\\s\\S]*?    // @generated end ${APP_DELEGATE_SCENE_MARKER}\\n#endif`,
+      `#if os\\(iOS\\) \\|\\| os\\(tvOS\\)\\n${otherLines}    // @generated begin ${APP_DELEGATE_SCENE_MARKER} - expo config plugin[\\s\\S]*?    // @generated end ${APP_DELEGATE_SCENE_MARKER}\\n#endif`,
+    );
+    const originalStartupPattern = new RegExp(
+      `#if os\\(iOS\\) \\|\\| os\\(tvOS\\)\\n    window = UIWindow\\(frame: UIScreen\\.main\\.bounds\\)\\n${otherLines}    factory\\.startReactNative\\(\\n      withModuleName: "main",\\n      in: window,\\n      launchOptions: launchOptions\\)\\n#endif`,
     );
     const generatedConfigurationPattern = new RegExp(
       `\\n  // @generated begin ${APP_DELEGATE_CONFIGURATION_MARKER} - expo config plugin[\\s\\S]*?  // @generated end ${APP_DELEGATE_CONFIGURATION_MARKER}\\n`,
@@ -105,16 +113,8 @@ function withCarPlayAppDelegate(config) {
       return cfg;
     }
 
-    const oldStartup = `#if os(iOS) || os(tvOS)
-    window = UIWindow(frame: UIScreen.main.bounds)
-    factory.startReactNative(
-      withModuleName: "main",
-      in: window,
-      launchOptions: launchOptions)
-#endif`;
-
-    const newStartup = `#if os(iOS) || os(tvOS)
-    // @generated begin ${APP_DELEGATE_SCENE_MARKER} - expo config plugin
+    const buildStartup = (hoisted) => `#if os(iOS) || os(tvOS)
+${hoisted}    // @generated begin ${APP_DELEGATE_SCENE_MARKER} - expo config plugin
     if #available(iOS 13.0, *) {
       // React Native starts from PhoneSceneDelegate because CarPlay requires
       // UIApplicationSceneManifest / scene lifecycle support.
@@ -128,17 +128,19 @@ function withCarPlayAppDelegate(config) {
     // @generated end ${APP_DELEGATE_SCENE_MARKER}
 #endif`;
 
-    if (generatedStartupBlockPattern.test(appDelegate.contents)) {
-      appDelegate.contents = appDelegate.contents.replace(generatedStartupBlockPattern, newStartup);
-    } else {
-      if (!appDelegate.contents.includes(oldStartup)) {
-        throw new Error(
-          'with-carplay: could not find Expo React Native startup block in AppDelegate.',
-        );
-      }
+    const startupPattern = generatedStartupBlockPattern.test(appDelegate.contents)
+      ? generatedStartupBlockPattern
+      : originalStartupPattern;
 
-      appDelegate.contents = appDelegate.contents.replace(oldStartup, newStartup);
+    if (!startupPattern.test(appDelegate.contents)) {
+      throw new Error(
+        'with-carplay: could not find Expo React Native startup block in AppDelegate.',
+      );
     }
+
+    appDelegate.contents = appDelegate.contents.replace(startupPattern, (_match, hoisted) =>
+      buildStartup(hoisted),
+    );
 
     const sceneConfiguration = `
   // @generated begin ${APP_DELEGATE_CONFIGURATION_MARKER} - expo config plugin

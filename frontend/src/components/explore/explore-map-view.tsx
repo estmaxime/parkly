@@ -11,6 +11,7 @@ export type ExploreMapViewHandle = {
 };
 
 type ExploreMapViewProps = ViewProps & {
+  followsUserLocation?: boolean;
   initialRegion: MapRegion;
   onMapReady?: () => void;
   onPanDrag?: () => void;
@@ -20,8 +21,11 @@ type ExploreMapViewProps = ViewProps & {
   pitchEnabled?: boolean;
   rotateEnabled?: boolean;
   showsCompass?: boolean;
+  showsUserLocation?: boolean;
+  tintColor?: string;
   toolbarEnabled?: boolean;
   userInterfaceStyle?: 'dark' | 'light';
+  userLocationAnnotationTitle?: string;
   zoomEnabled?: boolean;
 };
 
