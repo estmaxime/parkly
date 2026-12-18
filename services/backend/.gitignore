@@ -49,7 +49,6 @@ configs/config.yaml
 config.json
 
 # AI configs
-CLAUDE.md
 ai.md
 
 # CI/CD junk

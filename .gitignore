@@ -13,7 +13,11 @@
 secrets/**
 secrets
 
-.claude
-CLAUDE.md
+# Claude Code: CLAUDE.md files and .claude/ (settings, agents, rules, skills) are shared.
+# Personal settings and session worktrees stay local.
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
 # Task checksum cache (sources/generates)
 .task/
