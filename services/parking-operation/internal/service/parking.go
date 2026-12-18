@@ -14,6 +14,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type ParkingReader interface {
+	GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
+}
+
 type ParkingRepository interface {
 	CreateParking(ctx context.Context, parking *aggregate.Parking) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error)

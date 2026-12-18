@@ -12,6 +12,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type ChatMessageNotifier interface {
+	NotifyChatMessage(ctx context.Context, recipientID, conversationID, messageID, senderID uuid.UUID, content string)
+}
+
 type MessageRepository interface {
 	Create(ctx context.Context, msg *aggregate.Message) error
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Message, error)

@@ -14,6 +14,17 @@ import (
 	"github.com/google/uuid"
 )
 
+type ParkingPhotoRepository interface {
+	Add(ctx context.Context, photo *aggregate.ParkingPhoto) error
+	BulkAdd(ctx context.Context, photos []*aggregate.ParkingPhoto) error
+	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error)
+	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error)
+	Update(ctx context.Context, photo *aggregate.ParkingPhoto) error
+	UpdateAll(ctx context.Context, photos []*aggregate.ParkingPhoto) error
+	Delete(ctx context.Context, id uuid.UUID) error
+	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
+}
+
 type ParkingRepository interface {
 	CreateParking(ctx context.Context, parking *aggregate.Parking) error
 	GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error)
