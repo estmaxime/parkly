@@ -1,0 +1,13 @@
+# This file instructs Redocly's linter to ignore the rules contained for specific parts of your API.
+# See https://redocly.com/docs/cli/ for more information.
+# chatting: the two WebSocket handshakes answer 101, not 2xx, and the frame
+# schemas are referenced only from their x-websocket-frames extension.
+chatting/api/openapi.yaml:
+  operation-2xx-response:
+    - '#/paths/~1v1~1chat~1ws/get/responses'
+    - '#/paths/~1v1~1calls~1ws/get/responses'
+  no-unused-components:
+    - '#/components/schemas/ChatClientFrame'
+    - '#/components/schemas/ChatServerFrame'
+    - '#/components/schemas/CallClientFrame'
+    - '#/components/schemas/CallServerFrame'

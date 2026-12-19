@@ -1,0 +1,1225 @@
+openapi: 3.0.3
+info:
+  title: Parkly chatting API
+  version: 1.0.0
+  description: |
+    Conversations between two users, their messages, and voice/video calls.
+
+    REST covers the inbox, conversations and message history. Real-time
+    traffic goes over two WebSockets: `/v1/chat/ws` for messages, read
+    receipts and presence, and `/v1/calls/ws` for WebRTC call signaling.
+    OpenAPI can't describe what is sent over a WebSocket, so each socket's
+    operation only describes the handshake, and its frames are the
+    `Chat*Frame` and `Call*Frame` schemas. Every frame is a JSON text message
+    with a `type` field; frames from the server carry their payload in `data`.
+servers:
+  - url: https://api.parkly.com
+    description: Production, through the gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: inbox
+    description: The signed-in user's conversations.
+  - name: conversations
+    description: Conversations between two users and their messages.
+  - name: calls
+    description: Voice and video calls.
+  - name: realtime
+    description: The two WebSockets.
+
+paths:
+  # ---------------------------------------------------------------- inbox
+  /v1/chat/inbox:
+    get:
+      tags: [inbox]
+      operationId: getInbox
+      summary: List the signed-in user's conversations
+      description: |
+        Most recently active first. Conversations the user removed from their
+        inbox are left out.
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: One page of the inbox.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Inbox'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/chat/inbox/{conversation_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationID'
+    delete:
+      tags: [inbox]
+      operationId: removeFromInbox
+      summary: Remove a conversation from the signed-in user's inbox
+      description: |
+        "Delete for me": the other participant keeps the conversation. Once
+        both participants have removed it, it is deleted. Starting the
+        conversation again with `POST /v1/chat/conversations` brings it back
+        for both.
+      responses:
+        '204':
+          description: The conversation is out of the inbox.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- conversations
+  /v1/chat/conversations:
+    post:
+      tags: [conversations]
+      operationId: startConversation
+      summary: Start a conversation, or get the existing one
+      description: |
+        There is at most one conversation per pair of users. If the signed-in
+        user and `recipient_id` already have one, it is returned (200) and
+        brought back into both inboxes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartConversationRequest'
+      responses:
+        '200':
+          description: The conversation the two users already had.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '201':
+          description: A new conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          description: The request is invalid, or `recipient_id` is the signed-in user.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: The recipient doesn't exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/chat/conversations/{conversation_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationID'
+    get:
+      tags: [conversations]
+      operationId: getConversation
+      summary: Get a conversation
+      description: Participants only. The messages are at `.../messages`.
+      responses:
+        '200':
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    delete:
+      tags: [conversations]
+      operationId: deleteConversation
+      summary: Delete a conversation for both participants
+      description: |
+        A participant or an admin. Deletes the conversation and its messages
+        for both users. To remove it only from your own inbox, use
+        `DELETE /v1/chat/inbox/{conversation_id}`.
+      responses:
+        '204':
+          description: The conversation is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/chat/conversations/{conversation_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ConversationID'
+    get:
+      tags: [conversations]
+      operationId: listMessages
+      summary: List a conversation's messages
+      description: |
+        Participants only. Newest first. To load older messages, pass the id
+        of the oldest message you have as `before`. Messages are paged by
+        cursor rather than offset because new messages keep arriving at the
+        top, which would shift every offset.
+      parameters:
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - name: before
+          in: query
+          description: Only messages sent before this message.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Up to `limit` messages, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageList'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+    post:
+      tags: [conversations]
+      operationId: sendMessage
+      summary: Send a message
+      description: |
+        Participants only. For clients without an open chat socket; the
+        socket's `send_message` frame does the same. Either way the other
+        participant gets a `new_message` frame if they are connected, and a
+        push notification.
+
+        Sending again with the same `client_message_id` returns the message
+        already stored (200) instead of storing a second copy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          description: The message stored earlier with this `client_message_id`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '201':
+          description: The new message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        '409':
+          description: This `client_message_id` was already used for a different message.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '../../shared/openapi/common.yaml#/components/schemas/Problem'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  /v1/chat/messages/{message_id}:
+    parameters:
+      - $ref: '#/components/parameters/MessageID'
+    delete:
+      tags: [conversations]
+      operationId: deleteMessage
+      summary: Delete a message
+      description: |
+        The sender only. The other participant gets a `deleted_message` frame
+        if they are connected.
+      responses:
+        '204':
+          description: The message is deleted.
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/NotFound'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- calls
+  /v1/calls/ice-servers:
+    get:
+      tags: [calls]
+      operationId: getIceServers
+      summary: Get the STUN and TURN servers for a call
+      description: Pass them to `RTCPeerConnection` as `iceServers`.
+      responses:
+        '200':
+          description: The ICE servers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IceServers'
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+  # ---------------------------------------------------------------- websockets
+  /v1/chat/ws:
+    get:
+      tags: [realtime]
+      operationId: openChatSocket
+      summary: Open the chat WebSocket
+      description: |
+        A WebSocket upgrade. Browsers can't set an `Authorization` header on a
+        WebSocket, so the access token goes in the `token` query parameter.
+        One socket per user: a new one replaces the old one.
+
+        - Client to server: `ChatClientFrame`.
+        - Server to client: `ChatServerFrame`.
+
+        Written by hand, not generated (see `api/oapi-codegen.yaml`).
+      security:
+        - queryToken: []
+      responses:
+        '101':
+          description: Switched to the WebSocket protocol.
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+      x-websocket-frames:
+        client-to-server:
+          $ref: '#/components/schemas/ChatClientFrame'
+        server-to-client:
+          $ref: '#/components/schemas/ChatServerFrame'
+
+  /v1/calls/ws:
+    get:
+      tags: [realtime]
+      operationId: openCallSocket
+      summary: Open the call-signaling WebSocket
+      description: |
+        A WebSocket upgrade, authenticated like `/v1/chat/ws`. It carries the
+        WebRTC offer, answer and ICE candidates between the two participants
+        of a conversation; the media itself goes peer to peer or through TURN.
+
+        A call rings for 25 seconds; unanswered, it ends with reason
+        `no_answer`. If either side's socket closes, the call ends with reason
+        `disconnected`.
+
+        - Client to server: `CallClientFrame`.
+        - Server to client: `CallServerFrame`.
+
+        Written by hand, not generated (see `api/oapi-codegen.yaml`).
+      security:
+        - queryToken: []
+      responses:
+        '101':
+          description: Switched to the WebSocket protocol.
+        '401':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/Unauthorized'
+      x-websocket-frames:
+        client-to-server:
+          $ref: '#/components/schemas/CallClientFrame'
+        server-to-client:
+          $ref: '#/components/schemas/CallServerFrame'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: '../../shared/openapi/common.yaml#/components/securitySchemes/bearerAuth'
+    queryToken:
+      type: apiKey
+      in: query
+      name: token
+      description: The access token, for WebSocket handshakes only.
+
+  parameters:
+    ConversationID:
+      name: conversation_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MessageID:
+      name: message_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    # ------------------------------------------------------------ REST
+    Conversation:
+      type: object
+      required: [id, participant_ids, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        participant_ids:
+          type: array
+          description: The two users. Their names and avatars come from the user service.
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+            format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When the last message was sent.
+
+    MessageStatus:
+      type: string
+      enum: [sent, delivered, read]
+      description: |
+        `delivered` once the recipient's socket has received it, `read` once
+        the recipient has sent `mark_read` for it.
+
+    Message:
+      type: object
+      required: [id, conversation_id, sender_id, content, status, sent_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        sender_id:
+          type: string
+          format: uuid
+        content:
+          $ref: '#/components/schemas/MessageContent'
+        status:
+          $ref: '#/components/schemas/MessageStatus'
+        sent_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null if the message was never edited.
+
+    MessageContent:
+      type: string
+      minLength: 1
+      maxLength: 4000
+      description: Leading and trailing whitespace is trimmed; content that is empty after trimming is rejected.
+
+    ClientMessageID:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: |
+        Chosen by the client, unique per message it sends. Lets the client
+        resend safely and match the server's `message_sent` to its own
+        pending message.
+
+    InboxItem:
+      type: object
+      required: [conversation, unread_count]
+      properties:
+        conversation:
+          $ref: '#/components/schemas/Conversation'
+        last_message:
+          $ref: '#/components/schemas/Message'
+        unread_count:
+          type: integer
+          minimum: 0
+          description: Messages from the other participant that the signed-in user hasn't read.
+
+    Inbox:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboxItem'
+
+    MessageList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+
+    StartConversationRequest:
+      type: object
+      required: [recipient_id]
+      properties:
+        recipient_id:
+          type: string
+          format: uuid
+
+    SendMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          $ref: '#/components/schemas/MessageContent'
+        client_message_id:
+          $ref: '#/components/schemas/ClientMessageID'
+
+    IceServer:
+      type: object
+      required: [urls]
+      properties:
+        urls:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          example: ['turn:turn.parkly.com:3478?transport=udp']
+        username:
+          type: string
+          description: Set for TURN servers.
+        credential:
+          type: string
+          description: Set for TURN servers.
+
+    IceServers:
+      type: object
+      required: [ice_servers]
+      properties:
+        ice_servers:
+          type: array
+          items:
+            $ref: '#/components/schemas/IceServer'
+
+    # ------------------------------------------------------------ chat socket: client to server
+    ChatClientFrame:
+      oneOf:
+        - $ref: '#/components/schemas/ChatPingFrame'
+        - $ref: '#/components/schemas/ChatSendMessageFrame'
+        - $ref: '#/components/schemas/ChatEditMessageFrame'
+        - $ref: '#/components/schemas/ChatDeleteMessageFrame'
+        - $ref: '#/components/schemas/ChatMarkReadFrame'
+      discriminator:
+        propertyName: type
+        mapping:
+          ping: '#/components/schemas/ChatPingFrame'
+          send_message: '#/components/schemas/ChatSendMessageFrame'
+          edit_message: '#/components/schemas/ChatEditMessageFrame'
+          delete_message: '#/components/schemas/ChatDeleteMessageFrame'
+          mark_read: '#/components/schemas/ChatMarkReadFrame'
+
+    ChatPingFrame:
+      type: object
+      description: Keeps the socket alive. Answered with `pong`.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [ping]
+
+    ChatSendMessageFrame:
+      type: object
+      description: |
+        Sends a message. The sender gets `message_sent`, the other
+        participant `new_message`.
+      required: [type, conversation_id, content]
+      properties:
+        type:
+          type: string
+          enum: [send_message]
+        conversation_id:
+          type: string
+          format: uuid
+        content:
+          $ref: '#/components/schemas/MessageContent'
+        client_message_id:
+          $ref: '#/components/schemas/ClientMessageID'
+
+    ChatEditMessageFrame:
+      type: object
+      description: The sender only. The other participant gets `edited_message`.
+      required: [type, message_id, content]
+      properties:
+        type:
+          type: string
+          enum: [edit_message]
+        message_id:
+          type: string
+          format: uuid
+        content:
+          $ref: '#/components/schemas/MessageContent'
+
+    ChatDeleteMessageFrame:
+      type: object
+      description: The sender only. The other participant gets `deleted_message`.
+      required: [type, message_id]
+      properties:
+        type:
+          type: string
+          enum: [delete_message]
+        message_id:
+          type: string
+          format: uuid
+
+    ChatMarkReadFrame:
+      type: object
+      description: The recipient only. The sender gets `marked_read`.
+      required: [type, message_id]
+      properties:
+        type:
+          type: string
+          enum: [mark_read]
+        message_id:
+          type: string
+          format: uuid
+
+    # ------------------------------------------------------------ chat socket: server to client
+    ChatServerFrame:
+      oneOf:
+        - $ref: '#/components/schemas/ChatPongFrame'
+        - $ref: '#/components/schemas/ChatMessageSentFrame'
+        - $ref: '#/components/schemas/ChatNewMessageFrame'
+        - $ref: '#/components/schemas/ChatEditedMessageFrame'
+        - $ref: '#/components/schemas/ChatDeletedMessageFrame'
+        - $ref: '#/components/schemas/ChatMarkedReadFrame'
+        - $ref: '#/components/schemas/ChatMarkedDeliveredFrame'
+        - $ref: '#/components/schemas/ChatConversationUpdatedFrame'
+        - $ref: '#/components/schemas/ChatPresenceUpdateFrame'
+        - $ref: '#/components/schemas/ChatErrorFrame'
+      discriminator:
+        propertyName: type
+        mapping:
+          pong: '#/components/schemas/ChatPongFrame'
+          message_sent: '#/components/schemas/ChatMessageSentFrame'
+          new_message: '#/components/schemas/ChatNewMessageFrame'
+          edited_message: '#/components/schemas/ChatEditedMessageFrame'
+          deleted_message: '#/components/schemas/ChatDeletedMessageFrame'
+          marked_read: '#/components/schemas/ChatMarkedReadFrame'
+          marked_delivered: '#/components/schemas/ChatMarkedDeliveredFrame'
+          conversation_updated: '#/components/schemas/ChatConversationUpdatedFrame'
+          presence_update: '#/components/schemas/ChatPresenceUpdateFrame'
+          error: '#/components/schemas/ChatErrorFrame'
+
+    ChatPongFrame:
+      type: object
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [pong]
+        data:
+          type: object
+          required: [at]
+          properties:
+            at:
+              type: string
+              format: date-time
+
+    ChatMessageSentFrame:
+      type: object
+      description: To the sender, once their `send_message` is stored.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [message_sent]
+        data:
+          type: object
+          required: [message]
+          properties:
+            client_message_id:
+              $ref: '#/components/schemas/ClientMessageID'
+            message:
+              $ref: '#/components/schemas/Message'
+
+    ChatNewMessageFrame:
+      type: object
+      description: To the recipient, for a message sent over the socket or over REST.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [new_message]
+        data:
+          $ref: '#/components/schemas/Message'
+
+    ChatEditedMessageFrame:
+      type: object
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [edited_message]
+        data:
+          type: object
+          required: [conversation_id, message_id, content, edited_at]
+          properties:
+            conversation_id:
+              type: string
+              format: uuid
+            message_id:
+              type: string
+              format: uuid
+            content:
+              $ref: '#/components/schemas/MessageContent'
+            edited_at:
+              type: string
+              format: date-time
+
+    ChatDeletedMessageFrame:
+      type: object
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [deleted_message]
+        data:
+          $ref: '#/components/schemas/ChatMessageRef'
+
+    ChatMarkedReadFrame:
+      type: object
+      description: To the sender, when the recipient has read their message.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [marked_read]
+        data:
+          type: object
+          required: [conversation_id, message_id, reader_id]
+          properties:
+            conversation_id:
+              type: string
+              format: uuid
+            message_id:
+              type: string
+              format: uuid
+            reader_id:
+              type: string
+              format: uuid
+
+    ChatMarkedDeliveredFrame:
+      type: object
+      description: To the sender, when their message reached the recipient's socket.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [marked_delivered]
+        data:
+          $ref: '#/components/schemas/ChatMessageRef'
+
+    ChatConversationUpdatedFrame:
+      type: object
+      description: The conversation changed in a way the inbox should show; refetch it.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [conversation_updated]
+        data:
+          type: object
+          required: [conversation_id]
+          properties:
+            conversation_id:
+              type: string
+              format: uuid
+
+    ChatPresenceUpdateFrame:
+      type: object
+      description: |
+        Whether a user you share a conversation with is connected. Sent for
+        each such user right after connecting, then on every change.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [presence_update]
+        data:
+          type: object
+          required: [user_id, status]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [online, offline]
+
+    ChatErrorFrame:
+      type: object
+      description: A frame from this client couldn't be handled. The socket stays open.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [error]
+        data:
+          type: object
+          required: [message]
+          properties:
+            message:
+              type: string
+            client_message_id:
+              $ref: '#/components/schemas/ClientMessageID'
+
+    ChatMessageRef:
+      type: object
+      required: [conversation_id, message_id]
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+
+    # ------------------------------------------------------------ call socket: client to server
+    CallClientFrame:
+      oneOf:
+        - $ref: '#/components/schemas/CallInviteFrame'
+        - $ref: '#/components/schemas/CallAnswerFrame'
+        - $ref: '#/components/schemas/CallIceCandidateFrame'
+        - $ref: '#/components/schemas/CallRejectFrame'
+        - $ref: '#/components/schemas/CallHangupFrame'
+        - $ref: '#/components/schemas/CallRenegotiateOfferFrame'
+        - $ref: '#/components/schemas/CallRenegotiateAnswerFrame'
+      discriminator:
+        propertyName: type
+        mapping:
+          call_invite: '#/components/schemas/CallInviteFrame'
+          call_answer: '#/components/schemas/CallAnswerFrame'
+          ice_candidate: '#/components/schemas/CallIceCandidateFrame'
+          call_reject: '#/components/schemas/CallRejectFrame'
+          call_hangup: '#/components/schemas/CallHangupFrame'
+          call_renegotiate_offer: '#/components/schemas/CallRenegotiateOfferFrame'
+          call_renegotiate_answer: '#/components/schemas/CallRenegotiateAnswerFrame'
+
+    CallInviteFrame:
+      type: object
+      description: |
+        Starts a call in a conversation the caller takes part in. The caller
+        chooses `call_id`. The caller gets `call_ringing`, the other
+        participant `incoming_call`.
+      required: [type, call_id, conversation_id, sdp_offer]
+      properties:
+        type:
+          type: string
+          enum: [call_invite]
+        call_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        sdp_offer:
+          type: string
+        audio_only:
+          type: boolean
+          default: false
+
+    CallAnswerFrame:
+      type: object
+      description: The callee accepts. The caller gets `call_answered`.
+      required: [type, call_id, sdp_answer]
+      properties:
+        type:
+          type: string
+          enum: [call_answer]
+        call_id:
+          type: string
+          format: uuid
+        sdp_answer:
+          type: string
+
+    CallIceCandidateFrame:
+      type: object
+      description: Relayed to the other participant as `ice_candidate`.
+      required: [type, call_id, candidate]
+      properties:
+        type:
+          type: string
+          enum: [ice_candidate]
+        call_id:
+          type: string
+          format: uuid
+        candidate:
+          $ref: '#/components/schemas/IceCandidate'
+
+    CallRejectFrame:
+      type: object
+      description: The callee declines. The caller gets `call_rejected`.
+      required: [type, call_id]
+      properties:
+        type:
+          type: string
+          enum: [call_reject]
+        call_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          maxLength: 100
+
+    CallHangupFrame:
+      type: object
+      description: Either side ends the call. The other side gets `call_ended`.
+      required: [type, call_id]
+      properties:
+        type:
+          type: string
+          enum: [call_hangup]
+        call_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          maxLength: 100
+
+    CallRenegotiateOfferFrame:
+      type: object
+      description: A new offer during the call, for example to turn video on or off.
+      required: [type, call_id, sdp_offer, video_enabled]
+      properties:
+        type:
+          type: string
+          enum: [call_renegotiate_offer]
+        call_id:
+          type: string
+          format: uuid
+        sdp_offer:
+          type: string
+        video_enabled:
+          type: boolean
+
+    CallRenegotiateAnswerFrame:
+      type: object
+      required: [type, call_id, sdp_answer, video_enabled]
+      properties:
+        type:
+          type: string
+          enum: [call_renegotiate_answer]
+        call_id:
+          type: string
+          format: uuid
+        sdp_answer:
+          type: string
+        video_enabled:
+          type: boolean
+
+    IceCandidate:
+      type: object
+      description: The fields of a WebRTC `RTCIceCandidate`, named as in the browser API.
+      required: [candidate]
+      properties:
+        candidate:
+          type: string
+        sdpMid:
+          type: string
+          nullable: true
+        sdpMLineIndex:
+          type: integer
+          nullable: true
+
+    # ------------------------------------------------------------ call socket: server to client
+    CallServerFrame:
+      oneOf:
+        - $ref: '#/components/schemas/CallIncomingFrame'
+        - $ref: '#/components/schemas/CallRingingFrame'
+        - $ref: '#/components/schemas/CallAnsweredFrame'
+        - $ref: '#/components/schemas/CallIceCandidateEventFrame'
+        - $ref: '#/components/schemas/CallRenegotiateOfferEventFrame'
+        - $ref: '#/components/schemas/CallRenegotiateAnswerEventFrame'
+        - $ref: '#/components/schemas/CallRejectedFrame'
+        - $ref: '#/components/schemas/CallEndedFrame'
+        - $ref: '#/components/schemas/CallErrorFrame'
+      discriminator:
+        propertyName: type
+        mapping:
+          incoming_call: '#/components/schemas/CallIncomingFrame'
+          call_ringing: '#/components/schemas/CallRingingFrame'
+          call_answered: '#/components/schemas/CallAnsweredFrame'
+          ice_candidate: '#/components/schemas/CallIceCandidateEventFrame'
+          call_renegotiate_offer: '#/components/schemas/CallRenegotiateOfferEventFrame'
+          call_renegotiate_answer: '#/components/schemas/CallRenegotiateAnswerEventFrame'
+          call_rejected: '#/components/schemas/CallRejectedFrame'
+          call_ended: '#/components/schemas/CallEndedFrame'
+          call_error: '#/components/schemas/CallErrorFrame'
+
+    CallIncomingFrame:
+      type: object
+      description: To the callee.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [incoming_call]
+        data:
+          type: object
+          required: [call_id, conversation_id, caller_id, caller_name, sdp_offer, audio_only, created_at]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            caller_id:
+              type: string
+              format: uuid
+            caller_name:
+              type: string
+              description: From the user service, so the ringing screen can show it at once.
+            sdp_offer:
+              type: string
+            audio_only:
+              type: boolean
+            created_at:
+              type: string
+              format: date-time
+
+    CallRingingFrame:
+      type: object
+      description: To the caller, once the callee has been told.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_ringing]
+        data:
+          type: object
+          required: [call_id, conversation_id, created_at]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            created_at:
+              type: string
+              format: date-time
+
+    CallAnsweredFrame:
+      type: object
+      description: To the caller.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_answered]
+        data:
+          type: object
+          required: [call_id, conversation_id, callee_id, sdp_answer, answered_at]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            callee_id:
+              type: string
+              format: uuid
+            sdp_answer:
+              type: string
+            answered_at:
+              type: string
+              format: date-time
+
+    CallIceCandidateEventFrame:
+      type: object
+      description: The other side's ICE candidate.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [ice_candidate]
+        data:
+          type: object
+          required: [call_id, candidate]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            candidate:
+              $ref: '#/components/schemas/IceCandidate'
+
+    CallRenegotiateOfferEventFrame:
+      type: object
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_renegotiate_offer]
+        data:
+          type: object
+          required: [call_id, conversation_id, sender_id, sdp_offer, video_enabled, created_at]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            sender_id:
+              type: string
+              format: uuid
+            sdp_offer:
+              type: string
+            video_enabled:
+              type: boolean
+            created_at:
+              type: string
+              format: date-time
+
+    CallRenegotiateAnswerEventFrame:
+      type: object
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_renegotiate_answer]
+        data:
+          type: object
+          required: [call_id, conversation_id, sender_id, sdp_answer, video_enabled, answered_at]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            sender_id:
+              type: string
+              format: uuid
+            sdp_answer:
+              type: string
+            video_enabled:
+              type: boolean
+            answered_at:
+              type: string
+              format: date-time
+
+    CallRejectedFrame:
+      type: object
+      description: To the caller.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_rejected]
+        data:
+          type: object
+          required: [call_id, conversation_id, rejected_at]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            rejected_at:
+              type: string
+              format: date-time
+            reason:
+              type: string
+
+    CallEndedFrame:
+      type: object
+      description: To whoever is still in the call.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_ended]
+        data:
+          type: object
+          required: [call_id, conversation_id, ended_at, reason]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+            ended_at:
+              type: string
+              format: date-time
+            reason:
+              type: string
+              description: The `reason` from `call_hangup`, or `no_answer` or `disconnected`.
+              example: no_answer
+
+    CallErrorFrame:
+      type: object
+      description: A call frame from this client couldn't be handled.
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [call_error]
+        data:
+          type: object
+          required: [call_id, code, message]
+          properties:
+            call_id:
+              type: string
+              format: uuid
+            conversation_id:
+              type: string
+              format: uuid
+              nullable: true
+            code:
+              type: string
+              enum: [busy, not_allowed, not_found, internal_error]
+              description: |
+                `busy`: the conversation already has a call. `not_allowed`:
+                the caller isn't a participant, or someone other than the
+                callee answered. `not_found`: no such call, or it has ended.
+            message:
+              type: string

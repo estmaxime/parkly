@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+
+package: oapi
+output: internal/transport/http/oapi/oapi.gen.go
+generate:
+  models: true
+  echo-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  # The two WebSocket handshakes are written by hand: a generated strict
+  # handler returns a response object and cannot upgrade the connection.
+  exclude-operation-ids:
+    - openChatSocket
+    - openCallSocket
+  # Keep the frame schemas, which only the excluded operations reference,
+  # so the hand-written socket code can use the generated frame types.
+  skip-prune: true
