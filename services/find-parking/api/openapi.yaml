@@ -1,0 +1,292 @@
+openapi: 3.0.3
+info:
+  title: Parkly find-parking API
+  version: 1.0.0
+  description: |
+    Search over parking listings: the app's explore screen and map.
+
+    This service owns no listings. It answers from its own search index,
+    which parking-operation and booking-payment keep up to date through
+    Kafka events, so results can lag a change by a moment. The full listing
+    is parking-operation's `GET /v1/parkings/{parking_id}`.
+servers:
+  - url: https://api.parkly.com
+    description: Production, through the gateway
+
+tags:
+  - name: search
+    description: Finding listings near a place.
+
+paths:
+  /v1/search/parkings:
+    get:
+      tags: [search]
+      operationId: searchParkings
+      summary: Find listings near a point
+      description: |
+        Public, no access token needed. Returns listings within `radius_m`
+        of the point that match every filter given.
+
+        Listings booked at any moment of `[start_time, end_time)` are left
+        out. Send both times or neither; without them, listings booked right
+        now are left out.
+
+        The hourly price used by the price filters and `sort_by=price` is the
+        listing's `hourly_rate`, or its `daily_rate` divided by 24 when it has
+        no hourly rate, the same rule booking uses to price a booking.
+      security: []
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          example: 50.4501
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          example: 30.5234
+        - name: radius_m
+          in: query
+          description: Search radius in meters.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50000
+            default: 1200
+        - name: q
+          in: query
+          description: Free text, matched against the title, description and address.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: spot_type
+          in: query
+          description: Only listings of one of these spot types, comma-separated.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              $ref: '#/components/schemas/SpotType'
+        - name: vehicle_size
+          in: query
+          description: |
+            Only listings whose `max_vehicle_size` is one of these,
+            comma-separated (`vehicle_size=compact,suv`).
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              $ref: '#/components/schemas/VehicleSize'
+        - name: min_hourly_price
+          in: query
+          description: Lowest hourly price, in the listing's currency.
+          schema:
+            type: number
+            format: double
+            minimum: 0
+        - name: max_hourly_price
+          in: query
+          description: Highest hourly price, in the listing's currency.
+          schema:
+            type: number
+            format: double
+            minimum: 0
+        - name: start_time
+          in: query
+          description: Start of the window the driver wants to park in, RFC 3339. Needs `end_time`.
+          schema:
+            type: string
+            format: date-time
+          example: '2026-12-20T09:00:00+02:00'
+        - name: end_time
+          in: query
+          description: End of the window, after `start_time`. Needs `start_time`.
+          schema:
+            type: string
+            format: date-time
+          example: '2026-12-20T18:00:00+02:00'
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [distance, price, rating, created_at]
+            default: distance
+        - name: desc
+          in: query
+          description: Sort in descending order.
+          schema:
+            type: boolean
+            default: false
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Limit'
+        - $ref: '../../shared/openapi/common.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: One page of matching listings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSearchResults'
+        '400':
+          $ref: '../../shared/openapi/common.yaml#/components/responses/BadRequest'
+        default:
+          $ref: '../../shared/openapi/common.yaml#/components/responses/UnexpectedError'
+
+components:
+  # SpotType, VehicleSize, Location, Pricing and Rating copy the schemas of the
+  # same names in parking-operation/api/openapi.yaml, and ReviewTags copies its
+  # review tags. Change them together.
+  schemas:
+    SpotType:
+      type: string
+      enum: [driveway, garage, street, electric_vehicle]
+
+    VehicleSize:
+      type: string
+      enum: [compact, suv, van]
+      description: The largest vehicle that fits.
+
+    Location:
+      type: object
+      required: [address, latitude, longitude]
+      properties:
+        address:
+          type: string
+          example: 12 Khreshchatyk St, Kyiv
+        latitude:
+          type: number
+          format: double
+          example: 50.4501
+        longitude:
+          type: number
+          format: double
+          example: 30.5234
+
+    Pricing:
+      type: object
+      description: At least one of `hourly_rate` and `daily_rate` is set.
+      required: [minimum_booking_duration_hours]
+      properties:
+        hourly_rate:
+          type: number
+          format: double
+          nullable: true
+          example: 3.5
+        daily_rate:
+          type: number
+          format: double
+          nullable: true
+          example: 20
+        minimum_booking_duration_hours:
+          type: integer
+          minimum: 1
+          example: 2
+
+    Rating:
+      type: object
+      required: [count]
+      properties:
+        average:
+          type: number
+          format: double
+          nullable: true
+          description: Average of all review ratings. Null while there are no reviews.
+          example: 4.6
+        count:
+          type: integer
+          minimum: 0
+          example: 12
+
+    ReviewTags:
+      type: object
+      description: |
+        The listing's review tags, from the review aggregate parking-operation
+        publishes after every review change. All false while there are no
+        reviews.
+      required: [easy_access, safe, accurate_listing, great_host, clean]
+      properties:
+        easy_access:
+          type: boolean
+        safe:
+          type: boolean
+        accurate_listing:
+          type: boolean
+        great_host:
+          type: boolean
+        clean:
+          type: boolean
+
+    ParkingSummary:
+      type: object
+      description: What the explore list and map show for one listing.
+      required:
+        - id
+        - title
+        - location
+        - spot_type
+        - max_vehicle_size
+        - pricing
+        - rating
+        - review_tags
+        - total_bookings
+        - distance_m
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Covered garage near the station
+        location:
+          $ref: '#/components/schemas/Location'
+        spot_type:
+          $ref: '#/components/schemas/SpotType'
+        max_vehicle_size:
+          $ref: '#/components/schemas/VehicleSize'
+        pricing:
+          $ref: '#/components/schemas/Pricing'
+        rating:
+          $ref: '#/components/schemas/Rating'
+        review_tags:
+          $ref: '#/components/schemas/ReviewTags'
+        total_bookings:
+          type: integer
+          minimum: 0
+          description: Bookings made for this listing, as last reported by booking-payment.
+          example: 37
+        cover_photo_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: |
+            The cover photo, or null when the listing has none. Get its image
+            from parking-operation, `GET /v1/parkings/{parking_id}/photos/{photo_id}/url`.
+        distance_m:
+          type: integer
+          minimum: 0
+          description: Distance from the search point, in meters.
+          example: 340
+
+    ParkingSearchResults:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingSummary'
