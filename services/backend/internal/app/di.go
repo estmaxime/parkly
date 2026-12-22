@@ -5,7 +5,6 @@ import (
 	"os"
 	"syscall"
 
-	swaggerdocs "github.com/estmaxime/parkly/docs/swagger"
 	"github.com/estmaxime/parkly/internal/application"
 	"github.com/estmaxime/parkly/internal/config"
 	postgresrepo "github.com/estmaxime/parkly/internal/infrastructure/repository/postgres"
@@ -672,8 +671,6 @@ func (d *diContainer) HTTPServer(ctx context.Context) *http_server.Server {
 			d.HealthHandler(ctx),
 			d.Validator(),
 			[]byte(d.cfg.SigningKey),
-			d.cfg.Swagger.Enabled,
-			swaggerdocs.SwaggerInfo.ReadDoc,
 			d.l,
 			d.cfg.HTTP.CORS,
 		)

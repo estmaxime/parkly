@@ -15,7 +15,6 @@ formatters:
     - goimports # import grouping: stdlib / external / internal
     - gofumpt # stricter gofmt superset (empty lines, grouping)
     - golines # formats too long lines
-    - swaggo # swagger formating comments
 
   settings:
     golines:

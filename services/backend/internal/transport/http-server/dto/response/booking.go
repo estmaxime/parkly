@@ -6,9 +6,7 @@ import (
 	appdto "github.com/estmaxime/parkly/internal/application/dto"
 )
 
-// Booking is the HTTP response DTO for a booking entity.
-//
-//	@Description	Booking details including parking location and entry access data.
+// Booking is the HTTP response DTO for a booking entity, including parking location and entry access data.
 type Booking struct {
 	ID         string  `json:"id"`
 	ParkingID  string  `json:"parking_id"`

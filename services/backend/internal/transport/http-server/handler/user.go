@@ -54,19 +54,7 @@ func NewUserHandler(
 	}
 }
 
-// RegisterUser godoc
-//
-//	@Summary		Register a user
-//	@Description	Creates a new user account.
-//	@Tags			Auth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		request.Register		true	"User registration payload"
-//	@Success		201		{object}	response.Response		"Created"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		409		{object}	response.APIErrorResponse	"Email already exists"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/auth/register [post]
+// RegisterUser creates a new user account.
 func (h *UserHandler) RegisterUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Register")
 
@@ -100,20 +88,7 @@ func (h *UserHandler) RegisterUser(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("user registered successfully", loginResp))
 }
 
-// LoginUser godoc
-//
-//	@Summary		Login
-//	@Description	Authenticates a user and returns token pair payload.
-//	@Tags			Auth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		request.Login			true	"User login payload"
-//	@Success		200		{object}	response.Response		"Logged in"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/auth/login [post]
+// LoginUser authenticates a user and returns token pair payload.
 func (h *UserHandler) LoginUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Login")
 
@@ -141,19 +116,7 @@ func (h *UserHandler) LoginUser(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("logged in successfully", loginResp))
 }
 
-// RefreshToken godoc
-//
-//	@Summary		Refresh tokens
-//	@Description	Rotates access and refresh tokens for the provided device.
-//	@Tags			Auth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		request.RefreshTokens	true	"Refresh token payload"
-//	@Success		200		{object}	response.Response		"Tokens refreshed"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/auth/refresh [post]
+// RefreshToken rotates access and refresh tokens for the provided device.
 func (h *UserHandler) RefreshToken(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "RefreshToken")
 
@@ -181,18 +144,7 @@ func (h *UserHandler) RefreshToken(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("tokens refreshed successfully", loginResp))
 }
 
-// Logout godoc
-//
-//	@Summary		Logout
-//	@Description	Revokes the refresh token for the provided device.
-//	@Tags			Auth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		request.Logout			true	"Logout payload"
-//	@Success		200		{object}	response.Response		"Logged out"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/auth/logout [post]
+// Logout revokes the refresh token for the provided device.
 func (h *UserHandler) Logout(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "Logout")
 
@@ -212,20 +164,8 @@ func (h *UserHandler) Logout(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("logged out successfully", nil))
 }
 
-// DeleteUserAccount godoc
-//
-//	@Summary		Delete user account
-//	@Description	Deletes the caller's account, their listings, and every booking they made or that is on those listings.
-//	@Description	Bookings that are not over yet are cancelled and refunded first.
-//	@Tags			Users
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string					true	"User ID (UUID)"
-//	@Success		200		{object}	response.Response		"User deleted"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id} [delete]
+// DeleteUserAccount deletes the caller's account, their listings, and every booking they made or that is on
+// those listings. Bookings that are not over yet are cancelled and refunded first.
 func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteAccount")
 
@@ -254,20 +194,8 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
 }
 
-// AdminDeleteUser godoc
-//
-//	@Summary		Delete user (admin)
-//	@Description	Deletes any user by ID, with their listings and every booking they made or that is on those listings.
-//	@Description	Bookings that are not over yet are cancelled and refunded first.
-//	@Tags			Users
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id								path		string					true	"User ID (UUID)"
-//	@Success		200								{object}	response.Response		"User deleted"
-//	@Failure		400								{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404								{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500								{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/admin/users/{id} [delete]
+// AdminDeleteUser deletes any user by ID, with their listings and every booking they made or that is on those
+// listings. Bookings that are not over yet are cancelled and refunded first.
 func (h *UserHandler) AdminDeleteUser(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AdminDeleteUser")
 
@@ -288,18 +216,7 @@ func (h *UserHandler) AdminDeleteUser(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
 }
 
-// CountUsers godoc
-//
-//	@Summary		Count users (admin)
-//	@Description	Returns total users count.
-//	@Tags			Users
-//	@Produce		json
-//	@Security		parkly_access
-//	@Success		200		{object}	response.Response{attached=response.CountResponse}	"Users count fetched"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/admin/users/count [get]
+// CountUsers returns total users count.
 func (h *UserHandler) CountUsers(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CountUsers")
 
@@ -312,22 +229,7 @@ func (h *UserHandler) CountUsers(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("Users count fetched", response.CountResponse{Count: count}))
 }
 
-// GetAllUsers godoc
-//
-//	@Summary		List users (admin)
-//	@Description	Returns paginated users list with optional filters.
-//	@Tags			Users
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			limit	query		integer			false	"Page size (gte=1)"
-//	@Param			offset	query		integer			false	"Page offset"
-//	@Param			search	query		string			false	"Search by name or email (max 255)"
-//	@Param			role	query		string			false	"Filter by role (normal_user, parking_owner, admin)"
-//	@Success		200		{object}	response.Response		"Users fetched"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/admin/users [get]
+// GetAllUsers returns paginated users list with optional filters.
 func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAllUsers")
 
@@ -354,19 +256,8 @@ func (h *UserHandler) GetAllUsers(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("all users fetched", response.UsersFromApplication(users)))
 }
 
-// GetUserByID godoc
-//
-//	@Summary		Get user by ID
-//	@Description	Returns a user profile by ID. email and stripe_customer_id are returned only to that user or an admin.
-//	@Tags			Users
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string					true	"User ID (UUID)"
-//	@Success		200		{object}	response.Response{attached=response.User}	"User fetched"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id} [get]
+// GetUserByID returns a user profile by ID. email and stripe_customer_id are returned only to that user or an
+// admin.
 func (h *UserHandler) GetUserByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetUserByID")
 
@@ -393,22 +284,7 @@ func (h *UserHandler) GetUserByID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user fetched", response.PublicUserFromApplication(user)))
 }
 
-// UpdateName godoc
-//
-//	@Summary		Update user name
-//	@Description	Updates first and last name for user ID in path.
-//	@Tags			Users
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string					true	"User ID (UUID)"
-//	@Param			request	body		request.UpdateName		true	"Update name payload"
-//	@Success		200		{object}	response.Response		"Name updated"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden: id is not the signed-in user"
-//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id}/name [patch]
+// UpdateName updates first and last name for user ID in path.
 func (h *UserHandler) UpdateName(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateName")
 
@@ -432,21 +308,7 @@ func (h *UserHandler) UpdateName(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("name updated", nil))
 }
 
-// UpdateAvatar godoc
-//
-//	@Summary		Update user avatar
-//	@Description	Uploads avatar image as multipart form file and stores it for the user.
-//	@Tags			Users
-//	@Accept			multipart/form-data
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string					true	"User ID (UUID)"
-//	@Param			image	formData	file					true	"Avatar image (.jpg, .jpeg, .png, .webp)"
-//	@Success		200		{object}	response.Response		"Avatar updated"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id}/avatar [patch]
+// UpdateAvatar uploads avatar image as multipart form file and stores it for the user.
 func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateAvatar")
 
@@ -495,21 +357,8 @@ func (h *UserHandler) UpdateAvatar(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar updated", nil))
 }
 
-// CreateAvatarUploadURL godoc
-//
-//	@Summary		Create avatar presigned upload URL
-//	@Description	Generates a presigned S3 PUT URL. Client uploads directly to S3, then calls /avatar/confirm.
-//	@Tags			Users
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string							true	"User ID (UUID)"
-//	@Param			request	body		request.CreateAvatarUploadURL	true	"Content-type of the image to upload"
-//	@Success		200		{object}	response.Response				"Upload URL created"
-//	@Failure		400		{object}	response.APIErrorResponse		"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse		"Forbidden"
-//	@Failure		500		{object}	response.APIErrorResponse		"Internal server error"
-//	@Router			/users/{id}/avatar/upload-url [post]
+// CreateAvatarUploadURL generates a presigned S3 PUT URL. Client uploads directly to S3, then calls
+// /avatar/confirm.
 func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateAvatarUploadURL")
 
@@ -534,21 +383,7 @@ func (h *UserHandler) CreateAvatarUploadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload url created", response.AvatarUploadURLResponse{UploadURL: uploadURL}))
 }
 
-// ConfirmAvatarUpload godoc
-//
-//	@Summary		Confirm avatar upload
-//	@Description	Persists avatar metadata after the client has PUT the file to the presigned S3 URL.
-//	@Tags			Users
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string						true	"User ID (UUID)"
-//	@Param			request	body		request.ConfirmAvatarUpload	true	"Content-type of the uploaded image"
-//	@Success		200		{object}	response.Response			"Avatar upload confirmed"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id}/avatar/confirm [post]
+// ConfirmAvatarUpload persists avatar metadata after the client has PUT the file to the presigned S3 URL.
 func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmAvatarUpload")
 
@@ -572,19 +407,7 @@ func (h *UserHandler) ConfirmAvatarUpload(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar upload confirmed", nil))
 }
 
-// GetAvatarDownloadURL godoc
-//
-//	@Summary		Get avatar presigned download URL
-//	@Description	Returns a presigned S3 GET URL for the user's current avatar.
-//	@Tags			Users
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"User ID (UUID)"
-//	@Success		200	{object}	response.Response		"Download URL returned"
-//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id}/avatar/url [get]
+// GetAvatarDownloadURL returns a presigned S3 GET URL for the user's current avatar.
 func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarDownloadURL")
 
@@ -606,22 +429,7 @@ func (h *UserHandler) GetAvatarDownloadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("avatar download url created", response.AvatarDownloadURLResponse{DownloadURL: downloadURL}))
 }
 
-// UpdateUserRole godoc
-//
-//	@Summary		Update user role
-//	@Description	Updates the role of the user with the given ID. Allowed values: normal_user, parking_owner.
-//	@Tags			Users
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string					true	"User ID (UUID)"
-//	@Param			request	body		request.UpdateUserRole	true	"New role"
-//	@Success		200		{object}	response.Response		"Role updated"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden: id is not the signed-in user"
-//	@Failure		404		{object}	response.APIErrorResponse	"User not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id}/role [patch]
+// UpdateUserRole updates the role of the user with the given ID. Allowed values: normal_user, parking_owner.
 func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateUserRole")
 
@@ -645,19 +453,8 @@ func (h *UserHandler) UpdateUserRole(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("user role updated", nil))
 }
 
-// GetAvatarFile godoc
-//
-//	@Summary		Stream avatar file
-//	@Description	Streams the user's avatar image binary directly (no redirect). Useful when a presigned URL is not desired.
-//	@Tags			Users
-//	@Produce		octet-stream
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"User ID (UUID)"
-//	@Success		200	{file}		binary					"Image binary"
-//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404	{object}	response.APIErrorResponse	"Avatar not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/users/{id}/avatar/file [get]
+// GetAvatarFile streams the user's avatar image binary directly (no redirect). Useful when a presigned URL is
+// not desired.
 func (h *UserHandler) GetAvatarFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAvatarFile")
 

@@ -51,23 +51,7 @@ func NewParkingPhotoHandler(service ParkingPhotoService, logger *zap.Logger) *Pa
 	return &ParkingPhotoHandler{service: service, l: logger}
 }
 
-// AddParkingPhoto godoc
-//
-//	@Summary		Upload parking photo (multipart)
-//	@Description	Uploads an image as multipart/form-data and attaches it to the parking listing.
-//	@Tags			Parking Photos
-//	@Accept			multipart/form-data
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			image		formData	file					true	"Image file (jpg, jpeg, png, webp)"
-//	@Success		201			{object}	response.Response		"Photo added"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
-//	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
-//	@Failure		409			{object}	response.APIErrorResponse	"Photo already exists"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/{parking_id}/photos [post]
+// AddParkingPhoto uploads an image as multipart/form-data and attaches it to the parking listing.
 func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "AddParkingPhoto")
 
@@ -111,22 +95,8 @@ func (h *ParkingPhotoHandler) AddParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking photo added", response.ParkingPhotoFromEntity(photo)))
 }
 
-// CreateParkingPhotoUploadURL godoc
-//
-//	@Summary		Create parking photo presigned upload URL
-//	@Description	Returns a presigned S3 PUT URL and the photo ID. Client uploads directly to S3 then calls /confirm.
-//	@Tags			Parking Photos
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string									true	"Parking ID (UUID)"
-//	@Param			request		body		request.CreateParkingPhotoUploadURL		true	"Content-type of the image"
-//	@Success		200			{object}	response.Response						"Upload URL and photo ID returned"
-//	@Failure		400			{object}	response.APIErrorResponse				"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse				"Not the listing's owner or an admin"
-//	@Failure		404			{object}	response.APIErrorResponse				"Parking not found"
-//	@Failure		500			{object}	response.APIErrorResponse				"Internal server error"
-//	@Router			/parkings/{parking_id}/photos/upload-url [post]
+// CreateParkingPhotoUploadURL returns a presigned S3 PUT URL and the photo ID. Client uploads directly to S3
+// then calls /confirm.
 func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingPhotoUploadURL")
 
@@ -155,22 +125,7 @@ func (h *ParkingPhotoHandler) CreateParkingPhotoUploadURL(c echo.Context) error 
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo upload url created", response.ParkingPhotoUploadURLResponse{PhotoID: photoID.String(), UploadURL: uploadURL}))
 }
 
-// ConfirmParkingPhotoUpload godoc
-//
-//	@Summary		Confirm parking photo upload
-//	@Description	Persists photo metadata after the client has PUT the file to the presigned URL.
-//	@Tags			Parking Photos
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string								true	"Parking ID (UUID)"
-//	@Param			request		body		request.ConfirmParkingPhotoUpload	true	"Photo ID and content-type"
-//	@Success		200			{object}	response.Response					"Photo confirmed"
-//	@Failure		400			{object}	response.APIErrorResponse			"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse			"Not the listing's owner or an admin"
-//	@Failure		404			{object}	response.APIErrorResponse			"Parking or photo not found"
-//	@Failure		500			{object}	response.APIErrorResponse			"Internal server error"
-//	@Router			/parkings/{parking_id}/photos/confirm [post]
+// ConfirmParkingPhotoUpload persists photo metadata after the client has PUT the file to the presigned URL.
 func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ConfirmParkingPhotoUpload")
 
@@ -199,19 +154,7 @@ func (h *ParkingPhotoHandler) ConfirmParkingPhotoUpload(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo upload confirmed", response.ParkingPhotoFromEntity(photo)))
 }
 
-// GetParkingPhotoDownloadURL godoc
-//
-//	@Summary		Get parking photo presigned download URL
-//	@Description	Returns a presigned S3 GET URL for the specified parking photo.
-//	@Tags			Parking Photos
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			photo_id	path		string					true	"Photo ID (UUID)"
-//	@Success		200			{object}	response.Response		"Download URL returned"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404			{object}	response.APIErrorResponse	"Photo not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parking-photos/{photo_id}/url [get]
+// GetParkingPhotoDownloadURL returns a presigned S3 GET URL for the specified parking photo.
 func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoDownloadURL")
 
@@ -232,22 +175,7 @@ func (h *ParkingPhotoHandler) GetParkingPhotoDownloadURL(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo download url created", response.ParkingPhotoDownloadURLResponse{PhotoID: pp.PhotoID, DownloadURL: downloadURL}))
 }
 
-// UpdateParkingPhoto godoc
-//
-//	@Summary		Update parking photo metadata
-//	@Description	Sets the cover flag or sort order for a parking photo.
-//	@Tags			Parking Photos
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string						true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingPhoto	true	"Photo ID and fields to update"
-//	@Success		200			{object}	response.Response			"Photo updated"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
-//	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/{parking_id}/photos [patch]
+// UpdateParkingPhoto sets the cover flag or sort order for a parking photo.
 func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPhoto")
 
@@ -276,22 +204,7 @@ func (h *ParkingPhotoHandler) UpdateParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo updated", nil))
 }
 
-// DeleteParkingPhoto godoc
-//
-//	@Summary		Delete parking photo
-//	@Description	Removes a photo from the parking listing.
-//	@Tags			Parking Photos
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string						true	"Parking ID (UUID)"
-//	@Param			request		body		request.DeleteParkingPhoto	true	"Photo ID to delete"
-//	@Success		200			{object}	response.Response			"Photo deleted"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
-//	@Failure		404			{object}	response.APIErrorResponse	"Parking or photo not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/{parking_id}/photos [delete]
+// DeleteParkingPhoto removes a photo from the parking listing.
 func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteParkingPhoto")
 
@@ -319,19 +232,7 @@ func (h *ParkingPhotoHandler) DeleteParkingPhoto(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking photo deleted", nil))
 }
 
-// GetParkingPhotoFile godoc
-//
-//	@Summary		Stream parking photo file
-//	@Description	Streams the parking photo binary directly.
-//	@Tags			Parking Photos
-//	@Produce		octet-stream
-//	@Security		parkly_access
-//	@Param			photo_id	path		string					true	"Photo ID (UUID)"
-//	@Success		200			{file}		binary					"Image binary"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404			{object}	response.APIErrorResponse	"Photo not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parking-photos/{photo_id}/file [get]
+// GetParkingPhotoFile streams the parking photo binary directly.
 func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParkingPhotoFile")
 
@@ -354,23 +255,8 @@ func (h *ParkingPhotoHandler) GetParkingPhotoFile(c echo.Context) error {
 	return c.Stream(http.StatusOK, contentType, body)
 }
 
-// BulkUploadParkingPhotos godoc
-//
-//	@Summary		Bulk upload parking photos
-//	@Description	Uploads multiple photos at once for a parking listing. Files are provided as multipart/form-data under the "images" field.
-//	@Tags			Parking Photos
-//	@Accept			multipart/form-data
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			images		formData	file					true	"Image files (jpg, jpeg, png, webp) — repeat field for multiple files"
-//	@Success		201			{object}	response.Response		"Photos uploaded"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse	"Not the listing's owner or an admin"
-//	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
-//	@Failure		422			{object}	response.APIErrorResponse	"Photo limit exceeded"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/{parking_id}/photos/bulk [post]
+// BulkUploadParkingPhotos uploads multiple photos at once for a parking listing. Files are provided as
+// multipart/form-data under the "images" field.
 func (h *ParkingPhotoHandler) BulkUploadParkingPhotos(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "BulkUploadParkingPhotos")
 

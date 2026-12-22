@@ -12,7 +12,6 @@ task run                            # build ./out/parkly-web and run it with -co
 task test                           # go test -race -shuffle=on -count=1 with coverage
 go test -race -run 'TestBooking_CreateBooking' ./internal/application/   # run one test or group
 task fmt-lint                       # golangci-lint v2.11.4 (using ../.golangci.yml), go fmt and go vet
-task swagger                        # regenerate docs/swagger from swag annotations
 ```
 
 Tasks live in `Taskfile.yml` in this directory. `task --list` shows them all. Variables (`POSTGRES_*`, `DB_URL`, `CONFIG_PATH`, ...) come from the environment or the command line (`task migrate-up POSTGRES_PASSWORD=secret`). Task does not load `.env`.

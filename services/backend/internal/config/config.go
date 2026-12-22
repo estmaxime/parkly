@@ -21,20 +21,19 @@ import (
 )
 
 type Config struct {
-	DB                   postgres.Config          `yaml:"db"                    validate:"required"`
-	RedisConfig          redis.Config             `yaml:"redis"                 validate:"required"`
-	S3                   s3.Config                `yaml:"s3"                    validate:"required"`
-	SigningKey           string                   `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
-	AccessTokenDuration  time.Duration            `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
-	RefreshTokenDuration time.Duration            `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`
-	GoogleOAuth          oauth.GoogleOAuthConfig  `yaml:"google_oauth"          validate:"required"`
-	HTTP                 httpserver.ServerConfig  `yaml:"http_server"           validate:"required"`
-	Swagger              httpserver.SwaggerConfig `yaml:"swagger" validate:"required"`
-	Admin                AdminCreds               `yaml:"admin"                 validate:"required"`
-	Stripe               stripe.Config            `yaml:"stripe" validate:"required"`
-	TURN                 TURNConfig               `yaml:"turn"`
-	Notifications        expo.Config              `yaml:"notifications"`
-	BookingReminder      BookingReminderConfig    `yaml:"booking_reminder"`
+	DB                   postgres.Config         `yaml:"db"                    validate:"required"`
+	RedisConfig          redis.Config            `yaml:"redis"                 validate:"required"`
+	S3                   s3.Config               `yaml:"s3"                    validate:"required"`
+	SigningKey           string                  `yaml:"signing_key"           env:"SIGNING_KEY"          validate:"required,min=32"`
+	AccessTokenDuration  time.Duration           `yaml:"access_token_duration" env:"JWT_ACCESS_DURATION"  env-default:"15m"  validate:"required,gt=0"`
+	RefreshTokenDuration time.Duration           `yaml:"refresh_token_duration" env:"JWT_REFRESH_DURATION" env-default:"168h" validate:"required,gt=0"`
+	GoogleOAuth          oauth.GoogleOAuthConfig `yaml:"google_oauth"          validate:"required"`
+	HTTP                 httpserver.ServerConfig `yaml:"http_server"           validate:"required"`
+	Admin                AdminCreds              `yaml:"admin"                 validate:"required"`
+	Stripe               stripe.Config           `yaml:"stripe" validate:"required"`
+	TURN                 TURNConfig              `yaml:"turn"`
+	Notifications        expo.Config             `yaml:"notifications"`
+	BookingReminder      BookingReminderConfig   `yaml:"booking_reminder"`
 }
 
 type BookingReminderConfig struct {

@@ -33,20 +33,7 @@ func NewReviewHandler(service ReviewService, logger *zap.Logger) *ReviewHandler 
 	}
 }
 
-// CreateReview godoc
-//
-//	@Summary		Create review
-//	@Description	Creates a review for a parking listing.
-//	@Tags			Reviews
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			request	body		request.CreateReview		true	"Review payload"
-//	@Success		201		{object}	response.Response			"Review created"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		409		{object}	response.APIErrorResponse	"Review already exists"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/reviews [post]
+// CreateReview creates a review for a parking listing.
 func (h *ReviewHandler) CreateReview(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateReview")
 
@@ -89,19 +76,7 @@ func (h *ReviewHandler) CreateReview(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("review created", map[string]string{"id": id.String()}))
 }
 
-// GetReviewByID godoc
-//
-//	@Summary		Get review by ID
-//	@Description	Returns a review by ID.
-//	@Tags			Reviews
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"Review ID (UUID)"
-//	@Success		200	{object}	response.Response		"Review fetched"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404	{object}	response.APIErrorResponse	"Review not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/reviews/{id} [get]
+// GetReviewByID returns a review by ID.
 func (h *ReviewHandler) GetReviewByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetReviewByID")
 
@@ -123,19 +98,7 @@ func (h *ReviewHandler) GetReviewByID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("review fetched", response.ReviewFromEntity(review)))
 }
 
-// GetReviewsByParkingID godoc
-//
-//	@Summary		List parking reviews
-//	@Description	Returns all reviews for the given parking ID.
-//	@Tags			Reviews
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Success		200			{object}	response.Response		"Reviews fetched"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404			{object}	response.APIErrorResponse	"Parking not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/reviews/parking/{parking_id} [get]
+// GetReviewsByParkingID returns all reviews for the given parking ID.
 func (h *ReviewHandler) GetReviewsByParkingID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetReviewsByParkingID")
 
@@ -157,20 +120,7 @@ func (h *ReviewHandler) GetReviewsByParkingID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("reviews fetched", response.ReviewsFromEntities(reviews)))
 }
 
-// DeleteReview godoc
-//
-//	@Summary		Delete review
-//	@Description	Deletes a review by ID. Only the review's author or an admin may delete it.
-//	@Tags			Reviews
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"Review ID (UUID)"
-//	@Success		200	{object}	response.Response		"Review deleted"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403	{object}	response.APIErrorResponse	"Not the review's author or an admin"
-//	@Failure		404	{object}	response.APIErrorResponse	"Review not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/reviews/{id} [delete]
+// DeleteReview deletes a review by ID. Only the review's author or an admin may delete it.
 func (h *ReviewHandler) DeleteReview(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteReview")
 

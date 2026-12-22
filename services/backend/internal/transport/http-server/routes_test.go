@@ -114,7 +114,6 @@ func newTestRouter(t *testing.T) *Router {
 		callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
 		h, h, h,
 		nil, routeTestKey,
-		false, nil,
 		zap.NewNop(),
 		CORSConfig{
 			AllowedOrigins: []string{"http://localhost:3000"},
@@ -191,7 +190,6 @@ func TestNewRouter_SetsValidatorWhenNonNil(t *testing.T) {
 		callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
 		h, h, h,
 		stubValidator{}, routeTestKey,
-		false, nil,
 		zap.NewNop(), cors,
 	)
 	if r == nil {
@@ -323,7 +321,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, nil, h, h, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, h, nil, routeTestKey, zap.NewNop(), cors)
 			},
 			method: http.MethodPost, path: "/api/oauth/google",
 		},
@@ -334,7 +332,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, nil, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, h, nil, routeTestKey, zap.NewNop(), cors)
 			},
 			method: http.MethodGet, path: "/api/parking-photos/abc/url",
 		},
@@ -343,7 +341,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, h, h, h, h, chat,
 					nil, // callsWSServer
-					h, h, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, h, nil, routeTestKey, zap.NewNop(), cors)
 			},
 			method: http.MethodGet, path: "/api/calls/ice-servers",
 		},
@@ -353,7 +351,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, h, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, nil, h, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, nil, h, nil, routeTestKey, zap.NewNop(), cors)
 			},
 			method: http.MethodPost, path: "/api/notifications/push-tokens",
 		},
@@ -363,7 +361,7 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 			buildRouter: func() *Router {
 				return NewRouter(h, h, h, h, h, h, h, chat,
 					callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-					h, h, nil, nil, routeTestKey, false, nil, zap.NewNop(), cors)
+					h, h, nil, nil, routeTestKey, zap.NewNop(), cors)
 			},
 			method: http.MethodGet, path: "/health",
 		},
@@ -378,39 +376,6 @@ func TestRouter_NilOptionalHandlers(t *testing.T) {
 				t.Fatalf("expected 404 when handler is nil, got %d", rec.Code)
 			}
 		})
-	}
-}
-
-func TestRouter_SwaggerDisabledByDefault(t *testing.T) {
-	t.Parallel()
-	r := newTestRouter(t)
-	rec := serve(r, http.MethodGet, "/api/openapi.json")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for swagger when disabled, got %d", rec.Code)
-	}
-}
-
-func TestRouter_SwaggerEnabled(t *testing.T) {
-	t.Parallel()
-	h := nopHandler{}
-	r := NewRouter(
-		h, h, h, h, h, h, h,
-		chatws.NewServer(zap.NewNop(), routeTestKey, nil, nil),
-		callsws.NewServer(zap.NewNop(), routeTestKey, nil, nil, nil, callsws.TURNConfig{}),
-		h, h, h,
-		nil, routeTestKey,
-		true, func() string { return `{"openapi":"3.1.0"}` },
-		zap.NewNop(),
-		CORSConfig{
-			AllowedOrigins: []string{"*"},
-			AllowedMethods: []string{"GET", "OPTIONS"},
-			AllowedHeaders: []string{"Content-Type"},
-			ExposedHeaders: []string{},
-		},
-	)
-	rec := serve(r, http.MethodGet, "/api/openapi.json")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for /api/openapi.json when swagger enabled, got %d", rec.Code)
 	}
 }
 

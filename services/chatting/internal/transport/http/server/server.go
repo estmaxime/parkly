@@ -37,8 +37,8 @@ type Sockets struct {
 // New returns the Echo instance serving every operation of api/openapi.yaml:
 // the generated ones through h and the two sockets through sockets, each with
 // the auth and request validation taken from the spec (api.Spec, since the
-// generated embedded spec lacks the sockets). The health endpoints are there too;
-// checks say when it is ready.
+// generated embedded spec lacks the sockets). That spec, at httpserver.SpecPath, and
+// the health endpoints are there too; checks say when it is ready.
 func New(
 	cfg httpserver.Config, l *zap.Logger, verifier *auth.Verifier, h oapi.StrictServerInterface, sockets Sockets,
 	checks ...httpserver.Check,
@@ -55,6 +55,12 @@ func New(
 
 	e := httpserver.New(cfg, l, handler.MapError)
 	httpserver.RegisterHealth(e, l, checks...)
+
+	err = httpserver.RegisterSpec(e, spec)
+	if err != nil {
+		return nil, fmt.Errorf("serve spec: %w", err)
+	}
+
 	oapi.RegisterHandlersWithOptions(e, oapi.NewStrictHandler(h, nil), oapi.RegisterHandlersOptions{
 		BaseURL:              "",
 		OperationMiddlewares: middlewares,

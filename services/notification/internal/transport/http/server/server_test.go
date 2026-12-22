@@ -270,3 +270,9 @@ func TestHealth(t *testing.T) {
 
 	httpservertest.AssertHealth(t, newFixture(t).e)
 }
+
+func TestSpec(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertSpec(t, newFixture(t).e, "../../../../api/openapi.bundled.yaml")
+}
