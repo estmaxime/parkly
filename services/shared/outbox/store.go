@@ -70,7 +70,7 @@ func (s *Store) Add(ctx context.Context, key string, event proto.Message) error 
 		requestID = &id
 	}
 
-	if _, err := s.db.Exec(ctx, insertQuery, uuid.New(), topic, key, requestID, payload); err != nil {
+	if _, err := s.db.Exec(ctx, insertQuery, uuid.Must(uuid.NewV7()), topic, key, requestID, payload); err != nil {
 		return fmt.Errorf("save the event: %w", err)
 	}
 

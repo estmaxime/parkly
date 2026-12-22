@@ -15,9 +15,9 @@ type (
 	BookingID uuid.UUID
 )
 
-// NewUserID returns a random UserID.
+// NewUserID returns a new UserID, a UUIDv7.
 func NewUserID() UserID {
-	return UserID(uuid.New())
+	return UserID(uuid.Must(uuid.NewV7()))
 }
 
 // NewUserIDFromString parses a UserID.
@@ -40,9 +40,9 @@ func (u UserID) UUID() uuid.UUID {
 	return uuid.UUID(u)
 }
 
-// NewParkingID returns a random ParkingID.
+// NewParkingID returns a new ParkingID, a UUIDv7.
 func NewParkingID() ParkingID {
-	return ParkingID(uuid.New())
+	return ParkingID(uuid.Must(uuid.NewV7()))
 }
 
 // NewParkingIDFromString parses a ParkingID.
@@ -65,9 +65,9 @@ func (p ParkingID) UUID() uuid.UUID {
 	return uuid.UUID(p)
 }
 
-// NewBookingID returns a random BookingID.
+// NewBookingID returns a new BookingID, a UUIDv7.
 func NewBookingID() BookingID {
-	return BookingID(uuid.New())
+	return BookingID(uuid.Must(uuid.NewV7()))
 }
 
 // NewBookingIDFromString parses a BookingID.

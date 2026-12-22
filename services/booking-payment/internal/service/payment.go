@@ -144,7 +144,7 @@ func (s *PaymentService) CreatePayment(
 	}
 
 	checkout := &dto.PaymentCheckout{
-		PaymentID:    uuid.New(),
+		PaymentID:    uuid.Must(uuid.NewV7()),
 		IntentID:     result.IntentID,
 		ClientSecret: result.ClientSecret,
 		EphemeralKey: result.EphemeralKey,

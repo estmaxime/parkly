@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/pashagolub/pgxmock/v3"
 	"google.golang.org/protobuf/proto"
 
@@ -12,6 +13,9 @@ import (
 	"github.com/estmaxime/parkly/services/shared/outbox"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 )
+
+// eventIDVersion is the UUID version of an event's id, the primary key of the table its readers keep.
+const eventIDVersion = 7
 
 // Saved runs save, which must save exactly one event of the type T with the Store it gets,
 // and returns that event and its key. The context it gets carries a transaction.
@@ -39,13 +43,14 @@ func Saved[T proto.Message]( //nolint:gocritic,ireturn // the comment names the 
 	defer mock.Close()
 
 	var (
+		eventID captured[uuid.UUID]
 		key     captured[string]
 		payload captured[[]byte]
 	)
 
 	mock.ExpectBeginTx(postgres.ReadCommitted.TxOptions())
 	mock.ExpectExec(`insert into outbox \(event_id, topic, key, request_id, payload\)`).
-		WithArgs(pgxmock.AnyArg(), topic, &key, pgxmock.AnyArg(), &payload).
+		WithArgs(&eventID, topic, &key, pgxmock.AnyArg(), &payload).
 		WillReturnResult(pgxmock.NewResult("INSERT", 1))
 	mock.ExpectCommit()
 
@@ -57,6 +62,10 @@ func Saved[T proto.Message]( //nolint:gocritic,ireturn // the comment names the 
 
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("no event was saved: %v", err)
+	}
+
+	if eventID.value.Version() != eventIDVersion {
+		t.Fatalf("event id %s is not a UUIDv7", eventID.value)
 	}
 
 	if err := proto.Unmarshal(payload.value, event); err != nil {

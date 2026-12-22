@@ -59,8 +59,8 @@ func (r *OAuthProviderRepository) Link(ctx context.Context, userID uuid.UUID, pr
 
 	query, args, err := r.db.Builder.
 		Insert(oauthTable).
-		Columns(userIDColumn, providerColumn, providerUserIDColumn).
-		Values(userID, provider, providerUserID).
+		Columns(idColumn, userIDColumn, providerColumn, providerUserIDColumn).
+		Values(uuid.Must(uuid.NewV7()), userID, provider, providerUserID).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build query: %w", op, err)

@@ -42,8 +42,8 @@ func TestValueObjectIDs_ParseAndString(t *testing.T) {
 				t.Fatalf("unexpected parsed id: string=%s uuid=%s", stringID, parsedUUID)
 			}
 
-			if generated := testCase.generated(); generated == uuid.Nil {
-				t.Fatal("expected generated id")
+			if generated := testCase.generated(); generated.Version() != 7 {
+				t.Fatalf("generated id %s is not a UUIDv7", generated)
 			}
 
 			if _, _, err = testCase.parse("bad"); err == nil {

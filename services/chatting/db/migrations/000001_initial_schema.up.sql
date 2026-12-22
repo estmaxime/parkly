@@ -1,5 +1,4 @@
--- extensions
-create extension if not exists "pgcrypto";
+-- UUID ids are v7 and made by the service. They have no default, so an insert that forgets one fails.
 
 -- enums
 create type message_status as enum ('sent', 'delivered', 'read');
@@ -9,7 +8,7 @@ create type message_status as enum ('sent', 'delivered', 'read');
 -- when the conversation is created, and a "user deleted" event replaces the monolith's on delete cascade.
 create table conversations
 (
-    id               uuid primary key                  default gen_random_uuid(),
+    id               uuid primary key,
     user1_id         uuid                     not null,
     user2_id         uuid                     not null,
     created_at       timestamp with time zone not null default now(),
@@ -30,7 +29,7 @@ create index index_conversations_updated_at on conversations (updated_at desc);
 -- sender_id is a user service id, with no foreign key (see conversations).
 create table messages
 (
-    id              uuid primary key                  default gen_random_uuid(),
+    id              uuid primary key,
     conversation_id uuid                     not null references conversations (id) on delete cascade,
     sender_id       uuid                     not null,
     content         text                     not null,

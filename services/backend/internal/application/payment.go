@@ -149,7 +149,7 @@ func (s *PaymentService) CreatePayment(
 	}
 
 	record := &appdto.Payment{
-		ID:                    uuid.New(),
+		ID:                    uuid.Must(uuid.NewV7()),
 		UserID:                userID,
 		SpotID:                parkingID,
 		BookingID:             bookingID,

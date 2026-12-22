@@ -85,7 +85,7 @@ func (s *NotificationService) RegisterPushToken(ctx context.Context, userID uuid
 
 	now := time.Now()
 	pushToken := &aggregate.PushToken{
-		ID:         uuid.New(),
+		ID:         uuid.Must(uuid.NewV7()),
 		UserID:     entity.UserID(userID),
 		DeviceID:   deviceID,
 		Token:      token,

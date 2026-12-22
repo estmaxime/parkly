@@ -9,9 +9,9 @@ import (
 // UserID is a user service id.
 type UserID uuid.UUID
 
-// NewUserID returns a random UserID.
+// NewUserID returns a new UserID, a UUIDv7.
 func NewUserID() UserID {
-	return UserID(uuid.New())
+	return UserID(uuid.Must(uuid.NewV7()))
 }
 
 // NewUserIDFromString parses s as a UserID.

@@ -1,5 +1,4 @@
--- extensions
-create extension if not exists "pgcrypto";
+-- UUID ids are v7 and made by the service. They have no default, so an insert that forgets one fails.
 
 -- trigger for updated_at
 create or replace function set_updated_at() returns trigger as
@@ -15,7 +14,7 @@ $$ language plpgsql;
 -- and a "user deleted" event replaces the monolith's on delete cascade.
 create table push_tokens
 (
-    id              uuid primary key                  default gen_random_uuid(),
+    id              uuid primary key,
     user_id         uuid                     not null,
     device_id       text                     not null,
     token           text                     not null,

@@ -97,7 +97,7 @@ func (s *ParkingPhotoService) UploadPhotoWithFile(
 		return nil, errs.ErrMaxPhotosReached(fmt.Sprintf("cannot add more than %d photos for a single parking", maxPhotosPerParking))
 	}
 
-	photoID := uuid.New()
+	photoID := uuid.Must(uuid.NewV7())
 	key := parkingPhotoKey(parkingID, photoID, ext)
 
 	if err = s.objectStore.UploadFile(ctx, body, contentType, key); err != nil {
@@ -152,7 +152,7 @@ func (s *ParkingPhotoService) UploadPhotoURL(
 		return "", uuid.Nil, errs.ErrMaxPhotosReached(fmt.Sprintf("cannot add more than %d photos for a single parking", maxPhotosPerParking))
 	}
 
-	photoID := uuid.New()
+	photoID := uuid.Must(uuid.NewV7())
 	key := parkingPhotoKey(parkingID, photoID, ext)
 
 	presignedURL, err := s.objectStore.CreateUploadLink(ctx, contentType, key)
@@ -450,7 +450,7 @@ func (s *ParkingPhotoService) BulkUploadPhotos(
 	// Upload all files to S3, building aggregates as we go.
 	photos := make([]*aggregate.ParkingPhoto, 0, len(inputs))
 	for i, in := range inputs {
-		photoID := uuid.New()
+		photoID := uuid.Must(uuid.NewV7())
 		key := parkingPhotoKey(parkingID, photoID, exts[i])
 
 		if err = s.objectStore.UploadFile(ctx, in.Body, in.ContentType, key); err != nil {

@@ -144,7 +144,7 @@ func (s *ParkingPhotoService) BulkUploadPhotos(
 	photos := make([]*aggregate.ParkingPhoto, 0, len(inputs))
 
 	for i, in := range inputs {
-		photoID := uuid.New()
+		photoID := uuid.Must(uuid.NewV7())
 		key := parkingPhotoKey(parkingID, photoID, exts[i])
 
 		if err := s.objectStore.UploadFile(ctx, in.Body, in.ContentType, key); err != nil {
@@ -192,7 +192,7 @@ func (s *ParkingPhotoService) UploadPhotoURL(
 		return "", uuid.Nil, errs.ErrMaxPhotosReached(fmt.Sprintf("a parking holds at most %d photos", MaxPhotosPerParking))
 	}
 
-	photoID := uuid.New()
+	photoID := uuid.Must(uuid.NewV7())
 
 	uploadURL, err := s.objectStore.CreateUploadLink(ctx, contentType, parkingPhotoKey(parkingID, photoID, ext))
 	if err != nil {

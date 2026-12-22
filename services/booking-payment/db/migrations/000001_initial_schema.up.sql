@@ -1,7 +1,8 @@
 -- extensions
-create extension if not exists "pgcrypto";
 -- btree_gist enables UUID equality inside EXCLUDE USING gist constraints (bookings overlap prevention).
 create extension if not exists "btree_gist";
+
+-- UUID ids are v7 and made by the service. They have no default, so an insert that forgets one fails.
 
 -- enums
 create type booking_status as enum ('pending', 'active', 'completed', 'cancelled', 'rejected');
@@ -24,7 +25,7 @@ $$ language plpgsql;
 -- and "user deleted" events replace the monolith's on delete restrict / cascade.
 create table bookings
 (
-    id                     uuid primary key                  default gen_random_uuid(),
+    id                     uuid primary key,
     parking_id             uuid                     not null,
     user_id                uuid                     not null,
     owner_id               uuid                     not null,

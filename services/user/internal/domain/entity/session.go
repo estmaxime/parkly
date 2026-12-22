@@ -19,7 +19,7 @@ type Session struct {
 // NewSession returns a new session for the user's device that ends at expiresAt.
 func NewSession(userID uuid.UUID, deviceID, tokenHash string, expiresAt time.Time) *Session {
 	return &Session{
-		ID:        uuid.New(),
+		ID:        uuid.Must(uuid.NewV7()),
 		UserID:    userID,
 		DeviceID:  deviceID,
 		TokenHash: tokenHash,

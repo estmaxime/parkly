@@ -44,7 +44,7 @@ func (r *ConversationRepository) GetOrCreate(
 	query, args, err := r.db.Builder.
 		Insert(conversationTable).
 		Columns(idColumn, user1IDColumn, user2IDColumn, createdAtColumn, updatedAtColumn).
-		Values(uuid.New(), user1ID, user2ID, now, now).
+		Values(uuid.Must(uuid.NewV7()), user1ID, user2ID, now, now).
 		Suffix(getOrCreateSuffix).
 		ToSql()
 	if err != nil {

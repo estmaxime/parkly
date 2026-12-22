@@ -19,7 +19,7 @@ type Photo struct {
 // NewPhoto returns a photo stored at storageKey, with a new id.
 func NewPhoto(contentType, storageKey string) (*Photo, error) {
 	photo := &Photo{
-		ID:          uuid.New(),
+		ID:          uuid.Must(uuid.NewV7()),
 		StorageKey:  storageKey,
 		ContentType: contentType,
 		CreatedAt:   time.Now(),

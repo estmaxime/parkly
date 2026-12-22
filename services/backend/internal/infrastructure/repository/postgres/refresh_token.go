@@ -24,8 +24,8 @@ func (r *RefreshTokenRepository) Create(ctx context.Context, userID uuid.UUID, h
 	const op = "postgres.(RefreshTokenRepository).Create"
 
 	query, args, err := r.db.Builder.Insert(sessionTable).
-		Columns(userIDColumn, tokenHashColumn, deviceIDColumn, expiresAtColumn).
-		Values(userID, hashedToken, deviceID, expiresAt).
+		Columns(idColumn, userIDColumn, tokenHashColumn, deviceIDColumn, expiresAtColumn).
+		Values(uuid.Must(uuid.NewV7()), userID, hashedToken, deviceID, expiresAt).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)

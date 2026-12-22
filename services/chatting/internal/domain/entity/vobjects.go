@@ -16,9 +16,9 @@ type (
 	MessageID uuid.UUID
 )
 
-// NewUserID returns a random UserID.
+// NewUserID returns a new UserID, a UUIDv7.
 func NewUserID() UserID {
-	return UserID(uuid.New())
+	return UserID(uuid.Must(uuid.NewV7()))
 }
 
 // NewUserIDFromString parses s as a UserID.
@@ -41,9 +41,9 @@ func (u UserID) UUID() uuid.UUID {
 	return uuid.UUID(u)
 }
 
-// NewConversationID returns a random ConversationID.
+// NewConversationID returns a new ConversationID, a UUIDv7.
 func NewConversationID() ConversationID {
-	return ConversationID(uuid.New())
+	return ConversationID(uuid.Must(uuid.NewV7()))
 }
 
 // NewConversationIDFromString parses s as a ConversationID.
@@ -66,9 +66,9 @@ func (c ConversationID) UUID() uuid.UUID {
 	return uuid.UUID(c)
 }
 
-// NewMessageID returns a random MessageID.
+// NewMessageID returns a new MessageID, a UUIDv7.
 func NewMessageID() MessageID {
-	return MessageID(uuid.New())
+	return MessageID(uuid.Must(uuid.NewV7()))
 }
 
 // NewMessageIDFromString parses s as a MessageID.

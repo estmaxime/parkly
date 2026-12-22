@@ -1,5 +1,4 @@
--- extensions
-create extension if not exists "pgcrypto";
+-- UUID ids are v7 and made by the service. They have no default, so an insert that forgets one fails.
 
 -- enums
 create type user_role as enum ('admin', 'parking_owner', 'normal_user');
@@ -18,7 +17,7 @@ $$ language plpgsql;
 -- set or cleared together. The Stripe customer id belongs to booking-payment and is not kept here.
 create table users
 (
-    id                  uuid primary key                  default gen_random_uuid(),
+    id                  uuid primary key,
     email               text                     not null,
     password            text,
     first_name          text                     not null,
@@ -50,7 +49,7 @@ execute function set_updated_at();
 -- sessions (refresh tokens)
 create table sessions
 (
-    id         uuid primary key                  default gen_random_uuid(),
+    id         uuid primary key,
     user_id    uuid                     not null references users (id) on delete cascade,
     token_hash text                     not null unique,
     device_id  text                     not null default '',
@@ -66,7 +65,7 @@ create index index_sessions_expires_at on sessions (expires_at)
 -- oauth_providers
 create table oauth_providers
 (
-    id               uuid primary key                  default gen_random_uuid(),
+    id               uuid primary key,
     user_id          uuid                     not null references users (id) on delete cascade,
     provider         text                     not null,
     provider_user_id text                     not null,

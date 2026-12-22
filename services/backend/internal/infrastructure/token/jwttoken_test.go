@@ -72,4 +72,8 @@ func TestGenerateRefreshToken_UniqueNonEmpty(t *testing.T) {
 	if a == b {
 		t.Fatal("expected unique tokens")
 	}
+	// The token is a secret, so it must stay fully random and never become a UUIDv7.
+	if v := uuid.MustParse(a).Version(); v != 4 {
+		t.Fatalf("expected a UUIDv4 refresh token, got version %d", v)
+	}
 }

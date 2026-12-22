@@ -21,7 +21,7 @@ type ParkingPhoto struct {
 // NewParkingPhoto returns a photo of a listing at sortOrder.
 func NewParkingPhoto(parkingID entity.ParkingID, photo *entity.Photo, isCover bool, sortOrder int) (*ParkingPhoto, error) {
 	parkingPhoto := &ParkingPhoto{
-		ID:        uuid.New(),
+		ID:        uuid.Must(uuid.NewV7()),
 		ParkingID: parkingID,
 		IsCover:   isCover,
 		SortOrder: sortOrder,
