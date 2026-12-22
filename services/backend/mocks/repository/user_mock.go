@@ -90,18 +90,18 @@ func (mr *MockUserRepositoryMockRecorder) Delete(ctx, userID any) *gomock.Call {
 }
 
 // DeleteCascade mocks base method.
-func (m *MockUserRepository) DeleteCascade(ctx context.Context, userID entity.UserID, deleteListingsWithBookings bool) (*dto.DeleteUserResult, error) {
+func (m *MockUserRepository) DeleteCascade(ctx context.Context, userID entity.UserID) (*dto.DeleteUserResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteCascade", ctx, userID, deleteListingsWithBookings)
+	ret := m.ctrl.Call(m, "DeleteCascade", ctx, userID)
 	ret0, _ := ret[0].(*dto.DeleteUserResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // DeleteCascade indicates an expected call of DeleteCascade.
-func (mr *MockUserRepositoryMockRecorder) DeleteCascade(ctx, userID, deleteListingsWithBookings any) *gomock.Call {
+func (mr *MockUserRepositoryMockRecorder) DeleteCascade(ctx, userID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCascade", reflect.TypeOf((*MockUserRepository)(nil).DeleteCascade), ctx, userID, deleteListingsWithBookings)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCascade", reflect.TypeOf((*MockUserRepository)(nil).DeleteCascade), ctx, userID)
 }
 
 // GetAll mocks base method.
@@ -605,4 +605,42 @@ func (m *MockUserBookingCache) InvalidateBooking(ctx context.Context, bookingID,
 func (mr *MockUserBookingCacheMockRecorder) InvalidateBooking(ctx, bookingID, userID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "InvalidateBooking", reflect.TypeOf((*MockUserBookingCache)(nil).InvalidateBooking), ctx, bookingID, userID)
+}
+
+// MockAccountBookingCanceller is a mock of AccountBookingCanceller interface.
+type MockAccountBookingCanceller struct {
+	ctrl     *gomock.Controller
+	recorder *MockAccountBookingCancellerMockRecorder
+	isgomock struct{}
+}
+
+// MockAccountBookingCancellerMockRecorder is the mock recorder for MockAccountBookingCanceller.
+type MockAccountBookingCancellerMockRecorder struct {
+	mock *MockAccountBookingCanceller
+}
+
+// NewMockAccountBookingCanceller creates a new mock instance.
+func NewMockAccountBookingCanceller(ctrl *gomock.Controller) *MockAccountBookingCanceller {
+	mock := &MockAccountBookingCanceller{ctrl: ctrl}
+	mock.recorder = &MockAccountBookingCancellerMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockAccountBookingCanceller) EXPECT() *MockAccountBookingCancellerMockRecorder {
+	return m.recorder
+}
+
+// CancelAccountBookings mocks base method.
+func (m *MockAccountBookingCanceller) CancelAccountBookings(ctx context.Context, userID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CancelAccountBookings", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CancelAccountBookings indicates an expected call of CancelAccountBookings.
+func (mr *MockAccountBookingCancellerMockRecorder) CancelAccountBookings(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CancelAccountBookings", reflect.TypeOf((*MockAccountBookingCanceller)(nil).CancelAccountBookings), ctx, userID)
 }

@@ -46,17 +46,17 @@ func (m *MockBookingRepository) EXPECT() *MockBookingRepositoryMockRecorder {
 }
 
 // ChangeStatus mocks base method.
-func (m *MockBookingRepository) ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error {
+func (m *MockBookingRepository) ChangeStatus(ctx context.Context, bookingID entity.BookingID, from, to entity.BookingStatus) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ChangeStatus", ctx, bookingID, status)
+	ret := m.ctrl.Call(m, "ChangeStatus", ctx, bookingID, from, to)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // ChangeStatus indicates an expected call of ChangeStatus.
-func (mr *MockBookingRepositoryMockRecorder) ChangeStatus(ctx, bookingID, status any) *gomock.Call {
+func (mr *MockBookingRepositoryMockRecorder) ChangeStatus(ctx, bookingID, from, to any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChangeStatus", reflect.TypeOf((*MockBookingRepository)(nil).ChangeStatus), ctx, bookingID, status)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChangeStatus", reflect.TypeOf((*MockBookingRepository)(nil).ChangeStatus), ctx, bookingID, from, to)
 }
 
 // Create mocks base method.
@@ -146,6 +146,21 @@ func (m *MockBookingRepository) GetByUserID(ctx context.Context, userID entity.U
 func (mr *MockBookingRepositoryMockRecorder) GetByUserID(ctx, userID, limit, offset any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByUserID", reflect.TypeOf((*MockBookingRepository)(nil).GetByUserID), ctx, userID, limit, offset)
+}
+
+// GetOpenByAccount mocks base method.
+func (m *MockBookingRepository) GetOpenByAccount(ctx context.Context, userID entity.UserID, now time.Time) ([]*aggregate.Booking, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetOpenByAccount", ctx, userID, now)
+	ret0, _ := ret[0].([]*aggregate.Booking)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetOpenByAccount indicates an expected call of GetOpenByAccount.
+func (mr *MockBookingRepositoryMockRecorder) GetOpenByAccount(ctx, userID, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOpenByAccount", reflect.TypeOf((*MockBookingRepository)(nil).GetOpenByAccount), ctx, userID, now)
 }
 
 // GetPendingOverlappingBookings mocks base method.

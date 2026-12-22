@@ -13,6 +13,8 @@ import (
 	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
 	"github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type BookingRepository struct {
@@ -173,26 +175,68 @@ func (r *BookingRepository) Delete(ctx context.Context, bookingID entity.Booking
 	return nil
 }
 
-func (r *BookingRepository) ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error {
+// confirmLockClass is the first key of the advisory lock that serializes the confirms of one parking,
+// and any other write to several of its bookings at once:
+// pg_advisory_xact_lock(confirmLockClass, hashtext(parking_id::text)). Any other advisory lock taken
+// in this database must use a different first key, so the two never block each other.
+const confirmLockClass int32 = 1
+
+// confirmLockQuery takes the confirm lock of the booking's parking ($1 = confirmLockClass, $2 = booking id).
+const confirmLockQuery = "SELECT pg_advisory_xact_lock($1, hashtext(" + parkingIDColumn + "::text)) FROM " +
+	bookingTable + " WHERE " + idColumn + " = $2"
+
+// ChangeStatus moves a booking from status `from` to status `to`. The update only applies while the
+// booking still has status `from` (compare-and-set), so a request that read the booking before a
+// concurrent change can't overwrite that change: it gets ErrBookingStatusChanged instead.
+// ErrBookingSlotTaken means `to` is active and another active booking holds the slot.
+//
+// Confirming (to = active) fires trigger_reject_overlapping_bookings, which rejects the overlapping
+// pending bookings of the same parking. Two overlapping confirms running at once would each lock
+// their own booking and then wait for the other's, a deadlock Postgres breaks by aborting one
+// (40P01). So a confirm first takes a per-parking advisory lock (see confirm): the second confirm
+// waits for the first to commit, then finds its booking already rejected and gets
+// ErrBookingStatusChanged. A writer that changes several bookings of a parking must take the same
+// lock first, as UserRepository.DeleteCascade does; ErrDeadlockDetected is left for one that doesn't.
+func (r *BookingRepository) ChangeStatus(ctx context.Context, bookingID entity.BookingID, from, to entity.BookingStatus) error {
 	const op = "postgres.(BookingRepository).ChangeStatus"
 	query, args, err := r.db.Builder.
 		Update(bookingTable).
-		Set(statusColumn, status).
+		Set(statusColumn, to).
 		Set(updatedAtColumn, time.Now()).
-		Where(sq.And{sq.Eq{idColumn: bookingID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
+		Where(sq.And{
+			sq.Eq{idColumn: bookingID.UUID()},
+			sq.Eq{statusColumn: from},
+			sq.Expr(deletedAtColumn + " IS NULL"),
+		}).
 		ToSql()
 
 	if err != nil {
 		return fmt.Errorf("%s: failed to init query: %w", op, err)
 	}
 
+	if to == entity.BookingStatusActive {
+		return r.confirm(ctx, op, bookingID, query, args)
+	}
+
 	tag, err := r.db.Exec(ctx, query, args...)
+
+	return changeStatusResult(op, tag, err)
+}
+
+// changeStatusResult turns the outcome of a ChangeStatus update into the repository's errors.
+func changeStatusResult(op string, tag pgconn.CommandTag, err error) error {
 	if err != nil {
+		if translated := repoerrs.TranslatePG(err); translated != err {
+			return fmt.Errorf("%s: %w", op, translated)
+		}
+
 		return fmt.Errorf("%s: failed to execute query: %w", op, err)
 	}
+
 	if tag.RowsAffected() == 0 {
-		return repoerrs.ErrBookingNotFound
+		return repoerrs.ErrBookingStatusChanged
 	}
+
 	return nil
 }
 
@@ -328,6 +372,64 @@ func (r *BookingRepository) GetActiveEndedBefore(ctx context.Context, cutoff tim
 	return bookings, nil
 }
 
+// accountBookingsSQL matches the bookings that go with an account: the ones the user made and the ones
+// on any listing they own, including a listing deleted earlier. Both placeholders are the user id.
+const accountBookingsSQL = "(" + userIDColumn + " = ? OR " + parkingIDColumn +
+	" IN (SELECT " + idColumn + " FROM " + parkingTable + " WHERE owner_id = ?))"
+
+// openAccountBookings matches the account's bookings that have to be cancelled, and refunded if paid,
+// before the account can be deleted: pending or active ones that are not over at `now`.
+func openAccountBookings(userID entity.UserID, now time.Time) sq.And {
+	return sq.And{
+		sq.Expr(accountBookingsSQL, userID.UUID(), userID.UUID()),
+		sq.Eq{statusColumn: []string{string(entity.BookingStatusPending), string(entity.BookingStatusActive)}},
+		sq.Expr(endTimeColumn+" > ?", now),
+		sq.Expr(deletedAtColumn + " IS NULL"),
+	}
+}
+
+// GetOpenByAccount returns the open bookings that go with an account (see openAccountBookings).
+func (r *BookingRepository) GetOpenByAccount(
+	ctx context.Context, userID entity.UserID, now time.Time,
+) ([]*aggregate.Booking, error) {
+	const op = "postgres.(BookingRepository).GetOpenByAccount"
+
+	query, args, err := r.db.Builder.
+		Select(idColumn, parkingIDColumn, userIDColumn,
+			statusColumn, startTimeColumn, endTimeColumn,
+			totalPriceColumn, createdAtColumn, updatedAtColumn).
+		From(bookingTable).
+		Where(openAccountBookings(userID, now)).
+		OrderBy(startTimeColumn, idColumn).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+
+	bookings, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*aggregate.Booking, error) {
+		var d dto.BookingDTO
+
+		scanErr := row.Scan(&d.ID, &d.ParkingID, &d.UserID,
+			&d.Status, &d.StartTime, &d.EndTime,
+			&d.TotalPrice, &d.CreatedAt, &d.UpdatedAt)
+		if scanErr != nil {
+			return nil, fmt.Errorf("scan: %w", scanErr)
+		}
+
+		return d.ToEntity()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: collect: %w", op, err)
+	}
+
+	return bookings, nil
+}
+
 func buildBookingSQLFilter(f *application.BookingFilter) sq.And {
 	where := sq.And{}
 	if f == nil {
@@ -349,4 +451,37 @@ func buildBookingSQLFilter(f *application.BookingFilter) sq.And {
 		where = append(where, sq.Eq{parkingIDColumn: f.ParkingID.UUID()})
 	}
 	return where
+}
+
+// confirm runs the pending -> active update in a transaction whose first statement takes the
+// advisory lock of the booking's parking. The lock is taken before any row is locked, so every
+// confirm of a parking acquires its locks in the same order and none of them can deadlock with
+// another. The lock is released when the transaction ends; it is transaction-level on purpose,
+// because a session-level lock would stay held by a pooled connection if an unlock were missed.
+// The wait is bounded by ctx and by the other confirm, which holds the lock for one short update.
+func (r *BookingRepository) confirm(
+	ctx context.Context, op string, bookingID entity.BookingID, update string, updateArgs []any,
+) error {
+	tx, err := r.db.Pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: begin tx: %w", op, err)
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// A plain SELECT takes no row lock, and parking_id never changes, so reading it here is safe.
+	if _, err = tx.Exec(ctx, confirmLockQuery, confirmLockClass, bookingID.UUID()); err != nil {
+		return fmt.Errorf("%s: lock the parking's confirms: %w", op, err)
+	}
+
+	tag, err := tx.Exec(ctx, update, updateArgs...)
+	if statusErr := changeStatusResult(op, tag, err); statusErr != nil {
+		return statusErr
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%s: commit: %w", op, err)
+	}
+
+	return nil
 }

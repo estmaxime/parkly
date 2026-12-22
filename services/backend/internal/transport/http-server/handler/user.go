@@ -26,7 +26,7 @@ type UserService interface {
 	RefreshTokens(ctx context.Context, refreshToken, deviceID string) (*appdto.AuthResult, error)
 	Logout(ctx context.Context, refreshToken, deviceID string) error
 	DeleteUser(ctx context.Context, id uuid.UUID) error
-	AdminDeleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error
+	AdminDeleteUser(ctx context.Context, id uuid.UUID) error
 	GetUserByID(ctx context.Context, id uuid.UUID) (*appdto.User, error)
 	GetUsers(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*appdto.User, error)
 	CountUsers(ctx context.Context) (int64, error)
@@ -215,7 +215,8 @@ func (h *UserHandler) Logout(c echo.Context) error {
 // DeleteUserAccount godoc
 //
 //	@Summary		Delete user account
-//	@Description	Deletes a user account by ID.
+//	@Description	Deletes the caller's account, their listings, and every booking they made or that is on those listings.
+//	@Description	Bookings that are not over yet are cancelled and refunded first.
 //	@Tags			Users
 //	@Produce		json
 //	@Security		parkly_access
@@ -256,12 +257,12 @@ func (h *UserHandler) DeleteUserAccount(c echo.Context) error {
 // AdminDeleteUser godoc
 //
 //	@Summary		Delete user (admin)
-//	@Description	Deletes any user by ID. Optionally also soft-deletes all of the user's listings and the bookings attached to those listings.
+//	@Description	Deletes any user by ID, with their listings and every booking they made or that is on those listings.
+//	@Description	Bookings that are not over yet are cancelled and refunded first.
 //	@Tags			Users
 //	@Produce		json
 //	@Security		parkly_access
 //	@Param			id								path		string					true	"User ID (UUID)"
-//	@Param			delete_listings_with_bookings	query		boolean					false	"Also delete the user's listings and bookings on those listings"
 //	@Success		200								{object}	response.Response		"User deleted"
 //	@Failure		400								{object}	response.APIErrorResponse	"Bad request"
 //	@Failure		404								{object}	response.APIErrorResponse	"User not found"
@@ -279,14 +280,11 @@ func (h *UserHandler) AdminDeleteUser(c echo.Context) error {
 	}
 	id, _ := uuid.Parse(req.ID)
 
-	if err := h.service.AdminDeleteUser(c.Request().Context(), id, req.DeleteListingsWithBookings); err != nil {
+	if err := h.service.AdminDeleteUser(c.Request().Context(), id); err != nil {
 		return handleError(c, err, logging)
 	}
 
-	logging.Info("admin deleted user",
-		zap.String("id", id.String()),
-		zap.Bool("delete_listings_with_bookings", req.DeleteListingsWithBookings),
-	)
+	logging.Info("admin deleted user", zap.String("id", id.String()))
 	return c.JSON(http.StatusOK, response.NewOkResponse("user deleted", nil))
 }
 

@@ -208,7 +208,12 @@ func TestBookingRepository_Delete_NotFound(t *testing.T) {
 	}
 }
 
-func TestBookingRepository_ChangeStatus_Success(t *testing.T) {
+const (
+	changeStatusUpdateSQL = `UPDATE bookings SET status = \$1, updated_at = \$2 WHERE \(id = \$3 AND status = \$4 AND deleted_at IS NULL\)`
+	confirmLockSQL        = `SELECT pg_advisory_xact_lock\(\$1, hashtext\(parking_id::text\)\) FROM bookings WHERE id = \$2`
+)
+
+func TestBookingRepository_ChangeStatus_ConfirmLocksParkingFirst(t *testing.T) {
 	t.Parallel()
 
 	db, mock := newMockDB(t)
@@ -217,14 +222,135 @@ func TestBookingRepository_ChangeStatus_Success(t *testing.T) {
 	repo := NewBookingRepository(db)
 	bookingID := entity.BookingID(uuid.New())
 
-	// UPDATE bookings SET status=$1, updated_at=$2 WHERE id=$3 AND deleted_at IS NULL → 3 args
-	mock.ExpectExec("UPDATE bookings").WithArgs(anyArgs(3)...).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	mock.ExpectBegin()
+	mock.ExpectExec(confirmLockSQL).
+		WithArgs(int32(1), bookingID.UUID()).
+		WillReturnResult(pgxmock.NewResult("SELECT", 1))
+	mock.ExpectExec(changeStatusUpdateSQL).
+		WithArgs(entity.BookingStatusActive, pgxmock.AnyArg(), bookingID.UUID().String(), entity.BookingStatusPending).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	mock.ExpectCommit()
 
-	err := repo.ChangeStatus(context.Background(), bookingID, entity.BookingStatusActive)
+	err := repo.ChangeStatus(context.Background(), bookingID, entity.BookingStatusPending, entity.BookingStatusActive)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}
+
+func TestBookingRepository_ChangeStatus_OtherStatusesTakeNoLock(t *testing.T) {
+	t.Parallel()
+
+	db, mock := newMockDB(t)
+	defer mock.Close()
+
+	repo := NewBookingRepository(db)
+	bookingID := entity.BookingID(uuid.New())
+
+	// No Begin and no lock query: only a confirm fires the trigger that can deadlock.
+	mock.ExpectExec(changeStatusUpdateSQL).
+		WithArgs(entity.BookingStatusCancelled, pgxmock.AnyArg(), bookingID.UUID().String(), entity.BookingStatusActive).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+
+	err := repo.ChangeStatus(context.Background(), bookingID, entity.BookingStatusActive, entity.BookingStatusCancelled)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if err = mock.ExpectationsWereMet(); err != nil {
 		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}
+
+func TestBookingRepository_ChangeStatus_Errors(t *testing.T) {
+	t.Parallel()
+
+	lockErr := errors.New("canceling statement due to user request")
+
+	testCases := []struct {
+		name    string
+		to      entity.BookingStatus
+		lockErr error
+		result  pgconn.CommandTag
+		execErr error
+		want    error
+	}{
+		{
+			name:   "confirm: status no longer the expected one",
+			to:     entity.BookingStatusActive,
+			result: pgxmock.NewResult("UPDATE", 0),
+			want:   repoerrs.ErrBookingStatusChanged,
+		},
+		{
+			name:    "confirm: overlapping active booking",
+			to:      entity.BookingStatusActive,
+			execErr: &pgconn.PgError{Code: pgerrcode.ExclusionViolation},
+			want:    repoerrs.ErrBookingSlotTaken,
+		},
+		{
+			name:    "confirm: deadlock with a writer that takes no lock",
+			to:      entity.BookingStatusActive,
+			execErr: &pgconn.PgError{Code: pgerrcode.DeadlockDetected},
+			want:    repoerrs.ErrDeadlockDetected,
+		},
+		{
+			name:    "confirm: waiting for the lock fails",
+			to:      entity.BookingStatusActive,
+			lockErr: lockErr,
+			want:    lockErr,
+		},
+		{
+			name:   "cancel: status no longer the expected one",
+			to:     entity.BookingStatusCancelled,
+			result: pgxmock.NewResult("UPDATE", 0),
+			want:   repoerrs.ErrBookingStatusChanged,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			db, mock := newMockDB(t)
+			defer mock.Close()
+
+			confirming := testCase.to == entity.BookingStatusActive
+			if confirming {
+				mock.ExpectBegin()
+
+				lock := mock.ExpectExec(confirmLockSQL).WithArgs(anyArgs(2)...)
+				if testCase.lockErr != nil {
+					lock.WillReturnError(testCase.lockErr)
+				} else {
+					lock.WillReturnResult(pgxmock.NewResult("SELECT", 1))
+				}
+			}
+
+			if testCase.lockErr == nil {
+				update := mock.ExpectExec(changeStatusUpdateSQL).WithArgs(anyArgs(4)...)
+				if testCase.execErr != nil {
+					update.WillReturnError(testCase.execErr)
+				} else {
+					update.WillReturnResult(testCase.result)
+				}
+			}
+
+			if confirming {
+				mock.ExpectRollback()
+			}
+
+			err := NewBookingRepository(db).ChangeStatus(
+				context.Background(), entity.BookingID(uuid.New()), entity.BookingStatusPending, testCase.to,
+			)
+			if !errors.Is(err, testCase.want) {
+				t.Errorf("expected %v, got: %v", testCase.want, err)
+			}
+
+			if err = mock.ExpectationsWereMet(); err != nil {
+				t.Errorf("unfulfilled expectations: %v", err)
+			}
+		})
 	}
 }

@@ -154,6 +154,11 @@ func ErrBookingSlotTaken(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorBookingSlotTaken, err)
 }
 
+// ErrConcurrentUpdate is a 409: another request changed the resource first, so reload it and try again.
+func ErrConcurrentUpdate(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorConcurrentUpdate, err)
+}
+
 func ErrConstraintViolation(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorConstraintViolation, err)
 }

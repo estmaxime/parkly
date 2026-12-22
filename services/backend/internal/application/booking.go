@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/estmaxime/parkly/internal/application/errs"
 	"github.com/estmaxime/parkly/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
 )
 
@@ -27,8 +29,9 @@ type BookingRepository interface {
 	GetByParkingID(ctx context.Context, parkingID entity.ParkingID, limit, offset uint64) ([]*aggregate.Booking, error)
 	GetAll(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
 	Delete(ctx context.Context, bookingID entity.BookingID) error
-	ChangeStatus(ctx context.Context, bookingID entity.BookingID, status entity.BookingStatus) error
+	ChangeStatus(ctx context.Context, bookingID entity.BookingID, from, to entity.BookingStatus) error
 	GetPendingOverlappingBookings(ctx context.Context, parkingID entity.ParkingID, start, end time.Time, excludeID entity.BookingID) ([]*aggregate.Booking, error)
+	GetOpenByAccount(ctx context.Context, userID entity.UserID, now time.Time) ([]*aggregate.Booking, error)
 }
 
 type BookingCache interface {
@@ -258,14 +261,9 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		}
 	}
 
-	if !booking.Status.CanTransitionTo(bookingStatus) {
+	previousStatus := booking.Status
+	if !previousStatus.CanTransitionTo(bookingStatus) {
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
-	}
-
-	if bookingStatusRefundsPayment(bookingStatus) && s.paymentRefunder != nil {
-		if err = s.paymentRefunder.RefundBookingPayment(ctx, booking); err != nil {
-			return err
-		}
 	}
 
 	// Pre-fetch pending bookings that the DB trigger will reject when confirming.
@@ -280,8 +278,8 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		)
 	}
 
-	if err = s.repo.ChangeStatus(ctx, entity.BookingID(bookingID), bookingStatus); err != nil {
-		return errs.MapRepoError(err)
+	if err := s.changeStatusAndRefund(ctx, booking, bookingStatus); err != nil {
+		return err
 	}
 
 	booking.Status = bookingStatus
@@ -294,6 +292,87 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	}
 
 	return nil
+}
+
+// CancelAccountBookings cancels, and refunds if paid, every open booking of an account that is about
+// to be deleted: the bookings the user made and the ones on their listings. Open means pending or
+// active and not over yet: nothing moves a booking to completed when it ends, so an active one whose
+// time has passed was used and is not refunded. The two-hour cancellation cutoff does not apply.
+//
+// It stops at the first refund that fails. That booking gets its status back, the ones before it stay
+// cancelled and refunded, and calling it again carries on from there.
+func (s *BookingService) CancelAccountBookings(ctx context.Context, userID uuid.UUID) error {
+	bookings, err := s.repo.GetOpenByAccount(ctx, entity.UserID(userID), s.currentTime())
+	if err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	for _, booking := range bookings {
+		err = s.changeStatusAndRefund(ctx, booking, entity.BookingStatusCancelled)
+		if errors.Is(err, errs.ErrorConcurrentUpdate) {
+			// Someone else changed it first. If it is still open, UserRepository.DeleteCascade refuses
+			// to delete the account and the caller runs this again.
+			continue
+		}
+
+		if err != nil {
+			return err
+		}
+
+		_ = s.cache.InvalidateBooking(ctx, booking.ID.UUID(), booking.UserID.UUID())
+	}
+
+	return nil
+}
+
+// changeStatusAndRefund moves a booking from the status it was read with to status `to`, and refunds
+// its payment if `to` is a status that refunds. A failed refund puts the status back.
+//
+// The status changes only if it is still the one read, so two requests racing on one booking can't
+// both succeed. That is also why it changes before the refund: refunding first could refund a booking
+// that a concurrent request has just confirmed.
+func (s *BookingService) changeStatusAndRefund(ctx context.Context, booking *aggregate.Booking, to entity.BookingStatus) error {
+	from := booking.Status
+
+	if err := s.repo.ChangeStatus(ctx, booking.ID, from, to); err != nil {
+		return s.changeStatusError(ctx, booking, err)
+	}
+
+	// A free booking has nothing to refund.
+	if !bookingStatusRefundsPayment(to) || s.paymentRefunder == nil || bookingTotalCents(booking) == 0 {
+		return nil
+	}
+
+	err := s.paymentRefunder.RefundBookingPayment(ctx, booking)
+	if err == nil {
+		return nil
+	}
+
+	// A read during the refund may have cached the new status.
+	_ = s.cache.InvalidateBooking(ctx, booking.ID.UUID(), booking.UserID.UUID())
+
+	// Put the status back so the booking doesn't stay cancelled or rejected without a refund,
+	// and the request can be retried.
+	if rbErr := s.repo.ChangeStatus(ctx, booking.ID, to, from); rbErr != nil {
+		// The booking stays cancelled or rejected without a refund: this needs someone to look at it.
+		return errs.ErrInternal("failed to restore the booking status after a failed refund", errors.Join(err, rbErr))
+	}
+
+	return err
+}
+
+// changeStatusError maps a failed ChangeStatus to the error returned to the client.
+func (s *BookingService) changeStatusError(ctx context.Context, booking *aggregate.Booking, err error) error {
+	// The booking read above (possibly from the cache) may be out of date: another request changed it
+	// first, or (unlikely, see BookingRepository.ChangeStatus) Postgres aborted this one to break a
+	// deadlock (40P01). Overlapping confirms don't deadlock: the repository serializes them per parking,
+	// so the later one sees its booking already rejected and gets ErrBookingStatusChanged. Drop the
+	// cached copy so a retry reads it fresh.
+	if errors.Is(err, repoerrs.ErrBookingStatusChanged) || errors.Is(err, repoerrs.ErrDeadlockDetected) {
+		_ = s.cache.InvalidateBooking(ctx, booking.ID.UUID(), booking.UserID.UUID())
+	}
+
+	return errs.MapRepoError(err)
 }
 
 func (s *BookingService) currentTime() time.Time {

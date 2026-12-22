@@ -24,6 +24,9 @@ import (
 
 const UserStorageKeyPrefix = "users"
 
+// deleteAccountAttempts is how often an account deletion starts over because of a new open booking.
+const deleteAccountAttempts = 3
+
 type UserRepository interface {
 	Create(ctx context.Context, user *entity.User) (uuid.UUID, error)
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
@@ -36,7 +39,7 @@ type UserRepository interface {
 	UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error
 	UpdateStripeID(ctx context.Context, userID entity.UserID, stripeCustomerID string) error
 	Delete(ctx context.Context, userID entity.UserID) error
-	DeleteCascade(ctx context.Context, userID entity.UserID, deleteListingsWithBookings bool) (*dto.DeleteUserResult, error)
+	DeleteCascade(ctx context.Context, userID entity.UserID) (*dto.DeleteUserResult, error)
 	GetByEmail(ctx context.Context, email string) (*entity.User, error)
 }
 
@@ -74,6 +77,11 @@ type UserBookingCache interface {
 	InvalidateBooking(ctx context.Context, bookingID uuid.UUID, userID uuid.UUID) error
 }
 
+// AccountBookingCanceller cancels and refunds the open bookings of an account being deleted.
+type AccountBookingCanceller interface {
+	CancelAccountBookings(ctx context.Context, userID uuid.UUID) error
+}
+
 type UserService struct {
 	repo                 UserRepository
 	cache                UserCache
@@ -81,6 +89,7 @@ type UserService struct {
 	oauthProviderRepo    OAuthProviderRepository
 	parkingCache         UserParkingCache
 	bookingCache         UserBookingCache
+	bookingCanceller     AccountBookingCanceller
 	objectStore          UserObjectStore
 	signingKey           []byte
 	accessTokenDuration  time.Duration
@@ -94,6 +103,7 @@ func NewUserService(
 	cache UserCache,
 	parkingCache UserParkingCache,
 	bookingCache UserBookingCache,
+	bookingCanceller AccountBookingCanceller,
 	objectStore UserObjectStore,
 	signingKey string,
 	accessTokenDuration time.Duration,
@@ -106,6 +116,7 @@ func NewUserService(
 		oauthProviderRepo:    oauthProviderRepo,
 		parkingCache:         parkingCache,
 		bookingCache:         bookingCache,
+		bookingCanceller:     bookingCanceller,
 		objectStore:          objectStore,
 		signingKey:           []byte(signingKey),
 		accessTokenDuration:  accessTokenDuration,
@@ -268,22 +279,21 @@ func (s *UserService) Logout(ctx context.Context, refreshToken, deviceID string)
 	return nil
 }
 
+// DeleteUser deletes the user's account, every listing they own, and every booking they made or that
+// is on those listings. Open bookings are cancelled and refunded first: if a refund fails, the account
+// is not deleted and the request can be sent again.
 func (s *UserService) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	return s.deleteUser(ctx, id, false)
-}
+	// Refunds call the payment provider once per booking. A client that hangs up must not stop them
+	// halfway, between cancelling a booking and refunding it.
+	ctx = context.WithoutCancel(ctx)
 
-func (s *UserService) AdminDeleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error {
-	return s.deleteUser(ctx, id, deleteListingsWithBookings)
-}
+	result, err := s.deleteAccount(ctx, id)
+	if err != nil {
+		return err
+	}
 
-func (s *UserService) deleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error {
 	// skipping error, because shouldn't affect the user delete flow
 	_ = s.refreshTokenRepo.RevokeAllForUser(ctx, id)
-
-	result, err := s.repo.DeleteCascade(ctx, entity.UserID(id), deleteListingsWithBookings)
-	if err != nil {
-		return errs.MapRepoError(err)
-	}
 
 	_ = s.cache.DeleteUser(ctx, id)
 	if result != nil {
@@ -300,6 +310,11 @@ func (s *UserService) deleteUser(ctx context.Context, id uuid.UUID, deleteListin
 	}
 
 	return nil
+}
+
+// AdminDeleteUser deletes any user's account, exactly as the user deleting it themselves does.
+func (s *UserService) AdminDeleteUser(ctx context.Context, id uuid.UUID) error {
+	return s.DeleteUser(ctx, id)
 }
 
 func (s *UserService) GetUserByID(ctx context.Context, id uuid.UUID) (*dto.User, error) {
@@ -621,4 +636,25 @@ func validatePassword(password string) error {
 		pswdValidator.CommonPassword(errs.ErrorCommonPassword),
 	)
 	return passwordValidator.Validate(password)
+}
+
+// deleteAccount cancels and refunds the account's open bookings, then deletes the account. A booking
+// made or changed in between makes DeleteCascade refuse, and both steps run again.
+func (s *UserService) deleteAccount(ctx context.Context, id uuid.UUID) (*dto.DeleteUserResult, error) {
+	for range deleteAccountAttempts {
+		if err := s.bookingCanceller.CancelAccountBookings(ctx, id); err != nil {
+			return nil, err
+		}
+
+		result, err := s.repo.DeleteCascade(ctx, entity.UserID(id))
+		if err == nil {
+			return result, nil
+		}
+
+		if !errors.Is(err, repoerrs.ErrOpenBookingsLeft) {
+			return nil, errs.MapRepoError(err)
+		}
+	}
+
+	return nil, errs.MapRepoError(repoerrs.ErrOpenBookingsLeft)
 }

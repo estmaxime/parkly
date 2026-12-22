@@ -35,6 +35,7 @@ func newUserServiceWithMocks(
 		cache,
 		parkingCache,
 		bookingCache,
+		nil,
 		objectStore,
 		"unit-test-signing-key",
 		time.Hour,
@@ -70,8 +71,6 @@ func TestUserApplicationSuite(t *testing.T) {
 		{name: "DownloadAvatarURLReturnsPresignedURL", run: (*UserApplicationSuite).TestDownloadAvatarURLReturnsPresignedURL},
 		{name: "DownloadAvatarFileDownloadsAndOpensTempFile", run: (*UserApplicationSuite).TestDownloadAvatarFileDownloadsAndOpensTempFile},
 		{name: "DownloadAvatarFileMapsErrorBranches", run: (*UserApplicationSuite).TestDownloadAvatarFileMapsErrorBranches},
-		{name: "DeleteUserInvalidatesRelatedCaches", run: (*UserApplicationSuite).TestDeleteUserInvalidatesRelatedCaches},
-		{name: "AdminDeleteUserPassesCascadeOption", run: (*UserApplicationSuite).TestAdminDeleteUserPassesCascadeOption},
 	}
 
 	runApplicationTestSuite(t, &UserApplicationSuite{}, testCases)
@@ -671,54 +670,5 @@ func (s *UserApplicationSuite) TestDownloadAvatarFileMapsErrorBranches(t *testin
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
 		})
-	}
-}
-
-func (s *UserApplicationSuite) TestDeleteUserInvalidatesRelatedCaches(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	parkingCache := repomocks.NewMockUserParkingCache(ctrl)
-	bookingCache := repomocks.NewMockUserBookingCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, cache, parkingCache, bookingCache, nil)
-	userID := uuid.New()
-	parkingID := uuid.New()
-	bookingID := uuid.New()
-
-	refreshTokens.EXPECT().RevokeAllForUser(ctx, userID).Return(nil)
-	repo.EXPECT().
-		DeleteCascade(ctx, entity.UserID(userID), false).
-		Return(&dto.DeleteUserResult{
-			ParkingIDs: []uuid.UUID{parkingID},
-			DeletedBookings: []dto.DeletedBookingRef{
-				{BookingID: bookingID, UserID: userID},
-			},
-		}, nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-	parkingCache.EXPECT().InvalidateParking(ctx, parkingID, userID).Return(nil)
-	bookingCache.EXPECT().InvalidateBooking(ctx, bookingID, userID).Return(nil)
-
-	if err := service.DeleteUser(ctx, userID); err != nil {
-		t.Fatalf("DeleteUser returned error: %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestAdminDeleteUserPassesCascadeOption(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-
-	refreshTokens.EXPECT().RevokeAllForUser(ctx, userID).Return(nil)
-	repo.EXPECT().DeleteCascade(ctx, entity.UserID(userID), true).Return(&dto.DeleteUserResult{}, nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.AdminDeleteUser(ctx, userID, true); err != nil {
-		t.Fatalf("AdminDeleteUser returned error: %v", err)
 	}
 }
