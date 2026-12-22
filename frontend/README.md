@@ -9,7 +9,7 @@ For the full repository setup, see the root [README.md](../README.md).
 
 ## Prerequisites
 
-- Node.js 20
+- Node.js 24
 - `npm`
 - Xcode if you want to run iOS locally
 - Android Studio if you want to run Android locally
@@ -89,4 +89,4 @@ npm run security:scan
 - `EXPO_PUBLIC_API_URL` is required when `EXPO_PUBLIC_API_MODE=http`.
 - `EXPO_PUBLIC_ALLOW_INSECURE_API_URL=true` is only for development against a non-HTTPS backend IP.
 - Development builds are especially useful for notifications, Firebase integration, and voice/video calling.
-- The frontend CI workflow uses Node.js 20.
+- The frontend CI workflow uses Node.js 24.

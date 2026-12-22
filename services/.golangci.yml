@@ -6,8 +6,6 @@ run:
   allow-parallel-runners: true
 
 output:
-  formats:
-    format: colored-line-number
   show-stats: true
 
 formatters:
@@ -53,7 +51,8 @@ formatters:
           replacement: "a[b:]"
 
     goimports:
-      local-prefixes: "github.com/estmaxime/parkly"
+      local-prefixes:
+        - "github.com/estmaxime/parkly"
 
   exclusions:
     generated: strict
@@ -191,7 +190,6 @@ linters:
 
     cyclop:
       max-complexity: 12
-      skip-tests: false
 
     funlen:
       lines: 80
@@ -241,7 +239,7 @@ linters:
         G306: "0644"
 
     wrapcheck:
-      ignorePackageGlobs:
+      ignore-package-globs:
         - "github.com/estmaxime/parkly/*" # this repo's packages: errors already carry context
 
     depguard:
@@ -424,9 +422,6 @@ linters:
         - identical
         - unused
         - opaque
-
-    wsl_v5:
-      enforce-return-stmt: true
 
     misspell:
       locale: US

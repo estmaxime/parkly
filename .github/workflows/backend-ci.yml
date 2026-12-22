@@ -1,56 +1,191 @@
-name: CI
+# Everything a change to the Go code, its images or the workflows has to pass. A pull request
+# only runs what it touches; a push to dev, staging or main runs everything. frontend-ci.yml
+# is the other half.
+#
+# Branch protection needs the checks "Backend" and "Frontend", and no others: a job that is
+# renamed, or a workflow with a path filter that doesn't match, would block the merge forever.
+#
+# Actions are pinned to a commit, because a tag can be moved to other code.
+name: Backend CI
 
 on:
-  push:
-    branches: ["main", "master"]
   pull_request:
-    branches: ["main", "master"]
+  push:
+    branches: [dev, staging, main]
 
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels the run it replaces. Other pushes all run.
+  group: backend-ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
-  # Build with the monolith's own go.mod, as its Docker image does, not with go.work.
+  # Build each module with its own go.mod, as its image does, not with go.work.
   GOWORK: "off"
 
-defaults:
-  run:
-    working-directory: services/backend
-
 jobs:
-  build-and-test:
-    name: Build & Test
+  changes:
+    name: Find what changed
     runs-on: ubuntu-latest
-
+    timeout-minutes: 5
+    outputs:
+      go-modules: ${{ steps.find.outputs.go-modules }}
+      images: ${{ steps.find.outputs.images }}
+      generated: ${{ steps.find.outputs.generated }}
+      workflows: ${{ steps.find.outputs.workflows }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: go.work
-          cache-dependency-path: services/backend/go.sum
+          fetch-depth: 2
+          persist-credentials: false
 
-      - name: Set up Task
-        uses: go-task/setup-task@v2
+      - id: find
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash # with pipefail, so that tee doesn't hide a failure
+        run: .github/scripts/find-changes.sh "$EVENT" | tee -a "$GITHUB_OUTPUT"
+
+  go:
+    name: Go (${{ matrix.module }})
+    needs: changes
+    if: needs.changes.outputs.go-modules != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changes.outputs.go-modules) }}
+    defaults:
+      run:
+        working-directory: services/${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: 3.x
+          fetch-depth: 2 # for --new-from-rev
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: task deps
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/${{ matrix.module }}/go.mod
+          cache-dependency-path: services/${{ matrix.module }}/go.sum
 
-      - name: Verify dependencies
-        run: task verify
+      - name: Check that go.mod and go.sum are tidy
+        run: go mod tidy -diff
 
       - name: Build
-        run: task build
+        run: go build ./...
 
-      - name: Run tests
-        run: task test
+      - name: Test
+        run: go test -race -shuffle=on -count=1 -cover ./...
 
-      - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+      # The monolith and shared/ have old issues, so there only the lines a change touches count.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          name: coverage-report
-          path: services/backend/coverage.out
+          version: v2.11.4
+          working-directory: services/${{ matrix.module }}
+          args: ${{ contains(fromJSON('["backend", "shared"]'), matrix.module) && '--new-from-rev=HEAD^1' || '' }}
+
+  generated:
+    name: Generated code
+    needs: changes
+    if: needs.changes.outputs.generated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The version named in the header of the files in services/protos/gen.
+      PROTOC_VERSION: "36.2"
+      PROTOC_SHA256: 121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+
+      - name: Install protoc
+        run: |
+          zip="$RUNNER_TEMP/protoc.zip"
+          curl -sSfL -o "$zip" "https://github.com/protocolbuffers/protobuf/releases/download/v$PROTOC_VERSION/protoc-$PROTOC_VERSION-linux-x86_64.zip"
+          echo "$PROTOC_SHA256  $zip" | sha256sum --check
+          unzip -q "$zip" -d "$RUNNER_TEMP/protoc"
+          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+
+      - name: Lint the API specs and generate the code again
+        run: |
+          (cd services/protos && task generate)
+          for spec in services/*/api/openapi.yaml; do
+            (cd "${spec%/api/openapi.yaml}" && task api-lint generate)
+          done
+
+      - name: Check that nothing changed
+        run: |
+          git add --intent-to-add .
+          git diff --exit-code || { echo "::error::Run 'task generate' in the service above and commit the result."; exit 1; }
+
+  image:
+    name: Image (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.images) }}
+    env:
+      SERVICE: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build --file "services/$SERVICE/Dockerfile" --tag "parkly/$SERVICE:ci" services
+
+      - name: Start it against a real Postgres and Redis
+        run: .github/scripts/smoke-test-image.sh "$SERVICE" "parkly/$SERVICE:ci"
+
+  workflows:
+    name: Workflows
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+      - name: ShellCheck
+        run: shellcheck .github/scripts/*.sh
+
+  backend:
+    name: Backend
+    needs: [changes, go, generated, image, workflows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A skipped job is fine: the change didn't touch what it checks.
+      - name: Fail if a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

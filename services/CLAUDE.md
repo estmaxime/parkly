@@ -151,6 +151,17 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run ./...
 
 Decisions recorded in the config: `ireturn` allows the generated `...ResponseObject` interfaces, `errname` skips `internal/service/errs` (the `ErrorXxx` sentinels sit next to `ErrXxx(...)` constructors), `exhaustruct` allows empty structs in returns, `gomoddirectives` allows the local `replace` of `shared` and `protos`, and `errcheck` ignores `Rollback` and `Sync`.
 
+## CI
+
+`.github/workflows/backend-ci.yml` runs on every pull request and on every push to `dev`, `staging` and `main`. A pull request only runs the jobs it touches (`.github/scripts/find-changes.sh`). New modules and services are found by their `go.mod` and `Dockerfile`, so they don't have to be added anywhere.
+
+- **Go**, for each module with `GOWORK=off`: `go mod tidy -diff`, build, tests with the race detector, lint. In `backend/` and `shared/`, which have old lint issues, only the lines a change touches are linted. When `shared/` is clean, take it off that list.
+- **Generated code**: lints the OpenAPI specs, runs every `task generate` and fails if a file changes. A new `protoc` version goes into the workflow too.
+- **Image**: builds each service's image, then `.github/scripts/smoke-test-image.sh` starts it against a real Postgres and Redis. It has to apply its migrations, become ready and stop cleanly. The script also runs locally.
+- **Workflows**: `actionlint` and ShellCheck.
+
+The job `Backend` sums them up. It and `Frontend` (`frontend-ci.yml`) are the only checks a branch protection rule should require.
+
 ## Docker
 
 - Each new service has its own `Dockerfile`, and all six are the same but for the name and the ports. Change them together. They are built from `services/`, because they need `shared/` and `protos/`: `docker build -f user/Dockerfile -t parkly/user .`. The monolith is built from `backend/`.

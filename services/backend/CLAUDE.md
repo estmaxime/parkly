@@ -37,4 +37,4 @@ Migrations run automatically on startup from `db.mig-path`. `task migrate-up` / 
 
 ## Gotchas
 
-- The workflows `backend-ci.yml`, `backend-cd.yml` and `security.yml` run this directory's tasks with `GOWORK=off`. They cover only the monolith, so nothing in CI builds or tests the new services yet.
+- `backend-ci.yml` checks the monolith like every other Go module (see CI in `../CLAUDE.md`). `backend-cd.yml` and `security.yml` run this directory's tasks with `GOWORK=off` and cover only the monolith.

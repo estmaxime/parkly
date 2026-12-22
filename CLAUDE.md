@@ -14,13 +14,14 @@ The Go backend is being split from one monolith into microservices. `services/ba
 - `frontend/`: Expo app, Jest unit tests, Maestro and Appium E2E tests.
 - `deploy/`: one generic Helm chart (`helm/parkly-service`) reused by every service, per-service values in `helm/values/<service>/{values,dev,prod}.yaml`, a helmfile, and infra manifests (`infra/envoy-gateway.yaml`, `infra/redis.yaml`). All of these files are still empty placeholders, except `infra/kafka/create-topics.sh`, which creates the Kafka topics, and `infra/observability/`, which configures the local Prometheus and Grafana.
 - `postman/`: request collections for the monolith's REST API.
+- `.github/`: `backend-ci.yml` and `frontend-ci.yml` check every pull request and every push to `dev`, `staging` and `main` (see CI in `services/CLAUDE.md`). `security.yml` and `backend-cd.yml` cover only the monolith.
 - `docker-compose.yaml`: what the services need for local development. `docker compose up -d jaeger prometheus grafana` shows their traces and metrics (see `services/CLAUDE.md`). Its Kafka and Postgres parts don't fit the new services yet.
 - `services/protos/`: the protobuf contracts between services, both the gRPC services and the events sent over Kafka.
 - `go.work`, `go.work.sum`: Go workspace files for managing dependencies across multiple services.
 
 ## Target architecture (decided)
 
-- Kubernetes, one service per pod, all deployed through the shared Helm chart.
+- Kubernetes, one service per pod, all deployed through the shared Helm chart. The cluster will be a managed one, planned on AWS (EKS), so there is no Ansible.
 - Each service has its own `go.mod`, `Dockerfile`, `configs/`, `.env`, `db/migrations/` and its own database. A service never reads another service's tables.
 - No foreign key crosses a service boundary. A column that holds another service's id (`parkings.owner_id`, `bookings.parking_id`, `push_tokens.user_id`, ...) is a plain `uuid` with no `references`. To keep integrity, a service checks such an id synchronously over gRPC with the owning service before writing it: for example, parking-operation calls the user service's `UserExists` before creating a listing. The monolith's `on delete cascade` / `restrict` rules become deletion events ("user deleted", "parking deleted") that each service handles for its own rows.
 - Services call each other synchronously over gRPC and send events asynchronously over Kafka. The contracts of both are in `services/protos/`.
