@@ -1,11 +1,15 @@
 package dto
 
 import (
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
+	"fmt"
+
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
 )
 
+// ParkingPhoto is a row of parking_photos joined with its photos row.
 type ParkingPhoto struct {
 	ID        uuid.UUID `db:"id"`
 	ParkingID uuid.UUID `db:"parking_id"`
@@ -14,6 +18,7 @@ type ParkingPhoto struct {
 	SortOrder int       `db:"sort_order"`
 }
 
+// ParkingPhotoFromEntity returns the rows of a listing's photo.
 func ParkingPhotoFromEntity(p *aggregate.ParkingPhoto) *ParkingPhoto {
 	return &ParkingPhoto{
 		ID:        p.ID,
@@ -24,41 +29,27 @@ func ParkingPhotoFromEntity(p *aggregate.ParkingPhoto) *ParkingPhoto {
 	}
 }
 
+// ToEntity returns the listing's photo.
 func (d *ParkingPhoto) ToEntity() (*aggregate.ParkingPhoto, error) {
-	photoEntity, err := d.Photo.ToEntity()
+	photo, err := d.Photo.ToEntity()
 	if err != nil {
 		return nil, err
 	}
 
-	pp, err := aggregate.NewParkingPhoto(entity.ParkingID(d.ParkingID), photoEntity, d.IsCover, d.SortOrder)
+	parkingPhoto, err := aggregate.NewParkingPhoto(entity.ParkingID(d.ParkingID), photo, d.IsCover, d.SortOrder)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parking photo %s: %w", d.ID, err)
 	}
-	pp.ID = d.ID
-	return pp, nil
+
+	parkingPhoto.ID = d.ID
+
+	return parkingPhoto, nil
 }
 
-// ScanPartialDest scans only parking_photos columns (photo metadata fetched separately).
-func (d *ParkingPhoto) ScanPartialDest() []any {
-	return []any{
-		&d.ID,
-		&d.ParkingID,
-		&d.Photo.ID,
-		&d.IsCover,
-		&d.SortOrder,
-	}
-}
-
-// ScanDest scans the full JOIN result: parking_photos + photos columns.
+// ScanDest returns scan destinations for the parking_photos and photos columns the repository selects.
 func (d *ParkingPhoto) ScanDest() []any {
 	return []any{
-		&d.ID,
-		&d.ParkingID,
-		&d.Photo.ID,
-		&d.Photo.StorageKey,
-		&d.Photo.ContentType,
-		&d.Photo.CreatedAt,
-		&d.IsCover,
-		&d.SortOrder,
+		&d.ID, &d.ParkingID, &d.Photo.ID, &d.Photo.StorageKey, &d.Photo.ContentType, &d.Photo.CreatedAt,
+		&d.IsCover, &d.SortOrder,
 	}
 }

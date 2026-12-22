@@ -1,70 +1,57 @@
-package application
+package service
 
 import (
 	"context"
 	"time"
 
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/google/uuid"
 	"go.uber.org/zap"
+
+	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
+
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/entity"
 )
 
-// BookingEndingReader fetches active bookings whose end_time has already passed.
-type BookingEndingReader interface {
-	GetActiveEndedBefore(ctx context.Context, cutoff time.Time) ([]*aggregate.Booking, error)
+// EndedBookingRepository finds the bookings that are over and remembers which
+// drivers were asked for a review.
+type EndedBookingRepository interface {
+	// GetReviewDue returns the active bookings that ended at or before cutoff and
+	// whose driver wasn't asked yet.
+	GetReviewDue(ctx context.Context, cutoff time.Time) ([]*aggregate.Booking, error)
+	// MarkReviewReminded records that the driver is asked, and reports whether they still had to be.
+	MarkReviewReminded(ctx context.Context, bookingID entity.BookingID) (bool, error)
 }
 
-// BookingEndNotifMarker tracks which bookings have already received a review notification.
-type BookingEndNotifMarker interface {
-	IsReviewNotified(ctx context.Context, bookingID uuid.UUID) (bool, error)
-	MarkReviewNotified(ctx context.Context, bookingID uuid.UUID, ttl time.Duration) error
-}
-
-// BookingEndNotifier dispatches the push notification for a booking that has ended.
-type BookingEndNotifier interface {
-	NotifyBookingOverReview(ctx context.Context, userID, bookingID, parkingID uuid.UUID)
-}
-
-// BookingReminderJob periodically queries active bookings whose end_time has
-// passed and sends a review push notification to the booking owner once per booking.
+// BookingReminderJob periodically publishes the bookings that have ended, once
+// each. The notification service then asks the driver for a review.
 type BookingReminderJob struct {
-	reader          BookingEndingReader
-	marker          BookingEndNotifMarker
-	notifier        BookingEndNotifier
-	notificationTTL time.Duration
-	checkInterval   time.Duration
-	l               *zap.Logger
+	tx            Transactor
+	bookings      EndedBookingRepository
+	events        EventPublisher
+	checkInterval time.Duration
+	telemetry     *observability.Operation
+	l             *zap.Logger
 }
 
+// NewBookingReminderJob returns a job that checks every checkInterval.
 func NewBookingReminderJob(
-	reader BookingEndingReader,
-	marker BookingEndNotifMarker,
-	notifier BookingEndNotifier,
-	notificationTTL time.Duration,
-	checkInterval time.Duration,
-	l *zap.Logger,
+	tx Transactor, bookings EndedBookingRepository, events EventPublisher, checkInterval time.Duration, l *zap.Logger,
 ) *BookingReminderJob {
 	if l == nil {
 		l = zap.NewNop()
 	}
+
 	return &BookingReminderJob{
-		reader:          reader,
-		marker:          marker,
-		notifier:        notifier,
-		notificationTTL: notificationTTL,
-		checkInterval:   checkInterval,
-		l:               l,
+		tx: tx, bookings: bookings, events: events, checkInterval: checkInterval, telemetry: observability.NewJob(), l: l,
 	}
 }
 
-// Run starts the reminder loop. It blocks until ctx is cancelled.
+// Run checks once at once, so bookings that are already over are published on
+// startup, then every checkInterval until ctx is cancelled.
 func (j *BookingReminderJob) Run(ctx context.Context) {
-	j.l.Info("booking review notification job started",
-		zap.Duration("notification_ttl", j.notificationTTL),
-		zap.Duration("check_interval", j.checkInterval),
-	)
+	j.l.Info("booking review reminder job started", zap.Duration("check_interval", j.checkInterval))
 
-	// Run once immediately so bookings that are already over get notified on startup.
 	j.tick(ctx)
 
 	ticker := time.NewTicker(j.checkInterval)
@@ -73,7 +60,8 @@ func (j *BookingReminderJob) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			j.l.Info("booking review notification job stopped")
+			j.l.Info("booking review reminder job stopped")
+
 			return
 		case <-ticker.C:
 			j.tick(ctx)
@@ -82,45 +70,50 @@ func (j *BookingReminderJob) Run(ctx context.Context) {
 }
 
 func (j *BookingReminderJob) tick(ctx context.Context) {
-	cutoff := time.Now()
-
-	bookings, err := j.reader.GetActiveEndedBefore(ctx, cutoff)
-	if err != nil {
-		j.l.Error("booking review notification: failed to query ended bookings", zap.Error(err))
-		return
-	}
-
-	for _, b := range bookings {
-		j.processBooking(ctx, b)
-	}
+	ctx, end := j.telemetry.Start(logger.WithCtx(ctx, j.l), "booking reminder")
+	end(j.check(ctx))
 }
 
-func (j *BookingReminderJob) processBooking(ctx context.Context, b *aggregate.Booking) {
-	alreadySent, err := j.marker.IsReviewNotified(ctx, b.ID.UUID())
+// check publishes the bookings that have ended. It logs what fails, and returns it for the
+// job's metrics.
+func (j *BookingReminderJob) check(ctx context.Context) error {
+	l := j.l.With(logger.TraceFields(ctx)...)
+
+	bookings, err := j.bookings.GetReviewDue(ctx, time.Now())
 	if err != nil {
-		j.l.Warn("booking review notification: failed to check notification marker",
-			zap.Error(err), zap.String("booking_id", b.ID.String()))
-		// Fail open: skip this booking to avoid duplicate sends on uncertain state.
-		return
-	}
-	if alreadySent {
-		return
+		l.Error("booking review reminder: failed to query ended bookings", zap.Error(err))
+
+		return err //nolint:wrapcheck // logged above
 	}
 
-	j.notifier.NotifyBookingOverReview(ctx, b.UserID.UUID(), b.ID.UUID(), b.ParkingID.UUID())
+	var failed error
 
-	ttl := j.notificationTTL
-	if ttl < j.checkInterval {
-		ttl = j.checkInterval
-	}
-	if err = j.marker.MarkReviewNotified(ctx, b.ID.UUID(), ttl); err != nil {
-		j.l.Warn("booking review notification: failed to persist notification marker",
-			zap.Error(err), zap.String("booking_id", b.ID.String()))
+	for _, booking := range bookings {
+		if ctx.Err() != nil {
+			break
+		}
+
+		if err = j.publishEnded(ctx, booking); err != nil {
+			failed = err
+
+			// Not marked: the next check tries again.
+			l.Warn("booking review reminder: failed to publish an ended booking",
+				zap.Error(err), zap.String("booking_id", booking.ID.String()))
+		}
 	}
 
-	j.l.Info("booking review notification dispatched",
-		zap.String("booking_id", b.ID.String()),
-		zap.String("user_id", b.UserID.String()),
-		zap.Time("ended_at", b.EndTime),
-	)
+	return failed
+}
+
+// publishEnded publishes that booking has ended, unless another instance just did.
+func (j *BookingReminderJob) publishEnded(ctx context.Context, booking *aggregate.Booking) error {
+	//nolint:wrapcheck // the caller only logs it
+	return j.tx.WithinTx(ctx, func(ctx context.Context) error {
+		due, err := j.bookings.MarkReviewReminded(ctx, booking.ID)
+		if err != nil || !due {
+			return err
+		}
+
+		return j.events.BookingEnded(ctx, booking)
+	})
 }

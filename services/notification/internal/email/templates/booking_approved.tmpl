@@ -1,0 +1,30 @@
+{{define "subject"}}Booking confirmed: {{.Booking.ParkingTitle}}, {{date .Booking.StartTime}}{{end}}
+
+{{define "preheader"}}The spot is yours from {{datetime .Booking.StartTime}}.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+The owner approved your booking. The spot is yours.
+
+{{template "plainBooking" .Booking}}
+
+How to get in: open the booking in the app. If the spot has an entry code, you'll find it there. We never send entry codes by email.
+
+Plans changed? You can cancel in the app until {{datetime .CancelBefore}} and get a full refund. After that, the booking can't be canceled.
+{{with button "View booking" "/booking/" .Booking.ID}}
+{{.Label}}: {{.URL}}
+{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your booking is confirmed"}}
+<p>{{template "greeting" .}}</p>
+<p>The owner approved your booking. The spot is yours.</p>
+{{template "htmlBooking" .Booking}}
+<p><strong>How to get in:</strong> open the booking in the app. If the spot has an entry code, you'll find it there. We never send entry codes by email.</p>
+<p><strong>Plans changed?</strong> You can cancel in the app until {{datetime .CancelBefore}} and get a full refund. After that, the booking can't be canceled.</p>
+{{with button "View booking" "/booking/" .Booking.ID}}{{template "htmlButton" .}}{{end}}
+{{template "htmlEnd"}}
+{{end}}

@@ -1,0 +1,27 @@
+{{define "subject"}}Reset your Parkly password{{end}}
+
+{{define "preheader"}}Your code works for {{.ExpiresInMinutes}} minutes. Didn't ask for it? You can ignore this email.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+Someone asked to reset the password of your Parkly account. To choose a new one, enter this code in the app:
+
+{{.Code}}
+
+It works once, for {{.ExpiresInMinutes}} minutes. Don't share it: nobody from Parkly will ever ask you for it.
+
+If this wasn't you, ignore this email. Your password stays the same.
+{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Reset your password"}}
+<p>{{template "greeting" .}}</p>
+<p>Someone asked to reset the password of your Parkly account. To choose a new one, enter this code in the app:</p>
+{{template "htmlCode" .Code}}
+<p>It works once, for {{.ExpiresInMinutes}} minutes. Don't share it: nobody from Parkly will ever ask you for it.</p>
+<p>If this wasn't you, ignore this email. Your password stays the same.</p>
+{{template "htmlEnd"}}
+{{end}}

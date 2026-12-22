@@ -257,6 +257,12 @@ function toChatStatus(status: string): ChatMessageStatus {
   return 'sent';
 }
 
+// The end of the id, because our ids are UUIDv7: they start with the time they were made,
+// so users who signed up within hours of each other share the first characters.
+function buildFallbackName(userId: string) {
+  return `User ${userId.slice(-6)}`;
+}
+
 function buildParticipantName(
   user: Pick<HttpUser, 'firstname' | 'lastname'> | AuthUser,
   fallbackId: string,
@@ -265,7 +271,7 @@ function buildParticipantName(
   if (fullName.length > 0) {
     return fullName;
   }
-  return `User ${fallbackId.slice(0, 6)}`;
+  return buildFallbackName(fallbackId);
 }
 
 function getLatestActivityTimestamp(thread: ChatThread, operations: PendingChatOperation[]) {
@@ -804,7 +810,7 @@ export class HttpChatRepository implements ChatRepository {
 
     const name = remoteUser
       ? buildParticipantName(remoteUser, participantId)
-      : `User ${participantId.slice(0, 6)}`;
+      : buildFallbackName(participantId);
 
     const photoId = extractUserPhotoId(remoteUser);
     const avatarUrl = photoId ? await this.fetchUserAvatarUrl(participantId) : null;
@@ -1018,7 +1024,7 @@ export class HttpChatRepository implements ChatRepository {
       return buildParticipantName(remoteUser, senderId);
     }
 
-    return `User ${senderId.slice(0, 6)}`;
+    return buildFallbackName(senderId);
   }
 
   private findConversationIdByMessageId(messageId: string) {

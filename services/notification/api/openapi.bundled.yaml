@@ -3,11 +3,7 @@ info:
   title: Parkly notification API
   version: 1.0.0
   description: |
-    Registers the devices that receive push notifications.
-
-    Sending is not part of this API: the notification service consumes Kafka
-    events from other services (a new chat message, a finished booking) and
-    pushes to the devices registered here.
+    Registers and removes the devices that receive push notifications.
 servers:
   - url: https://api.parkly.com
     description: Production, through the gateway
@@ -29,11 +25,6 @@ paths:
         Creates the device or replaces its token, platform and app version.
         Safe to repeat: the app calls it after login, on every launch and
         whenever Expo issues a new token.
-
-        The device belongs to the signed-in user. A push token belongs to one
-        user at a time, so if another user registered the same token before
-        (they used this phone earlier), it moves to this user and the previous
-        user stops getting pushes on it.
       requestBody:
         required: true
         content:

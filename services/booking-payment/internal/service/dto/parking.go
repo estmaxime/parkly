@@ -1,75 +1,30 @@
 package dto
 
-import (
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/google/uuid"
-)
+import "github.com/google/uuid"
 
+// Parking is what this service reads about a listing from parking-operation.
 type Parking struct {
-	Parking  *aggregate.Parking
-	Owner    *ParkingOwner
-	Stats    *ParkingStats
-	PhotoIDs []uuid.UUID
+	ID      uuid.UUID
+	OwnerID uuid.UUID
+	Title   string
+	// Location is nil when the listing has none, which its database allows.
+	Location *ParkingLocation
+	Rate     ParkingRate
+	// EntryCode is nil when the listing has none.
+	EntryCode *string
 }
 
-type ParkingOwner struct {
-	ID        uuid.UUID
-	Firstname string
-	Lastname  string
-	PhotoID   *uuid.UUID
-}
-
-type CreateListingInput struct {
-	Title          string
-	Description    *string
-	SpotType       string
-	MaxVehicleSize string
-	Location       LocationInput
-	Pricing        PricingInput
-	Rules          RulesInput
-}
-
-type UpdateDetailsInput struct {
-	Title          *string
-	Description    *string
-	SpotType       *string
-	MaxVehicleSize *string
-}
-
-type LocationInput struct {
+// ParkingLocation is where a listing is.
+type ParkingLocation struct {
 	Address   string
 	Latitude  float64
 	Longitude float64
 }
 
-type PricingInput struct {
+// ParkingRate is a listing's pricing. Rates are decimal amounts in the
+// service's currency (parking-operation's listings carry no currency yet).
+type ParkingRate struct {
 	HourlyRate                  *float64
 	DailyRate                   *float64
 	MinimumBookingDurationHours int
-}
-
-type UpdatePricingInput struct {
-	HourlyRate                  *float64
-	DailyRate                   *float64
-	MinimumBookingDurationHours *int
-}
-
-type RulesInput struct {
-	NoOvernightParking        bool
-	OvernightRemovalTime      *string
-	RequiresCallBeforeArrival bool
-	CallBeforeArrivalMinutes  *int
-	RequiresEntryCode         bool
-	EntryCode                 *string
-	EntryInstructions         *string
-}
-
-type UpdateRulesInput struct {
-	NoOvernightParking        *bool
-	OvernightRemovalTime      *string
-	RequiresCallBeforeArrival *bool
-	CallBeforeArrivalMinutes  *int
-	RequiresEntryCode         *bool
-	EntryCode                 *string
-	EntryInstructions         *string
 }

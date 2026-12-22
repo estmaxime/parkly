@@ -3,10 +3,12 @@ package aggregate
 import (
 	"time"
 
-	"github.com/estmaxime/parkly/services/notification/internal/domain/entity"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/notification/internal/domain/entity"
 )
 
+// PushToken is one device registered to get pushes, with its delivery record.
 type PushToken struct {
 	ID            uuid.UUID
 	UserID        entity.UserID

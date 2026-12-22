@@ -24,6 +24,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 
+	"github.com/estmaxime/parkly/services/shared/httperror"
 	"github.com/estmaxime/parkly/services/shared/logger"
 )
 
@@ -141,6 +142,8 @@ func NewVerifier(issuer string, keys map[string]ed25519.PublicKey) (*Verifier, e
 			jwt.WithExpirationRequired(),
 			jwt.WithIssuedAt(),
 			jwt.WithLeeway(clockSkew),
+			// Rejects base64 with non-zero padding bits, so a token has exactly one encoding.
+			jwt.WithStrictDecoding(),
 		),
 	}, nil
 }
@@ -189,27 +192,73 @@ func JWTAuth(v *Verifier) echo.MiddlewareFunc {
 			if !ok {
 				c.Response().Header().Set(echo.HeaderWWWAuthenticate, "Bearer")
 
-				return writeError(c, http.StatusUnauthorized, "A bearer access token is required.")
+				return httperror.Write(c, http.StatusUnauthorized, "A bearer access token is required.")
 			}
 
-			identity, err := v.Verify(tokenString)
-			if err != nil {
-				if l, found := logger.FromCtx(c.Request().Context()); found {
-					l.Info("authentication failed: invalid access token", zap.Error(err))
-				}
-
-				c.Response().Header().Set(echo.HeaderWWWAuthenticate, `Bearer error="invalid_token"`)
-
-				return writeError(c, http.StatusUnauthorized, "The access token is invalid or expired.")
-			}
-
-			ctx := WithUserID(c.Request().Context(), identity.UserID)
-			ctx = WithRole(ctx, identity.Role)
-			c.SetRequest(c.Request().WithContext(ctx))
-
-			return next(c)
+			return authenticate(c, v, tokenString, next)
 		}
 	}
+}
+
+// OptionalJWTAuth is JWTAuth for operations that also serve anonymous callers.
+// Without an Authorization header the request goes on with no identity in its
+// context; a header with a missing or invalid token still gets 401, so a client
+// with an expired token learns to refresh it instead of silently seeing less.
+func OptionalJWTAuth(v *Verifier) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			header := c.Request().Header.Get(echo.HeaderAuthorization)
+			if header == "" {
+				return next(c)
+			}
+
+			tokenString, ok := bearerToken(header)
+			if !ok {
+				c.Response().Header().Set(echo.HeaderWWWAuthenticate, "Bearer")
+
+				return httperror.Write(c, http.StatusUnauthorized, "A bearer access token is required.")
+			}
+
+			return authenticate(c, v, tokenString, next)
+		}
+	}
+}
+
+// JWTAuthFromQuery is JWTAuth for WebSocket handshakes, which browsers can't
+// send headers with: it reads the token from the query parameter param.
+func JWTAuthFromQuery(v *Verifier, param string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			tokenString := strings.TrimSpace(c.QueryParam(param))
+			if tokenString == "" {
+				return httperror.Write(c, http.StatusUnauthorized,
+					"An access token is required in the "+param+" query parameter.")
+			}
+
+			return authenticate(c, v, tokenString, next)
+		}
+	}
+}
+
+// authenticate verifies tokenString and runs next with the identity in the
+// request context, or answers 401.
+func authenticate(c echo.Context, v *Verifier, tokenString string, next echo.HandlerFunc) error {
+	identity, err := v.Verify(tokenString)
+	if err != nil {
+		if l, found := logger.FromCtx(c.Request().Context()); found {
+			l.Info("authentication failed: invalid access token", zap.Error(err))
+		}
+
+		c.Response().Header().Set(echo.HeaderWWWAuthenticate, `Bearer error="invalid_token"`)
+
+		return httperror.Write(c, http.StatusUnauthorized, "The access token is invalid or expired.")
+	}
+
+	ctx := WithUserID(c.Request().Context(), identity.UserID)
+	ctx = WithRole(ctx, identity.Role)
+	c.SetRequest(c.Request().WithContext(ctx))
+
+	return next(c)
 }
 
 func bearerToken(header string) (string, bool) {

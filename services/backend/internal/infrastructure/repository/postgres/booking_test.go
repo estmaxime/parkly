@@ -211,9 +211,19 @@ func TestBookingRepository_Delete_NotFound(t *testing.T) {
 const (
 	changeStatusUpdateSQL = `UPDATE bookings SET status = \$1, updated_at = \$2 WHERE \(id = \$3 AND status = \$4 AND deleted_at IS NULL\)`
 	confirmLockSQL        = `SELECT pg_advisory_xact_lock\(\$1, hashtext\(parking_id::text\)\) FROM bookings WHERE id = \$2`
+
+	rejectedByConfirmQuerySQL = `FROM bookings WHERE parking_id = \(SELECT parking_id FROM bookings WHERE id = \$1\) ` +
+		`AND status = 'rejected' AND deleted_at IS NULL AND xmin = pg_current_xact_id\(\)::xid`
 )
 
-func TestBookingRepository_ChangeStatus_ConfirmLocksParkingFirst(t *testing.T) {
+func bookingRow(b *aggregate.Booking) *pgxmock.Rows {
+	return pgxmock.NewRows([]string{
+		"id", "parking_id", "user_id", "status", "start_time", "end_time", "total_price", "created_at", "updated_at",
+	}).AddRow(b.ID.UUID(), b.ParkingID.UUID(), b.UserID.UUID(), string(b.Status), b.StartTime, b.EndTime,
+		b.TotalPrice, b.CreatedAt, b.UpdatedAt)
+}
+
+func TestBookingRepository_Confirm_LocksParkingFirstAndReturnsRejected(t *testing.T) {
 	t.Parallel()
 
 	db, mock := newMockDB(t)
@@ -221,6 +231,8 @@ func TestBookingRepository_ChangeStatus_ConfirmLocksParkingFirst(t *testing.T) {
 
 	repo := NewBookingRepository(db)
 	bookingID := entity.BookingID(uuid.New())
+	rejected := newTestBooking()
+	rejected.Status = entity.BookingStatusRejected
 
 	mock.ExpectBegin()
 	mock.ExpectExec(confirmLockSQL).
@@ -229,11 +241,69 @@ func TestBookingRepository_ChangeStatus_ConfirmLocksParkingFirst(t *testing.T) {
 	mock.ExpectExec(changeStatusUpdateSQL).
 		WithArgs(entity.BookingStatusActive, pgxmock.AnyArg(), bookingID.UUID().String(), entity.BookingStatusPending).
 		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	mock.ExpectQuery(rejectedByConfirmQuerySQL).
+		WithArgs(bookingID.UUID()).
+		WillReturnRows(bookingRow(rejected))
 	mock.ExpectCommit()
 
-	err := repo.ChangeStatus(context.Background(), bookingID, entity.BookingStatusPending, entity.BookingStatusActive)
+	got, err := repo.Confirm(context.Background(), bookingID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(got) != 1 || got[0].ID != rejected.ID || got[0].Status != entity.BookingStatusRejected {
+		t.Fatalf("expected the rejected booking %s, got %+v", rejected.ID, got)
+	}
+
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}
+
+// Without the list of rejected bookings nobody could be refunded, so nothing is confirmed either.
+func TestBookingRepository_Confirm_RollsBackWhenRejectedCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	db, mock := newMockDB(t)
+	defer mock.Close()
+
+	queryErr := errors.New("connection reset")
+
+	mock.ExpectBegin()
+	mock.ExpectExec(confirmLockSQL).WithArgs(anyArgs(2)...).WillReturnResult(pgxmock.NewResult("SELECT", 1))
+	mock.ExpectExec(changeStatusUpdateSQL).WithArgs(anyArgs(4)...).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	mock.ExpectQuery(rejectedByConfirmQuerySQL).WithArgs(anyArgs(1)...).WillReturnError(queryErr)
+	mock.ExpectRollback()
+
+	_, err := NewBookingRepository(db).Confirm(context.Background(), entity.BookingID(uuid.New()))
+	if !errors.Is(err, queryErr) {
+		t.Errorf("expected %v, got: %v", queryErr, err)
+	}
+
+	if err = mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}
+
+// Deleted bookings are included, so there is no condition on deleted_at.
+func TestBookingRepository_GetRefundOwed(t *testing.T) {
+	t.Parallel()
+
+	db, mock := newMockDB(t)
+	defer mock.Close()
+
+	cutoff := time.Now()
+	owed := newTestBooking()
+	owed.Status = entity.BookingStatusRejected
+
+	mock.ExpectQuery(`FROM bookings WHERE \(status IN \(\$1,\$2\) AND updated_at <= \$3 AND EXISTS \(SELECT 1 FROM parking_sessions p `+
+		`WHERE p\.booking_id = bookings\.id AND p\.status = \$4\)\) ORDER BY updated_at, id`).
+		WithArgs("cancelled", "rejected", cutoff, "paid").
+		WillReturnRows(bookingRow(owed))
+
+	got, err := NewBookingRepository(db).GetRefundOwed(context.Background(), cutoff)
+	if err != nil || len(got) != 1 || got[0].ID != owed.ID {
+		t.Fatalf("GetRefundOwed = (%+v, %v)", got, err)
 	}
 
 	if err = mock.ExpectationsWereMet(); err != nil {
@@ -341,9 +411,15 @@ func TestBookingRepository_ChangeStatus_Errors(t *testing.T) {
 				mock.ExpectRollback()
 			}
 
-			err := NewBookingRepository(db).ChangeStatus(
-				context.Background(), entity.BookingID(uuid.New()), entity.BookingStatusPending, testCase.to,
-			)
+			repo, id := NewBookingRepository(db), entity.BookingID(uuid.New())
+
+			var err error
+			if confirming {
+				_, err = repo.Confirm(context.Background(), id)
+			} else {
+				err = repo.ChangeStatus(context.Background(), id, entity.BookingStatusPending, testCase.to)
+			}
+
 			if !errors.Is(err, testCase.want) {
 				t.Errorf("expected %v, got: %v", testCase.want, err)
 			}

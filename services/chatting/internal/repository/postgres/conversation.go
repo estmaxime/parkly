@@ -3,57 +3,72 @@ package postgres
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
-	sq "github.com/Masterminds/squirrel"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	repodto "github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
-	"github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+
+	sq "github.com/Masterminds/squirrel"
+
+	"github.com/estmaxime/parkly/services/chatting/internal/domain/aggregate"
+	repoerrs "github.com/estmaxime/parkly/services/chatting/internal/repository/errs"
+	repodto "github.com/estmaxime/parkly/services/chatting/internal/repository/postgres/dto"
+	"github.com/estmaxime/parkly/services/chatting/internal/service/dto"
 )
 
+// ConversationRepository stores conversations in Postgres.
 type ConversationRepository struct {
 	db *postgres.DB
 }
 
+// NewConversationRepository returns a ConversationRepository on db.
 func NewConversationRepository(db *postgres.DB) *ConversationRepository {
 	return &ConversationRepository{db: db}
 }
 
-// GetOrCreate returns an existing conversation between two users, creating it if it doesn't exist.
-func (r *ConversationRepository) GetOrCreate(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error) {
+// GetOrCreate returns the conversation between the two users, creating it if
+// they have none. An existing one comes back into both inbox. created reports
+// whether this call created it.
+func (r *ConversationRepository) GetOrCreate(
+	ctx context.Context, userAID, userBID uuid.UUID,
+) (*aggregate.Conversation, bool, error) {
 	const op = "postgres.(ConversationRepository).GetOrCreate"
 
-	user1ID, user2ID := orderedUUIDs(userAID, userBID)
+	pair := orderedPair(userAID, userBID)
+	user1ID, user2ID := pair[0], pair[1]
 	now := time.Now()
 
 	query, args, err := r.db.Builder.
 		Insert(conversationTable).
 		Columns(idColumn, user1IDColumn, user2IDColumn, createdAtColumn, updatedAtColumn).
-		Values(uuid.New(), user1ID, user2ID, now, now).
-		Suffix("ON CONFLICT (user1_id, user2_id) DO UPDATE SET deleted_at_user1 = NULL, deleted_at_user2 = NULL, updated_at = EXCLUDED.updated_at RETURNING id, user1_id, user2_id, created_at, updated_at").
+		Values(uuid.Must(uuid.NewV7()), user1ID, user2ID, now, now).
+		Suffix(getOrCreateSuffix).
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
+		return nil, false, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	var d repodto.ConversationDTO
-	if err = r.db.QueryRow(ctx, query, args...).Scan(d.ScanDest()...); err != nil {
-		if postgres.NoRowsFound(err) {
-			return r.getByUsers(ctx, op, user1ID, user2ID)
-		}
-		return nil, fmt.Errorf("%s: execute: %w", op, err)
+	var (
+		d       repodto.ConversationDTO
+		created bool
+	)
+
+	if err = r.db.QueryRow(ctx, query, args...).Scan(append(d.ScanDest(), &created)...); err != nil {
+		return nil, false, fmt.Errorf("%s: execute: %w", op, translate(err))
 	}
-	return d.ToAggregate(), nil
+
+	return d.ToAggregate(), created, nil
 }
 
+// GetByID returns the conversation, including who removed it from their inbox.
 func (r *ConversationRepository) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Conversation, error) {
 	const op = "postgres.(ConversationRepository).GetByID"
 
 	query, args, err := r.db.Builder.
-		Select("id", "user1_id", "user2_id", "created_at", "updated_at").
+		Select(conversationColumns).
 		From(conversationTable).
 		Where(sq.Eq{idColumn: id}).
 		ToSql()
@@ -66,115 +81,92 @@ func (r *ConversationRepository) GetByID(ctx context.Context, id uuid.UUID) (*ag
 		if postgres.NoRowsFound(err) {
 			return nil, repoerrs.ErrConversationNotFound
 		}
+
 		return nil, fmt.Errorf("%s: execute: %w", op, err)
 	}
+
 	return d.ToAggregate(), nil
 }
 
-// GetByIDForUser returns a conversation only if the user participates and has not soft-deleted it.
-func (r *ConversationRepository) GetByIDForUser(ctx context.Context, convID, userID uuid.UUID) (*aggregate.Conversation, error) {
-	const op = "postgres.(ConversationRepository).GetByIDForUser"
+// Inbox returns one page of the user's inbox, most recently active first: the
+// conversations they haven't removed, each with its last message and the
+// number of the other participant's messages they haven't read.
+func (r *ConversationRepository) Inbox(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.InboxItem, error) {
+	const op = "postgres.(ConversationRepository).Inbox"
 
-	query, args, err := r.db.Builder.
-		Select("id", "user1_id", "user2_id", "created_at", "updated_at").
-		From(conversationTable).
-		Where(sq.And{
-			sq.Eq{idColumn: convID},
-			sq.Or{
-				sq.And{sq.Eq{user1IDColumn: userID}, sq.Expr(deletedAtUser1Column + " IS NULL")},
-				sq.And{sq.Eq{user2IDColumn: userID}, sq.Expr(deletedAtUser2Column + " IS NULL")},
-			},
-		}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	var d repodto.ConversationDTO
-	if err = r.db.QueryRow(ctx, query, args...).Scan(d.ScanDest()...); err != nil {
-		if postgres.NoRowsFound(err) {
-			return nil, repoerrs.ErrConversationNotFound
-		}
-		return nil, fmt.Errorf("%s: execute: %w", op, err)
-	}
-	return d.ToAggregate(), nil
-}
-
-// GetByUserID returns all conversations visible for a user ordered by most recently updated.
-func (r *ConversationRepository) GetByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error) {
-	const op = "postgres.(ConversationRepository).GetByUserID"
-
-	builder := r.db.Builder.
-		Select("id", "user1_id", "user2_id", "created_at", "updated_at").
-		From(conversationTable).
-		Where(sq.Or{
-			sq.And{sq.Eq{user1IDColumn: userID}, sq.Expr(deletedAtUser1Column + " IS NULL")},
-			sq.And{sq.Eq{user2IDColumn: userID}, sq.Expr(deletedAtUser2Column + " IS NULL")},
-		}).
-		OrderBy(updatedAtColumn + " DESC")
-
-	if limit > 0 {
-		builder = builder.Limit(limit)
-	}
-	if offset > 0 {
-		builder = builder.Offset(offset)
-	}
-
-	query, args, err := builder.ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	rows, err := r.db.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, inboxQuery, userID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("%s: query: %w", op, err)
 	}
 	defer rows.Close()
 
-	out := make([]*aggregate.Conversation, 0)
+	items := make([]dto.InboxItem, 0, limit)
+
 	for rows.Next() {
-		var d repodto.ConversationDTO
-		if err = rows.Scan(d.ScanDest()...); err != nil {
+		var (
+			conv   repodto.ConversationDTO
+			last   repodto.NullableMessageDTO
+			unread int64
+		)
+
+		dest := append(conv.ScanDest(), last.ScanDest()...)
+		if err = rows.Scan(append(dest, &unread)...); err != nil {
 			return nil, fmt.Errorf("%s: scan: %w", op, err)
 		}
-		out = append(out, d.ToAggregate())
+
+		items = append(items, dto.InboxItem{
+			Conversation: conv.ToAggregate(),
+			LastMessage:  last.ToAggregate(),
+			UnreadCount:  int(unread),
+		})
 	}
+
 	if err = rows.Err(); err != nil {
 		return nil, fmt.Errorf("%s: iterate: %w", op, err)
 	}
-	return out, nil
+
+	return items, nil
 }
 
-func (r *ConversationRepository) DeleteInbox(ctx context.Context, userID uuid.UUID) error {
-	const op = "postgres.(ConversationRepository).DeleteInbox"
+// PartnerIDs returns the other participant of every conversation in the user's inbox.
+func (r *ConversationRepository) PartnerIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	const op = "postgres.(ConversationRepository).PartnerIDs"
 
-	now := time.Now()
-	query, args, err := r.db.Builder.
-		Update(conversationTable).
-		Set(deletedAtUser1Column, sq.Expr("CASE WHEN user1_id = ? THEN COALESCE(deleted_at_user1, ?) ELSE deleted_at_user1 END", userID, now)).
-		Set(deletedAtUser2Column, sq.Expr("CASE WHEN user2_id = ? THEN COALESCE(deleted_at_user2, ?) ELSE deleted_at_user2 END", userID, now)).
-		Set(updatedAtColumn, now).
-		Where(sq.Or{sq.Eq{user1IDColumn: userID}, sq.Eq{user2IDColumn: userID}}).
-		ToSql()
+	rows, err := r.db.Query(ctx, partnersQuery, userID)
 	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	var ids []uuid.UUID
+
+	for rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+
+		ids = append(ids, id)
 	}
 
-	if _, err = r.db.Exec(ctx, query, args...); err != nil {
-		return fmt.Errorf("%s: execute: %w", op, err)
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
 	}
-	return nil
+
+	return ids, nil
 }
 
-func (r *ConversationRepository) DeleteByIDForUser(ctx context.Context, convID uuid.UUID, userID uuid.UUID) error {
-	const op = "postgres.(ConversationRepository).DeleteByIDForUser"
+// RemoveFromInbox removes the conversation from the user's inbox only. Once
+// both users have removed it, a trigger deletes it with its messages.
+func (r *ConversationRepository) RemoveFromInbox(ctx context.Context, convID, userID uuid.UUID) error {
+	const op = "postgres.(ConversationRepository).RemoveFromInbox"
 
 	now := time.Now()
+
 	query, args, err := r.db.Builder.
 		Update(conversationTable).
-		Set(deletedAtUser1Column, sq.Expr("CASE WHEN user1_id = ? THEN COALESCE(deleted_at_user1, ?) ELSE deleted_at_user1 END", userID, now)).
-		Set(deletedAtUser2Column, sq.Expr("CASE WHEN user2_id = ? THEN COALESCE(deleted_at_user2, ?) ELSE deleted_at_user2 END", userID, now)).
-		Set(updatedAtColumn, now).
+		Set(deletedAtUser1Column, sq.Expr(removeForUser1, userID, now)).
+		Set(deletedAtUser2Column, sq.Expr(removeForUser2, userID, now)).
 		Where(sq.And{sq.Eq{idColumn: convID}, sq.Or{sq.Eq{user1IDColumn: userID}, sq.Eq{user2IDColumn: userID}}}).
 		ToSql()
 	if err != nil {
@@ -185,21 +177,20 @@ func (r *ConversationRepository) DeleteByIDForUser(ctx context.Context, convID u
 	if err != nil {
 		return fmt.Errorf("%s: execute: %w", op, err)
 	}
+
 	if result.RowsAffected() == 0 {
 		return repoerrs.ErrConversationNotFound
 	}
+
 	return nil
 }
 
-func (r *ConversationRepository) DeleteByID(ctx context.Context, id uuid.UUID) error {
-	const op = "postgres.(ConversationRepository).DeleteByID"
+// Delete deletes the conversation and, by cascade, its messages.
+func (r *ConversationRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	const op = "postgres.(ConversationRepository).Delete"
 
-	now := time.Now()
 	query, args, err := r.db.Builder.
-		Update(conversationTable).
-		Set(deletedAtUser1Column, sq.Expr("COALESCE(deleted_at_user1, ?)", now)).
-		Set(deletedAtUser2Column, sq.Expr("COALESCE(deleted_at_user2, ?)", now)).
-		Set(updatedAtColumn, now).
+		Delete(conversationTable).
 		Where(sq.Eq{idColumn: id}).
 		ToSql()
 	if err != nil {
@@ -210,6 +201,7 @@ func (r *ConversationRepository) DeleteByID(ctx context.Context, id uuid.UUID) e
 	if err != nil {
 		return fmt.Errorf("%s: execute: %w", op, err)
 	}
+
 	if result.RowsAffected() == 0 {
 		return repoerrs.ErrConversationNotFound
 	}
@@ -217,31 +209,42 @@ func (r *ConversationRepository) DeleteByID(ctx context.Context, id uuid.UUID) e
 	return nil
 }
 
-func (r *ConversationRepository) getByUsers(ctx context.Context, op string, user1ID, user2ID uuid.UUID) (*aggregate.Conversation, error) {
+// DeleteByUser deletes the user's conversations. Their messages go with them (on delete cascade).
+func (r *ConversationRepository) DeleteByUser(ctx context.Context, userID uuid.UUID) error {
+	const op = "postgres.(ConversationRepository).DeleteByUser"
+
 	query, args, err := r.db.Builder.
-		Select("id", "user1_id", "user2_id", "created_at", "updated_at").
-		From(conversationTable).
-		Where(sq.Eq{user1IDColumn: user1ID, user2IDColumn: user2ID}).
+		Delete(conversationTable).
+		Where(sq.Or{sq.Eq{user1IDColumn: userID}, sq.Eq{user2IDColumn: userID}}).
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("%s: build select query: %w", op, err)
+		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	var d repodto.ConversationDTO
-	if err = r.db.QueryRow(ctx, query, args...).Scan(d.ScanDest()...); err != nil {
-		if postgres.NoRowsFound(err) {
-			return nil, repoerrs.ErrConversationNotFound
-		}
-		return nil, fmt.Errorf("%s: select after conflict: %w", op, err)
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("%s: execute: %w", op, err)
 	}
-	return d.ToAggregate(), nil
+
+	return nil
 }
 
-// orderedUUIDs returns the two UUIDs in the order required by the DB constraint (user1_id < user2_id).
+// orderedPair returns the two UUIDs in the order required by the DB constraint (user1_id < user2_id).
 // UUID comparison is byte-by-byte, matching PostgreSQL's native UUID ordering.
-func orderedUUIDs(a, b uuid.UUID) (uuid.UUID, uuid.UUID) {
+func orderedPair(a, b uuid.UUID) [2]uuid.UUID {
 	if bytes.Compare(a[:], b[:]) < 0 {
-		return a, b
+		return [2]uuid.UUID{a, b}
 	}
-	return b, a
+
+	return [2]uuid.UUID{b, a}
+}
+
+// translate wraps a Postgres constraint error with its repository sentinel,
+// and returns any other error as it is.
+func translate(err error) error {
+	sentinel := postgres.TranslatePostgresErr(err)
+	if errors.Is(err, sentinel) {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", sentinel, err)
 }

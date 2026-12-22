@@ -1,86 +1,81 @@
+// Package dto holds the rows the Postgres repositories read and write.
 package dto
 
 import (
-	"database/sql"
-	application "github.com/estmaxime/parkly/internal/application/dto"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	"github.com/google/uuid"
+	"fmt"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/user/internal/domain/entity"
 )
 
-type UserDTO struct {
-	ID               uuid.UUID           `db:"id"`
-	Email            string              `db:"email"`
-	Password         string              `db:"password"`
-	FirstName        string              `db:"first_name"`
-	LastName         string              `db:"last_name"`
-	Role             string              `db:"role"`
-	PhotoID          sql.Null[uuid.UUID] `db:"avatar"`
-	StripeCustomerID *string             `db:"stripe_customer_id"`
-	CreatedAt        time.Time           `db:"created_at"`
-	UpdatedAt        time.Time           `db:"updated_at"`
+// User is a users row. Password is NULL for accounts that sign in with a
+// provider only.
+type User struct {
+	ID                uuid.UUID
+	Email             string
+	Password          *string
+	FirstName         string
+	LastName          string
+	AvatarStorageKey  *string
+	AvatarContentType *string
+	Role              string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
-type UserFilterDTO struct {
-	SearchQuery *string
-	Role        *string
-}
-
-func FromUserEntity(u *entity.User) *UserDTO {
-	photoID := uuid.Nil
-	if u.PhotoID != nil {
-		photoID = *u.PhotoID
+// UserFromEntity returns the row of user.
+func UserFromEntity(user *entity.User) *User {
+	var password *string
+	if user.Password != "" {
+		password = &user.Password
 	}
 
-	return &UserDTO{
-		ID:               u.ID.UUID(),
-		Email:            u.Email,
-		Password:         u.Password,
-		FirstName:        u.Firstname,
-		LastName:         u.Lastname,
-		Role:             u.Role.String(),
-		PhotoID:          sql.Null[uuid.UUID]{Valid: u.PhotoID != nil && u.PhotoID != &uuid.Nil, V: photoID},
-		StripeCustomerID: u.StripeCustomerID,
-		CreatedAt:        u.CreatedAt,
-		UpdatedAt:        u.UpdatedAt,
+	return &User{
+		ID:                user.ID.UUID(),
+		Email:             user.Email,
+		Password:          password,
+		FirstName:         user.Firstname,
+		LastName:          user.Lastname,
+		AvatarStorageKey:  user.AvatarStorageKey,
+		AvatarContentType: user.AvatarContentType,
+		Role:              user.Role.String(),
+		CreatedAt:         user.CreatedAt,
+		UpdatedAt:         user.UpdatedAt,
 	}
 }
 
-func (u *UserDTO) ToEntity() (*entity.User, error) {
+// ScanDest returns the fields to scan the user columns into, in their order.
+func (u *User) ScanDest() []any {
+	return []any{
+		&u.ID, &u.Email, &u.Password, &u.FirstName, &u.LastName,
+		&u.AvatarStorageKey, &u.AvatarContentType, &u.Role, &u.CreatedAt, &u.UpdatedAt,
+	}
+}
+
+// ToEntity returns the user the row holds.
+func (u *User) ToEntity() (*entity.User, error) {
 	role, err := entity.NewUserRoleFromString(u.Role)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("user %s: %w", u.ID, err)
 	}
 
-	var photoID *uuid.UUID
-	if u.PhotoID.Valid {
-		photoID = &u.PhotoID.V
+	password := ""
+	if u.Password != nil {
+		password = *u.Password
 	}
 
 	return &entity.User{
-		ID:               entity.UserID(u.ID),
-		Email:            u.Email,
-		Password:         u.Password,
-		Firstname:        u.FirstName,
-		Role:             role,
-		Lastname:         u.LastName,
-		PhotoID:          photoID,
-		StripeCustomerID: u.StripeCustomerID,
-		CreatedAt:        u.CreatedAt,
-		UpdatedAt:        u.UpdatedAt,
+		ID:                entity.UserID(u.ID),
+		Firstname:         u.FirstName,
+		Lastname:          u.LastName,
+		Password:          password,
+		Email:             u.Email,
+		AvatarStorageKey:  u.AvatarStorageKey,
+		AvatarContentType: u.AvatarContentType,
+		Role:              role,
+		CreatedAt:         u.CreatedAt,
+		UpdatedAt:         u.UpdatedAt,
 	}, nil
-}
-
-func UserFilterDTOFromApplicationFilter(f *application.UserFilter) *UserFilterDTO {
-	return &UserFilterDTO{
-		SearchQuery: f.SearchQuery,
-		Role:        f.Role,
-	}
-}
-
-func (f *UserFilterDTO) ToApplicationFilter() *application.UserFilter {
-	return &application.UserFilter{
-		SearchQuery: f.SearchQuery,
-		Role:        f.Role,
-	}
 }

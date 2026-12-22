@@ -1,5 +1,4 @@
--- extensions
-create extension if not exists "pgcrypto";
+-- UUID ids are v7 and made by the service. They have no default, so an insert that forgets one fails.
 
 -- enums
 create type user_role as enum ('admin', 'parking_owner', 'normal_user');
@@ -18,7 +17,7 @@ $$ language plpgsql;
 -- set or cleared together. The Stripe customer id belongs to booking-payment and is not kept here.
 create table users
 (
-    id                  uuid primary key                  default gen_random_uuid(),
+    id                  uuid primary key,
     email               text                     not null,
     password            text,
     first_name          text                     not null,
@@ -50,7 +49,7 @@ execute function set_updated_at();
 -- sessions (refresh tokens)
 create table sessions
 (
-    id         uuid primary key                  default gen_random_uuid(),
+    id         uuid primary key,
     user_id    uuid                     not null references users (id) on delete cascade,
     token_hash text                     not null unique,
     device_id  text                     not null default '',
@@ -66,7 +65,7 @@ create index index_sessions_expires_at on sessions (expires_at)
 -- oauth_providers
 create table oauth_providers
 (
-    id               uuid primary key                  default gen_random_uuid(),
+    id               uuid primary key,
     user_id          uuid                     not null references users (id) on delete cascade,
     provider         text                     not null,
     provider_user_id text                     not null,
@@ -74,4 +73,19 @@ create table oauth_providers
 
     constraint oauth_provider_account_unique unique (provider, provider_user_id),
     constraint oauth_user_provider_unique unique (user_id, provider)
+);
+
+-- outbox: events saved in the transaction of the change they are about, until shared/outbox has sent them to Kafka
+-- traceparent is the trace the change was made in (W3C traceparent), so that sending and handling its event
+-- show up in the same trace. Null for an event saved outside a trace.
+create table outbox
+(
+    id          bigint generated always as identity primary key,
+    event_id    uuid                     not null,
+    topic       text                     not null,
+    key         text                     not null,
+    request_id  uuid,
+    payload     bytea                    not null,
+    created_at  timestamp with time zone not null default now(),
+    traceparent text
 );

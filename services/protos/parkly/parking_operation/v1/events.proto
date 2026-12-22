@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package parkly.parking_operation.v1;
+
+import "google/protobuf/timestamp.proto";
+import "parkly/events/v1/topic.proto";
+import "parkly/parking_operation/v1/parkop_service.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/parking_operation/v1;parkingoperationv1";
+
+// ListingEvent is a change of a listing. The key is the listing's id, so its
+// events arrive in the order they happened, the deletion last. The topic is
+// compacted: it keeps the last event of every listing, which is enough to rebuild
+// an index from. parking-operation sends it.
+message ListingEvent {
+  option (parkly.events.v1.topic) = "parkly.listings";
+
+  oneof event {
+    ListingChanged listing_changed = 1;
+    ListingDeleted listing_deleted = 2;
+  }
+}
+
+// ListingChanged is the whole listing as search needs it, after it was created or
+// changed, its cover photo included. A consumer replaces what it holds with it.
+//
+// It has no access rules: the entry code and instructions stay in
+// parking-operation.
+message ListingChanged {
+  string parking_id = 1;
+  string owner_id = 2;
+  string title = 3;
+  optional string description = 4;
+  // Unset when the listing has no coordinates, which the database allows.
+  Location location = 5;
+  SpotType spot_type = 6;
+  VehicleSize max_vehicle_size = 7;
+  ParkingRate rate = 8;
+  // Unset while the listing has no photos.
+  optional string cover_photo_id = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+// ListingDeleted means the listing is gone for good.
+message ListingDeleted {
+  string parking_id = 1;
+  string owner_id = 2;
+  string title = 3;
+  ListingDeletionReason reason = 4;
+}
+
+enum ListingDeletionReason {
+  LISTING_DELETION_REASON_UNSPECIFIED = 0;
+  // The owner deleted it.
+  LISTING_DELETION_REASON_OWNER = 1;
+  // An admin deleted it.
+  LISTING_DELETION_REASON_ADMIN = 2;
+  // The owner's account was deleted, and every listing with it.
+  LISTING_DELETION_REASON_ACCOUNT_DELETED = 3;
+}
+
+enum SpotType {
+  SPOT_TYPE_UNSPECIFIED = 0;
+  SPOT_TYPE_DRIVEWAY = 1;
+  SPOT_TYPE_GARAGE = 2;
+  SPOT_TYPE_STREET = 3;
+  SPOT_TYPE_ELECTRIC_VEHICLE = 4;
+}
+
+enum VehicleSize {
+  VEHICLE_SIZE_UNSPECIFIED = 0;
+  VEHICLE_SIZE_COMPACT = 1;
+  VEHICLE_SIZE_SUV = 2;
+  VEHICLE_SIZE_VAN = 3;
+}
+
+// ListingRatingChanged is a listing's rating after one of its reviews was added or
+// deleted. The key is the listing's id. The figures are totals, never differences,
+// so applying one twice changes nothing. Two reviews at the same moment can leave
+// them slightly behind until the next one. parking-operation sends it.
+message ListingRatingChanged {
+  option (parkly.events.v1.topic) = "parkly.listing-ratings";
+
+  string parking_id = 1;
+  // From 1 to 5, or 0 when there are no reviews.
+  double average = 2;
+  int32 count = 3;
+  // The tags: true when at least one review gave it.
+  bool easy_access = 4;
+  bool safe = 5;
+  bool accurate_listing = 6;
+  bool great_host = 7;
+  bool clean = 8;
+}

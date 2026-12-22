@@ -7,8 +7,8 @@ create type vehicle_size as enum ('compact', 'suv', 'van');
 
 -- explore_parkings: the search index over parking-operation's listings, one row per listing with a location.
 -- Only the consumer of parking-operation's listing events writes it.
--- id, created_at and updated_at are copied from the listing. An upsert applies only when the event's updated_at
--- is newer than the stored one, so a late or redelivered event can't overwrite fresher data.
+-- id, created_at and updated_at are copied from the listing. A listing's events arrive in the order they happened,
+-- so each upsert simply replaces the row: after a redelivery the last event is applied last again.
 -- A deleted listing (by its owner, an admin, or because the owner's account was deleted) keeps its row with
 -- deleted_at set, and search leaves it out. Upserts never clear deleted_at, so a late or replayed listing event
 -- can't bring a deleted listing back onto the map.
@@ -43,7 +43,10 @@ create table explore_parkings
 -- Partial: every search filters on deleted_at is null, and nothing else reads these indexes.
 create index idx_explore_parkings_location on explore_parkings using gist (location)
     where deleted_at is null;
-create index idx_explore_parkings_hourly_rate on explore_parkings (hourly_rate)
+-- The hourly price the price filters and sort_by=price use: the hourly rate, or the daily rate / 24 when there is
+-- none, the rule bookings are priced with. Search must use this exact expression (hourlyPriceSQL in
+-- internal/repository/postgres/search.go), or Postgres can't match it to this index.
+create index idx_explore_parkings_hourly_price on explore_parkings ((coalesce(hourly_rate, daily_rate / 24)))
     where deleted_at is null;
 create index idx_explore_parkings_created_at on explore_parkings (created_at)
     where deleted_at is null;

@@ -10,6 +10,7 @@ import (
 
 func TestUser_NewUserValidation(t *testing.T) {
 	t.Parallel()
+
 	testCases := []struct {
 		name      string
 		firstname string
@@ -26,13 +27,14 @@ func TestUser_NewUserValidation(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			user, err := entity.NewUser(testCase.firstname, testCase.lastname, testCase.password, testCase.email, entity.UserRoleRegular)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr == nil && user.Role != entity.UserRoleRegular {
 				t.Fatalf("expected regular role, got %s", user.Role)
 			}
@@ -42,6 +44,7 @@ func TestUser_NewUserValidation(t *testing.T) {
 
 func TestUser_NewOAuthUserValidation(t *testing.T) {
 	t.Parallel()
+
 	testCases := []struct {
 		name      string
 		firstname string
@@ -56,13 +59,14 @@ func TestUser_NewOAuthUserValidation(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			user, err := entity.NewOAuthUser(testCase.firstname, testCase.lastname, testCase.email, entity.OwnerRole)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr == nil && user.Password != "" {
 				t.Fatalf("expected oauth user without password")
 			}
@@ -72,6 +76,7 @@ func TestUser_NewOAuthUserValidation(t *testing.T) {
 
 func TestUser_UpdateMethods(t *testing.T) {
 	t.Parallel()
+
 	user, err := entity.NewUser("Ada", "Lovelace", "hash", "ada@parkly.test", entity.UserRoleRegular)
 	if err != nil {
 		t.Fatalf("NewUser returned error: %v", err)
@@ -80,6 +85,7 @@ func TestUser_UpdateMethods(t *testing.T) {
 	if err = user.UpdateFirstname("Grace"); err != nil || user.Firstname != "Grace" {
 		t.Fatalf("expected first name update, err=%v user=%+v", err, user)
 	}
+
 	if err = user.UpdateFirstname(""); !errors.Is(err, errs.ErrEmptyFirstName) {
 		t.Fatalf("expected empty first name error, got %v", err)
 	}
@@ -88,6 +94,7 @@ func TestUser_UpdateMethods(t *testing.T) {
 	if err = user.UpdateLastname("Hopper"); err != nil || user.Lastname != "Hopper" {
 		t.Fatalf("expected last name update, err=%v user=%+v", err, user)
 	}
+
 	if err = user.UpdateLastname(""); !errors.Is(err, errs.ErrEmptyLastName) {
 		t.Fatalf("expected empty last name error, got %v", err)
 	}
@@ -96,6 +103,7 @@ func TestUser_UpdateMethods(t *testing.T) {
 	if err = user.UpdateEmail("grace@parkly.test"); err != nil || user.Email != "grace@parkly.test" {
 		t.Fatalf("expected email update, err=%v user=%+v", err, user)
 	}
+
 	if err = user.UpdateEmail(""); !errors.Is(err, errs.ErrEmptyEmail) {
 		t.Fatalf("expected empty email error, got %v", err)
 	}
@@ -104,6 +112,7 @@ func TestUser_UpdateMethods(t *testing.T) {
 	if err = user.UpdatePassword("new-hash"); err != nil || user.Password != "new-hash" {
 		t.Fatalf("expected password update, err=%v user=%+v", err, user)
 	}
+
 	if err = user.UpdatePassword(""); !errors.Is(err, errs.ErrEmptyPasswordHash) {
 		t.Fatalf("expected empty password error, got %v", err)
 	}
@@ -111,6 +120,7 @@ func TestUser_UpdateMethods(t *testing.T) {
 
 func TestUser_Avatar(t *testing.T) {
 	t.Parallel()
+
 	testCases := []struct {
 		name        string
 		storageKey  string
@@ -126,6 +136,7 @@ func TestUser_Avatar(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			user, err := entity.NewUser("Ada", "Lovelace", "hash", "ada@parkly.test", entity.UserRoleRegular)
 			if err != nil {
 				t.Fatalf("NewUser returned error: %v", err)
@@ -135,18 +146,22 @@ func TestUser_Avatar(t *testing.T) {
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr != nil {
 				if user.AvatarStorageKey != nil || user.AvatarContentType != nil {
 					t.Fatalf("expected no avatar after failed update, got %+v", user)
 				}
+
 				return
 			}
+
 			if user.AvatarStorageKey == nil || *user.AvatarStorageKey != testCase.storageKey ||
 				user.AvatarContentType == nil || *user.AvatarContentType != testCase.contentType {
 				t.Fatalf("expected avatar to be set, got %+v", user)
 			}
 
 			user.RemoveAvatar()
+
 			if user.AvatarStorageKey != nil || user.AvatarContentType != nil {
 				t.Fatalf("expected avatar to be removed, got %+v", user)
 			}

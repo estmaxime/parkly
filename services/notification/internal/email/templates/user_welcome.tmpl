@@ -1,0 +1,51 @@
+{{define "subject"}}Welcome to Parkly{{end}}
+
+{{define "preheader"}}{{if .Owner}}List your parking spot and approve your first booking.{{else}}Find a parking spot and book it before you leave.{{end}}{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+Your Parkly account is ready.
+{{if .Owner}}
+To get your first booking:
+
+1. List your spot under Parkings, with its price, photos and entry instructions.
+2. When a driver books it, you get a request with the times and the total.
+3. Approve or reject the request under Bookings. A rejected driver gets their money back.
+{{with button "List your spot" "/parking/create-listing"}}
+{{.Label}}: {{.URL}}
+{{end}}{{else}}
+To book your first spot:
+
+1. Find a spot near where you're going under Explore.
+2. Pick your times and pay. The owner then approves your request.
+3. Once it's approved, the booking in the app shows you how to get in.
+{{with button "Find a spot" "/explore"}}
+{{.Label}}: {{.URL}}
+{{end}}{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Welcome to Parkly"}}
+<p>{{template "greeting" .}}</p>
+<p>Your Parkly account is ready.</p>
+{{if .Owner}}
+<p>To get your first booking:</p>
+<ol>
+<li>List your spot under <strong>Parkings</strong>, with its price, photos and entry instructions.</li>
+<li>When a driver books it, you get a request with the times and the total.</li>
+<li>Approve or reject the request under <strong>Bookings</strong>. A rejected driver gets their money back.</li>
+</ol>
+{{with button "List your spot" "/parking/create-listing"}}{{template "htmlButton" .}}{{end}}
+{{else}}
+<p>To book your first spot:</p>
+<ol>
+<li>Find a spot near where you're going under <strong>Explore</strong>.</li>
+<li>Pick your times and pay. The owner then approves your request.</li>
+<li>Once it's approved, the booking in the app shows you how to get in.</li>
+</ol>
+{{with button "Find a spot" "/explore"}}{{template "htmlButton" .}}{{end}}
+{{end}}
+{{template "htmlEnd"}}
+{{end}}

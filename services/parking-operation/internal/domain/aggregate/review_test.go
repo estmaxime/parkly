@@ -11,6 +11,7 @@ import (
 
 func TestReview_NewReview(t *testing.T) {
 	t.Parallel()
+
 	description := "great"
 	perks := *entity.NewParkingPerks(true, true, true, false, true)
 	testCases := []struct {
@@ -24,13 +25,14 @@ func TestReview_NewReview(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			review, err := aggregate.NewReview(entity.NewParkingID(), entity.NewUserID(), &description, testCase.rating, perks)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr == nil && (review.Description == nil || *review.Description != description) {
 				t.Fatalf("expected review description")
 			}

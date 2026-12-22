@@ -1,112 +1,92 @@
+// Package postgres holds the user service's Postgres repositories: users,
+// sessions and oauth_providers.
 package postgres
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"time"
+	"strings"
 
-	sq "github.com/Masterminds/squirrel"
-	appdto "github.com/estmaxime/parkly/internal/application/dto"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	"github.com/estmaxime/parkly/pkg/storage/postgres"
-	"github.com/google/uuid"
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+
+	sq "github.com/Masterminds/squirrel"
+
+	"github.com/estmaxime/parkly/services/user/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/services/user/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/user/internal/repository/postgres/dto"
+	"github.com/estmaxime/parkly/services/user/internal/service"
+	appdto "github.com/estmaxime/parkly/services/user/internal/service/dto"
 )
 
+// UserRepository stores users in Postgres. A deleted user keeps its row with
+// deleted_at set, and every read skips it.
 type UserRepository struct {
 	db *postgres.DB
 }
 
+var (
+	_ service.UserRepository = (*UserRepository)(nil)
+	_ service.UserLister     = (*UserRepository)(nil)
+)
+
+// NewUserRepository returns a UserRepository on db.
 func NewUserRepository(db *postgres.DB) *UserRepository {
 	return &UserRepository{db: db}
 }
 
-func (u *UserRepository) Create(ctx context.Context, user *entity.User) (uuid.UUID, error) {
+// Create inserts user. An email another live account uses is ErrEmailAlreadyExists.
+func (r *UserRepository) Create(ctx context.Context, user *entity.User) error {
 	const op = "postgres.(UserRepository).Create"
 
-	userDTO := dto.FromUserEntity(user)
+	row := dto.UserFromEntity(user)
 
-	query, args, err := u.db.Builder.
+	query, args, err := r.db.Builder.
 		Insert(userTable).
-		Columns(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, photoIDColumn, roleColumn,
-			createdAtColumn, updatedAtColumn).
-		Values(userDTO.ID, userDTO.FirstName, userDTO.LastName, userDTO.Password,
-			userDTO.Email, userDTO.PhotoID, userDTO.Role, userDTO.CreatedAt, userDTO.UpdatedAt).
-		Suffix("RETURNING id").
+		Columns(userColumns()...).
+		Values(row.ID, row.Email, row.Password, row.FirstName, row.LastName,
+			row.AvatarStorageKey, row.AvatarContentType, row.Role, row.CreatedAt, row.UpdatedAt).
 		ToSql()
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%s: build query: %w", op, err)
+		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	var id uuid.UUID
-	row := u.db.QueryRow(ctx, query, args...)
-	err = row.Scan(&id)
-	if err != nil {
+	if _, err := r.db.Exec(ctx, query, args...); err != nil {
 		if postgres.UniqueConstraintViolation(err) {
-			return uuid.Nil, errs.ErrEmailAlreadyExists
+			return repoerrs.ErrEmailAlreadyExists
 		}
-		if translated := errs.TranslatePG(err); errors.Is(err, translated) {
-			return uuid.Nil, translated
-		}
-		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
+
+		return translate(op, err)
 	}
 
-	return id, nil
+	return nil
 }
 
-func (u *UserRepository) GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error) {
-	const op = "postgres.(UserRepository).GetByID"
-	var userDTO dto.UserDTO
-	query, args, err := u.db.Builder.
-		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, photoIDColumn, "stripe_customer_id",
-			createdAtColumn, updatedAtColumn).
-		From(userTable).
-		Where(sq.Eq{"id": userID.UUID()}).
-		Where(sq.Expr(deletedAtColumn + " IS NULL")).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	err = u.db.QueryRow(ctx, query, args...).Scan(
-		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
-		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.PhotoID, &userDTO.StripeCustomerID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errs.ErrUserNotFound
-		}
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-
-	user, err := userDTO.ToEntity()
-	if err != nil {
-		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
-	}
-
-	return user, nil
+// GetByID returns the user, or ErrUserNotFound.
+func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
+	return r.getOne(ctx, "postgres.(UserRepository).GetByID", sq.Eq{idColumn: id})
 }
 
-func (u *UserRepository) GetAll(ctx context.Context, filter *appdto.UserFilter, limit, offset uint64) ([]*entity.User, error) {
-	const op = "postgres.(UserRepository).GetAll"
+// GetByEmail returns the user with the email, or ErrUserNotFound.
+func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.User, error) {
+	return r.getOne(ctx, "postgres.(UserRepository).GetByEmail", sq.Eq{emailColumn: email})
+}
 
-	if filter != nil && filter.Role != nil {
-		if _, err := entity.NewUserRoleFromString(*filter.Role); err != nil {
-			return nil, errs.ErrInvalidUserRole
-		}
-	}
+// List returns one page of users matching filter, newest first.
+func (r *UserRepository) List(
+	ctx context.Context,
+	filter appdto.UserFilter,
+	limit, offset uint64,
+) ([]*entity.User, error) {
+	const op = "postgres.(UserRepository).List"
 
-	f := dto.UserFilterDTOFromApplicationFilter(filter)
-	where := sq.And{}
-	if f.SearchQuery != nil {
-		pattern := "%" + *f.SearchQuery + "%"
+	where := sq.And{sq.Expr(notDeleted)}
+
+	if filter.Search != nil && *filter.Search != "" {
+		pattern := "%" + escapeLike(*filter.Search) + "%"
 		where = append(where, sq.Or{
 			sq.ILike{firstNameColumn: pattern},
 			sq.ILike{lastNameColumn: pattern},
@@ -114,18 +94,15 @@ func (u *UserRepository) GetAll(ctx context.Context, filter *appdto.UserFilter, 
 		})
 	}
 
-	if f.Role != nil {
-		where = append(where, sq.Eq{roleColumn: *f.Role})
+	if filter.Role != nil {
+		where = append(where, sq.Eq{roleColumn: *filter.Role})
 	}
 
-	query, args, err := u.db.Builder.
-		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, photoIDColumn, "stripe_customer_id",
-			createdAtColumn, updatedAtColumn).
+	query, args, err := r.db.Builder.
+		Select(userColumns()...).
 		From(userTable).
 		Where(where).
-		Where(sq.Expr(deletedAtColumn + " IS NULL")).
-		OrderBy(createdAtColumn + " desc").
+		OrderBy(createdAtColumn+" DESC", idColumn+" DESC").
 		Limit(limit).
 		Offset(offset).
 		ToSql()
@@ -133,415 +110,223 @@ func (u *UserRepository) GetAll(ctx context.Context, filter *appdto.UserFilter, 
 		return nil, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	rows, err := u.db.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 	defer rows.Close()
 
-	var users []*entity.User
+	users := make([]*entity.User, 0, limit)
+
 	for rows.Next() {
-		var userDTO dto.UserDTO
-		err = rows.Scan(
-			&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
-			&userDTO.Password, &userDTO.Email, &userDTO.Role,
-			&userDTO.PhotoID, &userDTO.StripeCustomerID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
-		if err != nil {
+		var row dto.User
+		if err = rows.Scan(row.ScanDest()...); err != nil {
 			return nil, fmt.Errorf("%s: scan row: %w", op, err)
 		}
 
-		var user *entity.User
-		user, err = userDTO.ToEntity()
+		user, err := row.ToEntity()
 		if err != nil {
-			return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
+			return nil, fmt.Errorf("%s: %w", op, err)
 		}
+
 		users = append(users, user)
 	}
 
-	if err = rows.Err(); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("%s: iterate rows: %w", op, err)
 	}
 
 	return users, nil
 }
 
-func (u *UserRepository) Count(ctx context.Context) (int64, error) {
+// Count returns the number of live users.
+func (r *UserRepository) Count(ctx context.Context) (int64, error) {
 	const op = "postgres.(UserRepository).Count"
 
-	query, args, err := u.db.Builder.
-		Select("COUNT(*)").
-		From(userTable).
-		Where(sq.Expr(deletedAtColumn + " IS NULL")).
-		ToSql()
+	query, args, err := r.db.Builder.Select("COUNT(*)").From(userTable).Where(notDeleted).ToSql()
 	if err != nil {
 		return 0, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
 	var count int64
-	err = u.db.QueryRow(ctx, query, args...).Scan(&count)
-	if err != nil {
+	if err := r.db.QueryRow(ctx, query, args...).Scan(&count); err != nil {
 		return 0, fmt.Errorf("%s: execute query: %w", op, err)
 	}
 
 	return count, nil
 }
 
-func (u *UserRepository) GetByEmail(ctx context.Context, email string) (*entity.User, error) {
-	const op = "postgres.(UserRepository).GetByEmail"
-	var userDTO dto.UserDTO
-	query, args, err := u.db.Builder.
-		Select(idColumn, firstNameColumn, lastNameColumn, passwordColumn,
-			emailColumn, roleColumn, photoIDColumn, "stripe_customer_id",
-			createdAtColumn, updatedAtColumn).
-		From(userTable).
-		Where(sq.Eq{"email": email}).
-		Where(sq.Expr(deletedAtColumn + " IS NULL")).
+// UpdateName sets the names that aren't nil and returns the updated user.
+// updated_at is set by the table's trigger.
+func (r *UserRepository) UpdateName(
+	ctx context.Context,
+	id uuid.UUID,
+	firstname, lastname *string,
+) (*entity.User, error) {
+	const op = "postgres.(UserRepository).UpdateName"
+
+	query, args, err := r.db.Builder.
+		Update(userTable).
+		Set(firstNameColumn, sq.Expr("COALESCE(?::text, "+firstNameColumn+")", firstname)).
+		Set(lastNameColumn, sq.Expr("COALESCE(?::text, "+lastNameColumn+")", lastname)).
+		Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(notDeleted)}).
+		Suffix(returning(userColumns())).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	err = u.db.QueryRow(ctx, query, args...).Scan(
-		&userDTO.ID, &userDTO.FirstName, &userDTO.LastName,
-		&userDTO.Password, &userDTO.Email, &userDTO.Role,
-		&userDTO.PhotoID, &userDTO.StripeCustomerID, &userDTO.CreatedAt, &userDTO.UpdatedAt)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errs.ErrUserNotFound
+	var row dto.User
+	if err = r.db.QueryRow(ctx, query, args...).Scan(row.ScanDest()...); err != nil {
+		if postgres.NoRowsFound(err) {
+			return nil, repoerrs.ErrUserNotFound
 		}
-		return nil, fmt.Errorf("%s: %w", op, err)
+
+		return nil, translate(op, err)
 	}
 
-	user, err := userDTO.ToEntity()
+	user, err := row.ToEntity()
 	if err != nil {
-		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
 	return user, nil
 }
 
-func (u *UserRepository) Delete(ctx context.Context, userID entity.UserID) error {
-	const op = "postgres.(UserRepository).Delete"
-	query, args, err := u.db.Builder.
-		Update(userTable).
-		Set(deletedAtColumn, time.Now()).
-		Where(sq.Eq{"id": userID.UUID()}).
-		ToSql()
-
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	tag, err := u.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return errs.ErrUserNotFound
-	}
-
-	return nil
+// UpdateRole sets the user's role.
+func (r *UserRepository) UpdateRole(ctx context.Context, id uuid.UUID, role entity.UserRole) error {
+	return r.updateLive(ctx, "postgres.(UserRepository).UpdateRole", id, map[string]any{roleColumn: role.String()})
 }
 
-func (u *UserRepository) DeleteCascade(ctx context.Context, userID entity.UserID, deleteListingsWithBookings bool) (*appdto.DeleteUserResult, error) {
-	const op = "postgres.(UserRepository).DeleteCascade"
-
-	tx, err := u.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return nil, fmt.Errorf("%s: begin transaction: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	now := time.Now()
-
-	deleteUserQuery, deleteUserArgs, err := u.db.Builder.
-		Update(userTable).
-		Set(deletedAtColumn, now).
-		Where(sq.And{sq.Eq{idColumn: userID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build delete user query: %w", op, err)
-	}
-
-	tag, err := tx.Exec(ctx, deleteUserQuery, deleteUserArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: execute delete user query: %w", op, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return nil, errs.ErrUserNotFound
-	}
-
-	parkingIDsQuery, parkingIDsArgs, err := u.db.Builder.
-		Select(idColumn).
-		From(parkingTable).
-		Where(sq.And{sq.Eq{"owner_id": userID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build parking ids query: %w", op, err)
-	}
-
-	rows, err := tx.Query(ctx, parkingIDsQuery, parkingIDsArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: query parking ids: %w", op, err)
-	}
-	parkingIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return nil, fmt.Errorf("%s: collect parking ids: %w", op, err)
-	}
-
-	result := &appdto.DeleteUserResult{ParkingIDs: parkingIDs}
-	if !deleteListingsWithBookings || len(parkingIDs) == 0 {
-		if err = tx.Commit(ctx); err != nil {
-			return nil, fmt.Errorf("%s: commit transaction: %w", op, err)
-		}
-		tx = nil
-		return result, nil
-	}
-
-	deleteBookingsQuery, deleteBookingsArgs, err := u.db.Builder.
-		Update(bookingTable).
-		Set(deletedAtColumn, now).
-		Set(updatedAtColumn, now).
-		Where(sq.And{sq.Eq{parkingIDColumn: parkingIDs}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		Suffix("RETURNING id, user_id").
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build delete bookings query: %w", op, err)
-	}
-
-	rows, err = tx.Query(ctx, deleteBookingsQuery, deleteBookingsArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: delete bookings by parking ids: %w", op, err)
-	}
-	deletedBookings, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (appdto.DeletedBookingRef, error) {
-		var ref appdto.DeletedBookingRef
-		err = row.Scan(&ref.BookingID, &ref.UserID)
-		return ref, err
+// SetAvatar points the user at the avatar image stored under storageKey.
+func (r *UserRepository) SetAvatar(ctx context.Context, id uuid.UUID, storageKey, contentType string) error {
+	return r.updateLive(ctx, "postgres.(UserRepository).SetAvatar", id, map[string]any{
+		avatarStorageKeyColumn:  storageKey,
+		avatarContentTypeColumn: contentType,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("%s: collect deleted bookings: %w", op, err)
-	}
-	result.DeletedBookings = deletedBookings
-
-	deleteParkingsQuery, deleteParkingsArgs, err := u.db.Builder.
-		Update(parkingTable).
-		Set(deletedAtColumn, now).
-		Where(sq.And{sq.Eq{"owner_id": userID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build delete parkings query: %w", op, err)
-	}
-
-	if _, err = tx.Exec(ctx, deleteParkingsQuery, deleteParkingsArgs...); err != nil {
-		return nil, fmt.Errorf("%s: delete parkings by owner: %w", op, err)
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("%s: commit transaction: %w", op, err)
-	}
-	tx = nil
-
-	return result, nil
 }
 
-func (u *UserRepository) UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error {
-	const op = "postgres.(UserRepository).UpdateName"
-	query, args, err := u.db.Builder.
-		Update(userTable).
-		Set(firstNameColumn, firstName).
-		Set(lastNameColumn, lastName).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.Eq{"id": userID.UUID()}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
+// Delete marks the user deleted, removes their provider links (so the
+// provider account can sign up again) and revokes their sessions, in one
+// transaction.
+func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	const op = "postgres.(UserRepository).Delete"
 
-	result, err := u.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
-	}
-	if result.RowsAffected() == 0 {
-		return errs.ErrUserNotFound
-	}
-	return nil
-}
-
-func (u *UserRepository) UpdateAvatar(ctx context.Context, userID entity.UserID, photo *entity.Photo) error {
-	const op = "postgres.(UserRepository).UpdateAvatar"
-	tx, err := u.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("%s: begin transaction: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	lastAvatarQuery, lastAvatarArgs, err := u.db.Builder.
-		Select("p.id").
-		From(userTable).
-		InnerJoin(photoTable + " p ON users.photo_id = p.id").
-		Where(sq.Eq{"users.id": userID.UUID()}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build last avatar query: %w", op, err)
-	}
-
-	var lastAvatarID string
-	err = tx.QueryRow(ctx, lastAvatarQuery, lastAvatarArgs...).Scan(&lastAvatarID)
-	if err == nil && lastAvatarID != "" {
-		deleteQuery, deleteArgs, err := u.db.Builder.
-			Update(photoTable).
-			Set(deletedAtColumn, time.Now()).
-			Where(sq.Eq{"id": lastAvatarID}).
+	err := r.db.InTx(ctx, postgres.ReadCommitted, func(tx pgx.Tx) error {
+		query, args, err := r.db.Builder.
+			Update(userTable).
+			Set(deletedAtColumn, sq.Expr("now()")).
+			Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(notDeleted)}).
 			ToSql()
 		if err != nil {
-			return fmt.Errorf("%s: build delete old avatar query: %w", op, err)
+			return fmt.Errorf("build delete user: %w", err)
 		}
 
-		_, err = tx.Exec(ctx, deleteQuery, deleteArgs...)
+		tag, err := tx.Exec(ctx, query, args...)
 		if err != nil {
-			return fmt.Errorf("%s: execute delete old avatar query: %w", op, err)
+			return fmt.Errorf("delete user: %w", err)
 		}
-	} else if err != nil && !postgres.NoRowsFound(err) {
-		return fmt.Errorf("%s: query last avatar: %w", op, err)
-	}
 
-	photoQuery, photoArgs, err := u.db.Builder.
-		Insert(photoTable).
-		Columns(idColumn, storageKeyColumn, contentTypeColumn, createdAtColumn).
-		Values(photo.ID, photo.StorageKey, photo.ContentType, photo.CreatedAt).
-		ToSql()
+		if tag.RowsAffected() == 0 {
+			return repoerrs.ErrUserNotFound
+		}
+
+		query, args, err = r.db.Builder.Delete(oauthTable).Where(sq.Eq{userIDColumn: id}).ToSql()
+		if err != nil {
+			return fmt.Errorf("build unlink providers: %w", err)
+		}
+
+		if _, err = tx.Exec(ctx, query, args...); err != nil {
+			return fmt.Errorf("unlink providers: %w", err)
+		}
+
+		query, args, err = r.db.Builder.
+			Update(sessionTable).
+			Set(revokedColumn, true).
+			Where(sq.Eq{userIDColumn: id, revokedColumn: false}).
+			ToSql()
+		if err != nil {
+			return fmt.Errorf("build revoke sessions: %w", err)
+		}
+
+		if _, err = tx.Exec(ctx, query, args...); err != nil {
+			return fmt.Errorf("revoke sessions: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
+		if errors.Is(err, repoerrs.ErrUserNotFound) {
+			return err
+		}
+
+		return fmt.Errorf("%s: %w", op, err)
 	}
 
-	_, err = tx.Exec(ctx, photoQuery, photoArgs...)
-	if err != nil {
-		return fmt.Errorf("%s: execute photo creation query: %w", op, err)
-	}
-
-	userQuery, userArgs, err := u.db.Builder.
-		Update(userTable).
-		Set(photoIDColumn, photo.ID).
-		Set(updatedAtColumn, time.Now().UTC()).
-		Where(sq.Eq{"id": userID.UUID()}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	tag, err := tx.Exec(ctx, userQuery, userArgs...)
-	if err != nil {
-		return fmt.Errorf("%s: execute user photo update query: %w", op, err)
-	}
-
-	if tag.RowsAffected() == 0 {
-		return errs.ErrUserNotFound
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit transaction: %w", op, err)
-	}
-	tx = nil
 	return nil
 }
 
-func (u *UserRepository) GetAvatarPhoto(ctx context.Context, userID entity.UserID) (*entity.Photo, error) {
-	const op = "postgres.(UserRepository).GetAvatarPhoto"
-
-	query, args, err := u.db.Builder.
-		Select("p.id", "p.storage_key", "p.content_type", "p.created_at").
-		From("users u").
-		InnerJoin("photos p ON u.photo_id = p.id").
-		Where(sq.Eq{"u.id": userID.UUID()}).
-		Where(sq.Expr("u.deleted_at IS NULL")).
-		Where(sq.Expr("p.deleted_at IS NULL")).
+func (r *UserRepository) getOne(ctx context.Context, op string, where sq.Eq) (*entity.User, error) {
+	query, args, err := r.db.Builder.
+		Select(userColumns()...).
+		From(userTable).
+		Where(where).
+		Where(notDeleted).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	var d dto.Photo
-	err = u.db.QueryRow(ctx, query, args...).Scan(&d.ID, &d.StorageKey, &d.ContentType, &d.CreatedAt)
-	if err != nil {
+	var row dto.User
+	if err = r.db.QueryRow(ctx, query, args...).Scan(row.ScanDest()...); err != nil {
 		if postgres.NoRowsFound(err) {
-			return nil, errs.ErrPhotoNotFound
+			return nil, repoerrs.ErrUserNotFound
 		}
+
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	return d.ToEntity()
+	user, err := row.ToEntity()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return user, nil
 }
 
-func (u *UserRepository) UpdateStripeID(ctx context.Context, userID entity.UserID, stripeCustomerID string) error {
-	const op = "postgres.(UserRepository).UpdateStripeID"
-	query, args, err := u.db.Builder.
+// updateLive sets columns on a user that isn't deleted, or returns ErrUserNotFound.
+func (r *UserRepository) updateLive(ctx context.Context, op string, id uuid.UUID, columns map[string]any) error {
+	query, args, err := r.db.Builder.
 		Update(userTable).
-		Set("stripe_customer_id", stripeCustomerID).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.And{sq.Eq{idColumn: userID.UUID()}, sq.Eq{deletedAtColumn: nil}}).
+		SetMap(columns).
+		Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(notDeleted)}).
 		ToSql()
 	if err != nil {
 		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	result, err := u.db.Exec(ctx, query, args...)
+	tag, err := r.db.Exec(ctx, query, args...)
 	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
+		return translate(op, err)
 	}
-	if result.RowsAffected() == 0 {
-		return errs.ErrUserNotFound
+
+	if tag.RowsAffected() == 0 {
+		return repoerrs.ErrUserNotFound
 	}
+
 	return nil
 }
 
-func (u *UserRepository) UpdateRole(ctx context.Context, userID entity.UserID, role entity.UserRole) error {
-	const op = "postgres.(UserRepository).UpdateRole"
-	query, args, err := u.db.Builder.
-		Update(userTable).
-		Set(roleColumn, string(role)).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.And{sq.Eq{idColumn: userID.UUID()}, sq.Eq{deletedAtColumn: nil}}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
+// translate returns the sentinel for a Postgres constraint error, or err wrapped with op.
+func translate(op string, err error) error {
+	if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
+		return translated
 	}
 
-	result, err := u.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
-	}
-	if result.RowsAffected() == 0 {
-		return errs.ErrUserNotFound
-	}
-	return nil
+	return fmt.Errorf("%s: %w", op, err)
 }
 
-func (u *UserRepository) UpdatePassword(ctx context.Context, userID entity.UserID, newPassword string) error {
-	const op = "postgres.(UserRepository).UpdatePassword"
-	query, args, err := u.db.Builder.
-		Update(userTable).
-		Set(passwordColumn, newPassword).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.Eq{"id": userID.UUID()}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	result, err := u.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
-	}
-	if result.RowsAffected() == 0 {
-		return errs.ErrUserNotFound
-	}
-	return nil
+// escapeLike escapes LIKE's wildcards, so a search matches them literally.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }

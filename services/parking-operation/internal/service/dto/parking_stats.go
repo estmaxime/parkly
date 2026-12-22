@@ -1,15 +1,9 @@
 package dto
 
+// ParkingStats is what a listing's reviews and bookings add up to.
 type ParkingStats struct {
-	RatingAvg     float64
+	// RatingAvg is nil while the listing has no reviews.
+	RatingAvg     *float64
 	RatingCount   int
 	TotalBookings int
-}
-
-func NewParkingStats(ratingAvg float64, ratingCount int, totalBookings int) *ParkingStats {
-	return &ParkingStats{
-		RatingAvg:     ratingAvg,
-		RatingCount:   ratingCount,
-		TotalBookings: totalBookings,
-	}
 }

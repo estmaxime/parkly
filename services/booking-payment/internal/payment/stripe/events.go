@@ -2,27 +2,20 @@ package stripe
 
 import (
 	"encoding/json"
-	"github.com/stripe/stripe-go/v85"
+	"fmt"
+
+	stripelib "github.com/stripe/stripe-go/v85"
 )
 
-const (
-	EventPaymentIntentCreated       = "payment_intent.created"
-	EventPaymentIntentProcessing    = "payment_intent.processing"
-	EventPaymentIntentSucceeded     = "payment_intent.succeeded"
-	EventPaymentIntentPaymentFailed = "payment_intent.payment_failed"
-	EventPaymentIntentCanceled      = "payment_intent.canceled"
-)
-
-func getIntentID(event stripe.Event) (string, error) {
-	var obj map[string]interface{}
-
-	if err := json.Unmarshal(event.Data.Raw, &obj); err != nil {
-		return "", err
+// intentID returns the id of the PaymentIntent a payment_intent.* event carries.
+func intentID(event stripelib.Event) (string, error) {
+	var object struct {
+		ID string `json:"id"`
 	}
 
-	if id, ok := obj["id"].(string); ok {
-		return id, nil
+	if err := json.Unmarshal(event.Data.Raw, &object); err != nil {
+		return "", fmt.Errorf("decode event object: %w", err)
 	}
 
-	return "", nil
+	return object.ID, nil
 }

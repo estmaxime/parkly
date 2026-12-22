@@ -8,16 +8,19 @@ import (
 
 	"github.com/google/uuid"
 
-	appdto "github.com/estmaxime/parkly/internal/application/dto"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/redis"
-	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
+	cache "github.com/estmaxime/parkly/services/shared/cache/redis"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/repository/redis"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service/dto"
 )
 
-func newTestParkingDTO() *appdto.Parking {
+func newTestParkingDTO() *dto.Parking {
 	now := time.Now().UTC()
-	return &appdto.Parking{
+	avg, code := 4.2, "4321"
+
+	return &dto.Parking{
 		Parking: &aggregate.Parking{
 			ID:             entity.ParkingID(uuid.New()),
 			OwnerID:        entity.UserID(uuid.New()),
@@ -25,106 +28,70 @@ func newTestParkingDTO() *appdto.Parking {
 			SpotType:       entity.SpotTypeDriveway,
 			MaxVehicleSize: entity.VehicleSizeCompact,
 			Rate:           entity.ParkingRate{MinimumBookingDurationHours: 1},
+			Rules:          &entity.AccessRules{RequiresEntryCode: true, EntryCode: &code},
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		},
-		Stats: &appdto.ParkingStats{
-			TotalBookings: 5,
-			RatingAvg:     4.2,
-			RatingCount:   3,
-		},
+		Stats:    &dto.ParkingStats{TotalBookings: 5, RatingAvg: &avg, RatingCount: 3},
+		PhotoIDs: []uuid.UUID{uuid.New()},
 	}
 }
 
 func TestParkingRepository_SetAndGetParking(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewParkingRepository(cl)
+	repo := redis.NewParkingRepository(newTestRedisClient(t))
 	ctx := context.Background()
-
 	parking := newTestParkingDTO()
 
 	if err := repo.SetParking(ctx, parking); err != nil {
 		t.Fatalf("SetParking: %v", err)
 	}
 
-	got, err := repo.GetParkingByID(ctx, uuid.UUID(parking.Parking.ID))
+	got, err := repo.GetParkingByID(ctx, parking.Parking.ID.UUID())
 	if err != nil {
 		t.Fatalf("GetParkingByID: %v", err)
 	}
+
 	if got.Parking.Title != parking.Parking.Title {
-		t.Errorf("Title mismatch: want %v got %v", parking.Parking.Title, got.Parking.Title)
+		t.Errorf("Title: want %v, got %v", parking.Parking.Title, got.Parking.Title)
+	}
+
+	if got.Stats.RatingAvg == nil || *got.Stats.RatingAvg != *parking.Stats.RatingAvg {
+		t.Errorf("RatingAvg: want %v, got %v", *parking.Stats.RatingAvg, got.Stats.RatingAvg)
+	}
+
+	if got.Parking.Rules.EntryCode == nil || *got.Parking.Rules.EntryCode != "4321" {
+		t.Errorf("entry code lost: %+v", got.Parking.Rules)
 	}
 }
 
-func TestParkingRepository_DeleteParking(t *testing.T) {
+func TestParkingRepository_InvalidateParking(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewParkingRepository(cl)
+	repo := redis.NewParkingRepository(newTestRedisClient(t))
 	ctx := context.Background()
-
 	parking := newTestParkingDTO()
 
 	if err := repo.SetParking(ctx, parking); err != nil {
 		t.Fatalf("SetParking: %v", err)
 	}
-	if err := repo.DeleteParking(ctx, uuid.UUID(parking.Parking.ID)); err != nil {
-		t.Fatalf("DeleteParking: %v", err)
+
+	if err := repo.InvalidateParking(ctx, parking.Parking.ID.UUID()); err != nil {
+		t.Fatalf("InvalidateParking: %v", err)
 	}
 
-	_, err := repo.GetParkingByID(ctx, uuid.UUID(parking.Parking.ID))
-	if !errors.Is(err, pkgredis.ErrNotFound) {
-		t.Errorf("expected ErrNotFound after delete, got: %v", err)
+	if _, err := repo.GetParkingByID(ctx, parking.Parking.ID.UUID()); !errors.Is(err, cache.ErrNotFound) {
+		t.Errorf("expected ErrNotFound after invalidation, got: %v", err)
 	}
 }
 
 func TestParkingRepository_GetParkingByID_NotFound(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewParkingRepository(cl)
-	ctx := context.Background()
+	repo := redis.NewParkingRepository(newTestRedisClient(t))
 
-	_, err := repo.GetParkingByID(ctx, uuid.New())
-	if !errors.Is(err, pkgredis.ErrNotFound) {
+	if _, err := repo.GetParkingByID(context.Background(), uuid.New()); !errors.Is(err, cache.ErrNotFound) {
 		t.Errorf("expected ErrNotFound for missing key, got: %v", err)
-	}
-}
-
-func TestParkingRepository_ExploreList(t *testing.T) {
-	t.Parallel()
-
-	cl := newTestRedisClient(t)
-	repo := redis.NewParkingRepository(cl)
-	ctx := context.Background()
-
-	// Verify initial miss
-	_, err := repo.GetExploreList(ctx)
-	if !errors.Is(err, pkgredis.ErrNotFound) {
-		t.Errorf("expected ErrNotFound for missing explore list, got: %v", err)
-	}
-
-	rate := &entity.ParkingRate{MinimumBookingDurationHours: 1}
-	perks := &entity.ParkingPerks{EasyAccess: true}
-	stats := &appdto.ParkingStats{TotalBookings: 1, RatingAvg: 4.0, RatingCount: 1}
-	list := []*appdto.ExploreParking{}
-	ep, err := appdto.NewExploreParking("id1", "Spot A", "Main St", 37.0, -122.0, rate, perks, stats)
-	if err != nil {
-		t.Fatalf("NewExploreParking: %v", err)
-	}
-	list = append(list, ep)
-
-	if err = repo.SetExploreList(ctx, list); err != nil {
-		t.Fatalf("SetExploreList: %v", err)
-	}
-
-	got, err := repo.GetExploreList(ctx)
-	if err != nil {
-		t.Fatalf("GetExploreList: %v", err)
-	}
-	if len(got) != 1 {
-		t.Errorf("expected 1 explore item, got %d", len(got))
 	}
 }

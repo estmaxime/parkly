@@ -67,6 +67,8 @@ func ValidateAccessToken(tokenStr string, signingKey []byte) (*UserClaims, error
 	}, nil
 }
 
+// GenerateRefreshToken returns a new refresh token. It is a secret, so it stays a
+// UUIDv4: a UUIDv7, which stored rows use as their id, starts with the time it was made.
 func GenerateRefreshToken() string {
 	return uuid.New().String()
 }

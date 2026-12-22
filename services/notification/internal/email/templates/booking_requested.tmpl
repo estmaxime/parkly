@@ -1,0 +1,27 @@
+{{define "subject"}}Booking waiting for approval: {{.Booking.ParkingTitle}}{{end}}
+
+{{define "preheader"}}We got your payment of {{.Booking.Total}}. The owner still has to approve the booking.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+We got your payment and sent your booking to the owner. The spot isn't yours yet: we'll email you when the owner approves or rejects it.
+
+{{template "plainBooking" .Booking}}
+
+If the owner rejects it, you get a full refund. You can also cancel it yourself in the app until {{datetime .CancelBefore}}, and get a full refund.
+{{with button "View booking" "/booking/" .Booking.ID}}
+{{.Label}}: {{.URL}}
+{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your booking is waiting for approval"}}
+<p>{{template "greeting" .}}</p>
+<p>We got your payment and sent your booking to the owner. The spot isn't yours yet: we'll email you when the owner approves or rejects it.</p>
+{{template "htmlBooking" .Booking}}
+<p>If the owner rejects it, you get a full refund. You can also cancel it yourself in the app until <strong>{{datetime .CancelBefore}}</strong>, and get a full refund.</p>
+{{with button "View booking" "/booking/" .Booking.ID}}{{template "htmlButton" .}}{{end}}
+{{template "htmlEnd"}}
+{{end}}

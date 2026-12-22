@@ -32,7 +32,7 @@ func (r *ConversationRepository) GetOrCreate(ctx context.Context, userAID, userB
 	query, args, err := r.db.Builder.
 		Insert(conversationTable).
 		Columns(idColumn, user1IDColumn, user2IDColumn, createdAtColumn, updatedAtColumn).
-		Values(uuid.New(), user1ID, user2ID, now, now).
+		Values(uuid.Must(uuid.NewV7()), user1ID, user2ID, now, now).
 		Suffix("ON CONFLICT (user1_id, user2_id) DO UPDATE SET deleted_at_user1 = NULL, deleted_at_user2 = NULL, updated_at = EXCLUDED.updated_at RETURNING id, user1_id, user2_id, created_at, updated_at").
 		ToSql()
 	if err != nil {

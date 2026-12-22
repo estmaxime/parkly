@@ -14,12 +14,18 @@ import (
 	"github.com/estmaxime/parkly/internal/domain/entity"
 	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 const (
 	bookingCancellationCutoff = 2 * time.Hour
 	hoursPerDay               = 24
 	centsPerUnit              = 100
+
+	// rejectedRefundsTimeout is how long a confirm spends on refunding the bookings rejected with it.
+	// It fits into the HTTP server's 15-second write timeout; what isn't refunded by then is left to
+	// RefundJob.
+	rejectedRefundsTimeout = 8 * time.Second
 )
 
 type BookingRepository interface {
@@ -30,7 +36,9 @@ type BookingRepository interface {
 	GetAll(ctx context.Context, filter *dto.BookingFilter, limit, offset uint64) ([]*aggregate.Booking, error)
 	Delete(ctx context.Context, bookingID entity.BookingID) error
 	ChangeStatus(ctx context.Context, bookingID entity.BookingID, from, to entity.BookingStatus) error
-	GetPendingOverlappingBookings(ctx context.Context, parkingID entity.ParkingID, start, end time.Time, excludeID entity.BookingID) ([]*aggregate.Booking, error)
+	// Confirm moves a booking from pending to active and returns the overlapping pending bookings that
+	// were rejected with it.
+	Confirm(ctx context.Context, bookingID entity.BookingID) ([]*aggregate.Booking, error)
 	GetOpenByAccount(ctx context.Context, userID entity.UserID, now time.Time) ([]*aggregate.Booking, error)
 }
 
@@ -70,6 +78,7 @@ type BookingService struct {
 	userRepo           BookingUserReader
 	paymentRefunder    BookingPaymentRefunder
 	now                func() time.Time
+	l                  *zap.Logger
 }
 
 func NewBookingService(
@@ -79,7 +88,12 @@ func NewBookingService(
 	parkingRepo ParkingReader,
 	userRepo BookingUserReader,
 	paymentRefunder BookingPaymentRefunder,
+	l *zap.Logger,
 ) *BookingService {
+	if l == nil {
+		l = zap.NewNop()
+	}
+
 	return &BookingService{
 		repo:               repo,
 		cache:              cache,
@@ -88,6 +102,7 @@ func NewBookingService(
 		userRepo:           userRepo,
 		paymentRefunder:    paymentRefunder,
 		now:                time.Now,
+		l:                  l,
 	}
 }
 
@@ -266,16 +281,8 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 		return errs.NewAppError("invalid booking status transition", errs.ErrorValidationFailed, nil)
 	}
 
-	// Pre-fetch pending bookings that the DB trigger will reject when confirming.
-	var toInvalidate []*aggregate.Booking
 	if bookingStatus == entity.BookingStatusActive {
-		toInvalidate, _ = s.repo.GetPendingOverlappingBookings(
-			ctx,
-			booking.ParkingID,
-			booking.StartTime,
-			booking.EndTime,
-			entity.BookingID(bookingID),
-		)
+		return s.confirm(ctx, booking)
 	}
 
 	if err := s.changeStatusAndRefund(ctx, booking, bookingStatus); err != nil {
@@ -285,11 +292,6 @@ func (s *BookingService) ChangeBookingStatus(ctx context.Context, bookingID uuid
 	booking.Status = bookingStatus
 	_ = s.cache.SetBooking(ctx, booking)
 	_ = s.cache.DeleteBookingsByUserID(ctx, booking.UserID.UUID())
-
-	// Evict caches for bookings the trigger just rejected.
-	for _, b := range toInvalidate {
-		_ = s.cache.InvalidateBooking(ctx, b.ID.UUID(), b.UserID.UUID())
-	}
 
 	return nil
 }
@@ -323,6 +325,52 @@ func (s *BookingService) CancelAccountBookings(ctx context.Context, userID uuid.
 	}
 
 	return nil
+}
+
+// confirm makes a pending booking active and refunds the overlapping pending bookings that are rejected
+// with it.
+func (s *BookingService) confirm(ctx context.Context, booking *aggregate.Booking) error {
+	rejected, err := s.repo.Confirm(ctx, booking.ID)
+	if err != nil {
+		return s.changeStatusError(ctx, booking, err)
+	}
+
+	booking.Status = entity.BookingStatusActive
+	_ = s.cache.SetBooking(ctx, booking)
+	_ = s.cache.DeleteBookingsByUserID(ctx, booking.UserID.UUID())
+
+	for _, b := range rejected {
+		_ = s.cache.InvalidateBooking(ctx, b.ID.UUID(), b.UserID.UUID())
+	}
+
+	s.refundRejected(ctx, rejected)
+
+	return nil
+}
+
+// refundRejected refunds the payments of the bookings that a confirm has just rejected; a booking that
+// isn't paid needs nothing. The confirm stands whatever happens here, so a failure is only logged: the
+// booking stays rejected with a paid payment, which is what RefundJob looks for. The caller going away
+// doesn't stop the refunds.
+func (s *BookingService) refundRejected(ctx context.Context, rejected []*aggregate.Booking) {
+	if s.paymentRefunder == nil || len(rejected) == 0 {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rejectedRefundsTimeout)
+	defer cancel()
+
+	for _, booking := range rejected {
+		// A free booking has nothing to refund.
+		if bookingTotalCents(booking) == 0 {
+			continue
+		}
+
+		if err := s.paymentRefunder.RefundBookingPayment(ctx, booking); err != nil {
+			s.l.Error("failed to refund a booking rejected by a confirm; the refund job retries it",
+				zap.Error(err), zap.String("booking_id", booking.ID.String()))
+		}
+	}
 }
 
 // changeStatusAndRefund moves a booking from the status it was read with to status `to`, and refunds

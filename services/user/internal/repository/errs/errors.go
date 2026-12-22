@@ -1,27 +1,30 @@
+// Package errs holds the sentinels the repositories return; the service layer
+// translates them with errs.MapRepoError.
 package errs
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+)
 
 var (
-	ErrParkingNotFound             = errors.New("parking not found")
-	ErrParkingPhotoNotFound        = errors.New("parking photo not found")
-	ErrBookingNotFound             = errors.New("booking not found")
-	ErrBookingSlotTaken            = errors.New("booking slot already taken")
-	ErrUserNotFound                = errors.New("user not found")
-	ErrEmailAlreadyExists          = errors.New("email already exists")
-	ErrUserNotFoundByRefreshToken  = errors.New("user not found by refresh token")
-	ErrUserNotFoundByOAuthProvider = errors.New("user not found by OAuth provider")
-	ErrInvalidUserRole             = errors.New("invalid user role")
-	ErrPhotoNotFound               = errors.New("photo not found")
-	ErrReviewAlreadyExists         = errors.New("review already exists for this user and parking")
-	ErrReviewNotFound              = errors.New("review not found")
-	ErrPhotoAlreadyExists          = errors.New("photo already exists for this parking listing with the same sort order")
-	ErrPaymentNotFound             = errors.New("payment not found")
-	ErrStripeEventNotFound         = errors.New("stripe event not found")
-	ErrConversationNotFound        = errors.New("conversation not found")
-	ErrMessageNotFound             = errors.New("message not found")
+	// ErrUserNotFound is a user that doesn't exist or was deleted.
+	ErrUserNotFound = errors.New("user not found")
+	// ErrEmailAlreadyExists is an email another account already uses.
+	ErrEmailAlreadyExists = errors.New("email already exists")
+	// ErrSessionNotFound is a refresh token that is unknown, expired, revoked
+	// or was issued to another device.
+	ErrSessionNotFound = errors.New("session not found")
+	// ErrOAuthLinkNotFound is a provider account linked to no user.
+	ErrOAuthLinkNotFound = errors.New("no user linked to the oauth provider account")
+	// ErrCacheMiss is a key the cache doesn't hold.
+	ErrCacheMiss = errors.New("not in the cache")
 
-	ErrConstraintViolation = errors.New("database constraint violation")
-	ErrForeignKeyMissing   = errors.New("referenced row does not exist")
-	ErrInvalidInput        = errors.New("invalid input for database operation")
+	// ErrConstraintViolation is a unique or exclusion constraint the write broke (from postgres.TranslatePostgresErr).
+	ErrConstraintViolation = postgres.ErrConstraintViolation
+	// ErrForeignKeyMissing is a foreign key to a row that doesn't exist (from postgres.TranslatePostgresErr).
+	ErrForeignKeyMissing = postgres.ErrForeignKeyMissing
+	// ErrInvalidInput is a check or not-null constraint the write broke (from postgres.TranslatePostgresErr).
+	ErrInvalidInput = postgres.ErrInvalidInput
 )

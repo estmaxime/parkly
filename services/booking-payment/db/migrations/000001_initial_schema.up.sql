@@ -1,11 +1,14 @@
 -- extensions
-create extension if not exists "pgcrypto";
 -- btree_gist enables UUID equality inside EXCLUDE USING gist constraints (bookings overlap prevention).
 create extension if not exists "btree_gist";
+
+-- UUID ids are v7 and made by the service. They have no default, so an insert that forgets one fails.
 
 -- enums
 create type booking_status as enum ('pending', 'active', 'completed', 'cancelled', 'rejected');
 create type payment_status as enum ('pending', 'paid', 'failed', 'refunded', 'cancelled');
+create type booking_call_off_reason as enum
+    ('driver', 'owner', 'admin', 'slot_taken', 'listing_deleted', 'account_deleted');
 
 -- trigger for updated_at
 create or replace function set_updated_at() returns trigger as
@@ -17,23 +20,38 @@ end;
 $$ language plpgsql;
 
 -- bookings
--- parking_id is a parking-operation id and user_id a user service id, with no foreign keys: both are checked
--- over gRPC when the booking is created, and "parking deleted" / "user deleted" events replace the monolith's
--- on delete restrict / cascade.
+-- parking_id is a parking-operation id, user_id (the driver) and owner_id (the listing's owner) are user service
+-- ids, with no foreign keys: the listing is read over gRPC when the booking is created, and the "listing deleted"
+-- and "user deleted" events replace the monolith's on delete restrict / cascade.
 create table bookings
 (
-    id                   uuid primary key                  default gen_random_uuid(),
-    parking_id           uuid                     not null,
-    user_id              uuid                     not null,
-    status               booking_status           not null default 'pending',
-    start_time           timestamp with time zone not null,
-    end_time             timestamp with time zone not null,
-    gate_code            varchar(10),
-    parking_instructions text,
-    total_price          numeric(10, 2)           not null check (total_price >= 0),
-    created_at           timestamp with time zone not null default now(),
-    updated_at           timestamp with time zone not null default now(),
-    deleted_at           timestamp with time zone,
+    id                     uuid primary key,
+    parking_id             uuid                     not null,
+    user_id                uuid                     not null,
+    owner_id               uuid                     not null,
+    status                 booking_status           not null default 'pending',
+    start_time             timestamp with time zone not null,
+    end_time               timestamp with time zone not null,
+    gate_code              varchar(10),
+    parking_instructions   text,
+    -- The price, set by the service from the listing's rates: an amount in the currency's smallest unit.
+    amount_cents           bigint                   not null check (amount_cents >= 0),
+    currency               char(3)                  not null check (currency ~ '^[A-Z]{3}$'),
+    -- The listing as it was when it was booked, copied from parking-operation, so the booking keeps it.
+    parking_title          varchar(255)             not null,
+    parking_address        text                     not null,
+    latitude               double precision         not null check (latitude between -90 and 90),
+    longitude              double precision         not null check (longitude between -180 and 180),
+    -- Why the booking was cancelled or rejected.
+    called_off_reason      booking_call_off_reason,
+    -- The booking was called off, but its event isn't published yet: that waits for the refund. RefundJob
+    -- finishes the ones that are left.
+    call_off_event_pending boolean                  not null default false,
+    -- When the driver was asked for a review, so it happens once.
+    review_reminded_at     timestamp with time zone,
+    created_at             timestamp with time zone not null default now(),
+    updated_at             timestamp with time zone not null default now(),
+    deleted_at             timestamp with time zone,
     constraint booking_end_after_start check (end_time > start_time),
     -- Only one active booking may occupy a parking slot at a time.
     -- Multiple pending bookings are allowed; the owner confirms one and the
@@ -49,8 +67,17 @@ create index index_bookings_parking on bookings (parking_id, start_time, end_tim
 -- and neither index above covers pending rows, so without this one each confirm reads the whole table.
 create index index_bookings_parking_pending on bookings (parking_id)
     where deleted_at is null and status = 'pending';
-create index index_bookings_user on bookings (user_id, created_at desc)
+-- The lists are ordered by start time, newest first: GET /v1/bookings/mine and GET /v1/bookings?parking_id=.
+create index index_bookings_user on bookings (user_id, start_time desc)
     where deleted_at is null;
+create index index_bookings_parking_start on bookings (parking_id, start_time desc)
+    where deleted_at is null;
+-- The open bookings on the listings of an account that was deleted.
+create index index_bookings_owner_open on bookings (owner_id)
+    where deleted_at is null and status in ('pending', 'active');
+-- The ended bookings whose driver wasn't asked for a review yet, looked up every minute.
+create index index_bookings_review_due on bookings (end_time)
+    where deleted_at is null and status = 'active' and review_reminded_at is null;
 create trigger trigger_bookings_updated_at
     before update
     on bookings
@@ -58,12 +85,15 @@ create trigger trigger_bookings_updated_at
 execute function set_updated_at();
 
 -- When a booking is confirmed (pending -> active), automatically reject every
--- other pending booking for the same parking whose time window overlaps.
+-- other pending booking for the same parking whose time window overlaps. The
+-- service refunds them and publishes their events (call_off_event_pending).
 create or replace function reject_overlapping_pending_bookings()
 returns trigger as $$
 begin
     update bookings
-       set status = 'rejected'
+       set status = 'rejected',
+           called_off_reason = 'slot_taken',
+           call_off_event_pending = true
      where parking_id = new.parking_id
        and id         != new.id
        and status     = 'pending'
@@ -106,6 +136,7 @@ create table parking_sessions
     status                   payment_status           not null default 'pending',
     stripe_payment_intent_id varchar(255),
     price_cents              integer                  not null check (price_cents >= 0),
+    currency                 char(3)                  not null check (currency ~ '^[A-Z]{3}$'),
     created_at               timestamp with time zone not null default now(),
     updated_at               timestamp with time zone not null default now(),
     booking_id               uuid references bookings (id) on delete set null
@@ -133,3 +164,18 @@ create table processed_stripe_events
 );
 -- Supports GetByEventType listing ordered by processed_at desc.
 create index idx_processed_stripe_events_type on processed_stripe_events (event_type, processed_at desc);
+
+-- outbox: events saved in the transaction of the change they are about, until shared/outbox has sent them to Kafka
+-- traceparent is the trace the change was made in (W3C traceparent), so that sending and handling its event
+-- show up in the same trace. Null for an event saved outside a trace.
+create table outbox
+(
+    id          bigint generated always as identity primary key,
+    event_id    uuid                     not null,
+    topic       text                     not null,
+    key         text                     not null,
+    request_id  uuid,
+    payload     bytea                    not null,
+    created_at  timestamp with time zone not null default now(),
+    traceparent text
+);

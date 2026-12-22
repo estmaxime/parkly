@@ -2,6 +2,7 @@ package closer
 
 import (
 	"context"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -42,9 +43,38 @@ func Test_CloserAdd(t *testing.T) {
 }
 
 func Test_CloserCloseAll(t *testing.T) {
-
 }
 
 func Test_CloseFlow(t *testing.T) {
+}
 
+// Closing stops a job and waits for it before closing what the job uses.
+func TestCloser_RunJob(t *testing.T) {
+	t.Parallel()
+
+	c := NewCloser(zap.NewNop(), time.Second)
+
+	var closed []string
+
+	c.Add(NewCloseFn("database", func(context.Context) error {
+		closed = append(closed, "database")
+
+		return nil
+	}))
+
+	started := make(chan struct{})
+
+	c.RunJob("job", func(ctx context.Context) {
+		close(started)
+		<-ctx.Done()
+
+		closed = append(closed, "job")
+	})
+
+	<-started
+	c.CloseAll(t.Context())
+
+	if want := []string{"job", "database"}; !slices.Equal(closed, want) {
+		t.Errorf("closed %v, want %v", closed, want)
+	}
 }

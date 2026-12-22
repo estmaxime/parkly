@@ -12,3 +12,8 @@ output-options:
   # so its handler is written by hand and registered next to the generated routes.
   exclude-operation-ids:
     - handleStripeWebhook
+compatibility:
+  # Keep operationIds as written in the spec inside the embedded spec, so the
+  # middleware map httpserver.OperationMiddlewares derives from it has the same
+  # keys RegisterHandlersOptions.OperationMiddlewares is looked up by.
+  preserve-original-operation-id-casing-in-embedded-spec: true

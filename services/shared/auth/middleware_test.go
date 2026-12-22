@@ -161,3 +161,113 @@ func TestRequireRole(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionalJWTAuth(t *testing.T) {
+	t.Parallel()
+
+	pub, priv := newKeyPair(t)
+	verifier := newVerifier(t, map[string]ed25519.PublicKey{testKeyID: pub})
+	userID := uuid.New()
+
+	token, err := newSigner(t, testKeyID, priv).Sign(userID, auth.RoleUser)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	t.Run("no header runs anonymously", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/parkings/x", nil)
+
+		rec, c, reached := serve(t, auth.OptionalJWTAuth(verifier), req)
+		if !reached || rec.Code != http.StatusNoContent {
+			t.Fatalf("expected handler to run, reached=%v status=%d", reached, rec.Code)
+		}
+
+		if _, ok := auth.UserIDFromContext(c.Request().Context()); ok {
+			t.Fatal("anonymous request must carry no user ID")
+		}
+	})
+
+	t.Run("valid token sets the identity", func(t *testing.T) {
+		t.Parallel()
+
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/parkings/x", nil)
+		req.Header.Set(echo.HeaderAuthorization, "Bearer "+token)
+
+		_, c, reached := serve(t, auth.OptionalJWTAuth(verifier), req)
+
+		gotID, ok := auth.UserIDFromContext(c.Request().Context())
+		if !reached || !ok || gotID != userID {
+			t.Fatalf("expected identity %v, got %v (%v), reached=%v", userID, gotID, ok, reached)
+		}
+	})
+
+	for name, header := range map[string]string{
+		"invalid token": "Bearer not.a.jwt",
+		"wrong scheme":  "Basic dXNlcjpwYXNz",
+	} {
+		t.Run(name+" is rejected", func(t *testing.T) {
+			t.Parallel()
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/parkings/x", nil)
+			req.Header.Set(echo.HeaderAuthorization, header)
+
+			rec, _, reached := serve(t, auth.OptionalJWTAuth(verifier), req)
+			if reached {
+				t.Fatal("handler must not run with a bad Authorization header")
+			}
+
+			assertError(t, rec, http.StatusUnauthorized)
+		})
+	}
+}
+
+func TestJWTAuthFromQuery(t *testing.T) {
+	t.Parallel()
+
+	pub, priv := newKeyPair(t)
+	verifier := newVerifier(t, map[string]ed25519.PublicKey{testKeyID: pub})
+	userID := uuid.New()
+
+	token, err := newSigner(t, testKeyID, priv).Sign(userID, auth.RoleUser)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+
+	testCases := []struct {
+		name   string
+		target string
+		want   int
+	}{
+		{name: "valid token", target: "/v1/chat/ws?token=" + token, want: http.StatusNoContent},
+		{name: "no token", target: "/v1/chat/ws", want: http.StatusUnauthorized},
+		{name: "invalid token", target: "/v1/chat/ws?token=not.a.jwt", want: http.StatusUnauthorized},
+		{name: "header is not enough", target: "/v1/chat/ws", want: http.StatusUnauthorized},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, testCase.target, nil)
+			req.Header.Set(echo.HeaderAuthorization, "Bearer "+token)
+
+			rec, c, reached := serve(t, auth.JWTAuthFromQuery(verifier, "token"), req)
+			if testCase.want != http.StatusNoContent {
+				if reached {
+					t.Fatal("handler must not run without a valid query token")
+				}
+
+				assertError(t, rec, testCase.want)
+
+				return
+			}
+
+			gotID, ok := auth.UserIDFromContext(c.Request().Context())
+			if !reached || !ok || gotID != userID {
+				t.Fatalf("expected identity %v, got %v (%v), reached=%v", userID, gotID, ok, reached)
+			}
+		})
+	}
+}

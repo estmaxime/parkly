@@ -6,6 +6,8 @@
 **/coverage.*
 **/*.test
 **/configs/config.yaml
+**/configs/keys/*.pem
+!**/configs/keys/*.pub.pem
 **/.env
 **/.env.*
 AUTHORS.md

@@ -59,6 +59,21 @@ func (mr *MockBookingRepositoryMockRecorder) ChangeStatus(ctx, bookingID, from, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChangeStatus", reflect.TypeOf((*MockBookingRepository)(nil).ChangeStatus), ctx, bookingID, from, to)
 }
 
+// Confirm mocks base method.
+func (m *MockBookingRepository) Confirm(ctx context.Context, bookingID entity.BookingID) ([]*aggregate.Booking, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Confirm", ctx, bookingID)
+	ret0, _ := ret[0].([]*aggregate.Booking)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Confirm indicates an expected call of Confirm.
+func (mr *MockBookingRepositoryMockRecorder) Confirm(ctx, bookingID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Confirm", reflect.TypeOf((*MockBookingRepository)(nil).Confirm), ctx, bookingID)
+}
+
 // Create mocks base method.
 func (m *MockBookingRepository) Create(ctx context.Context, booking *aggregate.Booking) (uuid.UUID, error) {
 	m.ctrl.T.Helper()
@@ -161,21 +176,6 @@ func (m *MockBookingRepository) GetOpenByAccount(ctx context.Context, userID ent
 func (mr *MockBookingRepositoryMockRecorder) GetOpenByAccount(ctx, userID, now any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOpenByAccount", reflect.TypeOf((*MockBookingRepository)(nil).GetOpenByAccount), ctx, userID, now)
-}
-
-// GetPendingOverlappingBookings mocks base method.
-func (m *MockBookingRepository) GetPendingOverlappingBookings(ctx context.Context, parkingID entity.ParkingID, start, end time.Time, excludeID entity.BookingID) ([]*aggregate.Booking, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetPendingOverlappingBookings", ctx, parkingID, start, end, excludeID)
-	ret0, _ := ret[0].([]*aggregate.Booking)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetPendingOverlappingBookings indicates an expected call of GetPendingOverlappingBookings.
-func (mr *MockBookingRepositoryMockRecorder) GetPendingOverlappingBookings(ctx, parkingID, start, end, excludeID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPendingOverlappingBookings", reflect.TypeOf((*MockBookingRepository)(nil).GetPendingOverlappingBookings), ctx, parkingID, start, end, excludeID)
 }
 
 // MockBookingCache is a mock of BookingCache interface.

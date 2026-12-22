@@ -12,19 +12,19 @@ type (
 )
 
 func NewUserID() UserID {
-	return UserID(uuid.New())
+	return UserID(uuid.Must(uuid.NewV7()))
 }
 
 func NewParkingID() ParkingID {
-	return ParkingID(uuid.New())
+	return ParkingID(uuid.Must(uuid.NewV7()))
 }
 
 func NewReviewID() ReviewID {
-	return ReviewID(uuid.New())
+	return ReviewID(uuid.Must(uuid.NewV7()))
 }
 
 func NewBookingID() BookingID {
-	return BookingID(uuid.New())
+	return BookingID(uuid.Must(uuid.NewV7()))
 }
 
 func NewUserIDFromString(s string) (UserID, error) {
@@ -60,11 +60,11 @@ func NewBookingIDFromString(s string) (BookingID, error) {
 }
 
 func NewConversationID() ConversationID {
-	return ConversationID(uuid.New())
+	return ConversationID(uuid.Must(uuid.NewV7()))
 }
 
 func NewMessageID() MessageID {
-	return MessageID(uuid.New())
+	return MessageID(uuid.Must(uuid.NewV7()))
 }
 
 func NewConversationIDFromString(s string) (ConversationID, error) {

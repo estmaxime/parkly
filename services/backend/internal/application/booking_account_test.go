@@ -31,7 +31,7 @@ func newAccountBookingsFixture(t *testing.T) *accountBookingsFixture {
 		refunder: repomocks.NewMockBookingPaymentRefunder(ctrl),
 		service:  nil,
 	}
-	f.service = application.NewBookingService(f.repo, f.cache, nil, nil, nil, f.refunder)
+	f.service = application.NewBookingService(f.repo, f.cache, nil, nil, nil, f.refunder, nil)
 
 	return f
 }

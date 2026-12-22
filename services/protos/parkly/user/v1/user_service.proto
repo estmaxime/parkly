@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package parkly.user.v1;
+
+import "parkly/auth/v1/callers.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/user/v1;userv1";
+
+// UserService answers other services' questions about users. The user service
+// serves it.
+//
+// Each RPC returns one fact rather than a whole user, so a service sees only what
+// it needs: chatting can't read emails. A deleted user counts as one that doesn't
+// exist. Every user_id is a UUID; anything else is INVALID_ARGUMENT.
+service UserService {
+  // UserExists reports whether the user exists. An unknown or deleted user is
+  // exists = false, not NOT_FOUND.
+  rpc UserExists(UserExistsRequest) returns (UserExistsResponse) {
+    option (parkly.auth.v1.allowed_callers) = SERVICE_CHATTING;
+    option (parkly.auth.v1.allowed_callers) = SERVICE_PARKING_OPERATION;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetEmail returns the user's email, which booking-payment creates their Stripe
+  // customer with. NOT_FOUND if the user doesn't exist.
+  rpc GetEmail(GetEmailRequest) returns (GetEmailResponse) {
+    option (parkly.auth.v1.allowed_callers) = SERVICE_BOOKING_PAYMENT;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetDisplayName returns the name shown to other users, for incoming calls.
+  // NOT_FOUND if the user doesn't exist.
+  rpc GetDisplayName(GetDisplayNameRequest) returns (GetDisplayNameResponse) {
+    option (parkly.auth.v1.allowed_callers) = SERVICE_CHATTING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message UserExistsRequest {
+  string user_id = 1;
+}
+
+message UserExistsResponse {
+  bool exists = 1;
+}
+
+message GetEmailRequest {
+  string user_id = 1;
+}
+
+message GetEmailResponse {
+  // Personal data: never log it.
+  string email = 1;
+}
+
+message GetDisplayNameRequest {
+  string user_id = 1;
+}
+
+message GetDisplayNameResponse {
+  // The first and last name, separated by a space.
+  string display_name = 1;
+}

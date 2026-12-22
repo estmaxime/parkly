@@ -2,6 +2,7 @@ package stripe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -96,6 +97,9 @@ func (c *Client) GetPaymentIntent(ctx context.Context, paymentIntentID string) (
 	}, nil
 }
 
+// RefundPaymentIntent refunds amountCents of a PaymentIntent, once per idempotency key.
+// Stripe forgets a key after a day or so, and a payment can be refunded from its dashboard,
+// so a PaymentIntent that is fully refunded already is a success, with no RefundID.
 func (c *Client) RefundPaymentIntent(ctx context.Context, paymentIntentID string, amountCents int64, idempotencyKey string) (*pkgpayment.RefundPaymentResult, error) {
 	params := &stripelib.RefundCreateParams{
 		Amount:        stripelib.Int64(amountCents),
@@ -105,6 +109,12 @@ func (c *Client) RefundPaymentIntent(ctx context.Context, paymentIntentID string
 	params.IdempotencyKey = stripelib.String(idempotencyKey)
 
 	refund, err := c.c.V1Refunds.Create(ctx, params)
+
+	var stripeErr *stripelib.Error
+	if errors.As(err, &stripeErr) && stripeErr.Code == stripelib.ErrorCodeChargeAlreadyRefunded {
+		return &pkgpayment.RefundPaymentResult{}, nil
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("stripe: refund payment intent: %w", err)
 	}

@@ -1,171 +1,106 @@
 package errs
 
-import "fmt"
-
-func ErrMaxPhotosReached(msg string) *AppError {
-	return NewAppError(msg, ErrorMaxPhotosReached, nil)
+// ErrValidationFailed is a request the domain rules reject; msg is shown to the client.
+func ErrValidationFailed(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorValidationFailed, err)
 }
 
-func ErrParkingPhotoNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorParkingPhotoNotFound, nil)
-}
-
-func ErrParkingNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorParkingNotFound, nil)
-}
-
-func ErrPhotoNotBelonging(msg string) *AppError {
-	return NewAppError(msg, ErrorPhotoNotBelonging, nil)
-}
-
-func ErrNotOwner(msg string) *AppError {
-	return NewAppError(msg, ErrorNotOwner, nil)
-}
-
-func ErrPriceNotPositive(msg string) *AppError {
-	return NewAppError(msg, ErrorPriceNotPositive, nil)
-}
-
-func ErrMissingRequiredFields(msg string) *AppError {
-	return NewAppError(msg, ErrorMissingRequiredFields, nil)
-}
-
-func ErrEntryCodeRequired(msg string) *AppError {
-	return NewAppError(msg, ErrorEntryCodeRequired, nil)
-}
-
-func ErrWrongPassword(msg string) *AppError {
-	return NewAppError(msg, ErrorWrongPassword, nil)
-}
-
-func ErrUserNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorUserNotFound, nil)
-}
-
-func ErrInternal(msg string, err error) *AppError {
-	return NewAppError(msg, ErrorInternal, err)
-}
-
-func ErrEmailAlreadyExists(msg string, err error) *AppError {
-	return NewAppError(msg, ErrorEmailAlreadyExists, err)
-}
-
-func ErrInvalidEmail(err error) *AppError {
-	return NewAppError("the provided email is not valid", ErrorInvalidEmail, err)
-}
-
-func ErrInvalidRefreshToken(err error) *AppError {
-	return NewAppError("the provided refresh token is not valid", ErrorInvalidRefreshToken, err)
-}
-
-func ErrBookingNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorBookingNotFound, nil)
-}
-
-func ErrInvalidParkingPricing(msg string) *AppError {
-	return NewAppError(msg, ErrorInvalidParkingPricing, nil)
-}
-
-func ErrInvalidOvernightRemovalTime(msg string) *AppError {
-	return NewAppError(msg, ErrorInvalidParkingOvernightRemovalTime, nil)
-}
-
-func ErrInvalidLocation(msg string) *AppError {
-	return NewAppError(msg, ErrorInvalidLocation, nil)
-}
-
-func ErrInvalidVehicleSize(msg string) *AppError {
-	return NewAppError(msg, ErrorInvalidVehicleSize, nil)
-}
-
-func ErrInvalidSpotType(msg string) *AppError {
-	return NewAppError(msg, ErrorInvalidSpotType, nil)
-}
-
-func ErrInvalidUserRole(msg string) *AppError {
-	return NewAppError(msg, ErrorInvalidUserRole, nil)
-}
-
-func ErrValidationFailed(msg string) *AppError {
-	return NewAppError(msg, ErrorValidationFailed, fmt.Errorf("failed validation for access rules of parking"))
-}
-
-func ErrEmptyParkingRate() *AppError {
-	return NewAppError("parking rate cannot be empty", ErrorEmptyParkingRate, nil)
-}
-
-func ErrAvatarNotFound(serviceErr error) *AppError {
-	return NewAppError("user's avatar not found", ErrorAvatarNotFound, serviceErr)
-}
-
-func ErrReviewAlreadyExists(msg string, err error) *AppError {
-	return NewAppError(msg, ErrorReviewAlreadyExists, err)
-}
-
-func ErrPhotoAlreadyExists(msg string, err error) *AppError {
-	return NewAppError(msg, ErrorPhotoAlreadyExists, err)
-}
-
-func ErrReviewNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorReviewNotFound, nil)
-}
-
-func ErrPhotoNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorPhotoNotFound, nil)
-}
-
-func ErrPaymentNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorPaymentNotFound, nil)
-}
-
-func ErrConversationNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorConversationNotFound, nil)
-}
-
-func ErrMessageNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorMessageNotFound, nil)
-}
-
-func ErrNotParticipant(msg string) *AppError {
-	return NewAppError(msg, ErrorNotParticipant, nil)
-}
-
-func ErrNotMessageSender(msg string) *AppError {
-	return NewAppError(msg, ErrorNotMessageSender, nil)
-}
-
-func ErrEmptyContent(msg string) *AppError {
-	return NewAppError(msg, ErrorEmptyContent, nil)
-}
-
-func ErrContentTooLong(msg string) *AppError {
-	return NewAppError(msg, ErrorContentTooLong, nil)
-}
-
-func ErrSelfConversation(msg string) *AppError {
-	return NewAppError(msg, ErrorSelfConversation, nil)
-}
-
-func ErrStripeEventNotFound(msg string) *AppError {
-	return NewAppError(msg, ErrorStripeEventNotFound, nil)
-}
-
-func ErrBookingSlotTaken(msg string, err error) *AppError {
-	return NewAppError(msg, ErrorBookingSlotTaken, err)
-}
-
-func ErrConstraintViolation(msg string, err error) *AppError {
-	return NewAppError(msg, ErrorConstraintViolation, err)
-}
-
+// ErrInvalidInput is a write the database rejects as invalid.
 func ErrInvalidInput(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorInvalidInput, err)
 }
 
+// ErrInvalidParkingPricing is a pricing the domain rejects.
+func ErrInvalidParkingPricing(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInvalidParkingPricing, err)
+}
+
+// ErrInvalidOvernightRemovalTime is an overnight removal time that isn't HH:MM.
+func ErrInvalidOvernightRemovalTime(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInvalidParkingOvernightRemovalTime, err)
+}
+
+// ErrInvalidLocation is a location the domain rejects.
+func ErrInvalidLocation(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInvalidLocation, err)
+}
+
+// ErrInvalidVehicleSize is an unknown vehicle size.
+func ErrInvalidVehicleSize(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInvalidVehicleSize, err)
+}
+
+// ErrInvalidSpotType is an unknown spot type.
+func ErrInvalidSpotType(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInvalidSpotType, err)
+}
+
+// ErrPhotoNotBelonging is a photo id sent for a listing it isn't attached to.
+func ErrPhotoNotBelonging(msg string) *AppError {
+	return NewAppError(msg, ErrorPhotoNotBelonging, nil)
+}
+
+// ErrNotOwner is a caller who is neither the resource's owner nor an admin.
+func ErrNotOwner(msg string) *AppError {
+	return NewAppError(msg, ErrorNotOwner, nil)
+}
+
+// ErrOwnerNotFound is a new listing whose owner's account no longer exists.
+func ErrOwnerNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorOwnerNotFound, nil)
+}
+
+// ErrParkingNotFound is a listing that doesn't exist or is deleted.
+func ErrParkingNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorParkingNotFound, nil)
+}
+
+// ErrParkingPhotoNotFound is a photo that isn't attached to the listing.
+func ErrParkingPhotoNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorParkingPhotoNotFound, nil)
+}
+
+// ErrReviewNotFound is a review that doesn't exist or is deleted.
+func ErrReviewNotFound(msg string) *AppError {
+	return NewAppError(msg, ErrorReviewNotFound, nil)
+}
+
+// ErrMaxPhotosReached is an upload that would give a listing more photos than allowed.
+func ErrMaxPhotosReached(msg string) *AppError {
+	return NewAppError(msg, ErrorMaxPhotosReached, nil)
+}
+
+// ErrReviewAlreadyExists is a second review of a listing by the same user.
+func ErrReviewAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorReviewAlreadyExists, err)
+}
+
+// ErrPhotoAlreadyExists is a photo id that is already confirmed.
+func ErrPhotoAlreadyExists(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorPhotoAlreadyExists, err)
+}
+
+// ErrConstraintViolation is a write that conflicts with stored data.
+func ErrConstraintViolation(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorConstraintViolation, err)
+}
+
+// ErrReferencedRowMissing is a write that points at a row that doesn't exist.
 func ErrReferencedRowMissing(msg string, err error) *AppError {
 	return NewAppError(msg, ErrorReferencedRowMissing, err)
 }
 
-func ErrUnauthenticated(msg string) *AppError {
-	return NewAppError(msg, ErrorUnauthenticated, nil)
+// ErrConcurrentUpdate is a write that lost to another request: reload and try again.
+func ErrConcurrentUpdate(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorConcurrentUpdate, err)
+}
+
+// ErrDependencyUnavailable is a call to another service that can't be made; err is the cause.
+func ErrDependencyUnavailable(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorDependencyUnavailable, err)
+}
+
+// ErrInternal is an unexpected failure; err is the cause, which is logged and never shown.
+func ErrInternal(msg string, err error) *AppError {
+	return NewAppError(msg, ErrorInternal, err)
 }

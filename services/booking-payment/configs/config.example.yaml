@@ -1,0 +1,110 @@
+# Copy to configs/config.yaml. Environment variables (and .env) override every value.
+http_server:
+  host: 0.0.0.0
+  port: "8080"
+  rw_timeout: 15s
+  idle_timeout: 60s
+  body_limit: 64K
+  cors:
+    allowed_origins: [http://localhost:3000, http://localhost:8081]
+    allowed_methods: [GET, POST, DELETE, OPTIONS]
+    allowed_headers: [Authorization, Content-Type, X-Request-ID]
+    exposed_headers: [X-Request-ID]
+    allow_credentials: true
+    max_age_seconds: 300
+
+db:
+  database: booking_payment
+  username: parkly
+  password: change-me # POSTGRES_PASSWORD
+  host: localhost
+  port: 5432
+  min_conns: 1
+  max_conns: 10
+  mig_path: db/migrations
+
+redis:
+  host: localhost
+  port: 6379
+  password: change-me # REDIS_PASSWORD
+  database: 0
+  protocol: 3
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+  retries: 3
+  min_retry_backoff: 8ms
+  max_retry_backoff: 512ms
+  pool_size: 10
+  min_idle_conns: 2
+
+# Bookings are published here, and deleted accounts and listings come from here. Without Kafka the
+# service still runs: its events wait in the outbox table.
+kafka:
+  brokers: [localhost:9092] # KAFKA_BROKERS, comma separated
+
+auth:
+  issuer: parkly
+  # Key ID -> path of the Ed25519 public key (PEM) the user service signs access tokens with.
+  public_key_files:
+    dev-1: configs/keys/dev-1.pub.pem
+
+# Both Stripe secrets come from the environment (or .env), never from this file:
+# STRIPE_SECRET_KEY (sk_test_... outside production) and STRIPE_WEBHOOK_SECRET (whsec_...).
+stripe:
+  secret_key: ""
+  webhook_secret: ""
+
+# Publishes the bookings that have ended, so the driver is asked for a review.
+booking_reminder:
+  enabled: true
+  check_interval: 1m
+
+# gRPC for the other services, on its own port. The gateway never routes to it.
+grpc_server:
+  host: 0.0.0.0 # GRPC_HOST
+  port: "50051" # GRPC_PORT
+
+# The services that call this one: key ID -> path of its Ed25519 public key (PEM).
+service_callers:
+  public_key_files:
+    parking-operation/1: configs/keys/service-parking-operation-1.pub.pem
+    find-parking/1: configs/keys/service-find-parking-1.pub.pem
+
+# This service's own key, which proves to the services it calls who is calling.
+# It is never the key access tokens are signed with. To make one:
+#   openssl genpkey -algorithm ed25519 -out configs/keys/service-booking-payment-1.pem
+#   openssl pkey -in configs/keys/service-booking-payment-1.pem -pubout -out configs/keys/service-booking-payment-1.pub.pem
+# and give the public half to the user service and parking-operation (service_callers).
+service_key:
+  id: booking-payment/1 # SERVICE_KEY_ID, "<service>/<n>"
+  private_key_file: configs/keys/service-booking-payment-1.pem # SERVICE_KEY_PRIVATE_KEY_FILE
+
+# The user service: the email a Stripe customer is created with.
+user_service:
+  # host:port. In Kubernetes, a headless service (dns:///user:50051), so calls are spread over its pods.
+  address: localhost:50051 # USER_SERVICE_ADDRESS
+  timeout: 2s # USER_SERVICE_TIMEOUT, retries included
+
+# parking-operation: the listing a booking is for.
+parking_operation:
+  # host:port. In Kubernetes, a headless service (dns:///parking-operation:50051), so calls are spread over its pods.
+  address: localhost:50051 # PARKING_OPERATION_ADDRESS
+  timeout: 2s # PARKING_OPERATION_TIMEOUT, retries included
+
+# Logs, traces and metrics (shared/observability). `docker compose up -d jaeger prometheus grafana` in the
+# repository root starts what shows them.
+observability:
+  environment: development # ENVIRONMENT
+  log:
+    level: info # LOG_LEVEL: debug, info, warn or error
+    format: console # LOG_FORMAT: json everywhere but on a developer's machine
+  tracing:
+    # Where traces go, over OTLP/gRPC. Empty: none are recorded.
+    otlp_endpoint: http://localhost:4317 # OTEL_EXPORTER_OTLP_ENDPOINT
+    # The share of traces that are recorded, above 0 and up to 1. Lower it in production once there is traffic.
+    sample_ratio: 1 # OTEL_TRACES_SAMPLER_ARG
+  metrics:
+    # Prometheus reads GET /metrics here. Each service has its own port, so all of them can run on one machine.
+    host: 0.0.0.0 # METRICS_HOST
+    port: "9466" # METRICS_PORT

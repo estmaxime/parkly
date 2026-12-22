@@ -5,113 +5,54 @@ import (
 	"fmt"
 	"time"
 
-	application "github.com/estmaxime/parkly/internal/application/dto"
-
-	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
+
+	cache "github.com/estmaxime/parkly/services/shared/cache/redis"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service/dto"
 )
 
-const (
-	parkingKeyPrefix      = "parking:"
-	parkingOwnerKeyPrefix = "parking:owner:"
-	parkingExploreKey     = "parking:explore"
-)
+const parkingKeyPrefix = "parking:"
 
+var _ service.ParkingCache = (*ParkingRepository)(nil)
+
+// ParkingRepository caches single listings, entry codes included: the service
+// decides who sees them.
 type ParkingRepository struct {
-	rds *pkgredis.Client
+	rds *cache.Client
 	ttl time.Duration
 }
 
-func NewParkingRepository(rds *pkgredis.Client) *ParkingRepository {
+// NewParkingRepository returns a ParkingRepository on rds.
+func NewParkingRepository(rds *cache.Client) *ParkingRepository {
 	return &ParkingRepository{rds: rds, ttl: parkingTTL}
 }
 
-func (r *ParkingRepository) SetParking(ctx context.Context, parking *application.Parking) error {
-	const op = "redis.(ParkingRepository).SetParking"
+// SetParking caches a listing.
+func (r *ParkingRepository) SetParking(ctx context.Context, parking *dto.Parking) error {
 	if err := r.rds.SetJSON(ctx, parkingKeyPrefix+parking.Parking.ID.String(), parking, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("cache parking: %w", err)
 	}
+
 	return nil
 }
 
-func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*application.Parking, error) {
-	const op = "redis.(ParkingRepository).GetParkingByID"
-	var p application.Parking
+// GetParkingByID returns a cached listing.
+func (r *ParkingRepository) GetParkingByID(ctx context.Context, id uuid.UUID) (*dto.Parking, error) {
+	var p dto.Parking
 	if err := r.rds.GetJSON(ctx, parkingKeyPrefix+id.String(), &p); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
+		return nil, fmt.Errorf("get cached parking: %w", err)
 	}
+
 	return &p, nil
 }
 
-func (r *ParkingRepository) DeleteParking(ctx context.Context, id uuid.UUID) error {
-	const op = "redis.(ParkingRepository).DeleteParking"
+// InvalidateParking evicts a cached listing.
+func (r *ParkingRepository) InvalidateParking(ctx context.Context, id uuid.UUID) error {
 	if err := r.rds.Delete(ctx, parkingKeyPrefix+id.String()); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("evict cached parking: %w", err)
 	}
-	return nil
-}
 
-func (r *ParkingRepository) SetParkingList(ctx context.Context, ownerID uuid.UUID, parkings []*application.ExploreParking) error {
-	const op = "redis.(ParkingRepository).SetParkingList"
-	if err := r.rds.SetJSON(ctx, parkingOwnerKeyPrefix+ownerID.String(), parkings, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-func (r *ParkingRepository) GetParkingList(ctx context.Context, ownerID uuid.UUID) ([]*application.ExploreParking, error) {
-	const op = "redis.(ParkingRepository).GetParkingList"
-	var parkings []*application.ExploreParking
-	if err := r.rds.GetJSON(ctx, parkingOwnerKeyPrefix+ownerID.String(), &parkings); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-	return parkings, nil
-}
-
-func (r *ParkingRepository) DeleteParkingList(ctx context.Context, ownerID uuid.UUID) error {
-	const op = "redis.(ParkingRepository).DeleteParkingList"
-	if err := r.rds.Delete(ctx, parkingOwnerKeyPrefix+ownerID.String()); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-// SetExploreList caches the unfiltered first-page explore list. TTL is controlled by the repository constructor.
-func (r *ParkingRepository) SetExploreList(ctx context.Context, parkings []*application.ExploreParking) error {
-	const op = "redis.(ParkingRepository).SetExploreList"
-	if err := r.rds.SetJSON(ctx, parkingExploreKey, parkings, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-func (r *ParkingRepository) GetExploreList(ctx context.Context) ([]*application.ExploreParking, error) {
-	const op = "redis.(ParkingRepository).GetExploreList"
-	var parkings []*application.ExploreParking
-	if err := r.rds.GetJSON(ctx, parkingExploreKey, &parkings); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-	return parkings, nil
-}
-
-func (r *ParkingRepository) DeleteExploreList(ctx context.Context) error {
-	const op = "redis.(ParkingRepository).DeleteExploreList"
-	if err := r.rds.Delete(ctx, parkingExploreKey); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-// InvalidateParking atomically evicts by-ID, owner-list, and explore-list in one DEL call.
-func (r *ParkingRepository) InvalidateParking(ctx context.Context, id uuid.UUID, ownerID uuid.UUID) error {
-	const op = "redis.(ParkingRepository).InvalidateParking"
-	keys := []string{
-		parkingKeyPrefix + id.String(),
-		parkingOwnerKeyPrefix + ownerID.String(),
-		parkingExploreKey,
-	}
-	if err := r.rds.Delete(ctx, keys...); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
 	return nil
 }

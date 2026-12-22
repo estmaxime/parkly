@@ -1,0 +1,62 @@
+# Copy to configs/config.yaml. Environment variables (and .env) override every value.
+# There is no auth block: search is public, so this service checks no access tokens.
+http_server:
+  host: 0.0.0.0
+  port: "8080"
+  rw_timeout: 15s
+  idle_timeout: 60s
+  body_limit: 64K
+  cors:
+    allowed_origins: [http://localhost:3000, http://localhost:8081]
+    allowed_methods: [GET, OPTIONS]
+    allowed_headers: [Content-Type, X-Request-ID]
+    exposed_headers: [X-Request-ID]
+    allow_credentials: false
+    max_age_seconds: 300
+
+db:
+  database: find_parking
+  username: parkly
+  password: change-me # POSTGRES_PASSWORD
+  host: localhost
+  port: 5432
+  min_conns: 1
+  max_conns: 10
+  mig_path: db/migrations
+
+# The events the search index is built from. Without Kafka the service still runs and searches what it
+# has, and it catches up afterwards.
+kafka:
+  brokers: [localhost:9092] # KAFKA_BROKERS, comma separated
+
+# This service's own key, which proves to the services it calls who is calling.
+# It is never the key access tokens are signed with. To make one:
+#   openssl genpkey -algorithm ed25519 -out configs/keys/service-find-parking-1.pem
+#   openssl pkey -in configs/keys/service-find-parking-1.pem -pubout -out configs/keys/service-find-parking-1.pub.pem
+# and give the public half to booking-payment (service_callers).
+service_key:
+  id: find-parking/1 # SERVICE_KEY_ID, "<service>/<n>"
+  private_key_file: configs/keys/service-find-parking-1.pem # SERVICE_KEY_PRIVATE_KEY_FILE
+
+# booking-payment: the listings to leave out of a search because they are booked.
+booking_payment:
+  # host:port. In Kubernetes, a headless service (dns:///booking-payment:50051), so calls are spread over its pods.
+  address: localhost:50051 # BOOKING_PAYMENT_ADDRESS
+  timeout: 2s # BOOKING_PAYMENT_TIMEOUT, retries included
+
+# Logs, traces and metrics (shared/observability). `docker compose up -d jaeger prometheus grafana` in the
+# repository root starts what shows them.
+observability:
+  environment: development # ENVIRONMENT
+  log:
+    level: info # LOG_LEVEL: debug, info, warn or error
+    format: console # LOG_FORMAT: json everywhere but on a developer's machine
+  tracing:
+    # Where traces go, over OTLP/gRPC. Empty: none are recorded.
+    otlp_endpoint: http://localhost:4317 # OTEL_EXPORTER_OTLP_ENDPOINT
+    # The share of traces that are recorded, above 0 and up to 1. Lower it in production once there is traffic.
+    sample_ratio: 1 # OTEL_TRACES_SAMPLER_ARG
+  metrics:
+    # Prometheus reads GET /metrics here. Each service has its own port, so all of them can run on one machine.
+    host: 0.0.0.0 # METRICS_HOST
+    port: "9467" # METRICS_PORT

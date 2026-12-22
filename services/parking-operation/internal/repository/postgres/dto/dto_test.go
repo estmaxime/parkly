@@ -7,160 +7,76 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/repository/postgres/dto"
 )
 
-// ---- UserDTO tests ----
-
-func TestUserDTO_RoundTrip(t *testing.T) {
-	t.Parallel()
-
-	photoID := uuid.New()
-	stripeID := "cus_test123"
-	now := time.Now().Truncate(time.Millisecond).UTC()
-
-	original := &entity.User{
-		ID:               entity.UserID(uuid.New()),
-		Email:            "test@example.com",
-		Password:         "hashed-password",
-		Firstname:        "John",
-		Lastname:         "Doe",
-		Role:             entity.UserRoleRegular,
-		PhotoID:          &photoID,
-		StripeCustomerID: &stripeID,
-		CreatedAt:        now,
-		UpdatedAt:        now,
-	}
-
-	d := dto.FromUserEntity(original)
-
-	got, err := d.ToEntity()
-	if err != nil {
-		t.Fatalf("ToEntity: %v", err)
-	}
-
-	if got.ID != original.ID {
-		t.Errorf("ID mismatch: want %v got %v", original.ID, got.ID)
-	}
-	if got.Email != original.Email {
-		t.Errorf("Email mismatch: want %v got %v", original.Email, got.Email)
-	}
-	if got.Firstname != original.Firstname {
-		t.Errorf("Firstname mismatch: want %v got %v", original.Firstname, got.Firstname)
-	}
-	if got.Lastname != original.Lastname {
-		t.Errorf("Lastname mismatch: want %v got %v", original.Lastname, got.Lastname)
-	}
-	if got.Role != original.Role {
-		t.Errorf("Role mismatch: want %v got %v", original.Role, got.Role)
-	}
-	if got.PhotoID == nil || *got.PhotoID != photoID {
-		t.Errorf("PhotoID mismatch: want %v got %v", photoID, got.PhotoID)
-	}
-	if got.StripeCustomerID == nil || *got.StripeCustomerID != stripeID {
-		t.Errorf("StripeCustomerID mismatch")
-	}
-}
-
-func TestUserDTO_NilPhotoID(t *testing.T) {
+func TestParkingDTO_RoundTrip(t *testing.T) {
 	t.Parallel()
 
 	now := time.Now().Truncate(time.Millisecond).UTC()
-	original := &entity.User{
-		ID:        entity.UserID(uuid.New()),
-		Email:     "noavatar@example.com",
-		Password:  "hashed",
-		Firstname: "Jane",
-		Lastname:  "Smith",
-		Role:      entity.OwnerRole,
-		PhotoID:   nil,
+	hourly, code := 3.5, "1234"
+	minutes := 15
+
+	original := &aggregate.Parking{
+		ID:             entity.ParkingID(uuid.New()),
+		OwnerID:        entity.UserID(uuid.New()),
+		Title:          "Garage",
+		Description:    nil,
+		Location:       &entity.Location{Address: "1 Main St", Latitude: 50.45, Longitude: 30.52},
+		SpotType:       entity.SpotTypeGarage,
+		MaxVehicleSize: entity.VehicleSizeSUV,
+		Rate:           entity.ParkingRate{HourlyRate: &hourly, DailyRate: nil, MinimumBookingDurationHours: 2},
+		Rules: &entity.AccessRules{
+			EntryInstructions:         nil,
+			NoOvernightParking:        false,
+			OvernightRemovalTime:      nil,
+			RequiresCallBeforeArrival: true,
+			CallBeforeArrivalMinutes:  &minutes,
+			RequiresEntryCode:         true,
+			EntryCode:                 &code,
+		},
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
 
-	d := dto.FromUserEntity(original)
-	if d.PhotoID.Valid {
-		t.Error("expected PhotoID.Valid=false for nil PhotoID")
+	row := dto.ParkingFromEntity(original)
+	row.RatingAvg = sql.NullFloat64{Float64: 4.5, Valid: true}
+	row.RatingCount = 2
+
+	got := row.ToApplication()
+
+	if got.Parking.ID != original.ID || got.Parking.OwnerID != original.OwnerID || got.Parking.Title != original.Title {
+		t.Fatalf("identity mismatch: %+v", got.Parking)
 	}
 
-	got, err := d.ToEntity()
-	if err != nil {
-		t.Fatalf("ToEntity: %v", err)
+	if *got.Parking.Location != *original.Location {
+		t.Errorf("location: want %+v, got %+v", original.Location, got.Parking.Location)
 	}
-	if got.PhotoID != nil {
-		t.Errorf("expected nil PhotoID, got %v", got.PhotoID)
+
+	if got.Parking.Rate.DailyRate != nil || *got.Parking.Rate.HourlyRate != hourly {
+		t.Errorf("rate mismatch: %+v", got.Parking.Rate)
+	}
+
+	if got.Parking.Rules.EntryCode == nil || *got.Parking.Rules.EntryCode != code {
+		t.Errorf("entry code lost: %+v", got.Parking.Rules)
+	}
+
+	if got.Stats.RatingAvg == nil || *got.Stats.RatingAvg != 4.5 || got.Stats.RatingCount != 2 {
+		t.Errorf("stats mismatch: %+v", got.Stats)
 	}
 }
 
-func TestUserDTO_ToEntity_InvalidRole(t *testing.T) {
+func TestParkingDTO_NoReviewsHasNoAverage(t *testing.T) {
 	t.Parallel()
 
-	d := &dto.UserDTO{
-		ID:        uuid.New(),
-		Email:     "bad@example.com",
-		Password:  "hashed",
-		FirstName: "Bad",
-		LastName:  "Role",
-		Role:      "invalid_role",
-		PhotoID:   sql.Null[uuid.UUID]{Valid: false},
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-	}
+	row := &dto.Parking{}
 
-	_, err := d.ToEntity()
-	if err == nil {
-		t.Fatal("expected error for invalid role")
+	if avg := row.ToApplication().Stats.RatingAvg; avg != nil {
+		t.Fatalf("expected no average, got %v", *avg)
 	}
 }
-
-// ---- BookingDTO tests ----
-
-func TestBookingDTO_RoundTrip(t *testing.T) {
-	t.Parallel()
-
-	now := time.Now().Truncate(time.Millisecond).UTC()
-	start := now.Add(time.Hour)
-	end := now.Add(3 * time.Hour)
-
-	original := &aggregate.Booking{
-		ID:         entity.BookingID(uuid.New()),
-		ParkingID:  entity.ParkingID(uuid.New()),
-		UserID:     entity.UserID(uuid.New()),
-		Status:     entity.BookingStatusPending,
-		StartTime:  start,
-		EndTime:    end,
-		TotalPrice: 42.50,
-		CreatedAt:  now,
-		UpdatedAt:  now,
-	}
-
-	d := dto.FromBookingEntity(original)
-
-	got, err := d.ToEntity()
-	if err != nil {
-		t.Fatalf("ToEntity: %v", err)
-	}
-
-	if got.ID != original.ID {
-		t.Errorf("ID mismatch: want %v got %v", original.ID, got.ID)
-	}
-	if got.ParkingID != original.ParkingID {
-		t.Errorf("ParkingID mismatch")
-	}
-	if got.UserID != original.UserID {
-		t.Errorf("UserID mismatch")
-	}
-	if got.Status != original.Status {
-		t.Errorf("Status mismatch: want %v got %v", original.Status, got.Status)
-	}
-	if got.TotalPrice != original.TotalPrice {
-		t.Errorf("TotalPrice mismatch: want %v got %v", original.TotalPrice, got.TotalPrice)
-	}
-}
-
-// ---- ReviewDTO tests ----
 
 func TestReviewDTO_RoundTrip(t *testing.T) {
 	t.Parallel()
@@ -174,51 +90,28 @@ func TestReviewDTO_RoundTrip(t *testing.T) {
 		UserID:      entity.UserID(uuid.New()),
 		Rating:      4,
 		Description: &desc,
-		Perks: entity.ParkingPerks{
-			EasyAccess:      true,
-			Safe:            false,
-			AccurateListing: true,
-			GreatHost:       false,
-			Clean:           true,
-		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		Perks:       entity.ParkingPerks{EasyAccess: true, Safe: false, AccurateListing: true, GreatHost: false, Clean: true},
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 
-	d := dto.FromReviewEntity(original)
+	got := dto.FromReviewEntity(original).ToEntity()
 
-	got, err := d.ToEntity()
-	if err != nil {
-		t.Fatalf("ToEntity: %v", err)
+	if got.ID != original.ID || got.ParkingID != original.ParkingID || got.UserID != original.UserID {
+		t.Fatalf("identity mismatch: %+v", got)
 	}
 
-	if got.ID != original.ID {
-		t.Errorf("ID mismatch: want %v got %v", original.ID, got.ID)
+	if got.Rating != original.Rating || got.Perks != original.Perks {
+		t.Errorf("rating or perks mismatch: %+v", got)
 	}
-	if got.ParkingID != original.ParkingID {
-		t.Errorf("ParkingID mismatch")
-	}
-	if got.UserID != original.UserID {
-		t.Errorf("UserID mismatch")
-	}
-	if got.Rating != original.Rating {
-		t.Errorf("Rating mismatch: want %v got %v", original.Rating, got.Rating)
-	}
+
 	if got.Description == nil || *got.Description != desc {
-		t.Errorf("Description mismatch: want %v got %v", desc, got.Description)
-	}
-	if got.Perks.EasyAccess != original.Perks.EasyAccess {
-		t.Errorf("Perks.EasyAccess mismatch")
-	}
-	if got.Perks.Clean != original.Perks.Clean {
-		t.Errorf("Perks.Clean mismatch")
+		t.Errorf("description: want %q, got %v", desc, got.Description)
 	}
 }
 
 func TestReviewDTO_NilDescription(t *testing.T) {
 	t.Parallel()
-
-	now := time.Now().Truncate(time.Millisecond).UTC()
 
 	original := &aggregate.Review{
 		ID:          entity.ReviewID(uuid.New()),
@@ -226,21 +119,17 @@ func TestReviewDTO_NilDescription(t *testing.T) {
 		UserID:      entity.UserID(uuid.New()),
 		Rating:      3,
 		Description: nil,
-		Perks:       entity.ParkingPerks{},
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		Perks:       entity.ParkingPerks{EasyAccess: false, Safe: false, AccurateListing: false, GreatHost: false, Clean: false},
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
 	}
 
-	d := dto.FromReviewEntity(original)
-	if d.ReviewText != nil {
-		t.Errorf("expected nil ReviewText, got %v", d.ReviewText)
+	row := dto.FromReviewEntity(original)
+	if row.ReviewText != nil {
+		t.Errorf("expected nil ReviewText, got %v", row.ReviewText)
 	}
 
-	got, err := d.ToEntity()
-	if err != nil {
-		t.Fatalf("ToEntity: %v", err)
-	}
-	if got.Description != nil {
+	if got := row.ToEntity(); got.Description != nil {
 		t.Errorf("expected nil Description, got %v", got.Description)
 	}
 }

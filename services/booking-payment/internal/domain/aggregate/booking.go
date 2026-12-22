@@ -1,97 +1,76 @@
+// Package aggregate holds the booking aggregate.
 package aggregate
 
 import (
-	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/errs"
 	"time"
 
 	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/entity"
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/errs"
 )
 
 // Booking represents a reservation of a parking spot by a user.
 type Booking struct {
-	ID         entity.BookingID
-	ParkingID  entity.ParkingID
-	UserID     entity.UserID
-	Status     entity.BookingStatus
-	StartTime  time.Time
-	EndTime    time.Time
-	TotalPrice float64
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID        entity.BookingID
+	ParkingID entity.ParkingID
+	// UserID is the driver, who made the booking.
+	UserID entity.UserID
+	// OwnerID is the listing's owner when it was booked.
+	OwnerID   entity.UserID
+	Status    entity.BookingStatus
+	StartTime time.Time
+	EndTime   time.Time
+	// Price is set by the service from the listing's rates when the booking is made.
+	Price entity.Money
+	// Parking is the listing as it was when it was booked.
+	Parking entity.ParkingSnapshot
+	// CalledOffReason is empty unless the booking is cancelled or rejected.
+	CalledOffReason entity.CallOffReason
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
+// NewBooking returns a pending booking of ownerID's listing parkingID by userID
+// for [startTime, endTime) at price.
 func NewBooking(
 	parkingID entity.ParkingID,
 	userID entity.UserID,
+	ownerID entity.UserID,
 	startTime time.Time,
 	endTime time.Time,
-	totalPrice float64,
+	price entity.Money,
+	parking entity.ParkingSnapshot,
 ) (*Booking, error) {
+	now := time.Now()
 	b := &Booking{
-		ID:         entity.NewBookingID(),
-		ParkingID:  parkingID,
-		UserID:     userID,
-		Status:     entity.BookingStatusPending,
-		StartTime:  startTime,
-		EndTime:    endTime,
-		TotalPrice: totalPrice,
-		CreatedAt:  time.Now(),
-		UpdatedAt:  time.Now(),
+		ID:              entity.NewBookingID(),
+		ParkingID:       parkingID,
+		UserID:          userID,
+		OwnerID:         ownerID,
+		Status:          entity.BookingStatusPending,
+		StartTime:       startTime,
+		EndTime:         endTime,
+		Price:           price,
+		Parking:         parking,
+		CalledOffReason: "",
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 
 	if err := b.validate(); err != nil {
 		return nil, err
 	}
+
 	return b, nil
 }
 
-func (b *Booking) UpdateStatus() {
-	if b.Status == entity.BookingStatusPending && time.Now().After(b.StartTime) {
-		b.Status = entity.BookingStatusActive
-	}
-
-	if b.Status == entity.BookingStatusActive && time.Now().After(b.EndTime) {
-		b.Status = entity.BookingStatusCompleted
-	}
-}
-
-func (b *Booking) UpdateStartTime(startTime time.Time) {
-	b.StartTime = startTime
-	b.UpdatedAt = time.Now()
-}
-
-func (b *Booking) UpdateEndTime(endTime time.Time) {
-	b.EndTime = endTime
-	b.UpdatedAt = time.Now()
-}
-
-func (b *Booking) MarkEnded(endTime time.Time) {
-	b.Status = entity.BookingStatusCompleted
-	b.UpdatedAt = time.Now()
-	b.EndTime = endTime
-}
-
-func (b *Booking) MarkStarted(startTime time.Time) {
-	b.Status = entity.BookingStatusActive
-	b.StartTime = startTime
-	b.UpdatedAt = time.Now()
-}
-
-func (b *Booking) Cancel() {
-	b.Status = entity.BookingStatusCancelled
-	b.UpdatedAt = time.Now()
-}
-
-func (b *Booking) IsActive() bool {
-	return b.Status == entity.BookingStatusActive
-}
-
 func (b *Booking) validate() error {
-	if b.StartTime.After(b.EndTime) {
+	if !b.EndTime.After(b.StartTime) {
 		return errs.ErrInvalidBookingTime
 	}
-	if b.TotalPrice <= 0 {
+
+	if b.Price.AmountCents <= 0 {
 		return errs.ErrInvalidBookingPrice
 	}
-	return nil
+
+	return b.Price.Validate()
 }

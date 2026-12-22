@@ -1,0 +1,27 @@
+{{define "subject"}}New booking to approve: {{.Booking.ParkingTitle}}, {{date .Booking.StartTime}}{{end}}
+
+{{define "preheader"}}{{with .DriverName}}{{.}}{{else}}A driver{{end}} booked your spot for {{.Booking.Total}} and waits for your answer.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+{{with .DriverName}}{{.}}{{else}}A driver{{end}} booked and paid for your parking spot. The booking only stands once you approve it.
+
+{{template "plainBooking" .Booking}}
+
+Approve or reject it in the app, under Bookings. If you approve it, other requests for the same time are rejected automatically. If you reject it, the driver gets their money back.
+{{with button "Answer the request" "/bookings"}}
+{{.Label}}: {{.URL}}
+{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "A booking needs your approval"}}
+<p>{{template "greeting" .}}</p>
+<p>{{with .DriverName}}<strong>{{.}}</strong>{{else}}A driver{{end}} booked and paid for your parking spot. The booking only stands once you approve it.</p>
+{{template "htmlBooking" .Booking}}
+<p>Approve or reject it in the app, under <strong>Bookings</strong>. If you approve it, other requests for the same time are rejected automatically. If you reject it, the driver gets their money back.</p>
+{{with button "Answer the request" "/bookings"}}{{template "htmlButton" .}}{{end}}
+{{template "htmlEnd"}}
+{{end}}

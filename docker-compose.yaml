@@ -30,59 +30,48 @@ services:
     command: "bash -c 'echo Waiting for Kafka to be ready... && \
       kafka-topics --bootstrap-server kafka0:29092 --create --topic loms.order-events --partitions 2 --replication-factor 1 --if-not-exists'"
 
+  # Traces: http://localhost:16686. The services send them over OTLP to port 4317. Kept in memory only.
   jaeger:
-      image: jaegertracing/all-in-one:${JAEGER_VERSION:-latest}
-      ports:
-        - "16686:16686"
-      healthcheck:
-        test: [
-            "CMD-SHELL",
-            "wget --no-verbose --tries=1 --spider http://jaeger:14269 || exit 1",
-          ] # jaeger collector health check ping
-        interval: 1s
-        timeout: 5s
-        retries: 10
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
 
+  # Metrics: http://localhost:9090. It reads them from the services, on the host.
   prometheus:
-      image: prom/prometheus:v2.51.2
-      ports:
-        - 9090:9090
-      volumes:
-        - ./config/prometheus/:/etc/prometheus/
-        - prometheus_data:/prometheus
-      command:
-        - "--config.file=/etc/prometheus/prometheus.yml"
-        - "--storage.tsdb.path=/prometheus"
-        - "--web.console.libraries=/usr/share/prometheus/console_libraries"
-        - "--web.console.templates=/usr/share/prometheus/consoles"
-      depends_on:
-        cart:
-          condition: service_started
-        loms:
-          condition: service_started
-        notifier:
-          condition: service_started
-      healthcheck:
-        test:
-          [
-            "CMD-SHELL",
-            "wget --no-verbose --tries=1 --spider http://prometheus:9090 || exit 1",
-          ]
-        interval: 1s
-        timeout: 5s
-        retries: 10
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --enable-feature=exemplar-storage
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/infra/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    extra_hosts:
+      - host.docker.internal:host-gateway
 
+  # Dashboards: http://localhost:3000, without a login. Only this machine can reach it.
   grafana:
-      image: grafana/grafana:latest
-      ports:
-        - "3000:3000"
-      volumes:
-        - grafana-data:/var/lib/grafana
-      environment:
-        - GF_INSTALL_PLUGINS=prometheus
-      depends_on:
-        prometheus:
-          condition: service_healthy
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      # Jaeger's current API. Without it Grafana calls one that Jaeger 2.23 no longer has.
+      GF_FEATURE_TOGGLES_ENABLE: jaegerEnableGrpcEndpoint
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/services.json
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - jaeger
 
   db:
     image: postgres:16-alpine
@@ -106,3 +95,4 @@ services:
 
 volumes:
   postgres_data:
+  prometheus_data:

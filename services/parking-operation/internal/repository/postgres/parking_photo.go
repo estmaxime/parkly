@@ -5,453 +5,289 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/estmaxime/parkly/internal/application"
-
-	sq "github.com/Masterminds/squirrel"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
-	pg "github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+
+	sq "github.com/Masterminds/squirrel"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/repository/postgres/dto"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service"
 )
 
-var _ application.ParkingPhotoRepository = (*ParkingPhotoRepo)(nil)
+var _ service.ParkingPhotoRepository = (*ParkingPhotoRepo)(nil)
 
+// ParkingPhotoRepo stores listings' photos in photos and parking_photos.
 type ParkingPhotoRepo struct {
-	db *pg.DB
+	db *postgres.DB
 }
 
-func NewParkingPhotoRepository(db *pg.DB) *ParkingPhotoRepo {
+// NewParkingPhotoRepository returns a ParkingPhotoRepo on db.
+func NewParkingPhotoRepository(db *postgres.DB) *ParkingPhotoRepo {
 	return &ParkingPhotoRepo{db: db}
 }
 
+// Add stores one photo of a listing.
 func (r *ParkingPhotoRepo) Add(ctx context.Context, photo *aggregate.ParkingPhoto) error {
-	const op = "postgres.(ParkingPhotoRepo).Add"
-	photoDTO := dto.ParkingPhotoFromEntity(photo)
-
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("%s: begin tx: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	photoQuery, photoArgs, err := r.db.Builder.
-		Insert(photoTable).
-		Columns(photoColumns...).
-		Values(photoDTO.Photo.ID, photoDTO.Photo.StorageKey, photoDTO.Photo.ContentType, photoDTO.Photo.CreatedAt).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build create photo query: %w", op, err)
-	}
-
-	tag, err := tx.Exec(ctx, photoQuery, photoArgs...)
-	if err != nil {
-		return fmt.Errorf("%s: insert general photo metadata: %w", op, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return errs.ErrPhotoAlreadyExists
-	}
-
-	parkingPhotoQuery, parkingPhotoArgs, err := r.db.Builder.
-		Insert(parkingPhotoTable).
-		Columns(parkingPhotoColumns...).
-		Values(photoDTO.ID, photoDTO.ParkingID, photoDTO.Photo.ID, photoDTO.IsCover, photoDTO.SortOrder).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build create parking photo query: %w", op, err)
-	}
-
-	_, err = tx.Exec(ctx, parkingPhotoQuery, parkingPhotoArgs...)
-	if err != nil {
-		if translated := errs.TranslatePG(err); translated != err {
-			return translated
-		}
-		return fmt.Errorf("%s: insert parking photo metadata: %w", op, err)
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit tx: %w", op, err)
-	}
-
-	tx = nil
-	_ = r.touchParkingUpdatedAt(ctx, photoDTO.ParkingID)
-	return nil
+	return r.BulkAdd(ctx, []*aggregate.ParkingPhoto{photo})
 }
 
+// BulkAdd stores photos of one listing in one transaction and touches the
+// listing's updated_at. A photo id that is already stored is ErrPhotoAlreadyExists.
 func (r *ParkingPhotoRepo) BulkAdd(ctx context.Context, photos []*aggregate.ParkingPhoto) error {
-	const op = "postgres.(ParkingPhotoRepo).BulkAdd"
-	var photoDTOs []*dto.ParkingPhoto
+	if len(photos) == 0 {
+		return nil
+	}
+
+	photoInsert := r.db.Builder.Insert(photoTable).Columns(photoColumns()...)
+	linkInsert := r.db.Builder.Insert(parkingPhotoTable).Columns(parkingPhotoColumns()...)
+
 	for _, photo := range photos {
-		photoDTOs = append(photoDTOs, dto.ParkingPhotoFromEntity(photo))
+		row := dto.ParkingPhotoFromEntity(photo)
+		photoInsert = photoInsert.Values(row.Photo.ID, row.Photo.StorageKey, row.Photo.ContentType, row.Photo.CreatedAt)
+		linkInsert = linkInsert.Values(row.ID, row.ParkingID, row.Photo.ID, row.IsCover, row.SortOrder)
 	}
 
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("%s: begin tx: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
+	return r.inTx(ctx, photos[0].ParkingID.UUID(), func(tx pgx.Tx) error {
+		query, args, err := photoInsert.ToSql()
+		if err != nil {
+			return fmt.Errorf("build insert photos query: %w", err)
 		}
-	}()
 
-	qb := r.db.Builder.Insert(photoTable).Columns(photoColumns...)
-	for _, d := range photoDTOs {
-		qb = qb.Values(d.Photo.ID, d.Photo.StorageKey,
-			d.Photo.ContentType, d.Photo.CreatedAt)
-	}
-	photoQuery, photoArgs, err := qb.ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build bulk create photo query: %w", op, err)
-	}
+		if _, err = tx.Exec(ctx, query, args...); err != nil {
+			if postgres.UniqueConstraintViolation(err) {
+				return fmt.Errorf("%w: %w", errs.ErrPhotoAlreadyExists, err)
+			}
 
-	if _, err = tx.Exec(ctx, photoQuery, photoArgs...); err != nil {
-		return fmt.Errorf("%s: insert general photo metadata: %w", op, err)
-	}
+			return translate(fmt.Errorf("insert photos: %w", err))
+		}
 
-	parkingPhotoQB := r.db.Builder.Insert(parkingPhotoTable).Columns(parkingPhotoColumns...)
-	for _, d := range photoDTOs {
-		parkingPhotoQB = parkingPhotoQB.Values(d.ID, d.ParkingID, d.Photo.ID, d.IsCover, d.SortOrder)
-	}
-	query, args, err := parkingPhotoQB.ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build bulk create parking photos query: %w", op, err)
-	}
+		query, args, err = linkInsert.ToSql()
+		if err != nil {
+			return fmt.Errorf("build insert parking photos query: %w", err)
+		}
 
-	_, err = tx.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: bulk create parking photos: %w", op, err)
-	}
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			return translate(fmt.Errorf("insert parking photos: %w", err))
+		}
 
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit tx: %w", op, err)
-	}
-
-	tx = nil
-	if len(photoDTOs) > 0 {
-		_ = r.touchParkingUpdatedAt(ctx, photoDTOs[0].ParkingID)
-	}
-	return nil
+		return nil
+	})
 }
 
+// GetByID returns a photo attached to a listing.
 func (r *ParkingPhotoRepo) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
-	const op = "postgres.(ParkingPhotoRepo).GetByID"
-
-	query, args, err := r.db.Builder.
-		Select("parking_photos.id, parking_photos.parking_id, photos.id AS photo_id, photos.storage_key, photos.content_type, photos.created_at, parking_photos.is_cover, parking_photos.sort_order").
-		From(parkingPhotoTable).
-		InnerJoin("photos ON parking_photos.photo_id = photos.id").
-		Where(sq.Eq{"parking_photos.id": id}).
-		Where(sq.Eq{"photos.deleted_at": nil}).
-		ToSql()
+	query, args, err := r.selectPhotos().Where(sq.Eq{"parking_photos.id": id}).ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("%s: build get parking photo %s query: %w", op, id, err)
+		return nil, fmt.Errorf("build get parking photo query: %w", err)
 	}
 
-	var parkingPhotoDTO dto.ParkingPhoto
-	if err = r.db.QueryRow(ctx, query, args...).Scan(parkingPhotoDTO.ScanDest()...); err != nil {
-		if pg.NoRowsFound(err) {
+	var row dto.ParkingPhoto
+	if err := r.db.QueryRow(ctx, query, args...).Scan(row.ScanDest()...); err != nil {
+		if postgres.NoRowsFound(err) {
 			return nil, errs.ErrParkingPhotoNotFound
 		}
-		return nil, fmt.Errorf("%s: query parking photo: %w", op, err)
+
+		return nil, fmt.Errorf("get parking photo %s: %w", id, err)
 	}
 
-	parkingPhoto, err := parkingPhotoDTO.ToEntity()
-	if err != nil {
-		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
-	}
-	return parkingPhoto, nil
+	return row.ToEntity()
 }
 
+// GetByParkingID returns a listing's photos in display order.
 func (r *ParkingPhotoRepo) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
-	const op = "postgres.(ParkingPhotoRepo).GetByParkingID"
-
-	query, args, err := r.db.Builder.
-		Select("parking_photos.id, parking_photos.parking_id, photos.id AS photo_id, photos.storage_key, photos.content_type, photos.created_at, parking_photos.is_cover, parking_photos.sort_order").
-		From(parkingPhotoTable).
-		InnerJoin("photos ON parking_photos.photo_id = photos.id").
-		Where(sq.Eq{"parking_id": parkingID}).
-		Where(sq.Eq{"photos.deleted_at": nil}).
-		OrderBy("sort_order asc", "id asc").
+	query, args, err := r.selectPhotos().
+		Where(sq.Eq{"parking_photos.parking_id": parkingID}).
+		OrderBy("parking_photos.sort_order ASC", "parking_photos.id ASC").
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("%s: build query photos by parking: %w", op, err)
+		return nil, fmt.Errorf("build list parking photos query: %w", err)
 	}
 
-	var rows pgx.Rows
-	rows, err = r.db.Query(ctx, query, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("%s: query photos by parking: %w", op, err)
+		return nil, fmt.Errorf("list photos of parking %s: %w", parkingID, err)
 	}
 	defer rows.Close()
 
-	var out []*aggregate.ParkingPhoto
+	out := make([]*aggregate.ParkingPhoto, 0)
+
 	for rows.Next() {
-		var parkingPhotoDTO dto.ParkingPhoto
-		if err = rows.Scan(parkingPhotoDTO.ScanDest()...); err != nil {
-			return nil, fmt.Errorf("%s: scan parking photo: %w", op, err)
+		var row dto.ParkingPhoto
+		if err := rows.Scan(row.ScanDest()...); err != nil {
+			return nil, fmt.Errorf("scan parking photo: %w", err)
 		}
 
-		var parkingPhoto *aggregate.ParkingPhoto
-		parkingPhoto, err = parkingPhotoDTO.ToEntity()
+		photo, err := row.ToEntity()
 		if err != nil {
-			return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
+			return nil, err
 		}
-		out = append(out, parkingPhoto)
+
+		out = append(out, photo)
 	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("%s: iterate parking photos: %w", op, err)
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate parking photos: %w", err)
 	}
 
 	return out, nil
 }
 
-func (r *ParkingPhotoRepo) Update(ctx context.Context, photo *aggregate.ParkingPhoto) error {
-	const op = "postgres.(ParkingPhotoRepo).Update"
-	parkingPhotoDTO := dto.ParkingPhotoFromEntity(photo)
-
-	query, args, err := r.db.Builder.
-		Update(parkingPhotoTable).
-		Set("parking_id", parkingPhotoDTO.ParkingID).
-		Set("is_cover", parkingPhotoDTO.IsCover).
-		Set("sort_order", parkingPhotoDTO.SortOrder).
-		Where(sq.Eq{"id": parkingPhotoDTO.ID}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build update parking photo query: %w", op, err)
-	}
-
-	ct, err := r.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: update parking photo: %w", op, err)
-	}
-	if ct.RowsAffected() == 0 {
-		return errs.ErrParkingPhotoNotFound
-	}
-	_ = r.touchParkingUpdatedAt(ctx, parkingPhotoDTO.ParkingID)
-	return nil
-}
-
-func (r *ParkingPhotoRepo) DeleteByParkingID(ctx context.Context, parkingID uuid.UUID) error {
-	const op = "postgres.(ParkingPhotoRepo).SoftDeleteByParking"
-
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("%s: begin tx: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	idsQuery, idsArgs, err := r.db.Builder.
-		Select("photo_id").
-		From(parkingPhotoTable).
-		Where(sq.Eq{"parking_id": parkingID}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build select ids: %w", op, err)
-	}
-
-	rows, err := tx.Query(ctx, idsQuery, idsArgs...)
-	if err != nil {
-		return fmt.Errorf("%s: select photo ids: %w", op, err)
-	}
-	photoIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return fmt.Errorf("%s: collect photo ids: %w", op, err)
-	}
-	if len(photoIDs) == 0 {
-		tx = nil
-		return nil
-	}
-
-	updPhotos, updPhotosArgs, err := r.db.Builder.
-		Update(photoTable).
-		Set("deleted_at", time.Now()).
-		Where(sq.Eq{"id": photoIDs}).
-		Where(sq.Eq{"deleted_at": nil}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build update photos: %w", op, err)
-	}
-	if _, err = tx.Exec(ctx, updPhotos, updPhotosArgs...); err != nil {
-		return fmt.Errorf("%s: soft-delete photos: %w", op, err)
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit: %w", op, err)
-	}
-	tx = nil
-	return nil
-}
-
-func (r *ParkingPhotoRepo) Delete(ctx context.Context, parkingPhotoID uuid.UUID) error {
-	const op = "postgres.(ParkingPhotoRepo).Delete"
-
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("%s: begin tx: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	var parkingID, storedPhotoID uuid.UUID
-	lookupQuery, lookupArgs, err := r.db.Builder.
-		Select("parking_photos.parking_id", "parking_photos.photo_id").
-		From(parkingPhotoTable).
-		InnerJoin("photos ON parking_photos.photo_id = photos.id").
-		Where(sq.Eq{"parking_photos.id": parkingPhotoID}).
-		Where(sq.Eq{"photos.deleted_at": nil}).
-		Limit(1).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build lookup parking photo query: %w", op, err)
-	}
-	if err = tx.QueryRow(ctx, lookupQuery, lookupArgs...).Scan(&parkingID, &storedPhotoID); err != nil {
-		if pg.NoRowsFound(err) {
-			return errs.ErrParkingPhotoNotFound
-		}
-		return fmt.Errorf("%s: lookup parking photo: %w", op, err)
-	}
-
-	query, args, err := r.db.Builder.
-		Update(photoTable).
-		Set(deletedAtColumn, time.Now()).
-		Where(sq.Eq{"id": storedPhotoID}).
-		Where(sq.Eq{deletedAtColumn: nil}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build delete parking photo query: %w", op, err)
-	}
-
-	ct, err := tx.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: executing delete parking photo: %w", op, err)
-	}
-	if ct.RowsAffected() == 0 {
-		return errs.ErrParkingPhotoNotFound
-	}
-
-	deleteQuery, deleteArgs, err := r.db.Builder.
-		Delete(parkingPhotoTable).
-		Where(sq.Eq{"id": parkingPhotoID}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build delete parking photo association query: %w", op, err)
-	}
-	ct, err = tx.Exec(ctx, deleteQuery, deleteArgs...)
-	if err != nil {
-		return fmt.Errorf("%s: delete parking photo association: %w", op, err)
-	}
-	if ct.RowsAffected() == 0 {
-		return errs.ErrParkingPhotoNotFound
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit tx: %w", op, err)
-	}
-
-	tx = nil
-	_ = r.touchParkingUpdatedAt(ctx, parkingID)
-	return nil
-}
-
+// UpdateAll stores the cover flag and sort order of photos of one listing in
+// one transaction. The sort order constraint is deferred while they change, so positions can be
+// swapped, and checked before UpdateAll returns.
 func (r *ParkingPhotoRepo) UpdateAll(ctx context.Context, photos []*aggregate.ParkingPhoto) error {
-	const op = "postgres.(ParkingPhotoRepo).UpdateAll"
 	if len(photos) == 0 {
 		return nil
 	}
 
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return fmt.Errorf("%s: begin tx: %w", op, err)
-	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
-
-	ids := make([]uuid.UUID, len(photos))
-	isCovers := make([]bool, len(photos))
-	sortOrders := make([]int, len(photos))
 	parkingID := photos[0].ParkingID.UUID()
+	ids := make([]uuid.UUID, len(photos))
+	covers := make([]bool, len(photos))
+	orders := make([]int, len(photos))
 
-	for i, p := range photos {
-		d := dto.ParkingPhotoFromEntity(p)
-		ids[i] = d.ID
-		isCovers[i] = d.IsCover
-		sortOrders[i] = d.SortOrder
+	for i, photo := range photos {
+		ids[i], covers[i], orders[i] = photo.ID, photo.IsCover, photo.SortOrder
 	}
 
-	if _, err = tx.Exec(ctx, "SET CONSTRAINTS parking_photos_order_unique DEFERRED"); err != nil {
-		return fmt.Errorf("%s: defer parking photo order constraint: %w", op, err)
-	}
+	return r.inTx(ctx, parkingID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET CONSTRAINTS parking_photos_order_unique DEFERRED"); err != nil {
+			return fmt.Errorf("defer parking photo order constraint: %w", err)
+		}
 
-	demoteQuery, demoteArgs, err := r.db.Builder.
-		Update(parkingPhotoTable).
-		Set("is_cover", false).
-		Where(sq.Eq{"parking_id": parkingID}).
-		Where(sq.Eq{"is_cover": true}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build demote covers query: %w", op, err)
-	}
+		query, args, err := r.db.Builder.
+			Update(parkingPhotoTable).
+			Set("is_cover", false).
+			Where(sq.Eq{parkingIDColumn: parkingID, "is_cover": true}).
+			ToSql()
+		if err != nil {
+			return fmt.Errorf("build demote covers query: %w", err)
+		}
 
-	if _, err = tx.Exec(ctx, demoteQuery, demoteArgs...); err != nil {
-		return fmt.Errorf("%s: demote existing covers: %w", op, err)
-	}
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			return translate(fmt.Errorf("demote covers: %w", err))
+		}
 
-	_, err = tx.Exec(ctx, BulkUpdateParkingPhotosQuery, ids, isCovers, sortOrders)
-	if err != nil {
-		return fmt.Errorf("%s: bulk update parking photos: %w", op, err)
-	}
+		if _, err := tx.Exec(ctx, bulkUpdateParkingPhotosQuery, ids, covers, orders); err != nil {
+			return translate(fmt.Errorf("update parking photos: %w", err))
+		}
 
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit tx: %w", op, err)
-	}
+		// Inside a longer transaction a broken order would otherwise only fail its commit.
+		if _, err := tx.Exec(ctx, "SET CONSTRAINTS parking_photos_order_unique IMMEDIATE"); err != nil {
+			return translate(fmt.Errorf("check parking photo order: %w", err))
+		}
 
-	tx = nil
-	_ = r.touchParkingUpdatedAt(ctx, parkingID)
-	return nil
+		return nil
+	})
 }
 
-func (r *ParkingPhotoRepo) touchParkingUpdatedAt(ctx context.Context, parkingID uuid.UUID) error {
+// Delete detaches a photo from its listing and soft-deletes the photo.
+func (r *ParkingPhotoRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	query, args, err := r.db.Builder.
+		Select(parkingIDColumn, "photo_id").
+		From(parkingPhotoTable).
+		Where(sq.Eq{idColumn: id}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("build lookup parking photo query: %w", err)
+	}
+
+	var parkingID, photoID uuid.UUID
+	if err := r.db.QueryRow(ctx, query, args...).Scan(&parkingID, &photoID); err != nil {
+		if postgres.NoRowsFound(err) {
+			return errs.ErrParkingPhotoNotFound
+		}
+
+		return fmt.Errorf("look up parking photo %s: %w", id, err)
+	}
+
+	return r.inTx(ctx, parkingID, func(tx pgx.Tx) error {
+		query, args, err := r.db.Builder.Delete(parkingPhotoTable).Where(sq.Eq{idColumn: id}).ToSql()
+		if err != nil {
+			return fmt.Errorf("build delete parking photo query: %w", err)
+		}
+
+		tag, err := tx.Exec(ctx, query, args...)
+		if err != nil {
+			return fmt.Errorf("delete parking photo %s: %w", id, err)
+		}
+
+		if tag.RowsAffected() == 0 {
+			return errs.ErrParkingPhotoNotFound
+		}
+
+		query, args, err = r.db.Builder.
+			Update(photoTable).
+			Set(deletedAtColumn, time.Now()).
+			Where(sq.Eq{idColumn: photoID, deletedAtColumn: nil}).
+			ToSql()
+		if err != nil {
+			return fmt.Errorf("build soft-delete photo query: %w", err)
+		}
+
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			return fmt.Errorf("soft-delete photo %s: %w", photoID, err)
+		}
+
+		return nil
+	})
+}
+
+// CountByParkingID returns how many photos a listing has.
+func (r *ParkingPhotoRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
+	query, args, err := r.db.Builder.
+		Select("COUNT(*)").
+		From(parkingPhotoTable).
+		Where(sq.Eq{parkingIDColumn: parkingID}).
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("build count parking photos query: %w", err)
+	}
+
+	var count int
+	if err := r.db.QueryRow(ctx, query, args...).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count photos of parking %s: %w", parkingID, err)
+	}
+
+	return count, nil
+}
+
+func (r *ParkingPhotoRepo) selectPhotos() sq.SelectBuilder {
+	return r.db.Builder.
+		Select(parkingPhotoSelect).
+		From(parkingPhotoTable).
+		InnerJoin("photos ON parking_photos.photo_id = photos.id").
+		Where(sq.Eq{"photos.deleted_at": nil})
+}
+
+// inTx runs write in a transaction that also touches the listing's
+// updated_at, since its photos are part of it.
+func (r *ParkingPhotoRepo) inTx(ctx context.Context, parkingID uuid.UUID, write func(tx pgx.Tx) error) error {
+	return r.db.InTx(ctx, postgres.ReadCommitted, func(tx pgx.Tx) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+
+		return r.touchParking(ctx, tx, parkingID)
+	})
+}
+
+func (r *ParkingPhotoRepo) touchParking(ctx context.Context, tx pgx.Tx, parkingID uuid.UUID) error {
 	query, args, err := r.db.Builder.
 		Update(parkingTable).
 		Set(updatedAtColumn, time.Now()).
 		Where(sq.Eq{idColumn: parkingID}).
 		ToSql()
 	if err != nil {
-		return err
-	}
-	_, err = r.db.Exec(ctx, query, args...)
-	return err
-}
-
-func (r *ParkingPhotoRepo) CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error) {
-	query, args, err := r.db.Builder.
-		Select("count(*)").
-		From(parkingPhotoTable).
-		Where(sq.Eq{"parking_id": parkingID}).
-		ToSql()
-	if err != nil {
-		return 0, fmt.Errorf("build count parking photos by parking %s query: %w", parkingID, err)
+		return fmt.Errorf("build touch parking query: %w", err)
 	}
 
-	var count int
-	if err = r.db.QueryRow(ctx, query, args...).Scan(&count); err != nil {
-		return 0, fmt.Errorf("count parking photos by parking %s: %w", parkingID, err)
+	if _, err := tx.Exec(ctx, query, args...); err != nil {
+		return translate(fmt.Errorf("touch parking %s: %w", parkingID, err))
 	}
-	return count, nil
+
+	return nil
 }

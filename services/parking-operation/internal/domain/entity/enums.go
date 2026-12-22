@@ -2,23 +2,33 @@ package entity
 
 import "github.com/estmaxime/parkly/services/parking-operation/internal/domain/errs"
 
+// SpotType is the kind of place a listing is.
 type SpotType string
 
 const (
-	SpotTypeDriveway        SpotType = "driveway"
-	SpotTypeGarage          SpotType = "garage"
-	SpotTypeStreet          SpotType = "street"
+	// SpotTypeDriveway is a private driveway.
+	SpotTypeDriveway SpotType = "driveway"
+	// SpotTypeGarage is a garage.
+	SpotTypeGarage SpotType = "garage"
+	// SpotTypeStreet is a street spot.
+	SpotTypeStreet SpotType = "street"
+	// SpotTypeElectricVehicle is a spot with a charger.
 	SpotTypeElectricVehicle SpotType = "electric_vehicle"
 )
 
+// VehicleSize is the largest vehicle a listing fits.
 type VehicleSize string
 
 const (
+	// VehicleSizeCompact fits compact cars.
 	VehicleSizeCompact VehicleSize = "compact"
-	VehicleSizeSUV     VehicleSize = "suv"
-	VehicleSizeVan     VehicleSize = "van"
+	// VehicleSizeSUV fits SUVs.
+	VehicleSizeSUV VehicleSize = "suv"
+	// VehicleSizeVan fits vans.
+	VehicleSizeVan VehicleSize = "van"
 )
 
+// NewSpotTypeFromString parses a spot type.
 func NewSpotTypeFromString(s string) (SpotType, error) {
 	switch s {
 	case string(SpotTypeDriveway):
@@ -34,6 +44,7 @@ func NewSpotTypeFromString(s string) (SpotType, error) {
 	}
 }
 
+// NewVehicleSizeFromString parses a vehicle size.
 func NewVehicleSizeFromString(s string) (VehicleSize, error) {
 	switch s {
 	case string(VehicleSizeCompact):
@@ -47,10 +58,12 @@ func NewVehicleSizeFromString(s string) (VehicleSize, error) {
 	}
 }
 
+// String returns the spot type as stored.
 func (s SpotType) String() string {
 	return string(s)
 }
 
+// String returns the vehicle size as stored.
 func (v VehicleSize) String() string {
 	return string(v)
 }

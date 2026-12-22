@@ -23,6 +23,8 @@ import (
 
 const (
 	shutdownTimeout = 20 * time.Second
+	// refundCheckInterval is how often RefundJob looks for refunds that are still owed.
+	refundCheckInterval = 15 * time.Minute
 
 	adminFirstName = "Parkly"
 	adminLastName  = "Admin"
@@ -82,28 +84,35 @@ func (a *App) Run() {
 	}()
 
 	if a.di.cfg.BookingReminder.Enabled {
-		job := a.di.BookingReminderJob(context.Background())
-		jobCtx, jobCancel := context.WithCancel(context.Background())
-		jobDone := make(chan struct{})
-
-		a.closer.Add(closer.NewCloseFn("Booking Reminder Job", func(ctx context.Context) error {
-			jobCancel()
-			select {
-			case <-jobDone:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}))
-
-		go func() {
-			defer close(jobDone)
-			job.Run(jobCtx)
-		}()
+		a.runJob("Booking Reminder Job", a.di.BookingReminderJob(context.Background()).Run)
 	}
+
+	a.runJob("Refund Job", a.di.RefundJob(context.Background()).Run)
 
 	a.closer.Wait()
 	a.l.Info("app shutdown complete")
+}
+
+// runJob starts a background job. The closer stops it and waits for its current check before closing
+// the database and Redis it uses.
+func (a *App) runJob(name string, run func(ctx context.Context)) {
+	jobCtx, jobCancel := context.WithCancel(context.Background())
+	jobDone := make(chan struct{})
+
+	a.closer.Add(closer.NewCloseFn(name, func(ctx context.Context) error {
+		jobCancel()
+		select {
+		case <-jobDone:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}))
+
+	go func() {
+		defer close(jobDone)
+		run(jobCtx)
+	}()
 }
 
 func registerAdmin(userSvc handler.UserService, userRepo application.UserRepository, cfg *config.Config, l *zap.Logger) error {

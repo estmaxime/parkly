@@ -30,6 +30,8 @@ const (
 	paymentMetadataUserID    = "user_id"
 )
 
+var errNoRefundCandidate = errors.New("no paid payment matches the booking")
+
 type UserPaymentRepository interface {
 	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
 	UpdateStripeID(ctx context.Context, userID entity.UserID, customerID string) error
@@ -43,6 +45,9 @@ type PaymentRepository interface {
 	GetByUserID(ctx context.Context, userID uuid.UUID) ([]*appdto.Payment, error)
 	GetByStripePaymentIntentID(ctx context.Context, intentID string) (*appdto.Payment, error)
 	ChangeStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error
+	// ChangeUnsettledStatus is ChangeStatus for a payment that is still pending or failed. A payment that
+	// is paid, refunded or cancelled by now is left as it is, which is not an error.
+	ChangeUnsettledStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error
 	AddEvent(ctx context.Context, eventType string, eventID string) error
 	GetEvent(ctx context.Context, eventID string) (bool, error)
 }
@@ -144,7 +149,7 @@ func (s *PaymentService) CreatePayment(
 	}
 
 	record := &appdto.Payment{
-		ID:                    uuid.New(),
+		ID:                    uuid.Must(uuid.NewV7()),
 		UserID:                userID,
 		SpotID:                parkingID,
 		BookingID:             bookingID,
@@ -186,61 +191,82 @@ func (s *PaymentService) GetPayment(
 	return record, nil
 }
 
+// RefundBookingPayment refunds the paid payment of a booking that is called off. A booking with no paid
+// payment, or one already refunded, needs nothing.
 func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggregate.Booking) error {
+	_, err := s.refundPayment(ctx, booking)
+
+	return err
+}
+
+// RefundOwedPayment is RefundBookingPayment for a booking that is known to have a paid payment. When none
+// of its payments can be matched to the booking, so nothing was refunded, that is an error here.
+func (s *PaymentService) RefundOwedPayment(ctx context.Context, booking *aggregate.Booking) error {
+	found, err := s.refundPayment(ctx, booking)
+	if err == nil && !found {
+		return errs.ErrInternal("failed to find the payment to refund", errNoRefundCandidate)
+	}
+
+	return err
+}
+
+// refundPayment refunds the paid payment of booking, unless it is refunded already, and reports whether
+// there is such a payment.
+func (s *PaymentService) refundPayment(ctx context.Context, booking *aggregate.Booking) (bool, error) {
 	const op = "PaymentService.RefundBookingPayment"
 
 	if booking == nil {
-		return errs.ErrValidationFailed("booking is required")
+		return false, errs.ErrValidationFailed("booking is required")
 	}
 
 	amountCents := bookingTotalCents(booking)
 	if amountCents <= 0 {
-		return errs.ErrValidationFailed("booking payment amount must be positive")
+		return false, errs.ErrValidationFailed("booking payment amount must be positive")
 	}
 
 	bookingPayments, err := s.payments.GetByBookingID(ctx, booking.ID.UUID())
 	if err != nil {
-		return errs.ErrInternal(fmt.Sprintf("%s: list booking payments", op), err)
+		return false, errs.ErrInternal(fmt.Sprintf("%s: list booking payments", op), err)
 	}
 
 	candidates, err := s.refundCandidatesFromPayments(ctx, bookingPayments, booking, amountCents)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	selected, found, err := selectRefundCandidate(candidates, booking)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !found {
 		userPayments, listErr := s.payments.GetByUserID(ctx, booking.UserID.UUID())
 		if listErr != nil {
-			return errs.ErrInternal(fmt.Sprintf("%s: list user payments", op), listErr)
+			return false, errs.ErrInternal(fmt.Sprintf("%s: list user payments", op), listErr)
 		}
 
 		candidates, err = s.refundCandidatesFromPayments(ctx, userPayments, booking, amountCents)
 		if err != nil {
-			return err
+			return false, err
 		}
 		selected, found, err = selectRefundCandidate(candidates, booking)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if !found {
-			return nil
+			return false, nil
 		}
 	}
 
 	payment := selected.payment
 	if payment.Status == string(entity.PaymentStatusRefunded) {
-		return nil
+		return true, nil
 	}
 
 	if payment.StripePaymentIntentID == nil || *payment.StripePaymentIntentID == "" {
-		return errs.ErrInternal("paid payment is missing stripe payment intent", fmt.Errorf("payment %s has no stripe payment intent", payment.ID))
+		return true, errs.ErrInternal("paid payment is missing stripe payment intent", fmt.Errorf("payment %s has no stripe payment intent", payment.ID))
 	}
 	if s.gateway == nil {
-		return errs.ErrInternal("payment gateway is not configured", fmt.Errorf("nil payment gateway"))
+		return true, errs.ErrInternal("payment gateway is not configured", fmt.Errorf("nil payment gateway"))
 	}
 
 	_, err = s.gateway.RefundPaymentIntent(
@@ -250,14 +276,14 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 		"booking-refund-"+booking.ID.String()+"-"+payment.ID.String(),
 	)
 	if err != nil {
-		return errs.ErrInternal("failed to refund payment", err)
+		return true, errs.ErrInternal("failed to refund payment", err)
 	}
 
 	if err = s.setStatus(ctx, payment.ID, entity.PaymentStatusRefunded); err != nil {
-		return err
+		return true, err
 	}
 
-	return nil
+	return true, nil
 }
 
 func (s *PaymentService) refundCandidatesFromPayments(ctx context.Context, payments []*appdto.Payment, booking *aggregate.Booking, amountCents int64) ([]refundCandidate, error) {
@@ -325,6 +351,9 @@ func (s *PaymentService) verifiedRefundCandidate(ctx context.Context, payment *a
 	return refundCandidate{hasBookingLink: hasBookingLink, hasBookingIDMetadata: metadataMatch.hasBookingIDMetadata, payment: payment}, true, nil
 }
 
+// HandleWebhookEvent applies a Stripe event, given its raw payload and its Stripe-Signature header. An
+// event is recorded in processed_stripe_events only after it was applied, so a failure leaves it for
+// Stripe to send again; an event already recorded there is skipped.
 func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte, signature string) error {
 	const op = "PaymentService.HandleWebhookEvent"
 
@@ -341,29 +370,48 @@ func (s *PaymentService) HandleWebhookEvent(ctx context.Context, payload []byte,
 		return nil
 	}
 
+	err = s.applyWebhookEvent(ctx, event)
+	if err != nil {
+		return err
+	}
+
 	if err = s.payments.AddEvent(ctx, event.Type, event.ID); err != nil {
 		return errs.ErrInternal("failed to record webhook event", err)
 	}
 
-	if event.IntentID == "" {
+	return nil
+}
+
+// applyWebhookEvent moves the event's payment to the status the event reports. Events about unknown
+// PaymentIntents and other event types change nothing.
+func (s *PaymentService) applyWebhookEvent(ctx context.Context, event *pkgpayment.WebhookEvent) error {
+	status, ok := webhookPaymentStatus(event.Type)
+	if !ok || event.IntentID == "" {
 		return nil
 	}
 
 	payment, err := s.payments.GetByStripePaymentIntentID(ctx, event.IntentID)
+	if errors.Is(err, repoerrs.ErrPaymentNotFound) {
+		return nil
+	}
+
 	if err != nil {
-		if errors.Is(err, repoerrs.ErrPaymentNotFound) {
-			return nil
-		}
 		return errs.ErrInternal("failed to retrieve payment by intent id", err)
 	}
 
-	switch event.Type {
-	case stripepkg.EventPaymentIntentSucceeded:
-		return s.setStatus(ctx, payment.ID, entity.PaymentStatusPaid)
-	case stripepkg.EventPaymentIntentPaymentFailed:
-		return s.setStatus(ctx, payment.ID, entity.PaymentStatusFailed)
-	case stripepkg.EventPaymentIntentCanceled:
-		return s.setStatus(ctx, payment.ID, entity.PaymentStatusCancelled)
+	// Stripe doesn't guarantee the order of events: a payment that is paid or refunded, or a cancelled
+	// PaymentIntent, is never changed by a late event. The update below checks this again, because another
+	// event for the same payment can be applied at the same time.
+	if payment.Status != string(entity.PaymentStatusPending) && payment.Status != string(entity.PaymentStatusFailed) {
+		return nil
+	}
+
+	if payment.Status == string(status) {
+		return nil
+	}
+
+	if err = s.payments.ChangeUnsettledStatus(ctx, payment.ID, status); err != nil {
+		return errs.ErrInternal("failed to update payment status", err)
 	}
 
 	return nil
@@ -418,6 +466,20 @@ func (s *PaymentService) setStatus(ctx context.Context, id uuid.UUID, status ent
 		return errs.ErrInternal("failed to update payment status", err)
 	}
 	return nil
+}
+
+// webhookPaymentStatus maps the PaymentIntent events that change a payment to its new status.
+func webhookPaymentStatus(eventType string) (entity.PaymentStatus, bool) {
+	switch eventType {
+	case stripepkg.EventPaymentIntentSucceeded:
+		return entity.PaymentStatusPaid, true
+	case stripepkg.EventPaymentIntentPaymentFailed:
+		return entity.PaymentStatusFailed, true
+	case stripepkg.EventPaymentIntentCanceled:
+		return entity.PaymentStatusCancelled, true
+	default:
+		return "", false
+	}
 }
 
 func bookingTotalCents(booking *aggregate.Booking) int64 {

@@ -1,5 +1,6 @@
 package entity
 
+// ParkingPerks are the tags a review gives a listing.
 type ParkingPerks struct {
 	EasyAccess      bool
 	Safe            bool
@@ -8,6 +9,7 @@ type ParkingPerks struct {
 	Clean           bool
 }
 
+// NewParkingPerks returns the tags.
 func NewParkingPerks(
 	easyAccess bool,
 	safe bool,

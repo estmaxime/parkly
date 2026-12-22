@@ -1,22 +1,17 @@
 package dto
 
-import (
-	"github.com/google/uuid"
-	"io"
-)
+import "io"
 
-// PhotoUploadInput carries one file in a bulk upload request.
+// PhotoUploadInput carries one file of an upload.
 type PhotoUploadInput struct {
 	ContentType string
 	Body        io.Reader
 }
 
-// PhotoDownloadResult is one entry in a bulk download response.
-// The caller MUST close Body — closing also removes the backing temp file.
-type PhotoDownloadResult struct {
-	PhotoID     uuid.UUID
-	SortOrder   int
-	IsCover     bool
-	ContentType string
+// PhotoFile is a photo's image. The reader of Body must close it.
+type PhotoFile struct {
 	Body        io.ReadCloser
+	ContentType string
+	// Size is 0 when storage didn't say.
+	Size int64
 }

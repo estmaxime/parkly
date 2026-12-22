@@ -1,0 +1,116 @@
+# Copy to configs/config.yaml. Environment variables (and .env) override every value.
+http_server:
+  host: 0.0.0.0
+  port: "8080"
+  rw_timeout: 15s
+  idle_timeout: 60s
+  # Photo uploads take up to 10 images in one multipart request.
+  body_limit: 50M
+  cors:
+    allowed_origins: [http://localhost:3000, http://localhost:8081]
+    allowed_methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+    allowed_headers: [Authorization, Content-Type, X-Request-ID]
+    exposed_headers: [X-Request-ID]
+    allow_credentials: true
+    max_age_seconds: 300
+
+db:
+  database: parking_operation
+  username: parkly
+  password: change-me # POSTGRES_PASSWORD
+  host: localhost
+  port: 5432
+  min_conns: 1
+  max_conns: 10
+  mig_path: db/migrations
+
+redis:
+  host: localhost
+  port: 6379
+  password: change-me # REDIS_PASSWORD
+  database: 0
+  protocol: 3
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+  retries: 3
+  min_retry_backoff: 8ms
+  max_retry_backoff: 512ms
+  pool_size: 10
+  min_idle_conns: 2
+
+# Events to and from the other services. Without Kafka the service still runs: events it sends wait in
+# the outbox table, and it catches up on the ones it reads.
+kafka:
+  brokers: [localhost:9092] # KAFKA_BROKERS, comma separated
+
+auth:
+  issuer: parkly
+  # Key ID -> path of the Ed25519 public key (PEM) the user service signs access tokens with.
+  public_key_files:
+    dev-1: configs/keys/dev-1.pub.pem
+
+# The bucket that holds parking photos: Cloudflare R2 for now. These are
+# shared/storage/s3's settings; on R2 three of them need care:
+# - token_value isn't used, but the shared config refuses to load without it;
+# - endpoint must be set (an empty one builds broken URLs);
+# - force_path_style is ignored: the bucket always goes in the hostname.
+s3:
+  access_key_id: change-me # S3_ACCESS_KEY_ID
+  secret_access_key: change-me # S3_SECRET_ACCESS_KEY
+  token_value: unused # S3_TOKEN_VALUE
+  region: auto
+  bucket_name: parkly-parking-photos
+  endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com # S3_ENDPOINT
+  upload_link_expiration_time: 15m
+  download_link_expiration_time: 1h
+  # Not used: http_server.body_limit bounds photo uploads.
+  max_upload_size_mb: 10
+
+# gRPC for the other services, on its own port. The gateway never routes to it.
+grpc_server:
+  host: 0.0.0.0 # GRPC_HOST
+  port: "50051" # GRPC_PORT
+
+# The services that call this one: key ID -> path of its Ed25519 public key (PEM).
+service_callers:
+  public_key_files:
+    booking-payment/1: configs/keys/service-booking-payment-1.pub.pem
+
+# This service's own key, which proves to the services it calls who is calling.
+# It is never the key access tokens are signed with. To make one:
+#   openssl genpkey -algorithm ed25519 -out configs/keys/service-parking-operation-1.pem
+#   openssl pkey -in configs/keys/service-parking-operation-1.pem -pubout -out configs/keys/service-parking-operation-1.pub.pem
+# and give the public half to the user service and booking-payment (service_callers).
+service_key:
+  id: parking-operation/1 # SERVICE_KEY_ID, "<service>/<n>"
+  private_key_file: configs/keys/service-parking-operation-1.pem # SERVICE_KEY_PRIVATE_KEY_FILE
+
+# The user service: whether a new listing's owner exists.
+user_service:
+  # host:port. In Kubernetes, a headless service (dns:///user:50051), so calls are spread over its pods.
+  address: localhost:50051 # USER_SERVICE_ADDRESS
+  timeout: 2s # USER_SERVICE_TIMEOUT, retries included
+
+# booking-payment: whether a driver may see an entry code.
+booking_payment:
+  # host:port. In Kubernetes, a headless service (dns:///booking-payment:50051), so calls are spread over its pods.
+  address: localhost:50051 # BOOKING_PAYMENT_ADDRESS
+  timeout: 2s # BOOKING_PAYMENT_TIMEOUT, retries included
+
+# Logs, traces and metrics (shared/observability). `docker compose up -d jaeger prometheus grafana` in the
+# repository root starts what shows them.
+observability:
+  environment: development # ENVIRONMENT
+  log:
+    level: info # LOG_LEVEL: debug, info, warn or error
+    format: console # LOG_FORMAT: json everywhere but on a developer's machine
+  tracing:
+    # Where traces go, over OTLP/gRPC. Empty: none are recorded.
+    otlp_endpoint: http://localhost:4317 # OTEL_EXPORTER_OTLP_ENDPOINT
+    # The share of traces that are recorded, above 0 and up to 1. Lower it in production once there is traffic.
+    sample_ratio: 1 # OTEL_TRACES_SAMPLER_ARG
+  metrics:
+    # Prometheus reads GET /metrics here. Each service has its own port, so all of them can run on one machine.
+    host: 0.0.0.0 # METRICS_HOST
+    port: "9465" # METRICS_PORT

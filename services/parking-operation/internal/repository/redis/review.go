@@ -5,84 +5,53 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
+
+	cache "github.com/estmaxime/parkly/services/shared/cache/redis"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service"
 )
 
-const (
-	reviewKeyPrefix        = "review:"
-	reviewsByParkingPrefix = "reviews:parking:"
-)
+const reviewKeyPrefix = "review:"
 
+var _ service.ReviewCache = (*ReviewRepository)(nil)
+
+// ReviewRepository caches single reviews.
 type ReviewRepository struct {
-	rds *pkgredis.Client
+	rds *cache.Client
 	ttl time.Duration
 }
 
-func NewReviewRepository(rds *pkgredis.Client) *ReviewRepository {
+// NewReviewRepository returns a ReviewRepository on rds.
+func NewReviewRepository(rds *cache.Client) *ReviewRepository {
 	return &ReviewRepository{rds: rds, ttl: reviewTTL}
 }
 
+// SetReview caches a review.
 func (r *ReviewRepository) SetReview(ctx context.Context, review *aggregate.Review) error {
-	const op = "redis.(ReviewRepository).SetReview"
 	if err := r.rds.SetJSON(ctx, reviewKeyPrefix+review.ID.String(), review, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("cache review: %w", err)
 	}
+
 	return nil
 }
 
+// GetReviewByID returns a cached review.
 func (r *ReviewRepository) GetReviewByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
-	const op = "redis.(ReviewRepository).GetReviewByID"
 	var review aggregate.Review
 	if err := r.rds.GetJSON(ctx, reviewKeyPrefix+id.String(), &review); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
+		return nil, fmt.Errorf("get cached review: %w", err)
 	}
+
 	return &review, nil
 }
 
+// DeleteReview evicts a cached review.
 func (r *ReviewRepository) DeleteReview(ctx context.Context, id uuid.UUID) error {
-	const op = "redis.(ReviewRepository).DeleteReview"
 	if err := r.rds.Delete(ctx, reviewKeyPrefix+id.String()); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("evict cached review: %w", err)
 	}
-	return nil
-}
 
-func (r *ReviewRepository) SetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID, reviews []*aggregate.Review) error {
-	const op = "redis.(ReviewRepository).SetReviewsByParkingID"
-	if err := r.rds.SetJSON(ctx, reviewsByParkingPrefix+parkingID.String(), reviews, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-func (r *ReviewRepository) GetReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
-	const op = "redis.(ReviewRepository).GetReviewsByParkingID"
-	var reviews []*aggregate.Review
-	if err := r.rds.GetJSON(ctx, reviewsByParkingPrefix+parkingID.String(), &reviews); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
-	}
-	return reviews, nil
-}
-
-func (r *ReviewRepository) DeleteReviewsByParkingID(ctx context.Context, parkingID uuid.UUID) error {
-	const op = "redis.(ReviewRepository).DeleteReviewsByParkingID"
-	if err := r.rds.Delete(ctx, reviewsByParkingPrefix+parkingID.String()); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-// InvalidateReview evicts the single-review entry and the parking's review list in one DEL call.
-func (r *ReviewRepository) InvalidateReview(ctx context.Context, reviewID uuid.UUID, parkingID uuid.UUID) error {
-	const op = "redis.(ReviewRepository).InvalidateReview"
-	keys := []string{
-		reviewKeyPrefix + reviewID.String(),
-		reviewsByParkingPrefix + parkingID.String(),
-	}
-	if err := r.rds.Delete(ctx, keys...); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
 	return nil
 }

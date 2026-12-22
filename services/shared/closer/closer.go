@@ -2,6 +2,7 @@ package closer
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"sync"
@@ -63,6 +64,31 @@ func (c *Closer) Add(f ...closeFn) {
 		c.add(fn)
 		c.logger.Debug("Added", zap.String("name", fn.name))
 	}
+}
+
+// RunJob starts run in the background, such as a service's outbox relay or Kafka consumer.
+// Closing cancels its context and waits for it to return, before it closes what was added
+// earlier: add the connections a job uses before the job.
+func (c *Closer) RunJob(name string, run func(ctx context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		run(ctx)
+	}()
+
+	c.Add(NewCloseFn(name, func(closeCtx context.Context) error {
+		cancel()
+
+		select {
+		case <-done:
+			return nil
+		case <-closeCtx.Done():
+			return fmt.Errorf("wait for the %s to stop: %w", name, closeCtx.Err())
+		}
+	}))
 }
 
 func (c *Closer) Wait() {

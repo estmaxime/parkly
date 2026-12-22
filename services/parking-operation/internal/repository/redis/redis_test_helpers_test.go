@@ -2,22 +2,29 @@ package redis_test
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 
-	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
+	cache "github.com/estmaxime/parkly/services/shared/cache/redis"
 )
 
-func newTestRedisClient(t *testing.T) *pkgredis.Client {
+func newTestRedisClient(t *testing.T) *cache.Client {
 	t.Helper()
+
 	s := miniredis.RunT(t)
-	port := mustParseInt(t, s.Port())
-	cfg := &pkgredis.Config{
+
+	port, err := strconv.Atoi(s.Port())
+	if err != nil {
+		t.Fatalf("parse port %q: %v", s.Port(), err)
+	}
+
+	cl, err := cache.NewClient(context.Background(), &cache.Config{
 		Host:            s.Host(),
 		Port:            port,
+		Username:        "",
 		Password:        "",
 		Database:        0,
 		Protocol:        2,
@@ -29,19 +36,10 @@ func newTestRedisClient(t *testing.T) *pkgredis.Client {
 		WriteTimeout:    3 * time.Second,
 		PoolSize:        5,
 		MinIdleConns:    1,
-	}
-	cl, err := pkgredis.NewClient(context.Background(), cfg)
+	})
 	if err != nil {
 		t.Fatalf("newTestRedisClient: %v", err)
 	}
-	return cl
-}
 
-func mustParseInt(t *testing.T, s string) int {
-	t.Helper()
-	var n int
-	if _, err := fmt.Sscanf(s, "%d", &n); err != nil {
-		t.Fatalf("parse port %q: %v", s, err)
-	}
-	return n
+	return cl
 }

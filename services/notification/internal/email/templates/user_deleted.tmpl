@@ -1,0 +1,24 @@
+{{define "subject"}}Your Parkly account was deleted{{end}}
+
+{{define "preheader"}}Your listings and open bookings went with it.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+{{if .ByAdmin}}A Parkly administrator deleted your account{{else}}Your Parkly account was deleted, as you asked{{end}}. You can't sign in to it anymore.
+
+Any listings you had were removed, and open bookings were canceled. Payments for those bookings are refunded to the card or account they came from, usually within 5 to 10 business days.
+
+{{if .ByAdmin}}If you think this is a mistake, write to {{supportEmail}}.{{else}}If you didn't ask for this, write to {{supportEmail}} right away.{{end}}
+{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your account was deleted"}}
+<p>{{template "greeting" .}}</p>
+<p>{{if .ByAdmin}}A Parkly administrator deleted your account{{else}}Your Parkly account was deleted, as you asked{{end}}. You can't sign in to it anymore.</p>
+<p>Any listings you had were removed, and open bookings were canceled. Payments for those bookings are refunded to the card or account they came from, usually within 5 to 10 business days.</p>
+<p>{{if .ByAdmin}}If you think this is a mistake, write to{{else}}If you didn't ask for this, write right away to{{end}} <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>.</p>
+{{template "htmlEnd"}}
+{{end}}

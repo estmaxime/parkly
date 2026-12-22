@@ -1,260 +1,247 @@
-package application
+package service
 
 import (
 	"context"
 	"errors"
+	"time"
 
-	"github.com/estmaxime/parkly/internal/application/errs"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	domainerrs "github.com/estmaxime/parkly/internal/domain/errs"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/shared/observability"
+
+	"github.com/estmaxime/parkly/services/chatting/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/chatting/internal/domain/entity"
+	domainerrs "github.com/estmaxime/parkly/services/chatting/internal/domain/errs"
+	repoerrs "github.com/estmaxime/parkly/services/chatting/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/chatting/internal/service/dto"
+	"github.com/estmaxime/parkly/services/chatting/internal/service/errs"
 )
 
-type ChatMessageNotifier interface {
-	NotifyChatMessage(ctx context.Context, recipientID, conversationID, messageID, senderID uuid.UUID, content string)
+// Transactor runs fn in one database transaction, which every repository and the event
+// publisher use when they get the context fn gets. *postgres.DB is the implementation.
+type Transactor interface {
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+// EventPublisher tells the other services what happened. It must run inside a Transactor's
+// transaction, so an event goes out exactly when its change is stored.
+type EventPublisher interface {
+	// MessageSent makes the notification service send the recipient a push.
+	MessageSent(ctx context.Context, msg *aggregate.Message, recipientID uuid.UUID) error
+}
+
+// MessageRepository stores messages.
 type MessageRepository interface {
-	Create(ctx context.Context, msg *aggregate.Message) error
+	Create(ctx context.Context, msg *aggregate.Message) (*aggregate.Message, bool, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Message, error)
-	GetByConversationID(ctx context.Context, convID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
+	ListByConversation(ctx context.Context, convID uuid.UUID, before *uuid.UUID, limit int) ([]*aggregate.Message, error)
 	MarkDelivered(ctx context.Context, id uuid.UUID) error
 	MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error
-	Edit(ctx context.Context, id uuid.UUID, content string) error
+	Edit(ctx context.Context, id uuid.UUID, content string, editedAt time.Time) error
 	Delete(ctx context.Context, id uuid.UUID) error
-	GetUnreadCount(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
 }
 
-type MessageCache interface {
-	AddMessage(ctx context.Context, msg *aggregate.Message) error
-	GetMessage(ctx context.Context, id uuid.UUID) (*aggregate.Message, error)
-	GetMessages(ctx context.Context, convID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error)
-	UpdateMessage(ctx context.Context, msg *aggregate.Message) error
-	RemoveMessage(ctx context.Context, msgID, convID uuid.UUID) error
-	InvalidateConversationMessages(ctx context.Context, convID uuid.UUID) error
-	IncrUnread(ctx context.Context, convID, readerID uuid.UUID) error
-	DecrUnread(ctx context.Context, convID, readerID uuid.UUID) error
-	GetUnreadCount(ctx context.Context, convID, readerID uuid.UUID) (int64, error)
-}
-
-// ConversationAccessor is the narrow interface MessageService needs from
-// ConversationService to look up and verify conversation membership without
-// creating a circular dependency between the two services.
+// ConversationAccessor checks that a user may see a conversation and returns
+// it (ConversationService.Get).
 type ConversationAccessor interface {
-	GetConversation(ctx context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error)
+	Get(ctx context.Context, convID, callerID uuid.UUID) (*aggregate.Conversation, error)
 }
 
+// MessageService sends, lists, edits and deletes messages, and tracks their status.
 type MessageService struct {
-	repo     MessageRepository
-	cache    MessageCache
-	convs    ConversationAccessor
-	notifier ChatMessageNotifier
+	tx     Transactor
+	repo   MessageRepository
+	convs  ConversationAccessor
+	events EventPublisher
+	sent   observability.Counter
 }
 
-func NewMessageService(repo MessageRepository, cache MessageCache, convs ConversationAccessor, notifier ChatMessageNotifier) *MessageService {
-	return &MessageService{repo: repo, cache: cache, convs: convs, notifier: notifier}
+// NewMessageService returns a MessageService.
+func NewMessageService(
+	tx Transactor, repo MessageRepository, convs ConversationAccessor, events EventPublisher,
+) *MessageService {
+	return &MessageService{
+		tx: tx, repo: repo, convs: convs, events: events,
+		sent: observability.NewCounter("parkly.chat.messages", "Number of chat messages sent."),
+	}
 }
 
-// SendMessage validates content, confirms the sender is a conversation participant,
-// persists the message, warms the caches, and increments the recipient's unread counter.
-func (s *MessageService) SendMessage(ctx context.Context, convID, senderID uuid.UUID, content string) (*aggregate.Message, error) {
-	conv, err := s.convs.GetConversation(ctx, convID, senderID)
+// Send stores a message from a participant, and the event that gets the recipient a push.
+// With a clientMessageID the sender already used for this conversation and
+// content, it stores nothing and returns that message (Created false); with
+// one used for anything else it returns ErrClientMessageIDReused.
+func (s *MessageService) Send(
+	ctx context.Context, convID, senderID uuid.UUID, content string, clientMessageID *string,
+) (dto.SentMessage, error) {
+	conv, err := s.convs.Get(ctx, convID, senderID)
 	if err != nil {
-		return nil, err
+		return dto.SentMessage{}, err
 	}
 
-	msg, err := aggregate.NewMessage(
-		entity.ConversationID(convID),
-		entity.UserID(senderID),
-		content,
+	msg, err := aggregate.NewMessage(entity.ConversationID(convID), entity.UserID(senderID), content)
+	if err != nil {
+		return dto.SentMessage{}, mapDomainError(err)
+	}
+
+	if clientMessageID != nil && *clientMessageID != "" {
+		msg.ClientMessageID = clientMessageID
+	}
+
+	recipientID := conv.OtherParticipant(entity.UserID(senderID)).UUID()
+
+	var (
+		stored  *aggregate.Message
+		created bool
 	)
+
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		var createErr error
+
+		stored, created, createErr = s.repo.Create(ctx, msg)
+		if createErr != nil || !created {
+			return createErr //nolint:wrapcheck // mapped below
+		}
+
+		return s.events.MessageSent(ctx, stored, recipientID) //nolint:wrapcheck // mapped below
+	})
 	if err != nil {
-		return nil, mapDomainError(err)
+		return dto.SentMessage{}, errs.MapRepoError(err)
 	}
 
-	if err = s.repo.Create(ctx, msg); err != nil {
-		return nil, errs.ErrInternal("failed to persist message", err)
+	if !created {
+		if stored.ConversationID != msg.ConversationID || stored.Content != msg.Content {
+			return dto.SentMessage{}, errs.ErrClientMessageIDReused(
+				"client_message_id was already used for a different message", nil)
+		}
+
+		return dto.SentMessage{Message: stored, RecipientID: recipientID, Created: false}, nil
 	}
 
-	recipientID := conv.OtherParticipant(entity.UserID(senderID))
+	s.sent.Add(ctx)
 
-	_ = s.cache.AddMessage(ctx, msg)
-	_ = s.cache.IncrUnread(ctx, convID, recipientID.UUID())
-	// The DB transaction bumped conversation.updated_at, so the cached entry is stale.
-	_ = s.cache.InvalidateConversationMessages(ctx, convID)
-
-	if s.notifier != nil {
-		s.notifier.NotifyChatMessage(ctx, recipientID.UUID(), convID, msg.ID.UUID(), senderID, msg.Content)
-	}
-
-	return msg, nil
+	return dto.SentMessage{Message: stored, RecipientID: recipientID, Created: true}, nil
 }
 
-// GetMessages returns the paginated message history for a conversation,
-// newest-first.
-func (s *MessageService) GetMessages(ctx context.Context, convID, requesterID uuid.UUID, limit, offset uint64) ([]*aggregate.Message, error) {
-	if _, err := s.convs.GetConversation(ctx, convID, requesterID); err != nil {
+// List returns up to limit messages of the conversation, newest first; with
+// before, only those sent before that message.
+func (s *MessageService) List(
+	ctx context.Context, convID, callerID uuid.UUID, before *uuid.UUID, limit int,
+) ([]*aggregate.Message, error) {
+	if _, err := s.convs.Get(ctx, convID, callerID); err != nil {
 		return nil, err
 	}
 
-	msgs, err := s.cache.GetMessages(ctx, convID, limit, offset)
-	if err == nil {
-		return msgs, nil
-	}
-
-	msgs, err = s.repo.GetByConversationID(ctx, convID, limit, offset)
+	msgs, err := s.repo.ListByConversation(ctx, convID, before, limit)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
-	for _, m := range msgs {
-		_ = s.cache.AddMessage(ctx, m)
-	}
+
 	return msgs, nil
 }
 
-// MarkRead transitions a single message to 'read' status.
-// Returns ErrMessageNotFound if the message does not exist, is already read,
-// or if readerID is the original sender (you cannot read your own message).
-func (s *MessageService) MarkRead(ctx context.Context, msgID, readerID uuid.UUID) error {
-	// Fetch the message to obtain its convID for cache operations.
+// Edit replaces the content of the sender's own message. NotifyID is the recipient.
+func (s *MessageService) Edit(ctx context.Context, msgID, senderID uuid.UUID, content string) (dto.ChangedMessage, error) {
+	msg, conv, err := s.senderMessage(ctx, msgID, senderID)
+	if err != nil {
+		return dto.ChangedMessage{}, err
+	}
+
+	if err = msg.UpdateContent(content); err != nil {
+		return dto.ChangedMessage{}, mapDomainError(err)
+	}
+
+	if err = s.repo.Edit(ctx, msgID, msg.Content, *msg.EditedAt); err != nil {
+		return dto.ChangedMessage{}, errs.MapRepoError(err)
+	}
+
+	return dto.ChangedMessage{Message: msg, NotifyID: conv.OtherParticipant(msg.SenderID).UUID()}, nil
+}
+
+// Delete deletes the sender's own message. NotifyID is the recipient.
+func (s *MessageService) Delete(ctx context.Context, msgID, senderID uuid.UUID) (dto.ChangedMessage, error) {
+	msg, conv, err := s.senderMessage(ctx, msgID, senderID)
+	if err != nil {
+		return dto.ChangedMessage{}, err
+	}
+
+	if err = s.repo.Delete(ctx, msgID); err != nil {
+		return dto.ChangedMessage{}, errs.MapRepoError(err)
+	}
+
+	return dto.ChangedMessage{Message: msg, NotifyID: conv.OtherParticipant(msg.SenderID).UUID()}, nil
+}
+
+// MarkRead marks a message the reader received as read. NotifyID is the sender.
+func (s *MessageService) MarkRead(ctx context.Context, msgID, readerID uuid.UUID) (dto.ChangedMessage, error) {
 	msg, err := s.getMessage(ctx, msgID)
 	if err != nil {
-		return err
+		return dto.ChangedMessage{}, err
+	}
+
+	if _, err = s.convs.Get(ctx, msg.ConversationID.UUID(), readerID); err != nil {
+		return dto.ChangedMessage{}, err
+	}
+
+	if msg.IsSentBy(entity.UserID(readerID)) {
+		return dto.ChangedMessage{}, errs.ErrInvalidInput("you can't mark your own message read", nil)
 	}
 
 	if err = s.repo.MarkRead(ctx, msgID, readerID); err != nil {
 		if errors.Is(err, repoerrs.ErrMessageNotFound) {
-			return errs.ErrMessageNotFound("message not found, already read, or you are the sender")
+			return dto.ChangedMessage{}, errs.ErrMessageNotFound("the message does not exist or is already read")
 		}
-		return errs.ErrInternal("failed to mark message as read", err)
+
+		return dto.ChangedMessage{}, errs.MapRepoError(err)
 	}
 
-	// Update the cached message object so subsequent reads see the correct status.
 	msg.Status = entity.MessageStatusRead
-	_ = s.cache.UpdateMessage(ctx, msg)
 
-	// Decrement the reader's unread counter for this conversation.
-	_ = s.cache.DecrUnread(ctx, msg.ConversationID.UUID(), readerID)
-
-	return nil
+	return dto.ChangedMessage{Message: msg, NotifyID: msg.SenderID.UUID()}, nil
 }
 
-// EditMessage updates the content of a message. Only the original sender may edit.
-func (s *MessageService) EditMessage(ctx context.Context, msgID, senderID uuid.UUID, newContent string) error {
-	msg, err := s.getMessage(ctx, msgID)
-	if err != nil {
-		return err
-	}
-
-	if !msg.IsSentBy(entity.UserID(senderID)) {
-		return errs.ErrNotMessageSender("only the sender can edit this message")
-	}
-
-	// Let the aggregate validate the new content and apply the edit.
-	if err = msg.UpdateContent(newContent); err != nil {
-		return mapDomainError(err)
-	}
-
-	if err = s.repo.Edit(ctx, msgID, msg.Content); err != nil {
-		if errors.Is(err, repoerrs.ErrMessageNotFound) {
-			return errs.ErrMessageNotFound("message not found")
-		}
-		return errs.ErrInternal("failed to edit message", err)
-	}
-
-	_ = s.cache.UpdateMessage(ctx, msg)
-	return nil
-}
-
-// DeleteMessage soft-deletes a message. Only the original sender may delete.
-func (s *MessageService) DeleteMessage(ctx context.Context, msgID, senderID uuid.UUID) error {
-	msg, err := s.getMessage(ctx, msgID)
-	if err != nil {
-		return err
-	}
-
-	if !msg.IsSentBy(entity.UserID(senderID)) {
-		return errs.ErrNotMessageSender("only the sender can delete this message")
-	}
-
-	if err = s.repo.Delete(ctx, msgID); err != nil {
-		if errors.Is(err, repoerrs.ErrMessageNotFound) {
-			return errs.ErrMessageNotFound("message not found")
-		}
-		return errs.ErrInternal("failed to delete message", err)
-	}
-
-	_ = s.cache.RemoveMessage(ctx, msgID, msg.ConversationID.UUID())
-	return nil
-}
-
-// MarkDelivered transitions a single message from 'sent' to 'delivered'.
+// MarkDelivered moves a message from sent to delivered, once it reached the
+// recipient's socket. It returns ErrMessageNotFound when the message is gone
+// or already delivered or read.
 func (s *MessageService) MarkDelivered(ctx context.Context, msgID uuid.UUID) error {
 	if err := s.repo.MarkDelivered(ctx, msgID); err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	// Refresh the cached message object if present.
-	if cached, cacheErr := s.cache.GetMessage(ctx, msgID); cacheErr == nil {
-		cached.Status = entity.MessageStatusDelivered
-		_ = s.cache.UpdateMessage(ctx, cached)
-	}
-
 	return nil
 }
 
-// GetUnreadCount returns the number of unread messages in a conversation for the
-// given reader. The cache counter is trusted when > 0; a zero value falls back to
-// the database for accuracy (the counter may not have been seeded yet).
-func (s *MessageService) GetUnreadCount(ctx context.Context, convID, readerID uuid.UUID) (int64, error) {
-	if _, err := s.convs.GetConversation(ctx, convID, readerID); err != nil {
-		return 0, err
-	}
-
-	count, err := s.cache.GetUnreadCount(ctx, convID, readerID)
-	if err != nil {
-		return 0, errs.ErrInternal("failed to read unread count from cache", err)
-	}
-	if count > 0 {
-		return count, nil
-	}
-
-	// count == 0 may be a genuine zero or a cold cache — confirm with DB.
-	count, err = s.repo.GetUnreadCount(ctx, convID, readerID)
-	if err != nil {
-		return 0, errs.ErrInternal("failed to fetch unread count", err)
-	}
-	return count, nil
-}
-
-func (s *MessageService) GetMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error) {
+// senderMessage returns a message and its conversation if userID sent it and
+// still sees the conversation.
+func (s *MessageService) senderMessage(
+	ctx context.Context, msgID, userID uuid.UUID,
+) (*aggregate.Message, *aggregate.Conversation, error) {
 	msg, err := s.getMessage(ctx, msgID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return msg, nil
+	if !msg.IsSentBy(entity.UserID(userID)) {
+		return nil, nil, errs.ErrNotMessageSender("only the sender can change this message")
+	}
+
+	conv, err := s.convs.Get(ctx, msg.ConversationID.UUID(), userID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return msg, conv, nil
 }
 
-// getMessage is an internal helper: tries cache first, falls back to DB.
 func (s *MessageService) getMessage(ctx context.Context, msgID uuid.UUID) (*aggregate.Message, error) {
-	if cached, err := s.cache.GetMessage(ctx, msgID); err == nil {
-		return cached, nil
-	}
-
 	msg, err := s.repo.GetByID(ctx, msgID)
 	if err != nil {
-		if errors.Is(err, repoerrs.ErrMessageNotFound) {
-			return nil, errs.ErrMessageNotFound("message not found")
-		}
-		return nil, errs.ErrInternal("failed to fetch message", err)
+		return nil, errs.MapRepoError(err)
 	}
+
 	return msg, nil
 }
 
-// mapDomainError converts domain-level validation errors into app-layer errors.
+// mapDomainError converts domain validation errors into service errors.
 func mapDomainError(err error) *errs.AppError {
 	switch {
 	case errors.Is(err, domainerrs.ErrEmptyMessageContent):

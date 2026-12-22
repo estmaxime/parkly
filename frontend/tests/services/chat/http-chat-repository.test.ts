@@ -1128,13 +1128,13 @@ describe('HttpChatRepository offline queue', () => {
       'Sarah Miller',
     );
     await expect(internals.resolveSenderName(CONVERSATION_ID, 'cached-user')).resolves.toBe(
-      'User cached',
+      'User d-user',
     );
     await expect(internals.resolveSenderName(CONVERSATION_ID, 'remote-user')).resolves.toBe(
       'Remote User',
     );
     await expect(internals.resolveSenderName(CONVERSATION_ID, 'missing-user')).resolves.toBe(
-      'User missin',
+      'User g-user',
     );
     expect(internals.findConversationIdByMessageId('message-1')).toBe(CONVERSATION_ID);
     expect(internals.findConversationIdByMessageId('missing-message')).toBeNull();
@@ -2288,7 +2288,7 @@ describe('HttpChatRepository offline queue', () => {
       expect.objectContaining({
         id: 'missing-user',
         isOnline: false,
-        name: 'User missin',
+        name: 'User g-user',
       }),
     );
 

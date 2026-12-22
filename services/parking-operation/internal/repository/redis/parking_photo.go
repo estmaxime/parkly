@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
 	"github.com/google/uuid"
+
+	cache "github.com/estmaxime/parkly/services/shared/cache/redis"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service"
 )
 
 const (
@@ -15,74 +18,76 @@ const (
 	parkingPhotosByParkingPrefix = "parking_photos:parking:"
 )
 
+var _ service.ParkingPhotoCache = (*ParkingPhotoRepository)(nil)
+
+// ParkingPhotoRepository caches single photos and each listing's photo list.
 type ParkingPhotoRepository struct {
-	rds *pkgredis.Client
+	rds *cache.Client
 	ttl time.Duration
 }
 
-func NewParkingPhotoRepository(rds *pkgredis.Client) *ParkingPhotoRepository {
+// NewParkingPhotoRepository returns a ParkingPhotoRepository on rds.
+func NewParkingPhotoRepository(rds *cache.Client) *ParkingPhotoRepository {
 	return &ParkingPhotoRepository{rds: rds, ttl: parkingPhotoTTL}
 }
 
+// SetPhoto caches one photo.
 func (r *ParkingPhotoRepository) SetPhoto(ctx context.Context, photo *aggregate.ParkingPhoto) error {
-	const op = "redis.(ParkingPhotoRepository).SetPhoto"
 	if err := r.rds.SetJSON(ctx, parkingPhotoKeyPrefix+photo.ID.String(), photo, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("cache parking photo: %w", err)
 	}
+
 	return nil
 }
 
+// GetPhotoByID returns one cached photo.
 func (r *ParkingPhotoRepository) GetPhotoByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
-	const op = "redis.(ParkingPhotoRepository).GetPhotoByID"
 	var photo aggregate.ParkingPhoto
 	if err := r.rds.GetJSON(ctx, parkingPhotoKeyPrefix+id.String(), &photo); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
+		return nil, fmt.Errorf("get cached parking photo: %w", err)
 	}
+
 	return &photo, nil
 }
 
-func (r *ParkingPhotoRepository) DeletePhoto(ctx context.Context, id uuid.UUID) error {
-	const op = "redis.(ParkingPhotoRepository).DeletePhoto"
-	if err := r.rds.Delete(ctx, parkingPhotoKeyPrefix+id.String()); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-	return nil
-}
-
-func (r *ParkingPhotoRepository) SetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID, photos []*aggregate.ParkingPhoto) error {
-	const op = "redis.(ParkingPhotoRepository).SetPhotosByParkingID"
+// SetPhotosByParkingID caches a listing's photo list.
+func (r *ParkingPhotoRepository) SetPhotosByParkingID(
+	ctx context.Context, parkingID uuid.UUID, photos []*aggregate.ParkingPhoto,
+) error {
 	if err := r.rds.SetJSON(ctx, parkingPhotosByParkingPrefix+parkingID.String(), photos, r.ttl); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("cache parking photo list: %w", err)
 	}
+
 	return nil
 }
 
-func (r *ParkingPhotoRepository) GetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
-	const op = "redis.(ParkingPhotoRepository).GetPhotosByParkingID"
+// GetPhotosByParkingID returns a listing's cached photo list.
+func (r *ParkingPhotoRepository) GetPhotosByParkingID(
+	ctx context.Context, parkingID uuid.UUID,
+) ([]*aggregate.ParkingPhoto, error) {
 	var photos []*aggregate.ParkingPhoto
 	if err := r.rds.GetJSON(ctx, parkingPhotosByParkingPrefix+parkingID.String(), &photos); err != nil {
-		return nil, fmt.Errorf("%s: %w", op, err)
+		return nil, fmt.Errorf("get cached parking photo list: %w", err)
 	}
+
 	return photos, nil
 }
 
+// DeletePhotosByParkingID evicts a listing's cached photo list.
 func (r *ParkingPhotoRepository) DeletePhotosByParkingID(ctx context.Context, parkingID uuid.UUID) error {
-	const op = "redis.(ParkingPhotoRepository).DeletePhotosByParkingID"
 	if err := r.rds.Delete(ctx, parkingPhotosByParkingPrefix+parkingID.String()); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("evict cached parking photo list: %w", err)
 	}
+
 	return nil
 }
 
-// InvalidatePhoto evicts both the single-photo entry and the parking's photo list in one DEL call.
-func (r *ParkingPhotoRepository) InvalidatePhoto(ctx context.Context, photoID uuid.UUID, parkingID uuid.UUID) error {
-	const op = "redis.(ParkingPhotoRepository).InvalidatePhoto"
-	keys := []string{
-		parkingPhotoKeyPrefix + photoID.String(),
-		parkingPhotosByParkingPrefix + parkingID.String(),
-	}
+// InvalidatePhoto evicts the single-photo entry and the listing's photo list in one DEL.
+func (r *ParkingPhotoRepository) InvalidatePhoto(ctx context.Context, photoID, parkingID uuid.UUID) error {
+	keys := []string{parkingPhotoKeyPrefix + photoID.String(), parkingPhotosByParkingPrefix + parkingID.String()}
 	if err := r.rds.Delete(ctx, keys...); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("evict cached parking photo: %w", err)
 	}
+
 	return nil
 }

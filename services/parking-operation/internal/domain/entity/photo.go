@@ -1,11 +1,14 @@
 package entity
 
 import (
-	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/errs"
-	"github.com/google/uuid"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/errs"
 )
 
+// Photo is an image in object storage.
 type Photo struct {
 	ID          uuid.UUID
 	ContentType string
@@ -13,9 +16,10 @@ type Photo struct {
 	CreatedAt   time.Time
 }
 
-func NewPhoto(contentType string, storageKey string) (*Photo, error) {
+// NewPhoto returns a photo stored at storageKey, with a new id.
+func NewPhoto(contentType, storageKey string) (*Photo, error) {
 	photo := &Photo{
-		ID:          uuid.New(),
+		ID:          uuid.Must(uuid.NewV7()),
 		StorageKey:  storageKey,
 		ContentType: contentType,
 		CreatedAt:   time.Now(),
@@ -24,11 +28,12 @@ func NewPhoto(contentType string, storageKey string) (*Photo, error) {
 	if err := photo.validate(); err != nil {
 		return nil, err
 	}
+
 	return photo, nil
 }
 
 func (p *Photo) validate() error {
-	var contentTypes = map[string]bool{
+	contentTypes := map[string]bool{
 		"image/jpeg": true,
 		"image/png":  true,
 		"image/gif":  true,
@@ -39,11 +44,14 @@ func (p *Photo) validate() error {
 	if !contentTypes[p.ContentType] {
 		return errs.ErrUnsupportedContentType
 	}
+
 	if p.ContentType == "" {
 		return errs.ErrInvalidContentType
 	}
+
 	if p.StorageKey == "" {
 		return errs.ErrInvalidStorageKey
 	}
+
 	return nil
 }
