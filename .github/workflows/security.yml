@@ -1,3 +1,7 @@
+# Looks for vulnerabilities in every Go module under services/, and in the dependencies a pull
+# request adds. The weekly run finds the ones published after the code was merged.
+#
+# Actions are pinned to a commit, because a tag can be moved to other code.
 name: Security
 
 on:
@@ -11,79 +15,107 @@ on:
 
 permissions:
   contents: read
-  security-events: write
-  actions: read
+
+concurrency:
+  # A new push to a pull request cancels the run it replaces. Other runs all finish.
+  group: security-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
-  # Build with the monolith's own go.mod, as its Docker image does, not with go.work.
+  # Build each module with its own go.mod, as its image does, not with go.work.
   GOWORK: "off"
-
-defaults:
-  run:
-    working-directory: services/backend
 
 jobs:
   codeql:
     name: CodeQL Analysis
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # to upload the results
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.work
-          cache-dependency-path: services/backend/go.sum
+          cache-dependency-path: services/*/go.sum
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: go
-          # Without this, CodeQL falls back to building every module in go.work.
+          # Without this, CodeQL falls back to building every module through go.work.
           build-mode: manual
           queries: security-and-quality
 
-      # Not `task build`: CodeQL follows the build to find the code, and loses it behind the task binary.
-      - name: Build for CodeQL
-        run: go build ./...
+      # CodeQL only analyzes what it sees being built, and it only sees a plain `go build`: it loses
+      # the code behind the task binary, and skips `go -C <module> build`.
+      - name: Build every module
+        run: |
+          for file in services/*/go.mod; do
+            echo "$file"
+            (cd "${file%/go.mod}" && go build ./...)
+          done
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:go"
 
-  govulncheck:
-    name: Vulnerability Check (govulncheck)
+  # New modules are found by their go.mod, so they don't have to be listed anywhere.
+  modules:
+    name: Find the Go modules
     runs-on: ubuntu-latest
-
+    timeout-minutes: 5
+    outputs:
+      go-modules: ${{ steps.find.outputs.go-modules }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: go.work
-          cache-dependency-path: services/backend/go.sum
+          persist-credentials: false
 
-      - name: Set up Task
-        uses: go-task/setup-task@v2
+      - id: find
+        run: |
+          modules=$(jq --compact-output --null-input '$ARGS.positional | map(split("/")[1])' --args services/*/go.mod)
+          echo "go-modules=$modules" | tee -a "$GITHUB_OUTPUT"
+
+  govulncheck:
+    name: Vulnerability Check (${{ matrix.module }})
+    needs: modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.modules.outputs.go-modules) }}
+    defaults:
+      run:
+        working-directory: services/${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: 3.x
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/${{ matrix.module }}/go.mod
+          # A cache saved here would take the key of the fuller one from backend-ci.yml.
+          cache: false
 
       - name: Run govulncheck
-        run: task vulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   dependency-review:
     name: Dependency Review
-    runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
-
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Dependency Review
-        uses: actions/dependency-review-action@v4
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
