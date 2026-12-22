@@ -34,7 +34,6 @@ type smtpServer struct {
 	port int
 
 	mu       sync.Mutex
-	conns    []net.Conn
 	attempts int
 	raw      []string
 }
@@ -63,23 +62,12 @@ func newSMTPServer(t *testing.T, behavior smtpBehavior) *smtpServer {
 				return
 			}
 
-			s.mu.Lock()
-			s.conns = append(s.conns, conn)
-			s.mu.Unlock()
-
 			conns.Go(func() { s.serve(conn) })
 		}
 	})
 
 	t.Cleanup(func() {
 		_ = listener.Close()
-
-		// go-mail leaves a connection open when TLS or the login fails.
-		s.mu.Lock()
-		for _, conn := range s.conns {
-			_ = conn.Close()
-		}
-		s.mu.Unlock()
 
 		conns.Wait()
 	})
