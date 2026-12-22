@@ -5,6 +5,7 @@ import {
   buildApiUrl,
   extractResponseMessage,
   extractStringField,
+  fetchWithTimeout,
   parseJsonResponse,
 } from '@/services/shared/http';
 import { assertApiSuccess, unwrapApiData } from '@/services/utils';
@@ -103,7 +104,7 @@ export class HttpAuthRepository implements AuthRepository {
   ) {}
 
   private async fetchUserProfile(userId: string, accessToken: string): Promise<AuthUser> {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       buildApiUrl(
         `/api/users/${userId}`,
         'User fetch failed: EXPO_PUBLIC_API_URL is not configured.',
@@ -200,7 +201,7 @@ export class HttpAuthRepository implements AuthRepository {
 
     let response: Response;
     try {
-      response = await fetch(googleOAuthUrl, {
+      response = await fetchWithTimeout(googleOAuthUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildGoogleOAuthLoginRequestBody(idToken, deviceId)),

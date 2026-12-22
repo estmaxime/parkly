@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 
+import { fetchWithTimeout } from '@/services/shared/http';
 import type { Coordinate } from '@/utils/geo';
 
 type NominatimResult = {
@@ -38,7 +39,7 @@ async function searchWithNominatim(query: string): Promise<Coordinate | null> {
     '&limit=1' +
     '&addressdetails=1';
 
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     headers: {
       Accept: 'application/json',
       'User-Agent': 'Parkly/1.0 (mobile app)',

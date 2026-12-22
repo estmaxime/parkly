@@ -13,7 +13,6 @@ export const INBOX_FETCH_STALE_MS = 1000;
 export const MOCK_CHAT_DELAY_MS = 120;
 
 export const SOCKET_IDLE_TEARDOWN_DELAY_MS = 1000;
-export const SOCKET_RECONNECT_DELAY_MS = 2000;
 export const SOCKET_PING_INTERVAL_MS = 30000;
 export const SOCKET_POLL_ATTEMPTS = 8;
 export const SOCKET_POLL_INTERVAL_MS = 250;

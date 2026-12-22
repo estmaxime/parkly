@@ -770,6 +770,35 @@ describe('HttpCallService lifecycle and signaling', () => {
     jest.useRealTimers();
   });
 
+  it('waits longer when the server drops each new connection, and starts over once one lasted', async () => {
+    jest.useFakeTimers();
+    const random = jest.spyOn(Math, 'random').mockReturnValue(1);
+    const service = new HttpCallService(createState);
+    service.subscribe(jest.fn());
+    await jest.advanceTimersByTimeAsync(0);
+    const count = () => MockWebSocket.instances.length;
+    const first = count();
+
+    latestWebSocket().onclose?.({});
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(count()).toBe(first + 1);
+
+    latestWebSocket().onclose?.({});
+    await jest.advanceTimersByTimeAsync(3_999);
+    expect(count()).toBe(first + 1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(count()).toBe(first + 2);
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    latestWebSocket().onclose?.({});
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(count()).toBe(first + 3);
+
+    random.mockRestore();
+    service.dispose();
+    jest.useRealTimers();
+  });
+
   it('surfaces fetch, media, and socket send failures while starting calls', async () => {
     const service = new HttpCallService(createState);
     (global.fetch as jest.Mock).mockResolvedValueOnce({

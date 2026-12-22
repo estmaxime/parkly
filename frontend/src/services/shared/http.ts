@@ -1,5 +1,47 @@
 import { config } from '@/config/env';
 
+/** Longer than the servers' own limit of 15 seconds, so that their answer arrives if there is one. */
+export const REQUEST_TIMEOUT_MS = 20_000;
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** Runs `request` with a signal that aborts it after `timeoutMs`, or as soon as `outerSignal` aborts. */
+export async function withTimeout<T>(
+  request: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  outerSignal?: AbortSignal,
+): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, timeoutMs);
+
+  outerSignal?.addEventListener('abort', abort);
+  if (outerSignal?.aborted) {
+    abort();
+  }
+
+  try {
+    return await request(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', abort);
+  }
+}
+
+/**
+ * `fetch` that gives up after REQUEST_TIMEOUT_MS. It then throws a TypeError, as `fetch` does when the
+ * connection is lost, so callers handle both the same way.
+ */
+export async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await withTimeout((signal) => fetch(url, { ...init, signal }), REQUEST_TIMEOUT_MS);
+  } catch (error) {
+    // Only the timeout aborts the request.
+    throw (error as { name?: unknown } | null)?.name === 'AbortError'
+      ? new TypeError('Network request timed out')
+      : error;
+  }
+}
+
 export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }

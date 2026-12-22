@@ -1410,6 +1410,60 @@ describe('HttpChatRepository offline queue', () => {
     jest.useRealTimers();
   });
 
+  it('waits longer after each failed reconnect, and starts over once a connection lasted', async () => {
+    jest.useFakeTimers();
+    const random = jest.spyOn(Math, 'random').mockReturnValue(1);
+    websocketBehavior = 'fail';
+    const repository = new HttpChatRepository(createState);
+    repository.subscribe(jest.fn());
+    await jest.advanceTimersByTimeAsync(0);
+    const count = () => MockWebSocket.instances.length;
+    const first = count();
+
+    await jest.advanceTimersByTimeAsync(1_999);
+    expect(count()).toBe(first);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(count()).toBe(first + 1);
+
+    await jest.advanceTimersByTimeAsync(3_999);
+    expect(count()).toBe(first + 1);
+    websocketBehavior = 'open';
+    await jest.advanceTimersByTimeAsync(1);
+    expect(count()).toBe(first + 2);
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    MockWebSocket.instances[count() - 1].onclose?.({ type: 'close' });
+    await jest.advanceTimersByTimeAsync(2_000);
+    expect(count()).toBe(first + 3);
+
+    random.mockRestore();
+    repository.dispose();
+    jest.useRealTimers();
+  });
+
+  it('answers from the cache when the server never answers', async () => {
+    const repository = new HttpChatRepository(createState);
+    await repository.getThread(CONVERSATION_ID);
+
+    jest.useFakeTimers();
+    mockFetch.mockImplementation(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+          });
+        }),
+    );
+
+    const request = repository.getThread(CONVERSATION_ID);
+    await jest.advanceTimersByTimeAsync(20_000);
+
+    await expect(request).resolves.toMatchObject({ conversation: { id: CONVERSATION_ID } });
+
+    repository.dispose();
+    jest.useRealTimers();
+  });
+
   it('flushes queued edit, delete, and read operations directly', async () => {
     const repository = new HttpChatRepository(createState);
     const internals = getInternals(repository);

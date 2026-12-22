@@ -393,6 +393,7 @@ describe('HttpAuthRepository — contract', () => {
           Accept: 'application/json',
           Authorization: 'Bearer access-token',
         },
+        signal: expect.any(AbortSignal),
       },
     ]);
   });
