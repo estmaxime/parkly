@@ -656,3 +656,15 @@ func TestGetIceServers(t *testing.T) {
 		t.Fatalf("unexpected ice servers: %s", rec.Body.String())
 	}
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertHealth(t, newFixture(t).e)
+}
+
+func TestSpec(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertSpec(t, newFixture(t).e, "../../../../api/openapi.bundled.yaml")
+}

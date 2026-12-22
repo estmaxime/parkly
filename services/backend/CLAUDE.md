@@ -12,7 +12,6 @@ task run                            # build ./out/parkly-web and run it with -co
 task test                           # go test -race -shuffle=on -count=1 with coverage
 go test -race -run 'TestBooking_CreateBooking' ./internal/application/   # run one test or group
 task fmt-lint                       # golangci-lint v2.11.4 (using ../.golangci.yml), go fmt and go vet
-task swagger                        # regenerate docs/swagger from swag annotations
 ```
 
 Tasks live in `Taskfile.yml` in this directory. `task --list` shows them all. Variables (`POSTGRES_*`, `DB_URL`, `CONFIG_PATH`, ...) come from the environment or the command line (`task migrate-up POSTGRES_PASSWORD=secret`). Task does not load `.env`.
@@ -37,4 +36,4 @@ Migrations run automatically on startup from `db.mig-path`. `task migrate-up` / 
 
 ## Gotchas
 
-- The workflows `backend-ci.yml`, `backend-cd.yml` and `security.yml` run this directory's tasks with `GOWORK=off`. They cover only the monolith, so nothing in CI builds or tests the new services yet.
+- `backend-ci.yml` checks the monolith like every other Go module (see CI in `../CLAUDE.md`). `backend-cd.yml` and `security.yml` run this directory's tasks with `GOWORK=off` and cover only the monolith.

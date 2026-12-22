@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
 import { config } from '@/config/env';
+import { fetchWithTimeout } from '@/services/shared/http';
 
 const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_OAUTH_EXCHANGE_ENDPOINT = 'https://oauth2.googleapis.com/token';
@@ -193,7 +194,7 @@ async function exchangeAuthorizationCodeForIdToken({
   codeVerifier,
   redirectUri,
 }: GoogleTokenExchangeParams): Promise<string> {
-  const response = await fetch(GOOGLE_OAUTH_EXCHANGE_ENDPOINT, {
+  const response = await fetchWithTimeout(GOOGLE_OAUTH_EXCHANGE_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({

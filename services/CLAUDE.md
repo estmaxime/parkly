@@ -5,13 +5,13 @@ Go conventions shared by every service under `services/`. Each service's own `CL
 ## Current state of the split
 
 - `backend/` is the working monolith (module `github.com/estmaxime/parkly`). New services are built by moving code out of it, so look there first for the existing implementation of anything.
-- All six new services (`notification`, `user`, `parking-operation`, `booking-payment`, `find-parking`, `chatting`) serve their whole OpenAPI spec on the generated code, with their own config, DI container and app lifecycle, and each was run against a local Postgres. `notification` is the smallest, and the reference for layout, transport, config and app wiring. What each service still lacks is in the State section of its own `CLAUDE.md`. The gRPC calls and the Kafka events between services work: all six were run together locally with a real Kafka, Postgres and Redis (see Events between services). Kafka isn't in a docker-compose file yet, and nothing sends the emails yet (see `notification/CLAUDE.md`). Only `chatting` has a `Dockerfile` so far.
+- All six new services (`notification`, `user`, `parking-operation`, `booking-payment`, `find-parking`, `chatting`) serve their whole OpenAPI spec on the generated code, with their own config, DI container and app lifecycle, and each was run against a local Postgres. `notification` is the smallest, and the reference for layout, transport, config and app wiring. What each service still lacks is in the State section of its own `CLAUDE.md`. The gRPC calls and the Kafka events between services work: all six were run together locally with a real Kafka, Postgres and Redis (see Events between services). Kafka isn't in a docker-compose file yet, and nothing sends the emails yet (see `notification/CLAUDE.md`). Each has a `Dockerfile` (see Docker).
 - Every service and `shared/` has its own `go.mod`, tied together by `go.work` at the repo root. A service requires `github.com/estmaxime/parkly/services/shared v0.0.0` with `replace ... => ../shared`, and `services/protos` the same way (`shared` itself requires `protos`), so it also builds with `GOWORK=off`. A service is moved out of the monolith once `GOWORK=off go build ./...` and a plain `go mod tidy` pass in it.
 - No new service imports the monolith. Each one owns the code it took from it: the monolith's `internal/application` became `internal/service`, and `internal/infrastructure/repository` became `internal/repository`.
 - `protos/` holds the protobuf contracts between services, one package per service that owns some (`parkly/<service>/v1`): its gRPC API in `*_service.proto`, and the events it sends over Kafka in `events.proto` (see Events between services). Every RPC names the services that may call it with the `allowed_callers` option (`parkly/auth/v1/callers.proto`). It is its own Go module: after changing a `.proto`, run `task generate` in `protos/` and commit `protos/gen` (never edit it by hand).
 - `shared/` holds infrastructure code that every service needs. Keep domain types out of it.
-  - `httpserver`: `New` builds the Echo instance (trace, metrics and log line of the request, request ID, logger in the context, Recover, CORS, body limit) with `ErrorHandler`, which writes every error as a Problem. `OperationMiddlewares` derives each operation's middlewares from the embedded spec (see HTTP APIs). `Server` runs and shuts down the HTTP server. `httpservertest.AssertAccess` checks a service's access rules over HTTP.
-  - `httperror`: the RFC 9457 body (`Problem`) and `Write`, the only place a Problem is written.
+  - `httpserver`: `New` builds the Echo instance (trace, metrics and log line of the request, request ID, logger in the context, Recover, CORS, body limit) with `ErrorHandler`, which writes every error as a Problem. `OperationMiddlewares` derives each operation's middlewares from the embedded spec (see HTTP APIs). `Server` runs and shuts down the HTTP server. `RegisterHealth` adds the health endpoints (see Health), and `RegisterSpec` the one that serves the contract (see HTTP APIs). `httpservertest` has `AssertAccess`, which checks a service's access rules over HTTP, `AssertHealth` and `AssertSpec`.
+  - `httpserver/httperror`: the RFC 9457 body (`Problem`) and `Write`, the only place a Problem is written. It is a package of its own because `auth` writes Problems too, and `httpserver` imports `auth`.
   - `auth`: `Signer` (only the user service uses it) and `Verifier` for Ed25519-signed JWTs, with keys picked by the `kid` header so they can be rotated. `VerifierConfig` and `NewVerifierFromConfig` read the public keys from PEM files. The Echo middlewares are `JWTAuth`, `OptionalJWTAuth` (no header means anonymous; a bad token is still 401), `JWTAuthFromQuery` (sockets) and `RequireRole`. Also the `Role` constants and the context helpers `UserIDFromContext` and `RoleFromContext`.
   - `auth` also holds service tokens (`service.go`): `ServiceSigner` and `ServiceVerifier`, with `ServiceKeyConfig` and `ServiceCallersConfig` for their keys. They are separate from users' access tokens.
   - `grpc`: `NewServer`, `NewClient`, `ParseID` and `Unavailable` (see gRPC between services), the server's `interceptors`, and `grpctest` (`Fake` serves a fake of another service in memory, for client tests).
@@ -41,6 +41,16 @@ Go conventions shared by every service under `services/`. Each service's own `CL
 - Every `api/oapi-codegen.yaml` sets `compatibility.preserve-original-operation-id-casing-in-embedded-spec: true`. Without it the embedded spec's operation ids are capitalised while the generated routes look up `registerDevice`, so no middleware is attached. Each service has a `TestAccess` (`httpservertest.AssertAccess`) that lists the operations callable without a token and checks that every other one answers 401 with `JWTAuth`'s challenge.
 - Transport layout: `internal/transport/http/handler` implements `oapi.StrictServerInterface` (`handler.go` with the service interfaces it needs, one file per tag, `errors.go` with `MapError`). `internal/transport/http/server` (`server.New`) registers the generated routes on `httpserver.New`. Handlers return the generated success types and plain errors, never the generated error responses, and read the caller with `auth.UserIDFromContext`.
 - oapi-codegen only follows cross-file `$ref`s through import mappings to another Go package. To keep each service's generated types self-contained, `task generate` runs `redocly bundle` first and generates from `api/openapi.bundled.yaml`.
+- `httpserver.RegisterSpec`, called in each service's `server.New`, serves the service's whole contract as JSON at `GET /openapi.json` on the HTTP port, without a token. It is for developers and their tools (Postman, code generators): it is outside `/v1`, so the gateway must not route to it, and it is not in the contract itself. The spec oapi-codegen embeds (`oapi.GetSpec`) lacks the operations in `exclude-operation-ids`, so a service that has some (`booking-payment`, `chatting`) embeds the bundled file in `api/spec.go` and passes `api.Spec()`. Each service's `TestSpec` compares what it serves with the bundled file.
+
+## Health
+
+- `httpserver.RegisterHealth`, called in each service's `server.New`, serves `GET /health/live` and `GET /health/ready` on the HTTP port, without a token. They are for Kubernetes probes: they are outside `/v1`, so the gateway must not route to them, and they are not in the OpenAPI specs.
+- `/health/live` answers 200 while the server answers. It checks nothing else, because a failed liveness probe restarts the pod, and that brings no database back.
+- `/health/ready` runs the `httpserver.Check`s that `di.go` passes to `server.New`, and answers 503 with a Problem naming the first one that fails. All six services check Postgres and nothing else. Don't add Kafka or Redis, which the services keep running without, or another service, whose outage would then take its callers out too.
+- The checks of one request have 2 seconds together, so a readiness probe needs `timeoutSeconds: 3`; Kubernetes' default is 1.
+- Both are left out of request logs, traces and metrics. An outage is logged once when it starts, with the cause, and once when it ends.
+- The three services with a gRPC port also answer the standard gRPC health check there.
 
 ## gRPC between services
 
@@ -142,6 +152,33 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run ./...
 
 Decisions recorded in the config: `ireturn` allows the generated `...ResponseObject` interfaces, `errname` skips `internal/service/errs` (the `ErrorXxx` sentinels sit next to `ErrXxx(...)` constructors), `exhaustruct` allows empty structs in returns, `gomoddirectives` allows the local `replace` of `shared` and `protos`, and `errcheck` ignores `Rollback` and `Sync`.
 
+## CI
+
+`.github/workflows/backend-ci.yml` runs on every pull request and on every push to `dev`, `staging` and `main`. A pull request only runs the jobs it touches (`.github/scripts/find-changes.sh`). New modules and services are found by their `go.mod` and `Dockerfile`, so they don't have to be added anywhere.
+
+- **Go**, for each module with `GOWORK=off`: `go mod tidy -diff`, build, tests with the race detector, lint. In `backend/` and `shared/`, which have old lint issues, only the lines a change touches are linted. When `shared/` is clean, take it off that list.
+- **Generated code**: lints the OpenAPI specs, runs every `task generate` and fails if a file changes. A new `protoc` version goes into the workflow too.
+- **Image**: builds each service's image, then `.github/scripts/smoke-test-image.sh` starts it against a real Postgres and Redis. It has to apply its migrations, become ready and stop cleanly. The script also runs locally. The monolith's image is only built.
+- **Workflows**: `actionlint` and ShellCheck.
+
+The job `Backend` sums them up. It and `Frontend` (`frontend-ci.yml`) are the only checks a branch protection rule should require.
+
+## Releases
+
+All services are released together, under one version for the whole repository. `.github/workflows/release.yml` is started by hand (Actions > Release > Run workflow): on `main` for a release such as `v1.2.0`, on `staging` for a release candidate such as `v1.2.0-rc.1`. Its dry run only shows the next version and its notes.
+
+- **Version.** `version.yml` runs semantic-release, which picks the version from the commit messages: a breaking change (`feat!: ...`, or a `BREAKING CHANGE:` footer) makes a major version, `feat` a minor one, `fix`, `perf` and `revert` a patch. If there are only other types since the last release, there is nothing to release. Never create a version tag by hand. The setup and its locked dependencies are in `.github/release/`.
+- **Images.** They go to `ghcr.io/estmaxime/parkly/<service>`, first tagged with the commit. Once the release exists, those same images get its version. They run on amd64 and arm64, the monolith's only on amd64.
+- **Conditions.** `Backend CI` and `Frontend CI` must have passed for the push of that commit.
+- After a release from `main`, merge `main` back into `staging`. Otherwise the next release candidate is numbered from the old version.
+
+The mobile app isn't part of this: its version is set in `frontend/app.json`.
+
 ## Docker
 
-When an image is built with `services/` as the build context (needed so it can copy `shared/` and `protos/`), `services/.dockerignore` applies. It excludes `.env`, `configs/config.yaml`, private keys (`configs/keys/*.pem`, but not `*.pub.pem`), `out/` and coverage files.
+- Each new service has its own `Dockerfile`, and all six are the same but for the name and the ports. Change them together. They are built from `services/`, because they need `shared/` and `protos/`: `docker build -f user/Dockerfile -t parkly/user .`. The monolith is built from `backend/`.
+- The final image is distroless: a static binary, the migrations, CA certificates and time zones, with no shell. It runs as user 65532, root owns `/app`, and all six run with a read-only root filesystem and no capabilities.
+- **There is no configuration in an image.** The example files hold default passwords, and `user` creates an admin account from its config at startup. Mount the config at `/app/configs/config.yaml` and the keys it names at `/app/configs/keys`, and pass secrets as environment variables. Without a config file the service stops.
+- There is no `HEALTHCHECK`: Kubernetes ignores it, and the image has nothing to run one with. Use the endpoints above.
+- Base images are pinned by digest, so they get no security fixes until the digest is changed. `docker buildx imagetools inspect <image>:<tag>` prints the current one. The Go version in the tag has to match `go.mod`.
+- `services/.dockerignore` keeps secrets out of the build as well: `.env*`, everything under `configs/`, `*.pem` and `*.key`. It also leaves out tests and docs, so changing those doesn't rebuild an image.

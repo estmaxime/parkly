@@ -113,9 +113,6 @@ http_server:
   rw_timeout: 15s
   idle_timeout: 60s
 
-swagger:
-  enabled: false      # set true to expose /api/swagger
-
 access_token_duration: 15m
 refresh_token_duration: 168h
 ```
@@ -160,12 +157,6 @@ task migrate-up POSTGRES_PASSWORD=secret POSTGRES_HOST=localhost
 |---|---|
 | `task test` | Run all tests with the race detector; emit `coverage.out`. Extra flags go after `--`: `task test -- -run TestBooking` |
 
-### API Documentation
-
-| Command | Description |
-|---|---|
-| `task swagger` | (Re)generate OpenAPI artifacts into `docs/swagger/` |
-
 ### Utilities
 
 | Command | Description |
@@ -189,8 +180,6 @@ backend/
 │   └── config.example.yaml   # Config template
 ├── db/
 │   └── migrations/           # SQL migration files (golang-migrate format)
-├── docs/
-│   └── swagger/              # Generated OpenAPI 3.1 spec + Go bindings
 ├── internal/
 │   ├── app/                  # Application wiring: DI container + lifecycle
 │   ├── application/          # Service layer (business logic + use cases)
@@ -380,14 +369,6 @@ Requires `admin` role.
 |---|---|---|
 | GET | `/health` | Liveness probe |
 | GET | `/ready` | Readiness probe (checks DB + Redis) |
-
-### Swagger UI
-
-Set `swagger.enabled: true` in config (or `SWAGGER_ENABLED=true`). Then open:
-
-```
-http://localhost:8080/api/swagger/index.html
-```
 
 ---
 

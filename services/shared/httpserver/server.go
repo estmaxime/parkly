@@ -32,7 +32,7 @@ func New(cfg Config, base *zap.Logger, mapErr ErrorMapper) *echo.Echo {
 	e.HTTPErrorHandler = ErrorHandler(base, mapErr)
 
 	e.Use(
-		observability.HTTPServer(base),
+		exceptHealth(observability.HTTPServer(base)),
 		requestContext(base),
 		middleware.RecoverWithConfig(middleware.RecoverConfig{ //nolint:exhaustruct // echo fills in the rest
 			LogErrorFunc: logPanic(base),

@@ -22,8 +22,11 @@ var errTokenOperation = errors.New("operation takes an access token, but find-pa
 // New returns the Echo instance serving every operation of api/openapi.yaml
 // through h, with request validation taken from the spec. Every operation must
 // be public (security: []): New fails otherwise, since it has no verifier to
-// check tokens with.
-func New(cfg httpserver.Config, l *zap.Logger, h oapi.StrictServerInterface) (*echo.Echo, error) {
+// check tokens with. The spec itself, at httpserver.SpecPath, and the health endpoints
+// are there too; checks say when it is ready.
+func New(
+	cfg httpserver.Config, l *zap.Logger, h oapi.StrictServerInterface, checks ...httpserver.Check,
+) (*echo.Echo, error) {
 	spec, err := oapi.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("load embedded spec: %w", err)
@@ -41,6 +44,13 @@ func New(cfg httpserver.Config, l *zap.Logger, h oapi.StrictServerInterface) (*e
 	}
 
 	e := httpserver.New(cfg, l, handler.MapError)
+	httpserver.RegisterHealth(e, l, checks...)
+
+	err = httpserver.RegisterSpec(e, spec)
+	if err != nil {
+		return nil, fmt.Errorf("serve spec: %w", err)
+	}
+
 	oapi.RegisterHandlersWithOptions(e, oapi.NewStrictHandler(h, nil), oapi.RegisterHandlersOptions{
 		BaseURL:              "",
 		OperationMiddlewares: middlewares,

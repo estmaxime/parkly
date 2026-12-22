@@ -30,19 +30,7 @@ func NewOAuthHandler(userService UserService, l *zap.Logger, cfg *oauth.GoogleOA
 	}
 }
 
-// GoogleLogin godoc
-//
-//	@Summary		Google OAuth login
-//	@Description	Validates Google ID token and logs in (or creates) a user.
-//	@Tags			OAuth
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body		request.OAuthLogin		true	"Google OAuth payload"
-//	@Success		200		{object}	response.Response		"OAuth login success"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/oauth/google [post]
+// GoogleLogin validates Google ID token and logs in (or creates) a user.
 func (h *OAuthHandler) GoogleLogin(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GoogleLogin")
 

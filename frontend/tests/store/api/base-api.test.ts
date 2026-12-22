@@ -344,15 +344,94 @@ describe('base API token refresh', () => {
     });
   });
 
-  it('clears auth state when refresh setup throws', async () => {
+  it('keeps the session when refresh setup throws', async () => {
     mockGetAuthDeviceId.mockRejectedValueOnce(new Error('device unavailable'));
     mockFetch.mockResolvedValueOnce(jsonResponse({ message: 'invalid or expired token' }, 401));
 
     const { api, getAuthState } = makeBaseQueryApi();
     const result = await baseQueryWithReauth('/protected', api, {});
 
-    expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
-    expect(getAuthState().status).toBe('idle');
+    expect(result.error).toEqual({ status: 'CUSTOM_ERROR', error: 'Error: device unavailable' });
+    expect(getAuthState()).toEqual(AUTH_STATE);
+  });
+
+  it.each([400, 401, 403, 404])(
+    'signs the user out when the refresh token is rejected with %i',
+    async (status) => {
+      mockFetch.mockImplementation(async (input) =>
+        getFetchUrl(input).endsWith('/api/auth/refresh')
+          ? jsonResponse({ message: 'invalid or expired refresh token' }, status)
+          : jsonResponse({ message: 'invalid or expired token' }, 401),
+      );
+
+      const { api, getAuthState } = makeBaseQueryApi();
+      const result = await baseQueryWithReauth('/protected', api, {});
+
+      expect(result.error).toEqual(expect.objectContaining({ status: 401 }));
+      expect(getAuthState().refreshToken).toBeNull();
+    },
+  );
+
+  it.each<[string, () => Response, unknown]>([
+    [
+      'the connection is lost',
+      () => {
+        throw new TypeError('Network request failed');
+      },
+      'FETCH_ERROR',
+    ],
+    ['the server fails', () => jsonResponse({ message: 'internal error' }, 500), 500],
+    ['the server is restarting', () => jsonResponse({ message: 'unavailable' }, 503), 503],
+    ['there are too many requests', () => jsonResponse({ message: 'slow down' }, 429), 429],
+    [
+      'a gateway answers with a page',
+      () => new Response('<html></html>', { status: 502 }),
+      'PARSING_ERROR',
+    ],
+    [
+      'a Wi-Fi sign-in page answers',
+      () => new Response('<html></html>', { status: 200 }),
+      'PARSING_ERROR',
+    ],
+  ])('keeps the session when %s during a refresh', async (_name, answerRefresh, expectedStatus) => {
+    let refreshCalls = 0;
+    let protectedCalls = 0;
+
+    mockFetch.mockImplementation(async (input) => {
+      if (getFetchUrl(input).endsWith('/api/auth/refresh')) {
+        refreshCalls += 1;
+
+        return refreshCalls === 1
+          ? answerRefresh()
+          : jsonResponse({
+              attached: {
+                access_token: 'refreshed-access-token',
+                refresh_token: 'refreshed-refresh-token',
+                user: AUTH_USER,
+              },
+            });
+      }
+
+      protectedCalls += 1;
+      return getFetchHeader(input, 'authorization') === 'Bearer refreshed-access-token'
+        ? jsonResponse({ ok: true })
+        : jsonResponse({ message: 'invalid or expired token' }, 401);
+    });
+
+    const { api, getAuthState } = makeBaseQueryApi();
+    const failed = await baseQueryWithReauth('/protected', api, {});
+
+    // It reports why the refresh failed, not the 401 that would ask the user to sign in again.
+    expect(failed.error).toEqual(expect.objectContaining({ status: expectedStatus }));
+    expect(getAuthState()).toEqual(AUTH_STATE);
+    // The refresh token works once, so a refresh is never sent again on its own.
+    expect(refreshCalls).toBe(1);
+    expect(protectedCalls).toBe(1);
+
+    const next = await baseQueryWithReauth('/protected', api, {});
+
+    expect(next.data).toEqual({ ok: true });
+    expect(getAuthState().accessToken).toBe('refreshed-access-token');
   });
 
   it('refreshes after a parsing error with an original 401 status', async () => {
@@ -435,5 +514,140 @@ describe('base API token refresh', () => {
 
     expect(results.map((result) => result.data)).toEqual([{ ok: true }, { ok: true }]);
     expect(mockGetAuthDeviceId).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('base API timeouts and retries', () => {
+  const originalFetch = global.fetch;
+  let mockFetch: jest.MockedFunction<typeof fetch>;
+
+  /** A server that never answers. */
+  const hang = (input: RequestInfo | URL) =>
+    new Promise<Response>((_resolve, reject) => {
+      const { signal } = input as Request;
+      signal.addEventListener('abort', () => {
+        reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      });
+    });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockFetch = jest.fn() as jest.MockedFunction<typeof fetch>;
+    global.fetch = mockFetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  });
+
+  it.each<[string, () => Response]>([
+    [
+      'a lost connection',
+      () => {
+        throw new TypeError('Network request failed');
+      },
+    ],
+    ['a 503', () => jsonResponse({ message: 'unavailable' }, 503)],
+    ['a gateway page', () => new Response('<html></html>', { status: 504 })],
+  ])('tries a read again after %s', async (_name, fail) => {
+    mockFetch.mockImplementationOnce(async () => fail());
+    mockFetch.mockImplementationOnce(async () => fail());
+    mockFetch.mockImplementationOnce(async () => jsonResponse({ ok: true }));
+
+    const request = baseQueryWithReauth('/parkings', makeBaseQueryApi().api, {});
+    await jest.advanceTimersByTimeAsync(2_000);
+
+    await expect(request).resolves.toEqual(expect.objectContaining({ data: { ok: true } }));
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up on a read after three tries', async () => {
+    mockFetch.mockImplementation(async () => jsonResponse({ message: 'unavailable' }, 503));
+
+    const request = baseQueryWithReauth(
+      { url: '/parkings', method: 'GET' },
+      makeBaseQueryApi().api,
+      {},
+    );
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect((await request).error).toEqual(expect.objectContaining({ status: 503 }));
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['POST', 'PATCH', 'PUT', 'DELETE'])('sends a %s only once', async (method) => {
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+
+    const request = baseQueryWithReauth({ url: '/bookings', method }, makeBaseQueryApi().api, {});
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect((await request).error).toEqual(expect.objectContaining({ status: 'FETCH_ERROR' }));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([404, 429, 500])('does not try a read again after a %i', async (status) => {
+    mockFetch.mockImplementation(async () => jsonResponse({ message: 'no' }, status));
+
+    const request = baseQueryWithReauth('/parkings', makeBaseQueryApi().api, {});
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect((await request).error).toEqual(expect.objectContaining({ status }));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up on a server that never answers after 20 seconds, without another try', async () => {
+    mockFetch.mockImplementation(hang);
+    const onSettled = jest.fn();
+
+    void Promise.resolve(baseQueryWithReauth('/parkings', makeBaseQueryApi().api, {})).then(
+      onSettled,
+    );
+
+    await jest.advanceTimersByTimeAsync(19_999);
+    expect(onSettled).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(onSettled).toHaveBeenCalledWith(
+      expect.objectContaining({ error: expect.objectContaining({ status: 'FETCH_ERROR' }) }),
+    );
+
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives an upload 60 seconds', async () => {
+    mockFetch.mockImplementation(hang);
+    const onSettled = jest.fn();
+
+    const upload = { url: '/parkings/1/photos', method: 'POST', body: new FormData() };
+    void Promise.resolve(baseQueryWithReauth(upload, makeBaseQueryApi().api, {})).then(onSettled);
+
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(onSettled).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(onSettled).toHaveBeenCalled();
+  });
+
+  it('stops trying when the request is cancelled', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+    const { api } = makeBaseQueryApi();
+
+    const request = baseQueryWithReauth('/parkings', api, {});
+    await jest.advanceTimersByTimeAsync(0);
+    api.abort();
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect((await request).error).toBeDefined();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no timer behind', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await baseQueryWithReauth('/parkings', makeBaseQueryApi().api, {});
+
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

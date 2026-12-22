@@ -2,7 +2,12 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 import { getAuthDeviceId } from '@/services/auth/device-id';
-import { buildApiUrl, extractResponseMessage, parseJsonResponse } from '@/services/shared/http';
+import {
+  buildApiUrl,
+  extractResponseMessage,
+  fetchWithTimeout,
+  parseJsonResponse,
+} from '@/services/shared/http';
 import { logger } from '@/utils/logger';
 
 import { PUSH_REGISTRATION_API_URL_MISSING_MESSAGE, PUSH_REGISTRATION_ENDPOINT } from './constants';
@@ -26,7 +31,7 @@ export async function registerDevicePushTokenAsync(accessToken: string) {
 
   try {
     const deviceId = await getAuthDeviceId();
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       buildApiUrl(PUSH_REGISTRATION_ENDPOINT, PUSH_REGISTRATION_API_URL_MISSING_MESSAGE),
       {
         method: 'POST',
@@ -65,7 +70,7 @@ export async function unregisterDevicePushTokenAsync(accessToken: string) {
     }
 
     const deviceId = await getAuthDeviceId();
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       buildApiUrl(PUSH_REGISTRATION_ENDPOINT, PUSH_REGISTRATION_API_URL_MISSING_MESSAGE),
       {
         method: 'DELETE',

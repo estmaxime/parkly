@@ -27,10 +27,6 @@ type ServerConfig struct {
 	CORS        CORSConfig    `yaml:"cors"         validate:"required"`
 }
 
-type SwaggerConfig struct {
-	Enabled bool `yaml:"enabled" env:"SWAGGER_ENABLED" env-default:"false"`
-}
-
 type Server struct {
 	srv    *http.Server
 	logger *zap.Logger

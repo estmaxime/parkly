@@ -34,23 +34,9 @@ func NewBookingHandler(service BookingService, l *zap.Logger) *BookingHandler {
 	return &BookingHandler{service: service, l: l}
 }
 
-// CreateBooking godoc
-//
-//	@Summary		Create booking
-//	@Description	Creates a pending booking for a parking spot.
-//	@Description	The price is computed from the listing's rates; total_price in the request is ignored.
-//	@Description	A booking shorter than the listing's minimum duration is rejected with 400.
-//	@Tags			Bookings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			request	body		request.CreateBooking		true	"Create booking payload"
-//	@Success		201		{object}	response.Response{attached=response.Booking}	"Created"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		404		{object}	response.APIErrorResponse	"Parking not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings [post]
+// CreateBooking creates a pending booking for a parking spot. The price is computed from the listing's rates;
+// total_price in the request is ignored. A booking shorter than the listing's minimum duration is rejected with
+// 400.
 func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateBooking")
 
@@ -91,21 +77,8 @@ func (h *BookingHandler) CreateBooking(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("booking created", response.BookingFromInfo(info)))
 }
 
-// GetBookingByID godoc
-//
-//	@Summary		Get booking by ID
-//	@Description	Returns booking details by booking ID, including parking coordinates.
-//	@Description	The parking entry code is included only for the driver who made the booking, and only while it is active.
-//	@Tags			Bookings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"Booking ID (UUID)"
-//	@Success		200	{object}	response.Response{attached=response.Booking}	"Booking fetched"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings/{id} [get]
+// GetBookingByID returns booking details by booking ID, including parking coordinates. The parking entry code is
+// included only for the driver who made the booking, and only while it is active.
 func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingByID")
 
@@ -137,22 +110,8 @@ func (h *BookingHandler) GetBookingByID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking fetched", response.BookingFromInfo(info)))
 }
 
-// GetBookingsByUserID godoc
-//
-//	@Summary		List user bookings
-//	@Description	Returns paginated bookings for a user, including parking coordinates.
-//	@Description	The parking entry code is included only for the driver who made the booking, and only while it is active.
-//	@Tags			Bookings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			user_id	path		string					true	"User ID (UUID)"
-//	@Param			limit	query		integer					false	"Page size"
-//	@Param			offset	query		integer					false	"Page offset"
-//	@Success		200		{object}	response.Response{attached=[]response.Booking}	"Bookings fetched"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings/user/{user_id} [get]
+// GetBookingsByUserID returns paginated bookings for a user, including parking coordinates. The parking entry
+// code is included only for the driver who made the booking, and only while it is active.
 func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingsByUserID")
 
@@ -189,21 +148,8 @@ func (h *BookingHandler) GetBookingsByUserID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromInfos(infos)))
 }
 
-// GetBookingsByParkingID godoc
-//
-//	@Summary		List bookings by parking
-//	@Description	Returns paginated bookings for a specific parking listing (parking owner or admin only).
-//	@Tags			Bookings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			limit		query		integer					false	"Page size"
-//	@Param			offset		query		integer					false	"Page offset"
-//	@Success		200			{object}	response.Response{attached=[]response.Booking}	"Bookings fetched"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings/parking/{parking_id} [get]
+// GetBookingsByParkingID returns paginated bookings for a specific parking listing (parking owner or admin
+// only).
 func (h *BookingHandler) GetBookingsByParkingID(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetBookingsByParkingID")
 
@@ -236,20 +182,8 @@ func (h *BookingHandler) GetBookingsByParkingID(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("bookings fetched", response.BookingsFromInfos(infos)))
 }
 
-// GetAllBookings godoc
-//
-//	@Summary		List all bookings (admin)
-//	@Description	Returns paginated bookings across all users, including parking coordinates. Entry codes are not included.
-//	@Tags			Bookings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			limit	query		integer					false	"Page size"
-//	@Param			offset	query		integer					false	"Page offset"
-//	@Success		200		{object}	response.Response{attached=[]response.Booking}	"All bookings fetched"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/admin/bookings [get]
+// GetAllBookings returns paginated bookings across all users, including parking coordinates. Entry codes are not
+// included.
 func (h *BookingHandler) GetAllBookings(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetAllBookings")
 
@@ -275,20 +209,7 @@ func (h *BookingHandler) GetAllBookings(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("all bookings fetched", response.BookingsFromInfos(infos)))
 }
 
-// DeleteBooking godoc
-//
-//	@Summary		Delete booking
-//	@Description	Deletes booking by ID. Only the booking owner or admin may delete.
-//	@Tags			Bookings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"Booking ID (UUID)"
-//	@Success		200	{object}	response.Response		"Booking deleted"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings/{id} [delete]
+// DeleteBooking deletes booking by ID. Only the booking owner or admin may delete.
 func (h *BookingHandler) DeleteBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "DeleteBooking")
 
@@ -315,20 +236,7 @@ func (h *BookingHandler) DeleteBooking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking deleted", nil))
 }
 
-// CancelBooking godoc
-//
-//	@Summary		Cancel booking
-//	@Description	Cancels booking by setting status to cancelled. Only the booking owner or admin may cancel.
-//	@Tags			Bookings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string					true	"Booking ID (UUID)"
-//	@Success		200	{object}	response.Response		"Booking cancelled"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403	{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings/{id}/cancel [patch]
+// CancelBooking cancels booking by setting status to cancelled. Only the booking owner or admin may cancel.
 func (h *BookingHandler) CancelBooking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CancelBooking")
 
@@ -355,22 +263,8 @@ func (h *BookingHandler) CancelBooking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("booking cancelled", nil))
 }
 
-// ChangeBookingStatus godoc
-//
-//	@Summary		Change booking status
-//	@Description	Updates booking status. Cancelling requires booking ownership; confirming/rejecting requires parking ownership; completing requires admin.
-//	@Tags			Bookings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id		path		string						true	"Booking ID (UUID)"
-//	@Param			request	body		request.ChangeBookingStatus	true	"Change status payload"
-//	@Success		200		{object}	response.Response			"Booking status changed"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		403		{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404		{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/bookings/{id}/status [patch]
+// ChangeBookingStatus updates booking status. Cancelling requires booking ownership; confirming/rejecting
+// requires parking ownership; completing requires admin.
 func (h *BookingHandler) ChangeBookingStatus(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ChangeBookingStatus")
 

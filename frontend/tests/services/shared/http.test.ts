@@ -126,3 +126,85 @@ describe('shared HTTP helpers', () => {
     ).resolves.toEqual({ ok: true });
   });
 });
+
+describe('fetchWithTimeout', () => {
+  const originalFetch = global.fetch;
+
+  const hang = (_url: unknown, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      });
+    });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  });
+
+  it('passes the request on, returns the response and leaves no timer behind', async () => {
+    const { fetchWithTimeout } = loadHttp();
+    const response = { ok: true } as Response;
+    global.fetch = jest.fn(async () => response);
+
+    await expect(fetchWithTimeout('https://api.parkly.test', { method: 'POST' })).resolves.toBe(
+      response,
+    );
+    expect(global.fetch).toHaveBeenCalledWith('https://api.parkly.test', {
+      method: 'POST',
+      signal: expect.any(AbortSignal),
+    });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('fails like a lost connection when the server never answers', async () => {
+    const { fetchWithTimeout, REQUEST_TIMEOUT_MS } = loadHttp();
+    global.fetch = jest.fn(hang);
+
+    const request = expect(fetchWithTimeout('https://api.parkly.test')).rejects.toThrow(
+      new TypeError('Network request timed out'),
+    );
+    await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await request;
+  });
+
+  it('passes other errors on unchanged', async () => {
+    const { fetchWithTimeout } = loadHttp();
+    const error = new TypeError('Network request failed');
+    global.fetch = jest.fn(async () => {
+      throw error;
+    });
+
+    await expect(fetchWithTimeout('https://api.parkly.test')).rejects.toBe(error);
+  });
+});
+
+describe('withTimeout', () => {
+  it('aborts the request when the outer signal is aborted, before or during it', async () => {
+    const { withTimeout } = loadHttp();
+    const outer = new AbortController();
+    const aborted: boolean[] = [];
+
+    await withTimeout(
+      async (signal) => {
+        outer.abort();
+        aborted.push(signal.aborted);
+      },
+      1_000,
+      outer.signal,
+    );
+    await withTimeout(
+      async (signal) => {
+        aborted.push(signal.aborted);
+      },
+      1_000,
+      outer.signal,
+    );
+
+    expect(aborted).toEqual([true, true]);
+  });
+});

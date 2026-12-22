@@ -264,3 +264,15 @@ func TestRemoveDevice(t *testing.T) {
 		expectProblem(t, f.do(t, http.MethodDelete, devicePath, f.token, ""), http.StatusConflict)
 	})
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertHealth(t, newFixture(t).e)
+}
+
+func TestSpec(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertSpec(t, newFixture(t).e, "../../../../api/openapi.bundled.yaml")
+}

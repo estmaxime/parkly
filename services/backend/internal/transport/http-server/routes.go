@@ -11,7 +11,6 @@ import (
 	"github.com/estmaxime/parkly/internal/transport/http-server/middleware"
 	"github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
-	echoSwagger "github.com/swaggo/echo-swagger"
 	"go.uber.org/zap"
 )
 
@@ -125,8 +124,6 @@ type Router struct {
 	healthHandler       HealthCheckHandler
 	e                   *echo.Echo
 	signingKey          []byte
-	swaggerEnabled      bool
-	openAPIDoc          func() string
 	logger              *zap.Logger
 	corsCfg             CORSConfig
 }
@@ -154,8 +151,6 @@ func NewRouter(
 	healthHandler HealthCheckHandler,
 	v validation.Validator,
 	signingKey []byte,
-	swaggerEnabled bool,
-	openAPIDoc func() string,
 	logger *zap.Logger,
 	corsCfg CORSConfig,
 ) *Router {
@@ -179,8 +174,6 @@ func NewRouter(
 		notificationHandler: notificationHandler,
 		healthHandler:       healthHandler,
 		signingKey:          signingKey,
-		swaggerEnabled:      swaggerEnabled,
-		openAPIDoc:          openAPIDoc,
 		logger:              logger,
 		corsCfg:             corsCfg,
 	}
@@ -222,7 +215,6 @@ func (r *Router) initRoutes() {
 	r.initParkingPhotoRoutes(api)
 	r.initAdminRoutes(api)
 	r.initReviewRoutes(api)
-	r.initSwaggerRoutes(api)
 	r.initBookingRoutes(api)
 	r.initPaymentRoutes(api)
 	r.initCallRoutes(api)
@@ -383,16 +375,4 @@ func (r *Router) initNotificationRoutes(api *echo.Group) {
 	g := api.Group("/notifications", middleware.JWTAuth(r.signingKey, r.logger))
 	g.POST("/push-tokens", r.notificationHandler.RegisterPushToken)
 	g.DELETE("/push-tokens", r.notificationHandler.DeletePushToken)
-}
-
-func (r *Router) initSwaggerRoutes(api *echo.Group) {
-	if !r.swaggerEnabled || r.openAPIDoc == nil {
-		return
-	}
-
-	api.GET("/openapi.json", func(c echo.Context) error {
-		return c.Blob(http.StatusOK, echo.MIMEApplicationJSONCharsetUTF8, []byte(r.openAPIDoc()))
-	})
-
-	api.GET("/swagger/*", echoSwagger.EchoWrapHandlerV3(echoSwagger.URL("/api/openapi.json")))
 }

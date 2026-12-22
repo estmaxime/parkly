@@ -203,9 +203,11 @@ Do not use the mock comprehensive suite for HTTP mode; it asserts deterministic 
 
 Workflow: `.github/workflows/frontend-ci.yml`
 
-- On `push` and `pull_request` affecting `frontend/**`:
+- On every pull request, and every push to `dev`, `staging` or `main`:
   - ESLint
   - Prettier
+  - TypeScript
+  - Jest
 
 Workflows:
 

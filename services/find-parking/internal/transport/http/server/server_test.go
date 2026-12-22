@@ -390,3 +390,15 @@ func TestSearchParkingsWithoutBookingPayment(t *testing.T) {
 		}
 	})
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertHealth(t, newFixture(t).e)
+}
+
+func TestSpec(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertSpec(t, newFixture(t).e, "../../../../api/openapi.bundled.yaml")
+}

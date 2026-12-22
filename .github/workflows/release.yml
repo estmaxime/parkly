@@ -1,0 +1,140 @@
+# Releases every service under one version. Start it by hand: Actions > Release > Run workflow, on
+# main, or on staging for a release candidate.
+#
+# The images are built before the release exists, tagged with the commit. The release then gives
+# those same images its version, so a failed build never leaves a release without images.
+#
+# Actions are pinned to a commit, because a tag can be moved to other code.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only show the next version and its notes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGES: ghcr.io/${{ github.repository }}
+
+jobs:
+  prepare:
+    name: Check that CI passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # to see the CI runs
+      contents: read
+    outputs:
+      services: ${{ steps.services.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that CI passed for this commit
+        if: ${{ !inputs.dry-run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in backend-ci.yml frontend-ci.yml; do
+            result=$(gh run list --workflow "$workflow" --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[] | .conclusion + " " + .status')
+            if [ "$result" != "success completed" ]; then
+              echo "::error::$workflow hasn't passed for $GITHUB_SHA (${result:-no run})."
+              exit 1
+            fi
+          done
+
+      - name: Find the services
+        id: services
+        run: |
+          services=$(jq --compact-output --null-input '$ARGS.positional | map(split("/")[1])' --args services/*/Dockerfile)
+          echo "services=$services" | tee -a "$GITHUB_OUTPUT"
+
+  next:
+    name: Next version
+    permissions:
+      contents: write
+    uses: ./.github/workflows/version.yml
+    with:
+      dry-run: true
+
+  image:
+    name: Image (${{ matrix.service }})
+    needs: [prepare, next]
+    if: needs.next.outputs.version != '' && !inputs.dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: ${{ fromJSON(needs.prepare.outputs.services) }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      # The monolith is built from its own directory, and its Dockerfile can't cross-compile.
+      CONTEXT: ${{ matrix.service == 'backend' && 'services/backend' || 'services' }}
+      PLATFORMS: ${{ matrix.service == 'backend' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push
+        run: |
+          docker buildx create --use
+          docker buildx build --push --platform "$PLATFORMS" --provenance=mode=max --sbom=true \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --file "services/$SERVICE/Dockerfile" --tag "$IMAGES/$SERVICE:$GITHUB_SHA" "$CONTEXT"
+
+      - name: Start it against a real Postgres and Redis
+        if: matrix.service != 'backend'
+        run: .github/scripts/smoke-test-image.sh "$SERVICE" "$IMAGES/$SERVICE:$GITHUB_SHA"
+
+  release:
+    name: Release
+    needs: image
+    permissions:
+      contents: write
+    uses: ./.github/workflows/version.yml
+    with:
+      dry-run: false
+
+  tag:
+    name: Tag the images
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    env:
+      SERVICES: ${{ needs.prepare.outputs.services }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Give the images the version
+        run: |
+          for service in $(jq --raw-output '.[]' <<< "$SERVICES"); do
+            docker buildx imagetools create --tag "$IMAGES/$service:$VERSION" "$IMAGES/$service:$GITHUB_SHA"
+            echo "- \`$IMAGES/$service:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          done

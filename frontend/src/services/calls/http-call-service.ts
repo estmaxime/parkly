@@ -7,8 +7,10 @@ import {
   buildWebSocketUrl,
   extractResponseMessage,
   extractStringField,
+  fetchWithTimeout,
   parseJsonResponse,
 } from '@/services/shared/http';
+import { ReconnectBackoff } from '@/services/shared/reconnect-backoff';
 import type { RootState } from '@/store/store';
 import { logger } from '@/utils/logger';
 
@@ -17,7 +19,6 @@ import {
   CALL_AUDIO_MEDIA_CONSTRAINTS,
   CALL_ICE_SERVERS_PATH,
   CALL_SIGNALING_WS_PATH,
-  CALL_SOCKET_RECONNECT_DELAY_MS,
   CALL_VIDEO_MEDIA_CONSTRAINTS,
 } from './constants';
 import {
@@ -141,6 +142,7 @@ export class HttpCallService implements VoiceCallService {
   private websocket: WebSocket | null = null;
   private websocketConnectPromise: Promise<void> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly reconnectBackoff = new ReconnectBackoff();
 
   private peerConnection: PeerConnectionInstance | null = null;
   private localStream: MediaStreamInstance | null = null;
@@ -536,11 +538,12 @@ export class HttpCallService implements VoiceCallService {
       void this.ensureSocketConnected().catch((error) => {
         logger.warn('Failed to reconnect call signaling socket', error);
       });
-    }, CALL_SOCKET_RECONNECT_DELAY_MS);
+    }, this.reconnectBackoff.nextDelay());
   }
 
   private teardownSocket() {
     this.clearReconnectTimer();
+    this.reconnectBackoff.reset();
 
     if (this.websocket) {
       this.websocket.close();
@@ -578,6 +581,7 @@ export class HttpCallService implements VoiceCallService {
           this.websocket = websocket;
         }
 
+        this.reconnectBackoff.markOpen();
         this.setSignalingState('connected');
         settled = true;
         this.websocketConnectPromise = null;
@@ -650,12 +654,15 @@ export class HttpCallService implements VoiceCallService {
 
   private async fetchIceServers() {
     const accessToken = this.requireAccessToken();
-    const response = await fetch(buildApiUrl(CALL_ICE_SERVERS_PATH, CALL_API_URL_MISSING_MESSAGE), {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
+    const response = await fetchWithTimeout(
+      buildApiUrl(CALL_ICE_SERVERS_PATH, CALL_API_URL_MISSING_MESSAGE),
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        method: 'GET',
       },
-      method: 'GET',
-    });
+    );
 
     const payload = await parseJsonResponse(response);
 

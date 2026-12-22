@@ -38,18 +38,7 @@ func NewParkingHandler(service ParkingService, l *zap.Logger) *ParkingHandler {
 	return &ParkingHandler{service, l}
 }
 
-// CountParkings godoc
-//
-//	@Summary		Count parkings (admin)
-//	@Description	Returns total parking listings count.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Success		200	{object}	response.Response{attached=response.CountResponse}	"Parkings count fetched"
-//	@Failure		401	{object}	response.APIErrorResponse		"Unauthorized"
-//	@Failure		403	{object}	response.APIErrorResponse		"Forbidden"
-//	@Failure		500	{object}	response.APIErrorResponse		"Internal server error"
-//	@Router			/admin/parkings/count [get]
+// CountParkings returns total parking listings count.
 func (h *ParkingHandler) CountParkings(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CountParkings")
 
@@ -62,30 +51,8 @@ func (h *ParkingHandler) CountParkings(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("Parkings count fetched", response.CountResponse{Count: count}))
 }
 
-// ListExploreParking godoc
-//
-//	@Summary		Explore parkings
-//	@Description	Returns public parking listings filtered by location, vehicle type, spot type, price range and sort order. Optionally filters by availability during a specified time window.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Param			latitude		query		number	true	"Latitude (-90 to 90)"
-//	@Param			longitude		query		number	true	"Longitude (-180 to 180)"
-//	@Param			radius_m		query		number	false	"Search radius in metres (> 0)"
-//	@Param			query			query		string	false	"Free-text search query (max 255)"
-//	@Param			vehicle_type	query		string	false	"Max vehicle size (compact | suv | van)"
-//	@Param			spot_type		query		string	false	"Spot type (driveway | garage | street)"
-//	@Param			price_min		query		number	false	"Minimum hourly price (> 0)"
-//	@Param			price_max		query		number	false	"Maximum hourly price (> 0)"
-//	@Param			sort_by			query		string	false	"Sort field (price | rating | distance | created_at)"
-//	@Param			desc			query		boolean	false	"Sort in descending order (default ascending)"
-//	@Param			start_time		query		string	false	"Booking window start (RFC3339). Both start_time and end_time required for availability filtering."
-//	@Param			end_time		query		string	false	"Booking window end (RFC3339). Both start_time and end_time required for availability filtering."
-//	@Param			limit			query		integer	false	"Page size (>= 1, default 50)"
-//	@Param			offset			query		integer	false	"Page offset (>= 0, default 0)"
-//	@Success		200				{object}	response.Response		"Explore parkings list"
-//	@Failure		400				{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		500				{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings [get]
+// ListExploreParking returns public parking listings filtered by location, vehicle type, spot type, price range
+// and sort order. Optionally filters by availability during a specified time window.
 func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ListExploreParking")
 
@@ -110,18 +77,7 @@ func (h *ParkingHandler) ListExploreParking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("explore parkings fetched", response.ExploreItemsFromService(items)))
 }
 
-// GetSpot godoc
-//
-//	@Summary		All public parking details
-//	@Description	Returns public details for one parking listing, including photo IDs. The entry code is never included.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Param			id	path		string				true	"Parking ID (UUID)"
-//	@Success		200	{object}	response.Response{attached=response.ParkingResponse}	"Parking details"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/{id} [get]
+// GetSpot returns public details for one parking listing, including photo IDs. The entry code is never included.
 func (h *ParkingHandler) GetSpot(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetSpot")
 
@@ -145,36 +101,7 @@ func (h *ParkingHandler) GetSpot(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("public parking details fetched", resp))
 }
 
-// CreateParkingListing godoc
-//
-//	@Summary		Create parking listing
-//	@Description	Creates a new parking listing. Owner ID is taken from JWT.
-//	@Tags			Parkings
-//	@Accept			multipart/form-data
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			title							formData	string	true	"Title"
-//	@Param			description						formData	string	false	"Description"
-//	@Param			spot_type						formData	string	true	"Spot type (driveway|garage|street)"
-//	@Param			max_vehicle_size				formData	string	true	"Max vehicle size (compact|suv|van)"
-//	@Param			address							formData	string	true	"Address"
-//	@Param			latitude						formData	number	true	"Latitude"
-//	@Param			longitude						formData	number	true	"Longitude"
-//	@Param			hourly_rate						formData	number	false	"Hourly rate"
-//	@Param			daily_rate						formData	number	false	"Daily rate"
-//	@Param			minimum_booking_duration_hours	formData	integer	false	"Minimum booking duration hours"
-//	@Param			no_overnight_parking			formData	boolean	false	"No overnight parking"
-//	@Param			overnight_removal_time			formData	string	false	"Overnight removal time (HH:mm)"
-//	@Param			requires_call_before_arrival	formData	boolean	false	"Requires call before arrival"
-//	@Param			call_before_arrival_minutes		formData	integer	false	"Call before arrival minutes"
-//	@Param			requires_entry_code				formData	boolean	false	"Requires entry code"
-//	@Param			entry_code						formData	string	false	"Entry code"
-//	@Param			entry_instructions				formData	string	false	"Entry instructions"
-//	@Success		201		{object}	response.Response		"Created"
-//	@Failure		400		{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings [post]
+// CreateParkingListing creates a new parking listing. Owner ID is taken from JWT.
 func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "CreateParkingListing")
 
@@ -226,19 +153,7 @@ func (h *ParkingHandler) CreateParkingListing(c echo.Context) error {
 	return c.JSON(http.StatusCreated, response.NewOkResponse("parking created", response.ParkingFromEntity(parking)))
 }
 
-// ListParking godoc
-//
-//	@Summary		List parkings with complete details
-//	@Description	Returns all parking listings for the authenticated owner.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			limit	query		integer					false	"Page size (default 10)"
-//	@Param			offset	query		integer					false	"Page offset (default 0)"
-//	@Success		200		{object}	response.Response		"Owner parkings fetched"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner [get]
+// ListParking returns all parking listings for the authenticated owner.
 func (h *ParkingHandler) ListParking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ListOwnerParking")
 
@@ -271,19 +186,8 @@ func (h *ParkingHandler) ListParking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("owner parkings fetched", response.ExploreItemsFromService(parkings)))
 }
 
-// ListOwnerParkingsFull godoc
-//
-//	@Summary		List owner parkings with full details
-//	@Description	Returns complete parking details (all fields + stats + photo IDs) for all of the authenticated owner's listings.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			limit	query		integer					false	"Page size (default 10)"
-//	@Param			offset	query		integer					false	"Page offset (default 0)"
-//	@Success		200		{object}	response.Response{attached=[]response.ParkingResponse}	"Owner full parkings fetched"
-//	@Failure		401		{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		500		{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/full [get]
+// ListOwnerParkingsFull returns complete parking details (all fields + stats + photo IDs) for all of the
+// authenticated owner's listings.
 func (h *ParkingHandler) ListOwnerParkingsFull(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "ListOwnerParkingsFull")
 
@@ -316,21 +220,7 @@ func (h *ParkingHandler) ListOwnerParkingsFull(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("owner full parkings fetched", response.BulkParkingFromApplication(parkings)))
 }
 
-// GetParking godoc
-//
-//	@Summary		Get parking with details (owner)
-//	@Description	Returns full parking details for one of the authenticated owner's listings, including photo IDs.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string				true	"Parking ID (UUID)"
-//	@Success		200			{object}	response.Response{attached=response.ParkingResponse}	"Parking details"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id} [get]
+// GetParking returns full parking details for one of the authenticated owner's listings, including photo IDs.
 func (h *ParkingHandler) GetParking(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "GetParking")
 
@@ -363,23 +253,7 @@ func (h *ParkingHandler) GetParking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("owner parking details fetched", response.ParkingFromApplication(spot)))
 }
 
-// UpdateParkingDetails godoc
-//
-//	@Summary		Update parking details
-//	@Description	Updates title, description, and classification fields. Owner ID comes from JWT.
-//	@Tags			Parkings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingDetails	true	"Update details payload"
-//	@Success		200			{object}	response.Response		"Updated"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id}/details [patch]
+// UpdateParkingDetails updates title, description, and classification fields. Owner ID comes from JWT.
 func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingDetails")
 
@@ -413,23 +287,7 @@ func (h *ParkingHandler) UpdateParkingDetails(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking details updated", nil))
 }
 
-// UpdateParkingLocation godoc
-//
-//	@Summary		Update parking location
-//	@Description	Updates parking location fields. Owner ID comes from JWT.
-//	@Tags			Parkings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingLocation	true	"Update location payload"
-//	@Success		200			{object}	response.Response		"Updated"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id}/location [patch]
+// UpdateParkingLocation updates parking location fields. Owner ID comes from JWT.
 func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingLocation")
 
@@ -456,23 +314,7 @@ func (h *ParkingHandler) UpdateParkingLocation(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking location updated", nil))
 }
 
-// UpdateParkingPricing godoc
-//
-//	@Summary		Update parking pricing
-//	@Description	Updates parking rates. Owner ID comes from JWT.
-//	@Tags			Parkings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingPricing	true	"Update pricing payload"
-//	@Success		200			{object}	response.Response		"Updated"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id}/pricing [patch]
+// UpdateParkingPricing updates parking rates. Owner ID comes from JWT.
 func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingPricing")
 
@@ -499,23 +341,7 @@ func (h *ParkingHandler) UpdateParkingPricing(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking pricing updated", nil))
 }
 
-// UpdateParkingRules godoc
-//
-//	@Summary		Update parking rules
-//	@Description	Updates parking access rules. Owner ID comes from JWT.
-//	@Tags			Parkings
-//	@Accept			json
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string					true	"Parking ID (UUID)"
-//	@Param			request		body		request.UpdateParkingRules	true	"Update rules payload"
-//	@Success		200			{object}	response.Response		"Updated"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id}/rules [patch]
+// UpdateParkingRules updates parking access rules. Owner ID comes from JWT.
 func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	logging := loggerWithUsecase(h.l, "UpdateParkingRules")
 
@@ -551,21 +377,7 @@ func (h *ParkingHandler) UpdateParkingRules(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking rules updated", nil))
 }
 
-// DeleteParking godoc
-//
-//	@Summary		Delete parking listing (owner)
-//	@Description	Deletes the authenticated owner's parking listing.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			parking_id	path		string				true	"Parking ID (UUID)"
-//	@Success		200			{object}	response.Response		"Deleted"
-//	@Failure		400			{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		401			{object}	response.APIErrorResponse	"Unauthorized"
-//	@Failure		403			{object}	response.APIErrorResponse	"Forbidden"
-//	@Failure		404			{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500			{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/parkings/owner/{parking_id} [delete]
+// DeleteParking deletes the authenticated owner's parking listing.
 func (h *ParkingHandler) DeleteParking(c echo.Context) error {
 	l := loggerWithUsecase(h.l, "DeleteParking")
 
@@ -593,19 +405,7 @@ func (h *ParkingHandler) DeleteParking(c echo.Context) error {
 	return c.JSON(http.StatusOK, response.NewOkResponse("parking deleted", nil))
 }
 
-// AdminDeleteParking godoc
-//
-//	@Summary		Delete parking listing (admin)
-//	@Description	Deletes any parking listing by ID without ownership check.
-//	@Tags			Parkings
-//	@Produce		json
-//	@Security		parkly_access
-//	@Param			id	path		string				true	"Parking ID (UUID)"
-//	@Success		200	{object}	response.Response		"Deleted"
-//	@Failure		400	{object}	response.APIErrorResponse	"Bad request"
-//	@Failure		404	{object}	response.APIErrorResponse	"Not found"
-//	@Failure		500	{object}	response.APIErrorResponse	"Internal server error"
-//	@Router			/admin/parkings/{id} [delete]
+// AdminDeleteParking deletes any parking listing by ID without ownership check.
 func (h *ParkingHandler) AdminDeleteParking(c echo.Context) error {
 	l := loggerWithUsecase(h.l, "AdminDeleteParking")
 

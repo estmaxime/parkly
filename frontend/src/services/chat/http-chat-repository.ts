@@ -5,8 +5,10 @@ import {
   buildWebSocketUrl,
   extractResponseMessage,
   extractStringField,
+  fetchWithTimeout,
   parseJsonResponse,
 } from '@/services/shared/http';
+import { ReconnectBackoff } from '@/services/shared/reconnect-backoff';
 import type { RootState } from '@/store/store';
 import { getChatAvatarColor, getInitials, getShortDisplayName } from '@/utils/chat';
 import { logger } from '@/utils/logger';
@@ -20,7 +22,6 @@ import {
   SOCKET_PING_INTERVAL_MS,
   SOCKET_POLL_ATTEMPTS,
   SOCKET_POLL_INTERVAL_MS,
-  SOCKET_RECONNECT_DELAY_MS,
 } from './constants';
 import {
   loadPersistedChatState,
@@ -322,6 +323,7 @@ export class HttpChatRepository implements ChatRepository {
   private websocket: WebSocket | null = null;
   private websocketConnectPromise: Promise<void> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly reconnectBackoff = new ReconnectBackoff();
   private teardownTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private connectionState: SocketConnectionState = 'disconnected';
@@ -723,7 +725,7 @@ export class HttpChatRepository implements ChatRepository {
       headers.set('Content-Type', 'application/json');
     }
 
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       buildApiUrl(path, 'Chat is unavailable: EXPO_PUBLIC_API_URL is not configured.'),
       {
         ...init,
@@ -1535,6 +1537,7 @@ export class HttpChatRepository implements ChatRepository {
       websocket.onopen = () => {
         this.websocket = websocket;
         this.connectionState = 'connected';
+        this.reconnectBackoff.markOpen();
         this.startPingLoop();
         this.emit({ type: 'connection_changed', state: 'connected' });
         this.runBackgroundChatTask(
@@ -1590,7 +1593,7 @@ export class HttpChatRepository implements ChatRepository {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.runBackgroundChatTask(this.ensureSocketConnected(true), 'Chat socket reconnect failed.');
-    }, SOCKET_RECONNECT_DELAY_MS);
+    }, this.reconnectBackoff.nextDelay());
   }
 
   private runBackgroundChatTask(promise: Promise<unknown>, warning: string) {
@@ -1616,6 +1619,8 @@ export class HttpChatRepository implements ChatRepository {
   }
 
   private teardownSocket() {
+    this.reconnectBackoff.reset();
+
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
