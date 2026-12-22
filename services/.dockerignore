@@ -1,21 +1,21 @@
-.editorconfig
-**/.git
-!**/.env.example
-**/out/
-**/bin/
-**/coverage.*
-**/*.test
-**/configs/config.yaml
-**/configs/keys/*.pem
-!**/configs/keys/*.pub.pem
+# For the images of the new services, which are built with services/ as the context.
+# The monolith is built from backend/, with its own .dockerignore.
+
+# Secrets and settings. The images hold no configuration, so not even the examples are needed.
 **/.env
 **/.env.*
-AUTHORS.md
-CONTRIBUTING.md
-LICENSE
-Makefile
-NOTICE
-README.md
-arm/
-powerpc/
-mips/
+**/configs/
+**/*.pem
+**/*.key
+
+# Not needed to build a service. Without them, changing one doesn't rebuild the image.
+**/.git
+**/.task/
+**/bin/
+**/out/
+**/coverage.*
+**/*.test
+**/*_test.go
+**/*.md
+**/Dockerfile
+**/db/seeds/

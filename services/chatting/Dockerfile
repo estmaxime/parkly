@@ -1,9 +1,13 @@
-FROM golang:1.26.12-alpine AS builder
+# Build it from services/, because it needs shared/ and protos/:
+#   docker build -f chatting/Dockerfile -t parkly/chatting .
+
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 
 ENV CGO_ENABLED=0 GOWORK=off
 
 WORKDIR /src/chatting
 
+# Its own layer, so modules are only downloaded again when a go.mod or go.sum changes.
 COPY protos/go.mod protos/go.sum /src/protos/
 COPY shared/go.mod shared/go.sum /src/shared/
 COPY chatting/go.mod chatting/go.sum ./
@@ -12,25 +16,28 @@ RUN go mod download
 COPY protos/ /src/protos/
 COPY shared/ /src/shared/
 COPY chatting/ ./
-RUN go build -trimpath -ldflags="-s -w" -o /out/chatting ./cmd
 
-FROM alpine:3.22
+# The compiler runs on the building machine and builds for the target one, without emulation.
+ARG TARGETOS TARGETARCH
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/chatting ./cmd
 
-RUN apk add --no-cache ca-certificates tzdata && \
-    adduser -D -H -u 10001 chatting
+# No shell and no package manager: CA certificates, time zones and an unprivileged user.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+
+# Root owns /app, so the service can't change its own program or migrations. WORKDIR has to
+# come after: it would create /app for the image's user.
+COPY --from=build --chown=0:0 --chmod=0555 /out/chatting /app/
+COPY --chown=0:0 chatting/db/migrations/ /app/db/migrations/
 
 WORKDIR /app
 
-COPY --from=builder /out/chatting ./chatting
-COPY chatting/db/migrations ./db/migrations
-COPY chatting/configs/config.example.yaml ./configs/config.yaml
+# The nonroot user as a number: Kubernetes can't check runAsNonRoot against a name.
+USER 65532:65532
 
-# The example configuration logs for a person at a terminal.
-ENV LOG_FORMAT=json
-
-USER chatting
-
+# HTTP and metrics.
 EXPOSE 8085 9468
 
+# There is no configuration in the image, because the example one holds default passwords.
+# Mount it at /app/configs/config.yaml, and the keys it names; without it the service stops.
 ENTRYPOINT ["/app/chatting"]
-CMD ["-config", "configs/config.yaml"]
