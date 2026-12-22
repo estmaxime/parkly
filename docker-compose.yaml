@@ -1,6 +1,6 @@
 services:
   kafka0:
-      image: confluentinc/cp-kafka:7.6.0.arm64
+      image: confluentinc/cp-kafka:7.9.11
       ports:
         - 9092:9092
       environment:
@@ -23,7 +23,7 @@ services:
         retries: 10
 
   kafka-init-topics:
-    image: confluentinc/cp-kafka:7.6.0.arm64
+    image: confluentinc/cp-kafka:7.9.11
     depends_on:
       kafka0:
         condition: service_healthy
