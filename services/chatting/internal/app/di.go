@@ -311,7 +311,7 @@ func (d *diContainer) Echo(ctx context.Context) *echo.Echo {
 		e, err := server.New(d.cfg.HTTP, d.Logger(), d.Verifier(), d.Handler(ctx), server.Sockets{
 			Chat:  d.ChatServer(ctx).Handle,
 			Calls: d.CallServer(ctx).Handle,
-		})
+		}, httpserver.Check{Name: "postgres", Run: d.DB(ctx).Pool.Ping})
 		if err != nil {
 			d.Logger().Error("failed to build http server", zap.Error(err))
 			os.Exit(1)

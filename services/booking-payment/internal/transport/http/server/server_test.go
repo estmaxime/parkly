@@ -723,3 +723,9 @@ func TestStripeWebhookRoute(t *testing.T) {
 		expectProblem(t, f.do(t, http.MethodPost, server.StripeWebhookPath, "", payload), http.StatusBadRequest)
 	})
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertHealth(t, newFixture(t).e)
+}

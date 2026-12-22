@@ -390,7 +390,8 @@ func (d *diContainer) Handler(ctx context.Context) *handler.Handler {
 
 func (d *diContainer) Echo(ctx context.Context) *echo.Echo {
 	if d.echo == nil {
-		e, err := server.New(d.cfg.HTTP, d.Logger(), d.Verifier(), d.Handler(ctx))
+		e, err := server.New(d.cfg.HTTP, d.Logger(), d.Verifier(), d.Handler(ctx),
+			httpserver.Check{Name: "postgres", Run: d.DB(ctx).Pool.Ping})
 		if err != nil {
 			d.Logger().Error("failed to build http server", zap.Error(err))
 			os.Exit(1)

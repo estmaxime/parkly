@@ -390,3 +390,9 @@ func TestSearchParkingsWithoutBookingPayment(t *testing.T) {
 		}
 	})
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertHealth(t, newFixture(t).e)
+}

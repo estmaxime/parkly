@@ -994,3 +994,9 @@ func TestErrorMapping(t *testing.T) {
 		expectProblem(t, f.do(t, http.MethodGet, "/v1/admin/parkings/count", f.admin.token, ""), http.StatusInternalServerError)
 	})
 }
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+
+	httpservertest.AssertHealth(t, newFixture(t).e)
+}

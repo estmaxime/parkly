@@ -15,8 +15,11 @@ import (
 )
 
 // New returns the Echo instance serving every operation of api/openapi.yaml
-// through h, with auth and request validation taken from the spec.
-func New(cfg httpserver.Config, l *zap.Logger, verifier *auth.Verifier, h oapi.StrictServerInterface) (*echo.Echo, error) {
+// through h, with auth and request validation taken from the spec, and the health
+// endpoints; checks say when it is ready.
+func New(
+	cfg httpserver.Config, l *zap.Logger, verifier *auth.Verifier, h oapi.StrictServerInterface, checks ...httpserver.Check,
+) (*echo.Echo, error) {
 	spec, err := oapi.GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("load embedded spec: %w", err)
@@ -28,6 +31,7 @@ func New(cfg httpserver.Config, l *zap.Logger, verifier *auth.Verifier, h oapi.S
 	}
 
 	e := httpserver.New(cfg, l, handler.MapError)
+	httpserver.RegisterHealth(e, l, checks...)
 	oapi.RegisterHandlersWithOptions(e, oapi.NewStrictHandler(h, nil), oapi.RegisterHandlersOptions{
 		BaseURL:              "",
 		OperationMiddlewares: middlewares,

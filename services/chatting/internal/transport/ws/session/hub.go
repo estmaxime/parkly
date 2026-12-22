@@ -16,7 +16,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 
-	"github.com/estmaxime/parkly/services/shared/httperror"
+	"github.com/estmaxime/parkly/services/shared/httpserver/httperror"
 	"github.com/estmaxime/parkly/services/shared/logger"
 	"github.com/estmaxime/parkly/services/shared/observability"
 )
