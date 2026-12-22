@@ -11,7 +11,7 @@ COPY . .
 
 RUN mkdir -p out/ && go build -o ./out/parkly-web ./cmd/parkly-web/main.go || exit 1
 
-FROM alpine:3.21 AS production
+FROM alpine:3.25 AS production
 
 RUN apk --no-cache add ca-certificates tzdata
 

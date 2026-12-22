@@ -14,7 +14,7 @@ COPY shared/ /src/shared/
 COPY chatting/ ./
 RUN go build -trimpath -ldflags="-s -w" -o /out/chatting ./cmd
 
-FROM alpine:3.22
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata && \
     adduser -D -H -u 10001 chatting
