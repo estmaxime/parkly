@@ -13,8 +13,8 @@ import "time"
 type Config struct {
 	// Brokers are the host:port addresses to find the cluster at.
 	Brokers []string `yaml:"brokers" validate:"required,min=1,dive,hostname_port" env:"KAFKA_BROKERS"`
-	// RetryMinBackoff and RetryMaxBackoff bound how long a consumer waits before it
-	// tries an event again. The wait doubles with every try.
+	// RetryMinBackoff and RetryMaxBackoff bound how long a consumer waits after an event
+	// failed. The wait doubles until an event succeeds.
 	RetryMinBackoff time.Duration `yaml:"retry_min_backoff" validate:"gt=0" env:"KAFKA_RETRY_MIN_BACKOFF" env-default:"1s"`
 	RetryMaxBackoff time.Duration `yaml:"retry_max_backoff" validate:"gt=0" env:"KAFKA_RETRY_MAX_BACKOFF" env-default:"30s"`
 }

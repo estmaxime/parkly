@@ -23,8 +23,6 @@ const (
 	handleTimeout = 15 * time.Second
 	// brokerTimeout bounds a commit, and storing a dead letter.
 	brokerTimeout = 5 * time.Second
-	// maxPollRecords is how many events are taken from the client at once.
-	maxPollRecords = 500
 )
 
 // The headers added to a dead letter, next to the event's own.
@@ -42,10 +40,9 @@ var (
 // Consumer reads topics as a member of a consumer group and hands their events to
 // the handlers of its subscriptions.
 //
-// Every partition has a goroutine of its own, which handles its events one after
-// the other and commits each once it is handled. So an event is never lost, events
-// of one key stay in order, and a partition whose event keeps failing doesn't hold
-// up the others.
+// It handles one event at a time and commits it once it is handled. So an event is
+// never lost, and events of one key stay in order. To handle more events at once,
+// run more instances of the service, up to one per partition.
 type Consumer struct {
 	client     *kgo.Client
 	group      string
@@ -55,8 +52,14 @@ type Consumer struct {
 	telemetry  *observability.MessageConsumer
 	l          *zap.Logger
 
-	mu         sync.Mutex
-	partitions map[partitionID]*partition
+	// lag is how many events of each partition this instance has read aren't handled yet.
+	mu  sync.Mutex
+	lag map[partitionID]int64
+}
+
+type partitionID struct {
+	topic  string
+	number int32
 }
 
 // NewConsumer returns a Consumer for the consumer group, which is the service's
@@ -74,7 +77,7 @@ func NewConsumer(cfg Config, group string, l *zap.Logger, subscriptions ...Subsc
 		telemetry:  observability.NewMessageConsumer(group),
 		l:          l,
 		mu:         sync.Mutex{},
-		partitions: make(map[partitionID]*partition),
+		lag:        make(map[partitionID]int64),
 	}
 
 	topics := make([]string, 0, len(subscriptions))
@@ -101,16 +104,10 @@ func NewConsumer(cfg Config, group string, l *zap.Logger, subscriptions ...Subsc
 		kgo.ConsumeTopics(topics...),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.DisableAutoCommit(),
-		// Partitions are only taken away between polls, and only after their
-		// goroutine has stopped: another instance never handles an event at the
-		// same time as this one.
+		// A partition only moves to another instance between two events, so the two
+		// never handle the same event at once.
 		kgo.BlockRebalanceOnPoll(),
-		kgo.OnPartitionsRevoked(func(_ context.Context, _ *kgo.Client, revoked map[string][]int32) {
-			c.stop(revoked, false)
-		}),
-		kgo.OnPartitionsLost(func(_ context.Context, _ *kgo.Client, lost map[string][]int32) {
-			c.stop(lost, true)
-		}),
+		kgo.OnPartitionsRevoked(c.forgetLag),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create kafka client: %w", err)
@@ -121,7 +118,7 @@ func NewConsumer(cfg Config, group string, l *zap.Logger, subscriptions ...Subsc
 	return c, nil
 }
 
-// Run handles events until ctx is cancelled. Then it finishes the events that are
+// Run handles events until ctx is cancelled. Then it finishes the event that is
 // being handled, leaves the group and closes the connections; it can't run again.
 func (c *Consumer) Run(ctx context.Context) {
 	c.l.Info("kafka consumer started", zap.String("group", c.group))
@@ -129,142 +126,112 @@ func (c *Consumer) Run(ctx context.Context) {
 	stopObserving := c.telemetry.ObserveLag(c.observeLag)
 	defer stopObserving()
 
+	backoff := c.minBackoff
+
 	for {
-		fetches := c.client.PollRecords(ctx, maxPollRecords)
+		// The client fetches many events ahead. Taking one at a time from it means that a
+		// rebalance, which waits for AllowRebalance, never waits for more than one event.
+		fetches := c.client.PollRecords(ctx, 1)
 		if ctx.Err() != nil || fetches.IsClientClosed() {
 			break
 		}
 
-		fetches.EachError(func(topic string, partition int32, err error) {
-			c.l.Warn("kafka consumer: failed to fetch",
-				zap.String("topic", topic), zap.Int32("partition", partition), zap.Error(err))
-		})
-		fetches.EachPartition(func(fetched kgo.FetchTopicPartition) {
-			if len(fetched.Records) > 0 {
-				id := partitionID{topic: fetched.Topic, number: fetched.Partition}
-				c.partition(ctx, id, fetched.Records[0].Offset).push(fetched.Records, fetched.HighWatermark)
-			}
-		})
+		// Cancelling ctx stops the polling; the event that is being handled is finished.
+		handled := c.process(context.WithoutCancel(ctx), fetches, backoff)
 
 		c.client.AllowRebalance()
+
+		if handled {
+			backoff = c.minBackoff
+
+			continue
+		}
+
+		wait(ctx, backoff)
+		backoff = min(backoff*2, c.maxBackoff)
 	}
 
-	c.stopAll()
 	c.client.CloseAllowingRebalance()
 	c.l.Info("kafka consumer stopped", zap.String("group", c.group))
 }
 
-// partition returns the running partition id, and starts it on its first events, which begin
-// at offset first.
-func (c *Consumer) partition(ctx context.Context, id partitionID, first int64) *partition {
+// process handles the event in fetches and commits it. It returns false when that failed: then
+// the event is fetched again, by this instance or by the one that has its partition by then.
+// retryIn is only for the log.
+func (c *Consumer) process(ctx context.Context, fetches kgo.Fetches, retryIn time.Duration) bool {
+	fetches.EachError(func(topic string, partition int32, err error) {
+		c.l.Warn("kafka consumer: failed to fetch",
+			zap.String("topic", topic), zap.Int32("partition", partition), zap.Error(err))
+	})
+
+	handled := true
+
+	fetches.EachPartition(func(fetched kgo.FetchTopicPartition) {
+		for _, record := range fetched.Records {
+			if err := c.try(ctx, record); err != nil {
+				c.log(ctx, record).Error("kafka consumer: failed to handle an event, trying it again",
+					zap.Duration("retry_in", retryIn), zap.Error(err))
+				c.goBackTo(record)
+				c.setLag(record, fetched.HighWatermark-record.Offset)
+
+				handled = false
+
+				return
+			}
+
+			c.commit(ctx, record)
+			c.setLag(record, fetched.HighWatermark-record.Offset-1)
+		}
+	})
+
+	return handled
+}
+
+// goBackTo makes record the next event of its partition again.
+func (c *Consumer) goBackTo(record *kgo.Record) {
+	c.client.SetOffsets(map[string]map[int32]kgo.EpochOffset{
+		record.Topic: {record.Partition: {Epoch: record.LeaderEpoch, Offset: record.Offset}},
+	})
+}
+
+// wait returns after d, or as soon as ctx is cancelled.
+func wait(ctx context.Context, d time.Duration) {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
+// setLag records how many events of record's partition aren't handled yet.
+func (c *Consumer) setLag(record *kgo.Record, events int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if p, ok := c.partitions[id]; ok {
-		return p
-	}
-
-	// Cancelling ctx stops the polling; what is being handled then is finished.
-	workCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	p := newPartition(c.client, id, first, cancel)
-	c.partitions[id] = p
-
-	go func() {
-		defer close(p.done)
-		defer cancel()
-
-		c.work(workCtx, p)
-	}()
-
-	return p
+	c.lag[partitionID{topic: record.Topic, number: record.Partition}] = max(events, 0)
 }
 
-// stop stops the given partitions and waits for them. The event being handled is
-// finished first, unless the partition is lost: then it already belongs to another
-// instance.
-func (c *Consumer) stop(partitions map[string][]int32, lost bool) {
-	stopped := make([]*partition, 0)
-
+// forgetLag forgets the partitions this instance no longer has: another one reports them now.
+func (c *Consumer) forgetLag(_ context.Context, _ *kgo.Client, revoked map[string][]int32) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	for topic, numbers := range partitions {
+	for topic, numbers := range revoked {
 		for _, number := range numbers {
-			id := partitionID{topic: topic, number: number}
-			if p, ok := c.partitions[id]; ok {
-				stopped = append(stopped, p)
-
-				delete(c.partitions, id)
-			}
+			delete(c.lag, partitionID{topic: topic, number: number})
 		}
 	}
-
-	c.mu.Unlock()
-
-	for _, p := range stopped {
-		p.stop(lost)
-	}
-
-	for _, p := range stopped {
-		<-p.done
-	}
 }
 
-func (c *Consumer) stopAll() {
-	all := make(map[string][]int32)
-
-	c.mu.Lock()
-
-	for id := range c.partitions {
-		all[id.topic] = append(all[id.topic], id.number)
-	}
-
-	c.mu.Unlock()
-
-	c.stop(all, false)
-}
-
-// work handles the events of a partition, in order, until it is stopped.
-func (c *Consumer) work(ctx context.Context, p *partition) {
-	for {
-		record, ok := p.next()
-		if !ok || !c.process(ctx, p, record) {
-			return
-		}
-
-		c.commit(ctx, record)
-		p.handled(record.Offset)
-	}
-}
-
-// observeLag calls observe for every partition this instance has.
+// observeLag calls observe for every partition this instance has read events of.
 func (c *Consumer) observeLag(observe func(topic string, partition int32, events int64)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for id, p := range c.partitions {
-		observe(id.topic, id.number, p.lag())
-	}
-}
-
-// process tries an event until it is handled or put aside as a dead letter. It
-// returns false when the partition is stopped before that.
-func (c *Consumer) process(ctx context.Context, p *partition, record *kgo.Record) bool {
-	backoff := c.minBackoff
-
-	for {
-		err := c.try(ctx, record)
-		if err == nil {
-			return true
-		}
-
-		c.log(ctx, record).Error("kafka consumer: failed to handle an event, trying it again",
-			zap.Duration("retry_in", backoff), zap.Error(err))
-
-		if !p.wait(backoff) {
-			return false
-		}
-
-		backoff = min(backoff*2, c.maxBackoff)
+	for id, events := range c.lag {
+		observe(id.topic, id.number, events)
 	}
 }
 

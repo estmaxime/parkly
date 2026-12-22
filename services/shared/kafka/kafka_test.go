@@ -4,16 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap/zaptest"
 	"google.golang.org/protobuf/proto"
@@ -27,13 +34,24 @@ import (
 
 const (
 	group       = "notification"
+	lagGroup    = "lag-test"
 	countsTopic = "parkly.booking-counts"
 	usersTopic  = "parkly.users"
 	partitions  = 3
 	waitFor     = 20 * time.Second
 )
 
-var errTemporary = errors.New("database is down")
+var (
+	errTemporary = errors.New("database is down")
+
+	// metrics reads what every consumer of these tests measured.
+	metrics = metric.NewManualReader()
+)
+
+func TestMain(m *testing.M) {
+	otel.SetMeterProvider(metric.NewMeterProvider(metric.WithReader(metrics)))
+	os.Exit(m.Run())
+}
 
 func newCluster(t *testing.T) kafka.Config {
 	t.Helper()
@@ -124,6 +142,12 @@ type countHandler = func(ctx context.Context, meta kafka.Meta, event *bookingpay
 func start(t *testing.T, cfg kafka.Config, handle countHandler) func() {
 	t.Helper()
 
+	return startIn(t, cfg, group, handle)
+}
+
+func startIn(t *testing.T, cfg kafka.Config, group string, handle countHandler) func() {
+	t.Helper()
+
 	consumer, err := kafka.NewConsumer(cfg, group, zaptest.NewLogger(t), kafka.On(handle))
 	if err != nil {
 		t.Fatalf("NewConsumer() = %v", err)
@@ -163,6 +187,43 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// partitionOf returns the partition of the events of key.
+func partitionOf(key string) int {
+	return kgo.StickyKeyPartitioner(nil).ForTopic(countsTopic).
+		Partition(&kgo.Record{Key: []byte(key)}, partitions)
+}
+
+// lag returns how many events of each partition aren't handled yet, as the instances of lagGroup
+// report it.
+func lag(t *testing.T) map[string]int64 {
+	t.Helper()
+
+	var collected metricdata.ResourceMetrics
+	if err := metrics.Collect(t.Context(), &collected); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+
+	events := make(map[string]int64)
+
+	for _, scoped := range collected.ScopeMetrics {
+		for _, m := range scoped.Metrics {
+			gauge, ok := m.Data.(metricdata.Gauge[int64])
+			if !ok || m.Name != "parkly.messaging.consumer.lag" {
+				continue
+			}
+
+			for _, point := range gauge.DataPoints {
+				if name, _ := point.Attributes.Value(attribute.Key("messaging.consumer.group.name")); name.AsString() == lagGroup {
+					partition, _ := point.Attributes.Value(attribute.Key("messaging.destination.partition.id"))
+					events[partition.AsString()] = point.Value
+				}
+			}
+		}
+	}
+
+	return events
 }
 
 func upTo(n int) []int {
@@ -285,6 +346,25 @@ func TestConsumer_ContinuesTheTrace(t *testing.T) {
 	}
 }
 
+// stuckHandler fails the first event of the key "stuck" until it is fixed.
+type stuckHandler struct {
+	got   handled
+	tries atomic.Int32
+	fixed atomic.Bool
+}
+
+func (h *stuckHandler) handle(_ context.Context, _ kafka.Meta, event *bookingpaymentv1.BookingCountChanged) error {
+	if event.GetParkingId() == "stuck" && event.GetTotalBookings() == 0 && !h.fixed.Load() {
+		h.tries.Add(1)
+
+		return errTemporary
+	}
+
+	h.got.add(event)
+
+	return nil
+}
+
 // A partition whose event keeps failing waits for it, and the others go on.
 func TestConsumer_RetriesUntilHandled(t *testing.T) {
 	t.Parallel()
@@ -295,54 +375,125 @@ func TestConsumer_RetriesUntilHandled(t *testing.T) {
 
 	msgs := make([]kafka.Message, 0, others+2)
 	msgs = append(msgs, count(t, "stuck", 0), count(t, "stuck", 1))
+	free := 0
 
 	for i := range others {
-		msgs = append(msgs, count(t, "other-"+strconv.Itoa(i), 0))
+		key := "other-" + strconv.Itoa(i)
+		msgs = append(msgs, count(t, key, 0))
+
+		if partitionOf(key) != partitionOf("stuck") {
+			free++
+		}
+	}
+
+	publish(t, cfg, msgs...)
+
+	var handler stuckHandler
+
+	start(t, cfg, handler.handle)
+
+	eventually(t, "some retries and every event of the other partitions", func() bool {
+		return handler.tries.Load() >= 3 && handler.got.count() >= free
+	})
+
+	if got := handler.got.count(); got != free || free == 0 {
+		t.Errorf("handled %d events while one fails, want the %d of the other partitions", got, free)
+	}
+
+	handler.fixed.Store(true)
+
+	eventually(t, "every event", func() bool { return handler.got.count() >= len(msgs) })
+
+	if totals := handler.got.of("stuck"); !slices.Equal(totals, upTo(2)) {
+		t.Errorf("events of the stuck key = %v, want [0 1]", totals)
+	}
+}
+
+// An event that keeps failing doesn't keep its partition from moving to another instance, which
+// goes on with that event.
+func TestConsumer_RebalancesWhileEventsFail(t *testing.T) {
+	t.Parallel()
+
+	cfg := newCluster(t)
+	keys := []string{"a", "b", "c", "d", "e", "f"}
+	msgs := make([]kafka.Message, 0, 2*len(keys))
+
+	for i := range 2 {
+		for _, key := range keys {
+			msgs = append(msgs, count(t, key, i))
+		}
 	}
 
 	publish(t, cfg, msgs...)
 
 	var (
+		tries atomic.Int32
 		got   handled
-		mu    sync.Mutex
-		tries int
-		fixed bool
 	)
 
+	stopFirst := start(t, cfg, func(context.Context, kafka.Meta, *bookingpaymentv1.BookingCountChanged) error {
+		tries.Add(1)
+
+		return errTemporary
+	})
+
+	eventually(t, "events to fail", func() bool { return tries.Load() >= 3 })
 	start(t, cfg, func(_ context.Context, _ kafka.Meta, event *bookingpaymentv1.BookingCountChanged) error {
-		mu.Lock()
-		defer mu.Unlock()
-
-		if event.GetParkingId() == "stuck" && event.GetTotalBookings() == 0 && !fixed {
-			tries++
-
-			return errTemporary
-		}
-
 		got.add(event)
 
 		return nil
 	})
-
-	eventually(t, "some retries and events of other partitions", func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-
-		return tries >= 3 && got.count() > 0
-	})
-
-	if totals := got.of("stuck"); len(totals) != 0 {
-		t.Errorf("handled %v before the first event succeeded", totals)
-	}
-
-	mu.Lock()
-	fixed = true
-	mu.Unlock()
-
+	eventually(t, "a partition to move while the first instance runs", func() bool { return got.count() > 0 })
+	stopFirst()
 	eventually(t, "every event", func() bool { return got.count() >= len(msgs) })
 
-	if totals := got.of("stuck"); !slices.Equal(totals, upTo(2)) {
-		t.Errorf("events of the stuck key = %v, want [0 1]", totals)
+	for _, key := range keys {
+		if totals := got.of(key); !slices.Equal(totals, upTo(2)) {
+			t.Errorf("events of %s = %v, want [0 1]", key, totals)
+		}
+	}
+}
+
+func TestConsumer_ReportsItsLag(t *testing.T) {
+	t.Parallel()
+
+	cfg := newCluster(t)
+	msgs := []kafka.Message{count(t, "stuck", 0), count(t, "stuck", 1), count(t, "stuck", 2)}
+	keyOf := make(map[int]string, partitions)
+
+	// One event for each of the other partitions.
+	for i := 0; len(keyOf) < partitions-1; i++ {
+		key := "other-" + strconv.Itoa(i)
+		if number := partitionOf(key); number != partitionOf("stuck") && keyOf[number] == "" {
+			keyOf[number] = key
+			msgs = append(msgs, count(t, key, 0))
+		}
+	}
+
+	publish(t, cfg, msgs...)
+
+	var handler stuckHandler
+
+	stopFirst := startIn(t, cfg, lagGroup, handler.handle)
+	want := map[string]int64{"0": 0, "1": 0, "2": 0}
+	want[strconv.Itoa(partitionOf("stuck"))] = 3
+
+	eventually(t, "a lag of the 3 events that wait", func() bool { return maps.Equal(lag(t), want) })
+	handler.fixed.Store(true)
+
+	want[strconv.Itoa(partitionOf("stuck"))] = 0
+
+	eventually(t, "no lag", func() bool { return maps.Equal(lag(t), want) })
+
+	// The second instance reads no event, so it reports nothing; the first must forget what it gave away.
+	stopSecond := startIn(t, cfg, lagGroup, handler.handle)
+
+	eventually(t, "the first instance to forget a partition", func() bool { return len(lag(t)) < partitions })
+	stopSecond()
+	stopFirst()
+
+	if got := lag(t); len(got) != 0 {
+		t.Errorf("lag after both stopped = %v, want none", got)
 	}
 }
 
