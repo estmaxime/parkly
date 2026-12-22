@@ -1,0 +1,198 @@
+# Few pull requests, each one worth merging:
+# - version updates come grouped, and only once a release is a week old, so a
+#   broken or hijacked release is usually withdrawn before it reaches us;
+# - security updates don't wait for the schedule or the cooldown. They need
+#   "Dependabot security updates" turned on in the repository's settings, and
+#   an entry here only shapes the ones whose folder it covers;
+# - every `ignore` below lists update-types, which limits version updates only.
+#   An ignore without them would also block security updates.
+#
+# Dependabot reads this file from the default branch (main) and opens its pull
+# requests against it. Don't set target-branch: security updates always go to
+# the default branch, and they would stop using these settings.
+version: 2
+
+updates:
+  # Go: all nine modules at once, through go.work. The services build against
+  # ../shared and ../protos, so a dependency has to move in every module
+  # together, or a service stops building on its own (GOWORK=off).
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      # The contrib and exporter packages are 0.x: a minor release can rename
+      # the metrics that the Grafana dashboard reads.
+      opentelemetry:
+        patterns:
+          - "go.opentelemetry.io/*"
+          - "github.com/exaring/otelpgx"
+        update-types: [minor, patch]
+      go:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # Go security updates. They run in the module's own folder, where Dependabot
+  # doesn't see go.work (dependabot-core issue 16519), so they need an entry
+  # that covers the folders. Without one, the same fix arrives as a separate
+  # pull request for every module. The limit of 0 turns version updates off.
+  # Dependabot doesn't run `go mod tidy` there, because of the local replaces.
+  # If a service then fails with "updates to go.mod needed", run it in each one.
+  - package-ecosystem: gomod
+    directories:
+      - /services/*
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      go-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    commit-message:
+      prefix: fix
+      include: scope
+
+  # The app. Dependabot writes the lockfile with the npm version named by
+  # "packageManager" in frontend/package.json, or with the newest npm if that
+  # field is missing. It has to be CI's npm, or `npm ci` rejects the lockfile.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Majors are planned by hand, most of them with an Expo SDK upgrade.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # The Expo SDK decides these versions (expo/bundledNativeModules.json).
+      # Update them with `npx expo install --fix`.
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "@expo/*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "jest-expo"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "eslint-config-expo"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-test-renderer"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-gesture-handler"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-maps"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-reanimated"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-safe-area-context"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-screens"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-web"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "react-native-worklets"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "@react-native-async-storage/async-storage"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "@stripe/stripe-react-native"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+    groups:
+      # Shipped in the app.
+      app:
+        dependency-type: production
+        update-types: [minor, patch]
+      # Tests, linters and the Appium and WebdriverIO E2E tools.
+      app-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+      # What can't be merged as it is gets its own pull request, so that it
+      # doesn't hold back the rest: fixes that need a new major, and tar. Expo
+      # 54 needs tar 7, whose remaining advisories are only fixed in 8, so
+      # Dependency Review fails.
+      app-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        exclude-patterns: ["tar"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # The actions the workflows use, majors included: they are pinned by major
+  # tag, so nothing else proposes a new one.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope
+
+  # The images we ship. Weekly, because a base image has no security updates
+  # of its own here: its fixes only arrive as a new tag or digest. One pull
+  # request for all services, whose Dockerfiles have to stay the same.
+  - package-ecosystem: docker
+    directories:
+      - /services/backend
+      - /services/booking-payment
+      - /services/chatting
+      - /services/find-parking
+      - /services/notification
+      - /services/parking-operation
+      - /services/user
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    ignore:
+      # A new Go release also changes go.work and every go.mod, so it is done
+      # by hand. Patches still arrive here: raise the go lines along with them.
+      - dependency-name: "golang"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+    groups:
+      base-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # Local development only. No majors: a new Postgres major can't read the
+  # data in an existing volume.
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /services/backend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      dev-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
