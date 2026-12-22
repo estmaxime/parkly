@@ -9,7 +9,7 @@ require (
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/labstack/echo/v4 v4.16.3
 	github.com/oapi-codegen/runtime v1.10.0
-	github.com/wneessen/go-mail v0.8.1
+	github.com/wneessen/go-mail v0.8.2
 	go.opentelemetry.io/otel v1.48.0
 	go.uber.org/mock v0.6.0
 	go.uber.org/zap v1.27.1

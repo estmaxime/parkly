@@ -57,7 +57,6 @@ Notification service: push notifications through Expo, sent for the other servic
 - Buttons need `email.app_url`, an https address whose paths open the app. The app only has the `com.dimondev.parkly://` scheme today, which mail clients don't open, so `app_url` stays empty and emails have no buttons.
 - TLS is required: from the first byte on port 465, through STARTTLS on any other. `email.disable_tls` is only for a local server such as Mailpit.
 - `Send` tries three times, except after a 5xx answer. It never sends an email again that the server accepted. If the connection breaks before the answer it can't tell, and the retry may deliver twice.
-- go-mail is at v0.8.1 because v0.8.2 needs Go 1.26.10. v0.8.1 leaves the connection open after a failed TLS handshake or login, until the garbage collector closes it; v0.8.2 closes it.
 
 ## Crossing service boundaries
 
