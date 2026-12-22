@@ -14,7 +14,7 @@ Notification service: push notifications through Expo. Email is planned. Shared 
 
 ## Code to take over from `../backend`
 
-`internal/application/notification.go`, `internal/domain/aggregate/push_token.go`, `handler/notification.go`, `repository/postgres/push_token.go`, and migration `000004`. `internal/push/expo/` is already copied from `pkg/push/expo`.
+`internal/application/notification.go`, `internal/domain/aggregate/push_token.go`, `handler/notification.go`, and `repository/postgres/push_token.go`. `db/migrations/000001_initial_schema` already creates `push_tokens` (the monolith's `000004`). `internal/push/expo/` is already copied from `pkg/push/expo`.
 
 ## HTTP API
 

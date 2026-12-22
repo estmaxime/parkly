@@ -14,6 +14,14 @@ permissions:
   security-events: write
   actions: read
 
+env:
+  # Build with the monolith's own go.mod, as its Docker image does, not with go.work.
+  GOWORK: "off"
+
+defaults:
+  run:
+    working-directory: services/backend
+
 jobs:
   codeql:
     name: CodeQL Analysis
@@ -26,17 +34,20 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.1'
-          cache: true
+          go-version-file: go.work
+          cache-dependency-path: services/backend/go.sum
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: go
+          # Without this, CodeQL falls back to building every module in go.work.
+          build-mode: manual
           queries: security-and-quality
 
+      # Not `task build`: CodeQL follows the build to find the code, and loses it behind the task binary.
       - name: Build for CodeQL
-        run: make build
+        run: go build ./...
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
@@ -54,14 +65,16 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.1'
-          cache: true
+          go-version-file: go.work
+          cache-dependency-path: services/backend/go.sum
 
-      - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: Set up Task
+        uses: go-task/setup-task@v2
+        with:
+          version: 3.x
 
       - name: Run govulncheck
-        run: govulncheck ./...
+        run: task vulncheck
 
   dependency-review:
     name: Dependency Review

@@ -25,6 +25,8 @@ func TranslatePG(err error) error {
 		return ErrInvalidInput
 	case postgres.UniqueConstraintViolation(err):
 		return ErrConstraintViolation
+	case postgres.DeadlockDetected(err):
+		return ErrDeadlockDetected
 	}
 	return err
 }

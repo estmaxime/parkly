@@ -9,7 +9,7 @@ Parking-operation service: the source of truth for parking listings, their photo
 - Owner listing management: create; list own listings with stats; update any part of a listing with one `PATCH`; soft delete; admin delete. Also the public `GET /v1/parkings/{parking_id}` detail page. Publish and unpublish are planned, but the domain has no published state yet, so they aren't in the spec.
 - Parking photos: direct upload, or a pre-signed S3 upload URL followed by a confirm call; edit metadata, reorder, delete.
 - Reviews: create, get, list by parking, delete.
-- Tables it owns: `parkings` (PostGIS `location_point`), `parking_photos`, the `photos` rows that hold parking photos, and `reviews`.
+- Tables it owns: `parkings` (PostGIS `location_point`), `parking_photos`, `photos` (parking photos only; avatars are columns on the user service's `users`), and `reviews`.
 
 ## Code to take over from `../backend`
 
@@ -33,10 +33,12 @@ Open questions, not decided:
 
 ## Crossing service boundaries (decided)
 
-- Every listing change is published to Kafka so find-parking can keep its search index up to date. Search itself is not done here.
+- Every listing change is published to Kafka so find-parking can keep its search index up to date. Search itself is not done here. A listing's events, deletion included, go to one topic keyed by `parking_id`, so consumers see them in order.
+- On the user service's "user deleted" event, soft-delete all of that owner's listings and publish "parking deleted" for each, the same event as when an owner or admin deletes a listing. That event is how find-parking takes them off the map. This happens for every deleted account, whoever deleted it: there is no option to keep the listings (decided). The monolith does the same in `UserRepository.DeleteCascade`, which also soft-deletes the bookings on those listings.
 - `GET /v1/parkings/{parking_id}` asks booking-payment over gRPC whether the caller has an `active` booking at the listing, to decide whether to fill in the entry code. Only ask when the caller is signed in and is neither the owner nor an admin.
 - find-parking and booking-payment get full listing details from this service over gRPC. In the monolith, `BookingService` reads parkings directly through `ParkingReader`.
 - The owner's full listing view and the explore results include booking counts and review stats. The monolith computes these with SQL joins on `bookings` and `reviews` (`repository/postgres/parking.go`). Booking counts now live in booking-payment, so they have to come from events or a gRPC call.
+- After every review change, publish the listing's recomputed review aggregate (average rating, count, the five review perks) for find-parking's `parking_stats`.
 
 ## State
 

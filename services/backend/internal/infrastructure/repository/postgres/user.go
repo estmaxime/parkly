@@ -243,18 +243,29 @@ func (u *UserRepository) Delete(ctx context.Context, userID entity.UserID) error
 	return nil
 }
 
-func (u *UserRepository) DeleteCascade(ctx context.Context, userID entity.UserID, deleteListingsWithBookings bool) (*appdto.DeleteUserResult, error) {
+// deleteCascadeLockQuery takes the confirm lock (see confirmLockClass) of every listing whose bookings
+// DeleteCascade changes: the user's own and the ones they booked ($1 = confirmLockClass, $2 = user id).
+// Two deletions can share a listing, so the locks are always taken in the order of their keys.
+const deleteCascadeLockQuery = "SELECT pg_advisory_xact_lock($1, k.key) FROM (" +
+	"SELECT DISTINCT hashtext(p.id::text) AS key FROM " + parkingTable + " p " +
+	"WHERE p.owner_id = $2 OR p.id IN (SELECT parking_id FROM " + bookingTable + " WHERE user_id = $2) " +
+	"ORDER BY key) k"
+
+// DeleteCascade soft-deletes the user, every listing they own, and every booking they made or that is
+// on those listings, in one transaction. It runs the same way whoever deletes the account, the user or
+// an admin, so a deleted owner's listings never stay on the map or open for booking.
+//
+// Open bookings must have been cancelled and refunded before (BookingService.CancelAccountBookings). If
+// any is left, for example one made since, nothing is deleted and it returns ErrOpenBookingsLeft.
+func (u *UserRepository) DeleteCascade(ctx context.Context, userID entity.UserID) (*appdto.DeleteUserResult, error) {
 	const op = "postgres.(UserRepository).DeleteCascade"
 
 	tx, err := u.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, fmt.Errorf("%s: begin transaction: %w", op, err)
 	}
-	defer func() {
-		if tx != nil {
-			_ = tx.Rollback(ctx)
-		}
-	}()
+
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	now := time.Now()
 
@@ -271,81 +282,26 @@ func (u *UserRepository) DeleteCascade(ctx context.Context, userID entity.UserID
 	if err != nil {
 		return nil, fmt.Errorf("%s: execute delete user query: %w", op, err)
 	}
+
 	if tag.RowsAffected() == 0 {
 		return nil, errs.ErrUserNotFound
 	}
 
-	parkingIDsQuery, parkingIDsArgs, err := u.db.Builder.
-		Select(idColumn).
-		From(parkingTable).
-		Where(sq.And{sq.Eq{"owner_id": userID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		ToSql()
+	deletedBookings, err := u.deleteAccountBookings(ctx, tx, userID, now)
 	if err != nil {
-		return nil, fmt.Errorf("%s: build parking ids query: %w", op, err)
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	rows, err := tx.Query(ctx, parkingIDsQuery, parkingIDsArgs...)
+	parkingIDs, err := u.deleteOwnedListings(ctx, tx, userID, now)
 	if err != nil {
-		return nil, fmt.Errorf("%s: query parking ids: %w", op, err)
-	}
-	parkingIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return nil, fmt.Errorf("%s: collect parking ids: %w", op, err)
-	}
-
-	result := &appdto.DeleteUserResult{ParkingIDs: parkingIDs}
-	if !deleteListingsWithBookings || len(parkingIDs) == 0 {
-		if err = tx.Commit(ctx); err != nil {
-			return nil, fmt.Errorf("%s: commit transaction: %w", op, err)
-		}
-		tx = nil
-		return result, nil
-	}
-
-	deleteBookingsQuery, deleteBookingsArgs, err := u.db.Builder.
-		Update(bookingTable).
-		Set(deletedAtColumn, now).
-		Set(updatedAtColumn, now).
-		Where(sq.And{sq.Eq{parkingIDColumn: parkingIDs}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		Suffix("RETURNING id, user_id").
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build delete bookings query: %w", op, err)
-	}
-
-	rows, err = tx.Query(ctx, deleteBookingsQuery, deleteBookingsArgs...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: delete bookings by parking ids: %w", op, err)
-	}
-	deletedBookings, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (appdto.DeletedBookingRef, error) {
-		var ref appdto.DeletedBookingRef
-		err = row.Scan(&ref.BookingID, &ref.UserID)
-		return ref, err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%s: collect deleted bookings: %w", op, err)
-	}
-	result.DeletedBookings = deletedBookings
-
-	deleteParkingsQuery, deleteParkingsArgs, err := u.db.Builder.
-		Update(parkingTable).
-		Set(deletedAtColumn, now).
-		Where(sq.And{sq.Eq{"owner_id": userID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build delete parkings query: %w", op, err)
-	}
-
-	if _, err = tx.Exec(ctx, deleteParkingsQuery, deleteParkingsArgs...); err != nil {
-		return nil, fmt.Errorf("%s: delete parkings by owner: %w", op, err)
+		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
 	if err = tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("%s: commit transaction: %w", op, err)
 	}
-	tx = nil
 
-	return result, nil
+	return &appdto.DeleteUserResult{ParkingIDs: parkingIDs, DeletedBookings: deletedBookings}, nil
 }
 
 func (u *UserRepository) UpdateName(ctx context.Context, userID entity.UserID, firstName, lastName string) error {
@@ -544,4 +500,87 @@ func (u *UserRepository) UpdatePassword(ctx context.Context, userID entity.UserI
 		return errs.ErrUserNotFound
 	}
 	return nil
+}
+
+// deleteAccountBookings soft-deletes the account's bookings (accountBookingsSQL) inside DeleteCascade's
+// transaction, and returns them so their caches can be cleared. It first waits for any confirm running
+// on their listings, then fails with ErrOpenBookingsLeft if one of the bookings is still open.
+func (u *UserRepository) deleteAccountBookings(
+	ctx context.Context, tx pgx.Tx, userID entity.UserID, now time.Time,
+) ([]appdto.DeletedBookingRef, error) {
+	if _, err := tx.Exec(ctx, deleteCascadeLockQuery, confirmLockClass, userID.UUID()); err != nil {
+		return nil, fmt.Errorf("lock the parkings' confirms: %w", err)
+	}
+
+	openQuery, openArgs, err := u.db.Builder.
+		Select("count(*)").
+		From(bookingTable).
+		Where(openAccountBookings(userID, now)).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("build open bookings query: %w", err)
+	}
+
+	var open int64
+	if err = tx.QueryRow(ctx, openQuery, openArgs...).Scan(&open); err != nil {
+		return nil, fmt.Errorf("count open bookings: %w", err)
+	}
+
+	if open > 0 {
+		return nil, errs.ErrOpenBookingsLeft
+	}
+
+	deleteQuery, deleteArgs, err := u.db.Builder.
+		Update(bookingTable).
+		Set(deletedAtColumn, now).
+		Set(updatedAtColumn, now).
+		Where(sq.And{
+			sq.Expr(accountBookingsSQL, userID.UUID(), userID.UUID()),
+			sq.Expr(deletedAtColumn + " IS NULL"),
+		}).
+		Suffix("RETURNING id, user_id").
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("build delete bookings query: %w", err)
+	}
+
+	rows, err := tx.Query(ctx, deleteQuery, deleteArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("delete bookings: %w", err)
+	}
+
+	deletedBookings, err := pgx.CollectRows(rows, pgx.RowToStructByPos[appdto.DeletedBookingRef])
+	if err != nil {
+		return nil, fmt.Errorf("collect deleted bookings: %w", err)
+	}
+
+	return deletedBookings, nil
+}
+
+// deleteOwnedListings soft-deletes the user's listings inside DeleteCascade's transaction and returns
+// their ids.
+func (u *UserRepository) deleteOwnedListings(
+	ctx context.Context, tx pgx.Tx, userID entity.UserID, now time.Time,
+) ([]uuid.UUID, error) {
+	query, args, err := u.db.Builder.
+		Update(parkingTable).
+		Set(deletedAtColumn, now).
+		Where(sq.And{sq.Eq{"owner_id": userID.UUID()}, sq.Expr(deletedAtColumn + " IS NULL")}).
+		Suffix("RETURNING id").
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("build delete parkings query: %w", err)
+	}
+
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("delete parkings by owner: %w", err)
+	}
+
+	parkingIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("collect deleted parkings: %w", err)
+	}
+
+	return parkingIDs, nil
 }

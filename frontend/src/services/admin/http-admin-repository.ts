@@ -9,7 +9,6 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
-  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -60,13 +59,8 @@ export class HttpAdminRepository implements AdminRepository {
     return unwrapApiData(result, 'Admin users fetch failed');
   }
 
-  async deleteUser(userId: string, options?: DeleteAdminUserOptions): Promise<void> {
-    const result = await this.dispatch(
-      adminApi.endpoints.deleteAdminUser.initiate({
-        userId,
-        ...options,
-      }),
-    );
+  async deleteUser(userId: string): Promise<void> {
+    const result = await this.dispatch(adminApi.endpoints.deleteAdminUser.initiate({ userId }));
 
     assertApiSuccess(result, 'Admin user delete failed');
   }

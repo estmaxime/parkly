@@ -345,7 +345,7 @@ describe('AdminManageUsersScreen', () => {
     });
   });
 
-  it('shows the delete modal and removes the user after confirmation', async () => {
+  it('shows the delete modal, warns that listings go too, and removes the user', async () => {
     renderManageUsers('admin');
 
     await waitFor(() => {
@@ -356,21 +356,16 @@ describe('AdminManageUsersScreen', () => {
 
     expect(screen.getByTestId('admin-delete-user-modal')).toBeTruthy();
     expect(screen.getByText('Delete user?')).toBeTruthy();
-    expect(screen.getByText('Delete user only')).toBeTruthy();
-    expect(screen.getByText('Delete user + listings')).toBeTruthy();
-
-    fireEvent.press(screen.getByTestId('admin-delete-user-listings-option'));
-
-    expect(
-      screen.getByTestId('admin-delete-user-listings-option').props.accessibilityState.checked,
-    ).toBe(true);
+    expect(screen.getByTestId('admin-delete-user-listings-notice')).toBeTruthy();
+    expect(screen.getByText('Their listings and bookings are deleted too')).toBeTruthy();
+    // Deleting listings is not optional any more, so there is nothing to choose.
+    expect(screen.queryByText('Delete user only')).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
 
     fireEvent.press(screen.getByTestId('admin-delete-confirm'));
 
     await waitFor(() => {
-      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice', {
-        deleteListingsWithBookings: true,
-      });
+      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
       expect(screen.queryByText('Alice Johnson')).toBeNull();
     });
   });
@@ -439,9 +434,7 @@ describe('AdminManageUsersScreen', () => {
     fireEvent.press(screen.getByTestId('admin-delete-confirm'));
 
     await waitFor(() => {
-      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice', {
-        deleteListingsWithBookings: false,
-      });
+      expect(deleteAdminUser).toHaveBeenCalledWith('user-alice');
       expect(screen.getByTestId('admin-delete-user-error')).toBeTruthy();
       expect(screen.getByText('Cannot delete this user')).toBeTruthy();
     });

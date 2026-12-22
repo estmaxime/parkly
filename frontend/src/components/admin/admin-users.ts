@@ -8,7 +8,6 @@ export { EmptyUsersState, ErrorUsersState, LoadingUsersState } from './admin-use
 export {
   DANGER_BG,
   DANGER_RED,
-  type DeleteMode,
   PAGE_LIMIT,
   SCREEN_BG,
   USER_FILTERS,

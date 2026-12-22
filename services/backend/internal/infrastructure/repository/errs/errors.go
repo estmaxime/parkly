@@ -24,4 +24,11 @@ var (
 	ErrConstraintViolation = errors.New("database constraint violation")
 	ErrForeignKeyMissing   = errors.New("referenced row does not exist")
 	ErrInvalidInput        = errors.New("invalid input for database operation")
+
+	// ErrBookingStatusChanged: a compare-and-set status change found the booking in another status.
+	ErrBookingStatusChanged = errors.New("booking status changed since it was read")
+	// ErrDeadlockDetected: Postgres aborted the statement's transaction to break a deadlock (40P01).
+	ErrDeadlockDetected = errors.New("transaction aborted to break a deadlock")
+	// ErrOpenBookingsLeft: the account being deleted still has bookings to cancel and refund first.
+	ErrOpenBookingsLeft = errors.New("account still has open bookings")
 )

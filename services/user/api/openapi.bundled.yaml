@@ -480,17 +480,9 @@ paths:
       operationId: deleteUser
       summary: Delete a user's account
       description: |
-        Same as the user deleting their own account. By default a parking
-        owner can't be deleted while their listings have bookings; set
-        `delete_listings_with_bookings` to delete those listings anyway. The
-        flag is passed on in the "user deleted" event.
-      parameters:
-        - name: delete_listings_with_bookings
-          in: query
-          required: false
-          schema:
-            type: boolean
-            default: false
+        Same as the user deleting their own account: their listings are
+        deleted with it, and bookings that are not over yet are cancelled and
+        refunded.
       responses:
         '204':
           description: The account is deleted.
@@ -502,8 +494,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/UnexpectedError'
 components:

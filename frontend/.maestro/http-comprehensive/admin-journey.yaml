@@ -123,8 +123,8 @@ tags:
                 visible:
                   id: 'admin-delete-user-modal'
                 timeout: 10000
-            - tapOn:
-                id: 'admin-delete-user-listings-option'
+            - assertVisible:
+                id: 'admin-delete-user-listings-notice'
             - tapOn:
                 id: 'admin-delete-cancel'
             - assertNotVisible:

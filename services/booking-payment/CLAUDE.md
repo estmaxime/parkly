@@ -9,11 +9,11 @@ Booking-payment service: bookings, Stripe payments, and the end-of-booking remin
 - Bookings (`/v1/bookings/*`): create; get; the caller's own list (`/mine`); a listing's bookings for its owner; cancel, confirm, reject and complete; delete an unpaid booking; admin list (`/v1/admin/bookings`).
 - Payments (`/v1/payments/*`): `POST` creates a Stripe PaymentIntent for a booking; `GET` one payment; refunds go through `BookingPaymentRefunder`; `POST /v1/webhooks/stripe` receives Stripe events.
 - Reminder job: every `check_interval` it finds active bookings whose end time has passed and asks for one "leave a review" push per booking. A Redis key with a TTL stops repeats.
-- Tables it owns: `bookings`, `parking_sessions` (this is the payments table, name kept from the monolith), `processed_stripe_events`, and the Stripe customer id that currently sits in `users.stripe_customer_id`.
+- Tables it owns: `bookings`, `parking_sessions` (this is the payments table, name kept from the monolith), `processed_stripe_events`, and `stripe_customers` (the Stripe customer id, `users.stripe_customer_id` in the monolith). `db/migrations/000001_initial_schema` creates them all; it folds in the monolith's `000002` and `000005`.
 
 ## Code to take over from `../backend`
 
-`internal/application/{booking,payment,booking_reminder}.go`, `handler/{booking,payment}.go`, `repository/postgres/{booking,payment}.go`, `repository/redis/booking.go`, and the migrations that create these tables (`000001` `bookings`, `000002`, `000005`). `internal/payment/` is already copied from `pkg/payment`. `internal/domain/` already holds the `Booking` aggregate, `BookingStatus`, `PaymentStatus`, the booking, parking and user IDs, the booking errors. Roles, `JWTAuth` and `RequireRole` come from `shared/auth`.
+`internal/application/{booking,payment,booking_reminder}.go`, `handler/{booking,payment}.go`, `repository/postgres/{booking,payment}.go` and `repository/redis/booking.go`. `UserPaymentRepository.UpdateStripeID` now writes `stripe_customers` instead of `users`. `internal/payment/` is already copied from `pkg/payment`. `internal/domain/` already holds the `Booking` aggregate, `BookingStatus`, `PaymentStatus`, the booking, parking and user IDs, the booking errors. Roles, `JWTAuth` and `RequireRole` come from `shared/auth`.
 
 ## HTTP API
 
@@ -30,6 +30,7 @@ Booking-payment service: bookings, Stripe payments, and the end-of-booking remin
 - `POST /v1/payments` returns 200 with the existing unfinished payment when called again for the same booking, and 201 for a new one.
 
 Open questions, not decided:
+- What happens to a listing's upcoming bookings when the owner or an admin deletes just that listing ("parking deleted" from parking-operation)? Cancelling and refunding them, as for a deleted account (see the invariants), is the likely answer. The monolith leaves them as they are.
 - Should the owner be able to confirm a booking that isn't paid yet? The monolith doesn't connect payment and booking status at all.
 - Listing rates in `parking-operation/api/openapi.yaml` are still decimal numbers with no currency, while prices here are `Money`.
 
@@ -37,12 +38,16 @@ Open questions, not decided:
 
 - The database itself blocks double booking: the `booking_no_overlap` constraint is an `EXCLUDE USING gist` (it needs the `btree_gist` extension). A violation maps to `ErrBookingSlotTaken`, which the API returns as 409. Keep this in the database, not only in Go code.
 - Stripe webhooks are idempotent: check `processed_stripe_events` before applying an event and record the event after.
+- A status change is a compare-and-set: `ChangeStatus` updates only `where status = <the status read>`, and 0 rows means another request changed the booking first (409). The status changes before any refund, and a failed refund puts it back, so a booking is never refunded and confirmed at once.
+- Confirming (pending → active) runs `trigger_reject_overlapping_bookings`, which rejects the overlapping pending bookings. Two overlapping confirms at the same moment would deadlock (each locks its own booking, then the other's), so a confirm runs in a transaction whose first statement is `pg_advisory_xact_lock(1, hashtext(parking_id::text))`: confirms of one parking run one after another, and the later one finds its booking already rejected (`ErrBookingStatusChanged`, 409). Take the lock before touching any booking row, and keep it transaction-level (a session-level lock stays held by a pooled connection if an unlock is missed). Anything else that writes several bookings of a parking at once takes the same lock first, as the monolith's account deletion (`UserRepository.DeleteCascade`) does for every listing of the deleted owner. 40P01 still maps to `ErrDeadlockDetected`, returned as 409 "try again", in case a writer skips it. `index_bookings_parking_pending` keeps the trigger from reading the whole table. The monolith (`backend/`) already works this way.
+- When an account is deleted, its open bookings are cancelled and refunded if paid: the ones the user made and the ones on their listings. This is automatic, with no option for the user or the admin (decided). Open means `pending` or `active` with an end time still ahead; a booking that is over was used and is not refunded, and the two-hour cancellation cutoff doesn't apply. The monolith does it before deleting anything (`BookingService.CancelAccountBookings`, then `UserRepository.DeleteCascade`, which refuses while a booking is still open), so a failed refund stops the deletion. Here it follows the "user deleted" event, when the account is already gone, so a failed refund has to be retried until it succeeds.
 
 ## Crossing service boundaries
 
 - Reads parking price and owner from parking-operation (`ParkingReader`) and users from the user service (`BookingUserReader`), over gRPC.
 - The reminder calls `NotificationService` directly today. Split up, it publishes an event that the notification service consumes.
 - find-parking needs to know which parkings are booked during a time window.
+- After every booking change, publish the listing's recomputed booking count for find-parking's `parking_stats`.
 - parking-operation asks whether a user has an `active` booking at a listing, to decide whether `GET /v1/parkings/{parking_id}` shows them the entry code.
 
 ## State

@@ -27,8 +27,8 @@ User service: identity, authentication and profiles. Shared Go conventions are i
 
 ## Crossing service boundaries
 
-- Account deletion currently runs `UserRepository.DeleteCascade`, which removes the user's parkings and bookings in one SQL transaction and then clears the parking and booking caches. Split up, this becomes a "user deleted" event that parking-operation, booking-payment, chatting and notification handle on their own.
-- `users.stripe_customer_id` belongs to booking-payment (`UserPaymentRepository.UpdateStripeID`). Don't carry it into this service's schema.
+- Account deletion currently runs `UserRepository.DeleteCascade`, which removes the user's parkings and bookings in one SQL transaction and then clears the parking and booking caches. Split up, this becomes a "user deleted" event that parking-operation, booking-payment, chatting and notification handle on their own. parking-operation deletes all of the user's listings, whoever deleted the account, and its "parking deleted" events take them out of find-parking's search. None of this is optional (decided): for a self-delete and an admin delete alike, the monolith deletes the user's listings and all bookings they made or that are on those listings, and first cancels and refunds the ones that aren't over yet (`UserService.DeleteUser`).
+- `users.stripe_customer_id` moved to booking-payment's `stripe_customers` table (`UserPaymentRepository.UpdateStripeID`). Don't carry it into this service's schema.
 - booking-payment (`BookingUserReader`) and chatting (whether a recipient exists, caller display names) read users. Expose these lookups over gRPC.
 
 ## State

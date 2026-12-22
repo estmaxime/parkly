@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -742,7 +743,7 @@ func TestBooking_ChangeBookingStatusInvalidStatusString(t *testing.T) {
 	}
 }
 
-func TestBooking_ChangeBookingStatusRejectsWithRefundBeforeStatusChange(t *testing.T) {
+func TestBooking_ChangeBookingStatusRejectsThenRefunds(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
@@ -765,8 +766,10 @@ func TestBooking_ChangeBookingStatusRejectsWithRefundBeforeStatusChange(t *testi
 	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(parking, nil).AnyTimes()
 	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil).AnyTimes()
 	gomock.InOrder(
+		repo.EXPECT().
+			ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusPending, entity.BookingStatusRejected).
+			Return(nil),
 		refunder.EXPECT().RefundBookingPayment(ctx, booking).Return(nil),
-		repo.EXPECT().ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusRejected).Return(nil),
 	)
 	cache.EXPECT().DeleteBookingsByUserID(ctx, userID).Return(nil)
 
@@ -775,7 +778,7 @@ func TestBooking_ChangeBookingStatusRejectsWithRefundBeforeStatusChange(t *testi
 	}
 }
 
-func TestBooking_ChangeBookingStatusStopsWhenRefundFails(t *testing.T) {
+func TestBooking_ChangeBookingStatusRestoresStatusWhenRefundFails(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 	ctx := context.Background()
@@ -797,11 +800,120 @@ func TestBooking_ChangeBookingStatusStopsWhenRefundFails(t *testing.T) {
 	cache.EXPECT().SetBooking(ctx, booking).Return(nil)
 	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil).AnyTimes()
 	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
-	refunder.EXPECT().RefundBookingPayment(ctx, booking).Return(refundErr)
+	gomock.InOrder(
+		repo.EXPECT().
+			ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusPending, entity.BookingStatusRejected).
+			Return(nil),
+		refunder.EXPECT().RefundBookingPayment(ctx, booking).Return(refundErr),
+		cache.EXPECT().InvalidateBooking(ctx, bookingID, userID).Return(nil),
+		repo.EXPECT().
+			ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusRejected, entity.BookingStatusPending).
+			Return(nil),
+	)
 
 	err := service.ChangeBookingStatus(ctx, bookingID, string(entity.BookingStatusRejected), ownerID, string(entity.OwnerRole))
 	if !errors.Is(err, refundErr) {
 		t.Fatalf("expected refund error, got %v", err)
+	}
+}
+
+func TestBooking_ChangeBookingStatusRestoreFailureIsInternal(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	ctx := context.Background()
+	repo := repomocks.NewMockBookingRepository(ctrl)
+	cache := repomocks.NewMockBookingCache(ctrl)
+	parkingReader := repomocks.NewMockParkingReader(ctrl)
+	userReader := repomocks.NewMockBookingUserReader(ctrl)
+	refunder := repomocks.NewMockBookingPaymentRefunder(ctrl)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, refunder)
+	bookingID := uuid.New()
+	userID := uuid.New()
+	parkingID := uuid.New()
+	adminID := uuid.New()
+	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusActive)
+
+	cache.EXPECT().GetBookingByID(ctx, bookingID).Return(booking, nil)
+	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, uuid.New()), nil)
+	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
+	gomock.InOrder(
+		repo.EXPECT().
+			ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusActive, entity.BookingStatusCancelled).
+			Return(nil),
+		refunder.EXPECT().RefundBookingPayment(ctx, booking).Return(errors.New("refund failed")),
+		cache.EXPECT().InvalidateBooking(ctx, bookingID, userID).Return(nil),
+		repo.EXPECT().
+			ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusCancelled, entity.BookingStatusActive).
+			Return(repoerrs.ErrBookingSlotTaken),
+	)
+
+	err := service.ChangeBookingStatus(ctx, bookingID, string(entity.BookingStatusCancelled), adminID, string(entity.AdminRole))
+	if !errors.Is(err, errs.ErrorInternal) {
+		t.Fatalf("expected internal error, got %v", err)
+	}
+}
+
+func TestBooking_ChangeBookingStatusChangedConcurrently(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	ctx := context.Background()
+	repo := repomocks.NewMockBookingRepository(ctrl)
+	cache := repomocks.NewMockBookingCache(ctrl)
+	parkingReader := repomocks.NewMockParkingReader(ctrl)
+	userReader := repomocks.NewMockBookingUserReader(ctrl)
+	refunder := repomocks.NewMockBookingPaymentRefunder(ctrl)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, refunder)
+	bookingID := uuid.New()
+	userID := uuid.New()
+	ownerID := uuid.New()
+	parkingID := uuid.New()
+	// The cached booking still says pending, but the booking was confirmed in the meantime.
+	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusPending)
+
+	cache.EXPECT().GetBookingByID(ctx, bookingID).Return(booking, nil)
+	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil).AnyTimes()
+	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
+	repo.EXPECT().
+		ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusPending, entity.BookingStatusRejected).
+		Return(repoerrs.ErrBookingStatusChanged)
+	cache.EXPECT().InvalidateBooking(ctx, bookingID, userID).Return(nil)
+	// No refund: nothing was changed.
+
+	err := service.ChangeBookingStatus(ctx, bookingID, string(entity.BookingStatusRejected), ownerID, string(entity.OwnerRole))
+	if !errors.Is(err, errs.ErrorConcurrentUpdate) {
+		t.Fatalf("expected concurrent update error, got %v", err)
+	}
+}
+
+func TestBooking_ChangeBookingStatusConfirmDeadlockIsConcurrentUpdate(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	ctx := context.Background()
+	repo := repomocks.NewMockBookingRepository(ctrl)
+	cache := repomocks.NewMockBookingCache(ctrl)
+	parkingReader := repomocks.NewMockParkingReader(ctrl)
+	userReader := repomocks.NewMockBookingUserReader(ctrl)
+	service := application.NewBookingService(repo, cache, nil, parkingReader, userReader, nil)
+	bookingID := uuid.New()
+	userID := uuid.New()
+	ownerID := uuid.New()
+	parkingID := uuid.New()
+	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusPending)
+
+	cache.EXPECT().GetBookingByID(ctx, bookingID).Return(booking, nil)
+	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil).AnyTimes()
+	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
+	repo.EXPECT().
+		GetPendingOverlappingBookings(ctx, booking.ParkingID, booking.StartTime, booking.EndTime, entity.BookingID(bookingID)).
+		Return(nil, nil)
+	repo.EXPECT().
+		ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusPending, entity.BookingStatusActive).
+		Return(fmt.Errorf("postgres.(BookingRepository).ChangeStatus: %w", repoerrs.ErrDeadlockDetected))
+	cache.EXPECT().InvalidateBooking(ctx, bookingID, userID).Return(nil)
+
+	err := service.ChangeBookingStatus(ctx, bookingID, string(entity.BookingStatusActive), ownerID, string(entity.OwnerRole))
+	if !errors.Is(err, errs.ErrorConcurrentUpdate) {
+		t.Fatalf("expected concurrent update error, got %v", err)
 	}
 }
 
@@ -851,7 +963,9 @@ func TestBooking_ChangeBookingStatusAdminCancelsWithinTwoHours(t *testing.T) {
 	cache.EXPECT().GetBookingByID(ctx, bookingID).Return(booking, nil)
 	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, uuid.New()), nil)
 	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
-	repo.EXPECT().ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusCancelled).Return(nil)
+	repo.EXPECT().
+		ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusPending, entity.BookingStatusCancelled).
+		Return(nil)
 	cache.EXPECT().SetBooking(ctx, booking).Return(nil)
 	cache.EXPECT().DeleteBookingsByUserID(ctx, userID).Return(nil)
 
@@ -952,7 +1066,9 @@ func TestBooking_ChangeBookingStatusRepoChangeStatusError(t *testing.T) {
 	cache.EXPECT().GetBookingByID(ctx, bookingID).Return(booking, nil)
 	parkingReader.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, uuid.New()), nil)
 	userReader.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
-	repo.EXPECT().ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusCompleted).Return(errors.New("db error"))
+	repo.EXPECT().
+		ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusActive, entity.BookingStatusCompleted).
+		Return(errors.New("db error"))
 
 	err := service.ChangeBookingStatus(ctx, bookingID, string(entity.BookingStatusCompleted), adminID, string(entity.AdminRole))
 	if err == nil {
@@ -984,7 +1100,9 @@ func TestBooking_ChangeBookingStatusActiveInvalidatesOverlappingPendingBookings(
 	repo.EXPECT().
 		GetPendingOverlappingBookings(ctx, booking.ParkingID, booking.StartTime, booking.EndTime, entity.BookingID(bookingID)).
 		Return([]*aggregate.Booking{overlap}, nil)
-	repo.EXPECT().ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusActive).Return(nil)
+	repo.EXPECT().
+		ChangeStatus(ctx, entity.BookingID(bookingID), entity.BookingStatusPending, entity.BookingStatusActive).
+		Return(nil)
 	cache.EXPECT().DeleteBookingsByUserID(ctx, userID).Return(nil)
 	cache.EXPECT().InvalidateBooking(ctx, overlap.ID.UUID(), overlap.UserID.UUID()).Return(nil)
 

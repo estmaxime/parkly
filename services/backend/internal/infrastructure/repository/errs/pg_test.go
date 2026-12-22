@@ -27,6 +27,15 @@ func TestTranslatePG_ExclusionViolation(t *testing.T) {
 	}
 }
 
+func TestTranslatePG_DeadlockDetected(t *testing.T) {
+	t.Parallel()
+
+	got := errs.TranslatePG(pgErr(pgerrcode.DeadlockDetected))
+	if !errors.Is(got, errs.ErrDeadlockDetected) {
+		t.Fatalf("expected ErrDeadlockDetected, got %v", got)
+	}
+}
+
 func TestTranslatePG_ForeignKeyViolation(t *testing.T) {
 	t.Parallel()
 	got := errs.TranslatePG(pgErr(pgerrcode.ForeignKeyViolation))

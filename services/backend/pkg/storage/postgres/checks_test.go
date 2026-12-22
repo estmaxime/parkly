@@ -65,6 +65,18 @@ func TestNotNullViolation(t *testing.T) {
 	}
 }
 
+func TestDeadlockDetected(t *testing.T) {
+	t.Parallel()
+
+	if !postgres.DeadlockDetected(pgErr(pgerrcode.DeadlockDetected)) {
+		t.Fatal("expected true")
+	}
+
+	if postgres.DeadlockDetected(pgErr(pgerrcode.SerializationFailure)) {
+		t.Fatal("expected false")
+	}
+}
+
 func TestNoRowsFound(t *testing.T) {
 	t.Parallel()
 	if !postgres.NoRowsFound(pgx.ErrNoRows) {

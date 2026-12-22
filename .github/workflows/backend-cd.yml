@@ -9,6 +9,14 @@ permissions:
   contents: write
   packages: write
 
+env:
+  # Build with the monolith's own go.mod, as its Docker image does, not with go.work.
+  GOWORK: "off"
+
+defaults:
+  run:
+    working-directory: services/backend
+
 jobs:
   release:
     name: Build & Release
@@ -23,27 +31,27 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.1'
-          cache: true
+          go-version-file: go.work
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Set up Task
+        uses: go-task/setup-task@v2
+        with:
+          version: 3.x
 
       - name: Install dependencies
-        run: make deps
+        run: task deps
 
       - name: Run tests before release
-        run: make test
+        run: task test
 
       - name: Build binaries
-        run: |
-          GOOS=linux   GOARCH=amd64 go build -ldflags="-s -w -X main.version=${{ github.ref_name }}" -o dist/app-linux-amd64   ./...
-          GOOS=linux   GOARCH=arm64 go build -ldflags="-s -w -X main.version=${{ github.ref_name }}" -o dist/app-linux-arm64   ./...
-          GOOS=darwin  GOARCH=amd64 go build -ldflags="-s -w -X main.version=${{ github.ref_name }}" -o dist/app-darwin-amd64  ./...
-          GOOS=darwin  GOARCH=arm64 go build -ldflags="-s -w -X main.version=${{ github.ref_name }}" -o dist/app-darwin-arm64  ./...
-          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w -X main.version=${{ github.ref_name }}" -o dist/app-windows-amd64.exe ./...
+        run: task release
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: services/backend/out/release/*
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

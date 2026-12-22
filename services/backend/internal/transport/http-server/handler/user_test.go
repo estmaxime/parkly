@@ -297,14 +297,15 @@ func TestUserHandlerManagementEndpoints(t *testing.T) {
 			wantMsg:    "missing authentication",
 		},
 		{
-			name:       "admin delete success",
+			// Older app versions still send the removed delete_listings_with_bookings flag; it is ignored.
+			name:       "admin delete success ignores the old listings flag",
 			method:     http.MethodDelete,
-			target:     "/admin/users/" + userID.String() + "?delete_listings_with_bookings=true",
+			target:     "/admin/users/" + userID.String() + "?delete_listings_with_bookings=false",
 			paramName:  "id",
 			paramValue: userID.String(),
 			run:        (*UserHandler).AdminDeleteUser,
 			setup: func(svc *handlermocks.MockUserService) {
-				svc.EXPECT().AdminDeleteUser(gomock.Any(), userID, true).Return(nil)
+				svc.EXPECT().AdminDeleteUser(gomock.Any(), userID).Return(nil)
 			},
 			wantStatus: http.StatusOK,
 			wantMsg:    "user deleted",
@@ -785,7 +786,7 @@ func TestUserHandlerServiceErrors(t *testing.T) {
 			paramValue: userID.String(),
 			run:        (*UserHandler).AdminDeleteUser,
 			setup: func(svc *handlermocks.MockUserService) {
-				svc.EXPECT().AdminDeleteUser(gomock.Any(), userID, false).Return(serviceErr)
+				svc.EXPECT().AdminDeleteUser(gomock.Any(), userID).Return(serviceErr)
 			},
 		},
 		{

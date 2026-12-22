@@ -517,16 +517,6 @@ describe('store API endpoint definitions', () => {
       store.dispatch(adminApi.endpoints.deleteAdminParkingListing.initiate('parking-1')).unwrap(),
     ).resolves.toEqual({});
     await expect(
-      store
-        .dispatch(
-          adminApi.endpoints.deleteAdminUser.initiate({
-            deleteListingsWithBookings: true,
-            userId: 'user-1',
-          }),
-        )
-        .unwrap(),
-    ).resolves.toBeUndefined();
-    await expect(
       store.dispatch(adminApi.endpoints.deleteAdminUser.initiate({ userId: 'user-1' })).unwrap(),
     ).resolves.toBeUndefined();
   });
@@ -1208,11 +1198,8 @@ describe('store API endpoint definitions', () => {
       fetchUrl(input).pathname.endsWith('/api/bookings/booking-1/status'),
     )?.[0];
 
-    expect(
-      deleteUserRequest
-        ? fetchUrl(deleteUserRequest).searchParams.get('delete_listings_with_bookings')
-        : null,
-    ).toBe('false');
+    // The listings always go with the account, so the request carries no option for them.
+    expect(deleteUserRequest ? fetchUrl(deleteUserRequest).search : null).toBe('');
     await expect(statusRequest ? fetchJsonBody(statusRequest) : null).resolves.toEqual({
       status: 'active',
     });

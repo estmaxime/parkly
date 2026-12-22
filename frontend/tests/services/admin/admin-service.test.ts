@@ -159,13 +159,8 @@ describe('HttpAdminRepository — contract', () => {
     const initiateSpy = jest.spyOn(adminApi.endpoints.deleteAdminUser, 'initiate');
     mockStoreDispatch.mockResolvedValueOnce({ data: undefined });
 
-    await expect(
-      repository.deleteUser('user-alice', { deleteListingsWithBookings: true }),
-    ).resolves.toBeUndefined();
-    expect(initiateSpy).toHaveBeenCalledWith({
-      userId: 'user-alice',
-      deleteListingsWithBookings: true,
-    });
+    await expect(repository.deleteUser('user-alice')).resolves.toBeUndefined();
+    expect(initiateSpy).toHaveBeenCalledWith({ userId: 'user-alice' });
   });
 
   it('throws the backend message when user deletion fails', async () => {
@@ -490,7 +485,7 @@ describe('admin service helpers', () => {
   it('deletes users through the service facade', async () => {
     jest.useFakeTimers();
 
-    const deletePromise = deleteAdminUser('user-alice', { deleteListingsWithBookings: true });
+    const deletePromise = deleteAdminUser('user-alice');
     await jest.runAllTimersAsync();
 
     await expect(deletePromise).resolves.toBeUndefined();
