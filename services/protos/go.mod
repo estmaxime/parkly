@@ -1,6 +1,6 @@
 module github.com/estmaxime/parkly/services/protos
 
-go 1.26.1
+go 1.26.12
 
 require (
 	google.golang.org/grpc v1.86.0

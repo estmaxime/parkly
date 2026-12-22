@@ -1,7 +1,7 @@
 # Parkly Backend
 REST API backend for the Parkly parking marketplace. Owners can list and manage parking spots; drivers can explore, book, and pay for them.
 
-**Stack:** Go 1.25 · Echo v4 · PostgreSQL 17 + PostGIS · Redis 7 · Cloudflare R2 (S3-compatible) · Stripe · JWT + Google OAuth2 · WebSocket
+**Stack:** Go 1.26 · Echo v4 · PostgreSQL 17 + PostGIS · Redis 7 · Cloudflare R2 (S3-compatible) · Stripe · JWT + Google OAuth2 · WebSocket
 
 ---
 
@@ -124,14 +124,14 @@ refresh_token_duration: 168h
 
 ## Task Commands
 
-Tasks are defined in `Taskfile.yml`. Run them from this directory, or from `services/` with a `backend:` prefix (`task backend:test`). `task` on its own lists everything.
+Tasks are defined in `Taskfile.yml`. Run them from this directory. `task --list` lists everything.
 
 ### Development
 
 | Command | Description |
 |---|---|
-| `task run-web` | Build binary and start the HTTP server |
-| `task build-web` | Compile binary to `./out/parkly-web` |
+| `task run` | Build binary and start the HTTP server |
+| `task build` | Compile binary to `./out/parkly-web` |
 | `task docker-up` | Start PostgreSQL + Redis containers |
 | `task docker-down` | Stop and remove containers |
 
@@ -151,33 +151,28 @@ task migrate-up POSTGRES_PASSWORD=secret POSTGRES_HOST=localhost
 
 | Command | Description |
 |---|---|
-| `task fmt` | Run `go fmt ./...` |
-| `task vet` | Run `go vet ./...` |
-| `task lint` | Run `golangci-lint` (downloads if absent) |
-| `task check-quality` | Run lint + fmt + vet together |
+| `task fmt-lint` | Run `golangci-lint` (downloads if absent), `go fmt` and `go vet` |
+| `task vulncheck` | Run `govulncheck` (downloads if absent) |
 
 ### Testing
 
 | Command | Description |
 |---|---|
 | `task test` | Run all tests with the race detector; emit `coverage.out`. Extra flags go after `--`: `task test -- -run TestBooking` |
-| `task coverage` | Run tests and open the HTML coverage report |
 
 ### API Documentation
 
 | Command | Description |
 |---|---|
 | `task swagger` | (Re)generate OpenAPI artifacts into `docs/swagger/` |
-| `task swagger-check` | Verify generated artifacts are up to date (CI) |
-| `task swagger-download` | Download live OpenAPI JSON from `http://localhost:8080/api/openapi.json` |
-| `task swagger-markdown` | Export endpoint docs to `docs/export/api.md` |
-| `task swagger-docx` | Export endpoint docs to `docs/export/api.docx` (requires `pandoc`) |
 
 ### Utilities
 
 | Command | Description |
 |---|---|
-| `task vendor` | Sync `vendor/` directory |
+| `task deps` | Download module dependencies |
+| `task verify` | Verify module checksums match `go.sum` |
+| `task release` | Cross-compile release binaries into `out/release/` |
 | `task clean` | Remove binaries, coverage files |
 | `task --list` | List all tasks with descriptions |
 

@@ -159,9 +159,7 @@ describe('HttpAdminRepository — contract', () => {
     const initiateSpy = jest.spyOn(adminApi.endpoints.deleteAdminUser, 'initiate');
     mockStoreDispatch.mockResolvedValueOnce({ data: undefined });
 
-    await expect(
-      repository.deleteUser('user-alice'),
-    ).resolves.toBeUndefined();
+    await expect(repository.deleteUser('user-alice')).resolves.toBeUndefined();
     expect(initiateSpy).toHaveBeenCalledWith({ userId: 'user-alice' });
   });
 

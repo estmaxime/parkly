@@ -18,7 +18,7 @@ import (
 
 func newBookingInfoFixture(t *testing.T, bookingID, parkingID, userID uuid.UUID) *appdto.BookingInfo {
 	t.Helper()
-	start := time.Now().Add(time.Hour).Truncate(time.Second)
+	start := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	booking, err := aggregate.NewBooking(entity.ParkingID(parkingID), entity.UserID(userID), start, start.Add(time.Hour), 12.5)
 	if err != nil {
 		t.Fatalf("create booking fixture: %v", err)
@@ -70,7 +70,7 @@ func TestBookingHandlerSuccess(t *testing.T) {
 	otherUserID := uuid.New()
 	parkingID := uuid.New()
 	bookingID := uuid.New()
-	start := time.Now().Add(time.Hour).Truncate(time.Second)
+	start := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	end := start.Add(time.Hour)
 	info := newBookingInfoFixture(t, bookingID, parkingID, userID)
 
@@ -336,7 +336,7 @@ func TestBookingHandlerServiceErrors(t *testing.T) {
 	userID := uuid.New()
 	parkingID := uuid.New()
 	bookingID := uuid.New()
-	start := time.Now().Add(time.Hour).Truncate(time.Second)
+	start := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	end := start.Add(time.Hour)
 	serviceErr := apperrs.ErrInvalidInput("booking service failed", nil)
 

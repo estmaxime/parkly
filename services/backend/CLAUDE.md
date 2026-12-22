@@ -8,14 +8,14 @@ The legacy monolith. It is still the backend the app uses, and its code is being
 cp .env.example .env && cp configs/config.example.yaml configs/config.yaml
 task docker-up                      # Postgres 17 + PostGIS, Redis 7 and the app on :8080
 docker compose --profile seed up    # optional: load db/seeds/* into the running stack
-task run-web                        # build ./out/parkly-web and run it with -config=./configs/config.yaml
+task run                            # build ./out/parkly-web and run it with -config=./configs/config.yaml
 task test                           # go test -race -shuffle=on -count=1 with coverage
 go test -race -run 'TestBooking_CreateBooking' ./internal/application/   # run one test or group
-task lint                           # golangci-lint v2.11.4, using ../.golangci.yml
+task fmt-lint                       # golangci-lint v2.11.4 (using ../.golangci.yml), go fmt and go vet
 task swagger                        # regenerate docs/swagger from swag annotations
 ```
 
-Tasks live in `Taskfile.yml`; `services/Taskfile.yml` includes it, so `task backend:<name>` works from `services/`. `task --list` shows them all. Variables (`POSTGRES_*`, `DB_URL`, `CONFIG_PATH`, ...) come from the environment or the command line (`task migrate-up POSTGRES_PASSWORD=secret`). `.env` is not loaded, because Task refuses to include a Taskfile with top-level `dotenv:`.
+Tasks live in `Taskfile.yml` in this directory. `task --list` shows them all. Variables (`POSTGRES_*`, `DB_URL`, `CONFIG_PATH`, ...) come from the environment or the command line (`task migrate-up POSTGRES_PASSWORD=secret`). Task does not load `.env`.
 
 Migrations run automatically on startup from `db.mig-path`. `task migrate-up` / `task migrate-down` need the `migrate` CLI and `POSTGRES_PASSWORD` set.
 
@@ -32,4 +32,4 @@ Migrations run automatically on startup from `db.mig-path`. `task migrate-up` / 
 
 ## Gotchas
 
-- The workflows in `.github/workflows/` (`backend-ci.yml`, `backend-cd.yml`, `security.yml`) still run `make` from the repo root and have no `working-directory`, so they don't reach this directory yet. The Makefile has been replaced by `Taskfile.yml`, so they also need `task` (e.g. the `go-task/setup-task` action).
+- The workflows `backend-ci.yml`, `backend-cd.yml` and `security.yml` run this directory's tasks with `GOWORK=off`. They cover only the monolith, so nothing in CI builds or tests the new services yet.
