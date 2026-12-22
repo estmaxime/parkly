@@ -37,6 +37,10 @@ func NewClient(ctx context.Context, cfg *Config) (*S3Client, error) {
 				}, nil
 			},
 		)),
+		// Newer SDKs add checksums to every upload and ask for them on every
+		// download by default, which not every S3-compatible store supports.
+		config.WithRequestChecksumCalculation(aws.RequestChecksumCalculationWhenRequired),
+		config.WithResponseChecksumValidation(aws.ResponseChecksumValidationWhenRequired),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load AWS config: %w", err)
@@ -44,10 +48,15 @@ func NewClient(ctx context.Context, cfg *Config) (*S3Client, error) {
 
 	client := s3.NewFromConfig(awsCfg)
 
+	// The uploader doesn't take this setting from the client.
+	uploader := manager.NewUploader(client, func(u *manager.Uploader) {
+		u.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+	})
+
 	return &S3Client{
 		client:                     client,
 		presignClient:              s3.NewPresignClient(client),
-		uploader:                   manager.NewUploader(client),
+		uploader:                   uploader,
 		downloader:                 manager.NewDownloader(client),
 		bucketName:                 cfg.BucketName,
 		uploadLinkExpirationTime:   cfg.UploadLinkExpirationTime,

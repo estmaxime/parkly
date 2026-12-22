@@ -1,7 +1,7 @@
 # Parkly Backend
 REST API backend for the Parkly parking marketplace. Owners can list and manage parking spots; drivers can explore, book, and pay for them.
 
-**Stack:** Go 1.25 · Echo v4 · PostgreSQL 17 + PostGIS · Redis 7 · Cloudflare R2 (S3-compatible) · Stripe · JWT + Google OAuth2 · WebSocket
+**Stack:** Go 1.26 · Echo v4 · PostgreSQL 17 + PostGIS · Redis 7 · Cloudflare R2 (S3-compatible) · Stripe · JWT + Google OAuth2 · WebSocket
 
 ---
 

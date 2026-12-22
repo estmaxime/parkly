@@ -1,6 +1,6 @@
 module github.com/estmaxime/parkly/services/user
 
-go 1.26.1
+go 1.26.12
 
 require (
 	github.com/getkin/kin-openapi v0.153.0
