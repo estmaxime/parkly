@@ -14,7 +14,7 @@ The Go backend is being split from one monolith into microservices. `services/ba
 - `frontend/`: Expo app, Jest unit tests, Maestro and Appium E2E tests.
 - `deploy/`: one generic Helm chart (`helm/parkly-service`) reused by every service, per-service values in `helm/values/<service>/{values,dev,prod}.yaml`, a helmfile, and infra manifests (`infra/envoy-gateway.yaml`, `infra/redis.yaml`). All of these files are still empty placeholders, except `infra/kafka/create-topics.sh`, which creates the Kafka topics, and `infra/observability/`, which configures the local Prometheus and Grafana.
 - `postman/`: request collections for the monolith's REST API.
-- `.github/`: `backend-ci.yml` and `frontend-ci.yml` check every pull request and every push to `dev`, `staging` and `main` (see CI in `services/CLAUDE.md`). `security.yml` and `backend-cd.yml` cover only the monolith.
+- `.github/`: `backend-ci.yml` and `frontend-ci.yml` check every pull request and every push to `dev`, `staging` and `main` (see CI in `services/CLAUDE.md`). `release.yml` and `version.yml` release all services under one version (see Releases there). `security.yml` and `backend-cd.yml` cover only the monolith.
 - `docker-compose.yaml`: what the services need for local development. `docker compose up -d jaeger prometheus grafana` shows their traces and metrics (see `services/CLAUDE.md`). Its Kafka and Postgres parts don't fit the new services yet.
 - `services/protos/`: the protobuf contracts between services, both the gRPC services and the events sent over Kafka.
 - `go.work`, `go.work.sum`: Go workspace files for managing dependencies across multiple services.

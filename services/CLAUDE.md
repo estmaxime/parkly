@@ -158,10 +158,21 @@ Decisions recorded in the config: `ireturn` allows the generated `...ResponseObj
 
 - **Go**, for each module with `GOWORK=off`: `go mod tidy -diff`, build, tests with the race detector, lint. In `backend/` and `shared/`, which have old lint issues, only the lines a change touches are linted. When `shared/` is clean, take it off that list.
 - **Generated code**: lints the OpenAPI specs, runs every `task generate` and fails if a file changes. A new `protoc` version goes into the workflow too.
-- **Image**: builds each service's image, then `.github/scripts/smoke-test-image.sh` starts it against a real Postgres and Redis. It has to apply its migrations, become ready and stop cleanly. The script also runs locally.
+- **Image**: builds each service's image, then `.github/scripts/smoke-test-image.sh` starts it against a real Postgres and Redis. It has to apply its migrations, become ready and stop cleanly. The script also runs locally. The monolith's image is only built.
 - **Workflows**: `actionlint` and ShellCheck.
 
 The job `Backend` sums them up. It and `Frontend` (`frontend-ci.yml`) are the only checks a branch protection rule should require.
+
+## Releases
+
+All services are released together, under one version for the whole repository. `.github/workflows/release.yml` is started by hand (Actions > Release > Run workflow): on `main` for a release such as `v1.2.0`, on `staging` for a release candidate such as `v1.2.0-rc.1`. Its dry run only shows the next version and its notes.
+
+- **Version.** `version.yml` runs semantic-release, which picks the version from the commit messages: a breaking change (`feat!: ...`, or a `BREAKING CHANGE:` footer) makes a major version, `feat` a minor one, `fix`, `perf` and `revert` a patch. If there are only other types since the last release, there is nothing to release. Never create a version tag by hand. The setup and its locked dependencies are in `.github/release/`.
+- **Images.** They go to `ghcr.io/estmaxime/parkly/<service>`, first tagged with the commit. Once the release exists, those same images get its version. They run on amd64 and arm64, the monolith's only on amd64.
+- **Conditions.** `Backend CI` and `Frontend CI` must have passed for the push of that commit.
+- After a release from `main`, merge `main` back into `staging`. Otherwise the next release candidate is numbered from the old version.
+
+The mobile app isn't part of this: its version is set in `frontend/app.json`.
 
 ## Docker
 

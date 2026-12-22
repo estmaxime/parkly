@@ -1,0 +1,68 @@
+# Works out the next version from the commit messages with semantic-release. Unless it is a dry
+# run, it also creates the git tag and the GitHub release. release.yml calls it.
+#
+# Actions are pinned to a commit, because a tag can be moved to other code.
+name: Version
+
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: Only work out the version
+        type: boolean
+        required: true
+    outputs:
+      version:
+        description: The next version, such as v1.2.3. Empty if there is nothing to release.
+        value: ${{ jobs.version.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # a dry run needs it too: it checks that it could push the tag
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    defaults:
+      run:
+        working-directory: .github/release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all commits since the last tag
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run semantic-release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: npx --no-install semantic-release --dry-run="$DRY_RUN"
+
+      - name: Show the result
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          if [ -z "$VERSION" ] && [ "$DRY_RUN" = false ]; then
+            echo "::error::Nothing was released. If the branch got a new commit in the meantime, start the release again."
+            exit 1
+          elif [ -z "$VERSION" ]; then
+            echo "Nothing to release: no feat, fix, perf or breaking change since the last release, or not on main or staging." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$DRY_RUN" = true ]; then
+            echo "The next version is $VERSION. Its notes are in the log of this job." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Released [$VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION)." >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -1,0 +1,22 @@
+# How version.yml picks the next version from the commits since the last release: a breaking
+# change makes a major one, `feat` a minor one, `fix`, `perf` and a revert a patch.
+branches:
+  - main
+  # Release candidates of the next version, such as v1.1.0-rc.1.
+  - name: staging
+    prerelease: rc
+
+# The default rules ignore a breaking change that is only marked with !, as in "feat(user)!: ...".
+preset: conventionalcommits
+
+plugins:
+  - "@semantic-release/commit-analyzer"
+  - "@semantic-release/release-notes-generator"
+  # Also runs in a dry run.
+  - - "@semantic-release/exec"
+    - verifyReleaseCmd: echo "version=${nextRelease.gitTag}" >> "$GITHUB_OUTPUT"
+  # Without these, it comments on every pull request and issue in the release.
+  - - "@semantic-release/github"
+    - successComment: false
+      failComment: false
+      releasedLabels: false

@@ -34,12 +34,10 @@ if changed services go.work ':!*.md'; then
   done
 fi
 
-# The monolith is left out: it is released as a binary (backend-cd.yml).
 images=()
 for file in services/*/Dockerfile; do
   service=$(basename "$(dirname "$file")")
-  if [ "$service" != backend ] &&
-    changed "services/$service" services/shared services/protos services/.dockerignore ':!*.md' ':!*_test.go'; then
+  if changed "services/$service" services/shared services/protos services/.dockerignore ':!*.md' ':!*_test.go'; then
     images+=("$service")
   fi
 done
