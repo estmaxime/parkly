@@ -37,19 +37,17 @@ jobs:
           go-version-file: go.work
           cache-dependency-path: services/backend/go.sum
 
-      - name: Set up Task
-        uses: go-task/setup-task@v2
-        with:
-          version: 3.x
-
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: go
+          # Without this, CodeQL falls back to building every module in go.work.
+          build-mode: manual
           queries: security-and-quality
 
+      # Not `task build`: CodeQL follows the build to find the code, and loses it behind the task binary.
       - name: Build for CodeQL
-        run: task build
+        run: go build ./...
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
