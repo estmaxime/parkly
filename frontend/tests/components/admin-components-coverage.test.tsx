@@ -160,21 +160,18 @@ describe('admin component coverage', () => {
     expect(screen.getByTestId('admin-delete-cancel')).toBeTruthy();
   });
 
-  it('covers delete user modal option changes', () => {
-    const onModeChange = jest.fn();
+  it('covers the delete user modal listings notice', () => {
     renderWithTheme(
       <DeleteUserModal
-        deleteMode="userWithListings"
         errorMessage={null}
         isDeleting={false}
         onCancel={jest.fn()}
         onConfirm={jest.fn()}
-        onModeChange={onModeChange}
         user={user}
       />,
     );
 
-    fireEvent.press(screen.getByTestId('admin-delete-user-only-option'));
-    expect(onModeChange).toHaveBeenCalledWith('userOnly');
+    expect(screen.getByTestId('admin-delete-user-listings-notice')).toBeTruthy();
+    expect(screen.getByText('Their listings and bookings are deleted too')).toBeTruthy();
   });
 });

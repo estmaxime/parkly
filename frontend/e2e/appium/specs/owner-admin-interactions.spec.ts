@@ -88,7 +88,7 @@ describe('Parkly Appium admin UI interactions', () => {
     await waitForTestId(`admin-user-row-${ADMIN_OWNER_USER_ID}`, { timeout: 30000 });
     await tapTestId(`admin-delete-user-${ADMIN_OWNER_USER_ID}`);
     await waitForTestId('admin-delete-user-modal');
-    await tapTestId('admin-delete-user-listings-option');
+    await waitForTestId('admin-delete-user-listings-notice');
     await tapTestId('admin-delete-modal-close');
     await waitForTestIdToDisappear('admin-delete-user-modal');
   });

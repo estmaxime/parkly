@@ -13,7 +13,6 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
-  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -67,7 +66,7 @@ export class MockAdminRepository implements AdminRepository {
     return filtered.slice(offset, offset + limit);
   }
 
-  async deleteUser(userId: string, _options?: DeleteAdminUserOptions): Promise<void> {
+  async deleteUser(userId: string): Promise<void> {
     await delay(MOCK_DELAY_MS);
 
     const nextUsers = this.users.filter((user) => user.id !== userId);

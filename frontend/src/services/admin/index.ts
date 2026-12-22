@@ -9,7 +9,6 @@ import type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
-  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -22,7 +21,6 @@ export type {
   AdminRepository,
   AdminUser,
   DeleteAdminParkingListingOptions,
-  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -82,12 +80,10 @@ export async function getAdminUsers(params?: GetAdminUsersParams): Promise<Admin
   );
 }
 
-export async function deleteAdminUser(
-  userId: string,
-  options?: DeleteAdminUserOptions,
-): Promise<void> {
+/** Deletes the account together with every listing the user owns and the bookings on them. */
+export async function deleteAdminUser(userId: string): Promise<void> {
   return withReportedServiceError('admin/deleteAdminUser', () =>
-    getAdminRepository().deleteUser(userId, options),
+    getAdminRepository().deleteUser(userId),
   );
 }
 
