@@ -109,7 +109,7 @@ require (
 
 require (
 	github.com/Masterminds/squirrel v1.5.4
-	github.com/alicebob/miniredis/v2 v2.38.0
+	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/estmaxime/parkly/services/protos v0.0.0
 	github.com/estmaxime/parkly/services/shared v0.0.0
 	github.com/jackc/pgx/v5 v5.9.2
