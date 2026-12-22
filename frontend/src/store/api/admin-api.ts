@@ -3,7 +3,6 @@ import type {
   AdminCount,
   AdminParkingListing,
   AdminUser,
-  DeleteAdminUserOptions,
   GetAdminParkingListingsParams,
   GetAdminUsersParams,
   GetAdminUsersSummaryParams,
@@ -92,13 +91,11 @@ export const adminApi = baseApi.injectEndpoints({
           ],
         }),
     }),
-    deleteAdminUser: build.mutation<void, { userId: string } & DeleteAdminUserOptions>({
-      query: ({ userId, deleteListingsWithBookings }) => ({
+    // The backend always deletes the user's listings and the bookings on them with the account.
+    deleteAdminUser: build.mutation<void, { userId: string }>({
+      query: ({ userId }) => ({
         url: `${ADMIN_USERS_PATH}/${encodeURIComponent(userId)}`,
         method: 'DELETE',
-        params: {
-          delete_listings_with_bookings: deleteListingsWithBookings ?? false,
-        },
       }),
       transformResponse: () => undefined,
     }),

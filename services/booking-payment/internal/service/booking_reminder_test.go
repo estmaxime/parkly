@@ -1,178 +1,78 @@
-package application_test
+package service_test
 
 import (
 	"context"
-	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/estmaxime/parkly/internal/application"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	repomocks "github.com/estmaxime/parkly/mocks/repository"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
+
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/entity"
+	"github.com/estmaxime/parkly/services/booking-payment/internal/service"
+	repomocks "github.com/estmaxime/parkly/services/booking-payment/mocks/repository"
 )
 
-func TestBookingReminder_RunDispatchesReviewNotificationOnce(t *testing.T) {
+func TestBookingReminder(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
-	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
-	notificationTTL := time.Minute
-	checkInterval := 5 * time.Minute
-	job := application.NewBookingReminderJob(reader, marker, notifier, notificationTTL, checkInterval, zap.NewNop())
-	bookingID := uuid.New()
-	userID := uuid.New()
-	parkingID := uuid.New()
-	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusActive)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
-	reader.EXPECT().GetActiveEndedBefore(ctx, gomock.Any()).Return([]*aggregate.Booking{booking}, nil)
-	marker.EXPECT().IsReviewNotified(ctx, bookingID).Return(false, nil)
-	notifier.EXPECT().NotifyBookingOverReview(ctx, userID, bookingID, parkingID)
-	marker.EXPECT().
-		MarkReviewNotified(ctx, bookingID, checkInterval).
-		DoAndReturn(func(context.Context, uuid.UUID, time.Duration) error {
-			cancel()
-			return nil
+	booking := testBooking(uuid.New(), entity.BookingStatusActive)
+	other := testBooking(uuid.New(), entity.BookingStatusActive)
+
+	for name, expect := range map[string]func(bookings *repomocks.MockEndedBookingRepository, events *repomocks.MockEventPublisher){
+		"publishes an ended booking and marks it, in one transaction": func(
+			bookings *repomocks.MockEndedBookingRepository, events *repomocks.MockEventPublisher,
+		) {
+			gomock.InOrder(
+				bookings.EXPECT().GetReviewDue(gomock.Any(), gomock.Any()).
+					DoAndReturn(func(_ context.Context, cutoff time.Time) ([]*aggregate.Booking, error) {
+						if !cutoff.Equal(time.Now()) {
+							t.Errorf("looks for bookings that ended before %v", cutoff)
+						}
+
+						return []*aggregate.Booking{booking}, nil
+					}),
+				bookings.EXPECT().MarkReviewReminded(inTx(), booking.ID).Return(true, nil),
+				events.EXPECT().BookingEnded(inTx(), booking).Return(nil),
+				bookings.EXPECT().GetReviewDue(gomock.Any(), gomock.Any()).Return(nil, nil),
+			)
+		},
+		"publishes nothing for a booking that another instance took": func(
+			bookings *repomocks.MockEndedBookingRepository, _ *repomocks.MockEventPublisher,
+		) {
+			bookings.EXPECT().GetReviewDue(gomock.Any(), gomock.Any()).Return([]*aggregate.Booking{booking}, nil).Times(2)
+			bookings.EXPECT().MarkReviewReminded(inTx(), booking.ID).Return(false, nil).Times(2)
+		},
+		"a failure holds up neither the other bookings nor the next check": func(
+			bookings *repomocks.MockEndedBookingRepository, events *repomocks.MockEventPublisher,
+		) {
+			gomock.InOrder(
+				bookings.EXPECT().GetReviewDue(gomock.Any(), gomock.Any()).Return([]*aggregate.Booking{booking, other}, nil),
+				bookings.EXPECT().MarkReviewReminded(inTx(), booking.ID).Return(true, nil),
+				events.EXPECT().BookingEnded(inTx(), booking).Return(errTestDB),
+				bookings.EXPECT().MarkReviewReminded(inTx(), other.ID).Return(true, nil),
+				events.EXPECT().BookingEnded(inTx(), other).Return(nil),
+				bookings.EXPECT().GetReviewDue(gomock.Any(), gomock.Any()).Return(nil, errTestDB),
+			)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				bookings, events := repomocks.NewMockEndedBookingRepository(ctrl), repomocks.NewMockEventPublisher(ctrl)
+				expect(bookings, events)
+
+				// Two checks: at once and after five minutes.
+				ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+				defer cancel()
+
+				service.NewBookingReminderJob(fakeTx{}, bookings, events, 5*time.Minute, zap.NewNop()).Run(ctx)
+			})
 		})
-
-	job.Run(ctx)
-}
-
-func TestBookingReminder_RunSkipsAlreadyNotifiedBooking(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
-	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
-	job := application.NewBookingReminderJob(reader, marker, notifier, time.Hour, time.Minute, zap.NewNop())
-	bookingID := uuid.New()
-	userID := uuid.New()
-	parkingID := uuid.New()
-	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusActive)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	reader.EXPECT().GetActiveEndedBefore(ctx, gomock.Any()).Return([]*aggregate.Booking{booking}, nil)
-	marker.EXPECT().
-		IsReviewNotified(ctx, bookingID).
-		DoAndReturn(func(context.Context, uuid.UUID) (bool, error) {
-			cancel()
-			return true, nil
-		})
-
-	job.Run(ctx)
-}
-
-func TestBookingReminder_ReaderErrorSkipsTick(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	job := application.NewBookingReminderJob(reader, nil, nil, time.Hour, time.Minute, zap.NewNop())
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	reader.EXPECT().
-		GetActiveEndedBefore(ctx, gomock.Any()).
-		DoAndReturn(func(context.Context, time.Time) ([]*aggregate.Booking, error) {
-			cancel()
-			return nil, errors.New("db error")
-		})
-
-	// Run should not panic or call processBooking — reader error causes early return.
-	job.Run(ctx)
-}
-
-func TestBookingReminder_MarkerIsReviewNotifiedErrorSkipsBooking(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
-	// notifier should NOT be called when IsReviewNotified errors
-	job := application.NewBookingReminderJob(reader, marker, nil, time.Hour, time.Minute, zap.NewNop())
-	bookingID := uuid.New()
-	userID := uuid.New()
-	parkingID := uuid.New()
-	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusActive)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	reader.EXPECT().GetActiveEndedBefore(ctx, gomock.Any()).Return([]*aggregate.Booking{booking}, nil)
-	marker.EXPECT().
-		IsReviewNotified(ctx, bookingID).
-		DoAndReturn(func(context.Context, uuid.UUID) (bool, error) {
-			cancel()
-			return false, errors.New("redis error")
-		})
-
-	job.Run(ctx)
-}
-
-func TestBookingReminder_MarkNotifiedErrorLogsAndContinues(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
-	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
-	job := application.NewBookingReminderJob(reader, marker, notifier, time.Hour, 5*time.Minute, zap.NewNop())
-	bookingID := uuid.New()
-	userID := uuid.New()
-	parkingID := uuid.New()
-	booking := testBooking(bookingID, userID, parkingID, entity.BookingStatusActive)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	reader.EXPECT().GetActiveEndedBefore(ctx, gomock.Any()).Return([]*aggregate.Booking{booking}, nil)
-	marker.EXPECT().IsReviewNotified(ctx, bookingID).Return(false, nil)
-	notifier.EXPECT().NotifyBookingOverReview(ctx, userID, bookingID, parkingID)
-	marker.EXPECT().
-		MarkReviewNotified(ctx, bookingID, time.Hour).
-		DoAndReturn(func(context.Context, uuid.UUID, time.Duration) error {
-			cancel()
-			return errors.New("redis write error")
-		})
-
-	// Should not panic — error is logged and the loop exits via ctx cancellation.
-	job.Run(ctx)
-}
-
-func TestBookingReminder_NilLoggerDoesNotPanic(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	marker := repomocks.NewMockBookingEndNotifMarker(ctrl)
-	notifier := repomocks.NewMockBookingEndNotifier(ctrl)
-	// Passing nil logger should be replaced by zap.NewNop() inside constructor.
-	job := application.NewBookingReminderJob(reader, marker, notifier, time.Hour, time.Minute, nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	reader.EXPECT().
-		GetActiveEndedBefore(ctx, gomock.Any()).
-		DoAndReturn(func(context.Context, time.Time) ([]*aggregate.Booking, error) {
-			cancel()
-			return nil, nil
-		})
-
-	job.Run(ctx)
-}
-
-func TestBookingReminder_RunCancelledBeforeFirstTick(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	reader := repomocks.NewMockBookingEndingReader(ctrl)
-	job := application.NewBookingReminderJob(reader, nil, nil, time.Hour, time.Hour, zap.NewNop())
-
-	// Even with a pre-cancelled ctx, Run calls tick once immediately.
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // already cancelled
-
-	reader.EXPECT().GetActiveEndedBefore(gomock.Any(), gomock.Any()).Return(nil, nil).MaxTimes(1)
-
-	job.Run(ctx)
+	}
 }

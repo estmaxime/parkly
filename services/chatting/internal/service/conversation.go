@@ -1,172 +1,195 @@
-package application
+// Package service holds the chatting service's use cases: conversations and
+// their messages.
+package service
 
 import (
 	"context"
 	"errors"
 
-	"github.com/estmaxime/parkly/internal/application/errs"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/chatting/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/chatting/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/services/chatting/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/chatting/internal/service/dto"
+	"github.com/estmaxime/parkly/services/chatting/internal/service/errs"
 )
 
+// ConversationRepository stores conversations.
 type ConversationRepository interface {
-	GetOrCreate(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, error)
+	GetOrCreate(ctx context.Context, userAID, userBID uuid.UUID) (*aggregate.Conversation, bool, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Conversation, error)
-	GetByIDForUser(ctx context.Context, convID, userID uuid.UUID) (*aggregate.Conversation, error)
-	GetByUserID(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error)
-	DeleteInbox(ctx context.Context, userID uuid.UUID) error
-	DeleteByID(ctx context.Context, convID uuid.UUID) error
-	DeleteByIDForUser(ctx context.Context, convID, userID uuid.UUID) error
+	Inbox(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.InboxItem, error)
+	PartnerIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	RemoveFromInbox(ctx context.Context, convID, userID uuid.UUID) error
+	Delete(ctx context.Context, id uuid.UUID) error
+	// DeleteByUser deletes every conversation of the user, with its messages.
+	DeleteByUser(ctx context.Context, userID uuid.UUID) error
 }
 
-type ConversationCache interface {
-	SetConversation(ctx context.Context, conv *aggregate.Conversation) error
-	GetConversation(ctx context.Context, id uuid.UUID) (*aggregate.Conversation, error)
-	SetInbox(ctx context.Context, userID uuid.UUID, convs []*aggregate.Conversation) error
-	GetInbox(ctx context.Context, userID uuid.UUID) ([]*aggregate.Conversation, error)
-	InvalidateConversation(ctx context.Context, convID, user1ID, user2ID uuid.UUID) error
-	InvalidateInbox(ctx context.Context, userID uuid.UUID) error
+// UserService is the user service, which owns users. Its calls return an
+// errs.ErrDependencyUnavailable error while the user service can't be asked.
+type UserService interface {
+	// UserExists reports whether the user service knows the user.
+	UserExists(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
-// ConversationUserRepository is the narrow user-repo slice ConversationService needs
-// to verify that a recipient exists before creating a conversation.
-type ConversationUserRepository interface {
-	GetByID(ctx context.Context, userID entity.UserID) (*entity.User, error)
-}
-
+// ConversationService starts, lists and removes conversations, and is the
+// one place that decides whether a user may see a conversation.
 type ConversationService struct {
-	repo     ConversationRepository
-	cache    ConversationCache
-	userRepo ConversationUserRepository
+	repo        ConversationRepository
+	userService UserService
 }
 
-func NewConversationService(repo ConversationRepository, cache ConversationCache, userRepo ConversationUserRepository) *ConversationService {
-	return &ConversationService{repo: repo, cache: cache, userRepo: userRepo}
+// NewConversationService returns a ConversationService.
+func NewConversationService(repo ConversationRepository, userService UserService) *ConversationService {
+	return &ConversationService{repo: repo, userService: userService}
 }
 
-// GetOrCreate returns an existing conversation between two users or creates a new one.
-// Returns ErrSelfConversation if both IDs are identical.
-func (s *ConversationService) GetOrCreate(ctx context.Context, senderID, recipientID uuid.UUID) (*aggregate.Conversation, error) {
-	if senderID == recipientID {
-		return nil, errs.ErrSelfConversation("cannot start a conversation with yourself")
+// Start returns the conversation between the caller and the recipient,
+// creating it when they have none, and brings it back into both inboxes.
+// created reports whether it is new. The recipient is checked with the user
+// service first.
+func (s *ConversationService) Start(
+	ctx context.Context, callerID, recipientID uuid.UUID,
+) (*aggregate.Conversation, bool, error) {
+	if callerID == recipientID {
+		return nil, false, errs.ErrSelfConversation("you can't start a conversation with yourself")
 	}
 
-	if _, err := s.userRepo.GetByID(ctx, entity.UserID(recipientID)); err != nil {
-		if errors.Is(err, repoerrs.ErrUserNotFound) {
-			return nil, errs.ErrUserNotFound("recipient not found")
-		}
-		return nil, errs.ErrInternal("failed to verify recipient", err)
-	}
-
-	conv, err := s.repo.GetOrCreate(ctx, senderID, recipientID)
+	exists, err := s.userService.UserExists(ctx, recipientID)
 	if err != nil {
-		return nil, errs.MapRepoError(err)
+		return nil, false, errs.EnsureAppError("could not check the recipient", err)
 	}
 
-	_ = s.cache.SetConversation(ctx, conv)
-	_ = s.cache.InvalidateInbox(ctx, senderID)
-	_ = s.cache.InvalidateInbox(ctx, recipientID)
+	if !exists {
+		return nil, false, errs.ErrUserNotFound("the recipient does not exist")
+	}
+
+	conv, created, err := s.repo.GetOrCreate(ctx, callerID, recipientID)
+	if err != nil {
+		return nil, false, errs.MapRepoError(err)
+	}
+
+	return conv, created, nil
+}
+
+// Get returns the conversation if the caller takes part in it and hasn't
+// removed it from their inbox: ErrNotParticipant (403) for someone else's
+// conversation, ErrConversationNotFound (404) for one that doesn't exist or
+// that they removed.
+func (s *ConversationService) Get(ctx context.Context, convID, callerID uuid.UUID) (*aggregate.Conversation, error) {
+	conv, err := s.participantConversation(ctx, convID, callerID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !conv.InInboxOf(entity.UserID(callerID)) {
+		return nil, errs.ErrConversationNotFound("the conversation does not exist")
+	}
 
 	return conv, nil
 }
 
-// GetConversation returns a conversation by ID. Returns ErrNotParticipant if the
-// requester is not a member of the conversation.
-func (s *ConversationService) GetConversation(ctx context.Context, convID, requesterID uuid.UUID) (*aggregate.Conversation, error) {
-	conv, err := s.repo.GetByIDForUser(ctx, convID, requesterID)
-	if err != nil {
-		if errors.Is(err, repoerrs.ErrConversationNotFound) {
-			return nil, errs.ErrConversationNotFound("conversation not found")
-		}
-		return nil, errs.ErrInternal("failed to fetch conversation", err)
-	}
-
-	return conv, nil
-}
-
-// GetInbox returns the paginated list of conversations for a user, ordered by
-// most recently updated.
-func (s *ConversationService) GetInbox(ctx context.Context, userID uuid.UUID, limit, offset uint64) ([]*aggregate.Conversation, error) {
-	if offset == 0 {
-		if cached, err := s.cache.GetInbox(ctx, userID); err == nil {
-			return cached, nil
-		}
-	}
-
-	convs, err := s.repo.GetByUserID(ctx, userID, limit, offset)
+// Inbox returns one page of the user's inbox, most recently active first.
+func (s *ConversationService) Inbox(ctx context.Context, userID uuid.UUID, limit, offset int) ([]dto.InboxItem, error) {
+	items, err := s.repo.Inbox(ctx, userID, limit, offset)
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
 
-	if offset == 0 {
-		_ = s.cache.SetInbox(ctx, userID, convs)
-	}
-	return convs, nil
+	return items, nil
 }
 
-// DeleteInbox soft-deletes all conversations for a user.
-func (s *ConversationService) DeleteInbox(ctx context.Context, userID uuid.UUID) error {
-	if err := s.repo.DeleteInbox(ctx, userID); err != nil {
-		return errs.MapRepoError(err)
-	}
-	_ = s.cache.InvalidateInbox(ctx, userID)
-	return nil
-}
-
-// DeleteConversation marks a conversation deleted for both participants.
-func (s *ConversationService) DeleteConversation(ctx context.Context, convID uuid.UUID) error {
-	conv, err := s.getConversation(ctx, convID)
+// PartnerIDs returns the other participant of every conversation in the
+// user's inbox: the users who see their presence.
+func (s *ConversationService) PartnerIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := s.repo.PartnerIDs(ctx, userID)
 	if err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	return ids, nil
+}
+
+// RemoveFromInbox removes the conversation from the caller's inbox only.
+// Removing it again does nothing.
+func (s *ConversationService) RemoveFromInbox(ctx context.Context, convID, callerID uuid.UUID) error {
+	if _, err := s.participantConversation(ctx, convID, callerID); err != nil {
 		return err
 	}
 
-	if err = s.repo.DeleteByID(ctx, convID); err != nil {
+	if err := s.repo.RemoveFromInbox(ctx, convID, callerID); err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
 	return nil
 }
 
-// DeleteConversationForUser soft-deletes the conversation only for the requesting user.
-// The conversation remains visible to the other participant.
-// Returns ErrConversationNotFound if the user is not a participant or the conversation
-// is already deleted for them.
-func (s *ConversationService) DeleteConversationForUser(ctx context.Context, convID, userID uuid.UUID) error {
-	// GetByIDForUser enforces participant membership and visibility in one query.
-	conv, err := s.repo.GetByIDForUser(ctx, convID, userID)
+// Delete deletes the conversation and its messages for both participants.
+// A participant may do it, and so may an admin (asAdmin) for any conversation.
+// It returns the deleted conversation.
+func (s *ConversationService) Delete(
+	ctx context.Context, convID, callerID uuid.UUID, asAdmin bool,
+) (*aggregate.Conversation, error) {
+	var (
+		conv *aggregate.Conversation
+		err  error
+	)
+
+	if asAdmin {
+		conv, err = s.getByID(ctx, convID)
+	} else {
+		conv, err = s.participantConversation(ctx, convID, callerID)
+	}
+
 	if err != nil {
-		if errors.Is(err, repoerrs.ErrConversationNotFound) {
-			return errs.ErrConversationNotFound("conversation not found")
-		}
-		return errs.ErrInternal("failed to fetch conversation", err)
+		return nil, err
 	}
 
-	if err = s.repo.DeleteByIDForUser(ctx, convID, userID); err != nil {
+	if err := s.repo.Delete(ctx, convID); err != nil {
+		return nil, errs.MapRepoError(err)
+	}
+
+	return conv, nil
+}
+
+// DeleteAllOfUser deletes every conversation of a user whose account was deleted, for the
+// other participants too. Doing it again deletes nothing more.
+func (s *ConversationService) DeleteAllOfUser(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.DeleteByUser(ctx, userID); err != nil {
 		return errs.MapRepoError(err)
 	}
 
-	_ = s.cache.InvalidateConversation(ctx, convID, conv.User1ID.UUID(), conv.User2ID.UUID())
-	_ = s.cache.InvalidateInbox(ctx, userID)
 	return nil
 }
 
-// getConversation is an internal helper: tries cache first, falls back to DB.
-func (s *ConversationService) getConversation(ctx context.Context, convID uuid.UUID) (*aggregate.Conversation, error) {
-	if cached, err := s.cache.GetConversation(ctx, convID); err == nil {
-		return cached, nil
+// participantConversation returns the conversation if the user takes part in
+// it, whether or not they removed it from their inbox.
+func (s *ConversationService) participantConversation(
+	ctx context.Context, convID, userID uuid.UUID,
+) (*aggregate.Conversation, error) {
+	conv, err := s.getByID(ctx, convID)
+	if err != nil {
+		return nil, err
 	}
 
+	if !conv.IsParticipant(entity.UserID(userID)) {
+		return nil, errs.ErrNotParticipant("you are not a participant of this conversation")
+	}
+
+	return conv, nil
+}
+
+func (s *ConversationService) getByID(ctx context.Context, convID uuid.UUID) (*aggregate.Conversation, error) {
 	conv, err := s.repo.GetByID(ctx, convID)
 	if err != nil {
 		if errors.Is(err, repoerrs.ErrConversationNotFound) {
-			return nil, errs.ErrConversationNotFound("conversation not found")
+			return nil, errs.ErrConversationNotFound("the conversation does not exist")
 		}
-		return nil, errs.ErrInternal("failed to fetch conversation", err)
+
+		return nil, errs.ErrInternal("failed to fetch the conversation", err)
 	}
 
-	_ = s.cache.SetConversation(ctx, conv)
 	return conv, nil
 }

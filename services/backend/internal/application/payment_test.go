@@ -680,11 +680,14 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventUpdatesPaymentStatus(t *
 	testCases := []struct {
 		name       string
 		eventType  string
+		from       entity.PaymentStatus
 		wantStatus entity.PaymentStatus
 	}{
-		{name: "succeeded", eventType: stripepkg.EventPaymentIntentSucceeded, wantStatus: entity.PaymentStatusPaid},
-		{name: "failed", eventType: stripepkg.EventPaymentIntentPaymentFailed, wantStatus: entity.PaymentStatusFailed},
-		{name: "cancelled", eventType: stripepkg.EventPaymentIntentCanceled, wantStatus: entity.PaymentStatusCancelled},
+		{name: "succeeded", eventType: stripepkg.EventPaymentIntentSucceeded, from: entity.PaymentStatusPending, wantStatus: entity.PaymentStatusPaid},
+		{name: "failed", eventType: stripepkg.EventPaymentIntentPaymentFailed, from: entity.PaymentStatusPending, wantStatus: entity.PaymentStatusFailed},
+		{name: "cancelled", eventType: stripepkg.EventPaymentIntentCanceled, from: entity.PaymentStatusPending, wantStatus: entity.PaymentStatusCancelled},
+		{name: "succeeded after a declined card", eventType: stripepkg.EventPaymentIntentSucceeded, from: entity.PaymentStatusFailed, wantStatus: entity.PaymentStatusPaid},
+		{name: "cancelled after a declined card", eventType: stripepkg.EventPaymentIntentCanceled, from: entity.PaymentStatusFailed, wantStatus: entity.PaymentStatusCancelled},
 	}
 
 	for _, testCase := range testCases {
@@ -697,12 +700,12 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventUpdatesPaymentStatus(t *
 			event := &pkgpayment.WebhookEvent{ID: uuid.NewString(), Type: testCase.eventType, IntentID: "pi_webhook"}
 			gateway := &paymentGatewayStub{webhookEvent: event}
 			service := application.NewPaymentService(gateway, nil, payments, nil)
-			record := paymentRecord(paymentID, uuid.New(), uuid.New(), event.IntentID, entity.PaymentStatusPending, 100)
+			record := paymentRecord(paymentID, uuid.New(), uuid.New(), event.IntentID, testCase.from, 100)
 
 			payments.EXPECT().GetEvent(ctx, event.ID).Return(false, nil)
 			payments.EXPECT().AddEvent(ctx, event.Type, event.ID).Return(nil)
 			payments.EXPECT().GetByStripePaymentIntentID(ctx, event.IntentID).Return(record, nil)
-			payments.EXPECT().ChangeStatus(ctx, paymentID, testCase.wantStatus).Return(nil)
+			payments.EXPECT().ChangeUnsettledStatus(ctx, paymentID, testCase.wantStatus).Return(nil)
 
 			if err := service.HandleWebhookEvent(ctx, []byte("payload"), "signature"); err != nil {
 				t.Fatalf("HandleWebhookEvent returned error: %v", err)
@@ -779,11 +782,6 @@ func (s *PaymentApplicationSuite) TestHandleWebhookEventErrorBranches(t *testing
 				if testCase.getErr == nil {
 					payments.EXPECT().AddEvent(ctx, testCase.event.Type, testCase.event.ID).Return(testCase.addErr)
 				}
-				if testCase.getErr == nil && testCase.addErr == nil && testCase.event.IntentID != "" {
-					payments.EXPECT().
-						GetByStripePaymentIntentID(ctx, testCase.event.IntentID).
-						Return(paymentRecord(uuid.New(), uuid.New(), uuid.New(), testCase.event.IntentID, entity.PaymentStatusPending, 100), nil)
-				}
 			}
 
 			err := service.HandleWebhookEvent(ctx, []byte("payload"), "signature")
@@ -837,4 +835,115 @@ func succeededIntentWithMetadata(intentID string, amountCents int64, metadata ma
 	intent := succeededIntent(intentID, amountCents)
 	intent.Metadata = metadata
 	return intent
+}
+
+// An event that couldn't be applied must not be recorded, or it is skipped when Stripe sends it again.
+func TestPayment_WebhookEventIsAppliedOnResendAfterFailure(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name      string
+		lookupErr error
+		changeErr error
+	}{
+		{name: "payment lookup failed", lookupErr: errors.New("db down"), changeErr: nil},
+		{name: "status change failed", lookupErr: nil, changeErr: errors.New("db down")},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			event := &pkgpayment.WebhookEvent{ID: "evt_resent", Type: stripepkg.EventPaymentIntentSucceeded, IntentID: "pi_resent"}
+			payments := repomocks.NewMockPaymentRepository(gomock.NewController(t))
+			service := application.NewPaymentService(&paymentGatewayStub{webhookEvent: event}, nil, payments, nil)
+			record := paymentRecord(uuid.New(), uuid.New(), uuid.New(), event.IntentID, entity.PaymentStatusPending, 100)
+			lookupErr, changeErr := testCase.lookupErr, testCase.changeErr
+			recorded := 0
+
+			payments.EXPECT().GetEvent(gomock.Any(), event.ID).
+				DoAndReturn(func(context.Context, string) (bool, error) { return recorded > 0, nil }).AnyTimes()
+			payments.EXPECT().AddEvent(gomock.Any(), event.Type, event.ID).
+				DoAndReturn(func(context.Context, string, string) error {
+					recorded++
+
+					return nil
+				}).AnyTimes()
+			payments.EXPECT().GetByStripePaymentIntentID(gomock.Any(), event.IntentID).
+				DoAndReturn(func(context.Context, string) (*appdto.Payment, error) { return record, lookupErr }).AnyTimes()
+			payments.EXPECT().ChangeUnsettledStatus(gomock.Any(), record.ID, entity.PaymentStatusPaid).
+				DoAndReturn(func(_ context.Context, _ uuid.UUID, status entity.PaymentStatus) error {
+					if changeErr == nil {
+						record.Status = string(status)
+					}
+
+					return changeErr
+				}).AnyTimes()
+
+			if err := service.HandleWebhookEvent(t.Context(), nil, "sig"); !errors.Is(err, errs.ErrorInternal) || recorded != 0 {
+				t.Fatalf("expected an internal error and no recorded event, got %v and %d recorded", err, recorded)
+			}
+
+			lookupErr, changeErr = nil, nil
+
+			err := service.HandleWebhookEvent(t.Context(), nil, "sig")
+			if err != nil || record.Status != string(entity.PaymentStatusPaid) || recorded != 1 {
+				t.Fatalf("resent event = %v, payment status %s, recorded %d times", err, record.Status, recorded)
+			}
+		})
+	}
+}
+
+// Stripe doesn't guarantee the order of events.
+func TestPayment_LateWebhookEventDoesNotChangeSettledPayment(t *testing.T) {
+	t.Parallel()
+
+	settled := []entity.PaymentStatus{
+		entity.PaymentStatusPaid, entity.PaymentStatusRefunded, entity.PaymentStatusCancelled,
+	}
+	eventTypes := []string{
+		stripepkg.EventPaymentIntentSucceeded, stripepkg.EventPaymentIntentPaymentFailed, stripepkg.EventPaymentIntentCanceled,
+	}
+
+	for _, status := range settled {
+		for _, eventType := range eventTypes {
+			t.Run(string(status)+" then "+eventType, func(t *testing.T) {
+				t.Parallel()
+
+				event := &pkgpayment.WebhookEvent{ID: "evt_late", Type: eventType, IntentID: "pi_settled"}
+				payments := repomocks.NewMockPaymentRepository(gomock.NewController(t))
+				service := application.NewPaymentService(&paymentGatewayStub{webhookEvent: event}, nil, payments, nil)
+				record := paymentRecord(uuid.New(), uuid.New(), uuid.New(), event.IntentID, status, 100)
+
+				// No status change is expected; the event still counts as handled.
+				payments.EXPECT().GetEvent(gomock.Any(), event.ID).Return(false, nil)
+				payments.EXPECT().GetByStripePaymentIntentID(gomock.Any(), event.IntentID).Return(record, nil)
+				payments.EXPECT().AddEvent(gomock.Any(), event.Type, event.ID).Return(nil)
+
+				if err := service.HandleWebhookEvent(t.Context(), nil, "sig"); err != nil {
+					t.Fatalf("HandleWebhookEvent returned error: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// The refund job only asks about bookings with a paid payment, so finding nothing to refund must not
+// pass for a refund.
+func TestPayment_RefundOwedPaymentFailsWhenNoPaymentMatches(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	payments := repomocks.NewMockPaymentRepository(ctrl)
+	gateway := &paymentGatewayStub{}
+	service := application.NewPaymentService(gateway, nil, payments, nil)
+	booking := bookingRecord(uuid.New(), uuid.New(), uuid.New(), 16)
+	otherAmount := paymentRecord(uuid.New(), booking.UserID.UUID(), booking.ParkingID.UUID(), "pi_other_amount", entity.PaymentStatusPaid, 1700)
+
+	payments.EXPECT().GetByBookingID(gomock.Any(), booking.ID.UUID()).Return([]*appdto.Payment{otherAmount}, nil)
+	payments.EXPECT().GetByUserID(gomock.Any(), booking.UserID.UUID()).Return([]*appdto.Payment{otherAmount}, nil)
+
+	if err := service.RefundOwedPayment(t.Context(), booking); !errors.Is(err, errs.ErrorInternal) || len(gateway.refunds) != 0 {
+		t.Fatalf("expected an internal error and no refund, got %v and %+v", err, gateway.refunds)
+	}
 }

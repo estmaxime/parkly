@@ -5,151 +5,158 @@ import (
 	"fmt"
 	"time"
 
-	sq "github.com/Masterminds/squirrel"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/postgres/dto"
-	pg "github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+
+	sq "github.com/Masterminds/squirrel"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/repository/postgres/dto"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service"
+	appdto "github.com/estmaxime/parkly/services/parking-operation/internal/service/dto"
 )
 
+var _ service.ReviewRepository = (*ReviewRepository)(nil)
+
+// ReviewRepository stores reviews.
 type ReviewRepository struct {
-	db *pg.DB
+	db *postgres.DB
 }
 
-func NewReviewRepository(store *pg.DB) *ReviewRepository {
-	return &ReviewRepository{store}
+// NewReviewRepository returns a ReviewRepository on db.
+func NewReviewRepository(db *postgres.DB) *ReviewRepository {
+	return &ReviewRepository{db: db}
 }
 
-func (r *ReviewRepository) Create(ctx context.Context, review *aggregate.Review) (uuid.UUID, error) {
-	const op = "postgres.(ReviewRepository).Create"
-	d := dto.FromReviewEntity(review)
+// Create inserts a review. A second review of the same listing by the same
+// user is ErrReviewAlreadyExists.
+func (r *ReviewRepository) Create(ctx context.Context, review *aggregate.Review) error {
+	row := dto.FromReviewEntity(review)
 
 	query, args, err := r.db.Builder.
 		Insert(reviewTable).
-		Columns(idColumn, parkingIDColumn, userIDColumn,
-			ratingColumn, reviewTextColumn,
-			easyAccessColumn, safeColumn, accurateListingColumn, greatHostColumn, cleanColumn,
-			createdAtColumn, updatedAtColumn).
-		Values(d.ID, d.ParkingID, d.UserID,
-			d.Rating, d.ReviewText,
-			d.EasyAccess, d.Safe, d.AccurateListing, d.GreatHost, d.Clean,
-			d.CreatedAt, d.UpdatedAt).
-		Suffix("RETURNING id").
+		Columns(reviewColumns()...).
+		Values(row.ID, row.ParkingID, row.UserID, row.Rating, row.ReviewText,
+			row.EasyAccess, row.Safe, row.AccurateListing, row.GreatHost, row.Clean,
+			row.CreatedAt, row.UpdatedAt).
 		ToSql()
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%s: build query: %w", op, err)
+		return fmt.Errorf("build insert review query: %w", err)
 	}
 
-	var id uuid.UUID
-	err = r.db.QueryRow(ctx, query, args...).Scan(&id)
-	if err != nil {
-		if pg.UniqueConstraintViolation(err) {
-			return uuid.Nil, repoerrs.ErrReviewAlreadyExists
+	if _, err := r.db.Exec(ctx, query, args...); err != nil {
+		if postgres.UniqueConstraintViolation(err) {
+			return fmt.Errorf("%w: %w", errs.ErrReviewAlreadyExists, err)
 		}
-		if translated := repoerrs.TranslatePG(err); translated != err {
-			return uuid.Nil, translated
-		}
-		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
+
+		return translate(fmt.Errorf("insert review: %w", err))
 	}
 
-	return id, nil
+	return nil
 }
 
+// GetByID returns a review that isn't deleted.
 func (r *ReviewRepository) GetByID(ctx context.Context, id uuid.UUID) (*aggregate.Review, error) {
-	const op = "postgres.(ReviewRepository).GetByID"
-	var d dto.Review
-
 	query, args, err := r.db.Builder.
-		Select(idColumn, parkingIDColumn, userIDColumn,
-			ratingColumn, reviewTextColumn,
-			easyAccessColumn, safeColumn, accurateListingColumn, greatHostColumn, cleanColumn,
-			createdAtColumn, updatedAtColumn).
+		Select(reviewColumns()...).
 		From(reviewTable).
-		Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(deletedAtColumn + " IS NULL")}).
+		Where(sq.Eq{idColumn: id, deletedAtColumn: nil}).
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
+		return nil, fmt.Errorf("build get review query: %w", err)
 	}
 
-	err = r.db.QueryRow(ctx, query, args...).Scan(d.ScanDest()...)
-	if err != nil {
-		if pg.NoRowsFound(err) {
-			return nil, repoerrs.ErrReviewNotFound
+	var row dto.Review
+	if err := r.db.QueryRow(ctx, query, args...).Scan(row.ScanDest()...); err != nil {
+		if postgres.NoRowsFound(err) {
+			return nil, errs.ErrReviewNotFound
 		}
-		return nil, fmt.Errorf("%s: execute query: %w", op, err)
+
+		return nil, fmt.Errorf("get review %s: %w", id, err)
 	}
 
-	review, err := d.ToEntity()
-	if err != nil {
-		return nil, fmt.Errorf("%s: convert to entity: %w", op, err)
-	}
-	return review, nil
+	return row.ToEntity(), nil
 }
 
-func (r *ReviewRepository) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.Review, error) {
-	const op = "postgres.(ReviewRepository).GetByParkingID"
-
+// ListByParkingID returns one page of a listing's reviews, newest first.
+func (r *ReviewRepository) ListByParkingID(
+	ctx context.Context, parkingID uuid.UUID, limit, offset uint64,
+) ([]*aggregate.Review, error) {
 	query, args, err := r.db.Builder.
-		Select(idColumn, parkingIDColumn, userIDColumn,
-			ratingColumn, reviewTextColumn,
-			easyAccessColumn, safeColumn, accurateListingColumn, greatHostColumn, cleanColumn,
-			createdAtColumn, updatedAtColumn).
+		Select(reviewColumns()...).
 		From(reviewTable).
-		Where(sq.And{sq.Eq{parkingIDColumn: parkingID}, sq.Expr(deletedAtColumn + " IS NULL")}).
-		OrderBy(createdAtColumn + " desc").
+		Where(sq.Eq{parkingIDColumn: parkingID, deletedAtColumn: nil}).
+		OrderBy(createdAtColumn+" DESC", idColumn+" DESC").
+		Limit(limit).
+		Offset(offset).
 		ToSql()
 	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
+		return nil, fmt.Errorf("build list reviews query: %w", err)
 	}
 
 	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("%s: execute query: %w", op, err)
+		return nil, fmt.Errorf("list reviews of parking %s: %w", parkingID, err)
 	}
 	defer rows.Close()
 
 	reviews := make([]*aggregate.Review, 0)
+
 	for rows.Next() {
-		var d dto.Review
-		err = rows.Scan(d.ScanDest()...)
-		if err != nil {
-			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		var row dto.Review
+		if err := rows.Scan(row.ScanDest()...); err != nil {
+			return nil, fmt.Errorf("scan review: %w", err)
 		}
 
-		review, toEntityErr := d.ToEntity()
-		if toEntityErr != nil {
-			return nil, fmt.Errorf("%s: convert to entity: %w", op, toEntityErr)
-		}
-		reviews = append(reviews, review)
+		reviews = append(reviews, row.ToEntity())
 	}
 
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("%s: iterate rows: %w", op, err)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate reviews: %w", err)
 	}
 
 	return reviews, nil
 }
 
+// Delete soft-deletes a review.
 func (r *ReviewRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	const op = "postgres.(ReviewRepository).Delete"
+	now := time.Now()
 
 	query, args, err := r.db.Builder.
 		Update(reviewTable).
-		Set(deletedAtColumn, time.Now()).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.And{sq.Eq{idColumn: id}, sq.Expr(deletedAtColumn + " IS NULL")}).
+		Set(deletedAtColumn, now).
+		Set(updatedAtColumn, now).
+		Where(sq.Eq{idColumn: id, deletedAtColumn: nil}).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
+		return fmt.Errorf("build delete review query: %w", err)
 	}
 
 	tag, err := r.db.Exec(ctx, query, args...)
 	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
+		return fmt.Errorf("delete review %s: %w", id, err)
 	}
+
 	if tag.RowsAffected() == 0 {
-		return repoerrs.ErrReviewNotFound
+		return errs.ErrReviewNotFound
 	}
+
 	return nil
+}
+
+// Rating returns what the reviews of a listing that aren't deleted add up to.
+func (r *ReviewRepository) Rating(ctx context.Context, parkingID uuid.UUID) (*appdto.Rating, error) {
+	var rating appdto.Rating
+
+	err := r.db.QueryRow(ctx, ratingQuery, parkingID).Scan(
+		&rating.Average, &rating.Count,
+		&rating.EasyAccess, &rating.Safe, &rating.AccurateListing, &rating.GreatHost, &rating.Clean,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("get rating of parking %s: %w", parkingID, err)
+	}
+
+	return &rating, nil
 }

@@ -6,7 +6,7 @@
 //	mockgen -source=internal/transport/http-server/handler/user.go -destination=mocks/handler/user_mock.go -package=handlermocks UserService
 //
 
-// Package handler is a generated GoMock package.
+// Package handlermocks is a generated GoMock package.
 package handlermocks
 
 import (
@@ -44,17 +44,17 @@ func (m *MockUserService) EXPECT() *MockUserServiceMockRecorder {
 }
 
 // AdminDeleteUser mocks base method.
-func (m *MockUserService) AdminDeleteUser(ctx context.Context, id uuid.UUID, deleteListingsWithBookings bool) error {
+func (m *MockUserService) AdminDeleteUser(ctx context.Context, id uuid.UUID) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AdminDeleteUser", ctx, id, deleteListingsWithBookings)
+	ret := m.ctrl.Call(m, "AdminDeleteUser", ctx, id)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // AdminDeleteUser indicates an expected call of AdminDeleteUser.
-func (mr *MockUserServiceMockRecorder) AdminDeleteUser(ctx, id, deleteListingsWithBookings any) *gomock.Call {
+func (mr *MockUserServiceMockRecorder) AdminDeleteUser(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AdminDeleteUser", reflect.TypeOf((*MockUserService)(nil).AdminDeleteUser), ctx, id, deleteListingsWithBookings)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AdminDeleteUser", reflect.TypeOf((*MockUserService)(nil).AdminDeleteUser), ctx, id)
 }
 
 // ConfirmAvatarUpload mocks base method.

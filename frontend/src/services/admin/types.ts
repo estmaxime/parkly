@@ -22,10 +22,6 @@ export interface DeleteAdminParkingListingOptions {
   removeRelatedReservations?: boolean;
 }
 
-export interface DeleteAdminUserOptions {
-  deleteListingsWithBookings?: boolean;
-}
-
 export interface GetAdminUsersParams extends GetAdminUsersSummaryParams {
   limit?: number;
   offset?: number;
@@ -43,7 +39,8 @@ export interface AdminDashboardSummary {
 
 export interface AdminRepository {
   deleteParkingListing(id: string, options?: DeleteAdminParkingListingOptions): Promise<void>;
-  deleteUser(userId: string, options?: DeleteAdminUserOptions): Promise<void>;
+  /** Deletes the account together with every listing the user owns and the bookings on them. */
+  deleteUser(userId: string): Promise<void>;
   getDashboardSummary(params?: GetAdminUsersSummaryParams): Promise<AdminDashboardSummary>;
   getParkingCount(): Promise<AdminCount>;
   getParkingListings(params?: GetAdminParkingListingsParams): Promise<AdminParkingListing[]>;

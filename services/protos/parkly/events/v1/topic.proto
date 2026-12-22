@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+// Package parkly.events.v1 declares which Kafka topic a message is sent to.
+//
+// Each topic carries one message type, which sets this option. Producers and
+// consumers read the topic from the message's descriptor, so neither can use a
+// topic with the wrong message.
+//
+// Rules for events:
+//
+//   - A consumer may be older than the producer. Only add fields and event kinds,
+//     and never change the meaning of one. A breaking change is a new message on a
+//     new topic.
+//   - Delivery is at least once, and in order for each key. A consumer must cope
+//     with getting the last few events again.
+//   - Never put an entry code, entry instructions, a password or a token in one.
+//     Payloads can hold personal data: never log them.
+package parkly.events.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/events/v1;eventsv1";
+
+extend google.protobuf.MessageOptions {
+  // The topic the message is sent to. Its settings (partitions, retention) are in
+  // deploy/infra/kafka/create-topics.sh.
+  string topic = 50001;
+}

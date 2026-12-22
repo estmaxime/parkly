@@ -94,6 +94,12 @@ func TestMapError(t *testing.T) {
 			wantMsg:    "parking missing",
 		},
 		{
+			name:       "concurrent update maps to conflict",
+			err:        apperrs.ErrConcurrentUpdate("reload and retry", serviceErr),
+			wantStatus: http.StatusConflict,
+			wantMsg:    "reload and retry",
+		},
+		{
 			name:       "conflict maps to conflict",
 			err:        apperrs.ErrReviewAlreadyExists("already reviewed", serviceErr),
 			wantStatus: http.StatusConflict,

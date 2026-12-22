@@ -2,7 +2,7 @@ package errs
 
 import "errors"
 
-// user errors
+// User errors.
 var (
 	ErrInvalidUserRole   = errors.New("invalid user role")
 	ErrEmptyFirstName    = errors.New("first name cannot be empty")
@@ -11,7 +11,7 @@ var (
 	ErrEmptyPasswordHash = errors.New("password cannot be empty")
 )
 
-// avatar errors
+// Avatar errors.
 var (
 	ErrUnsupportedContentType = errors.New("unsupported content type of image")
 	ErrInvalidContentType     = errors.New("invalid content type: must be a valid MIME type")

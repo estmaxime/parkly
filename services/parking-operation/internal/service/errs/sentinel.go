@@ -2,56 +2,74 @@ package errs
 
 import "errors"
 
+// Sentinels the handler maps to HTTP statuses (see transport/http/handler/errors.go).
+
+// 400: the request is well formed but the service rejects it.
 var (
-	// client errs
-	ErrorValidationFailed                   = errors.New("validation failed")
-	ErrorMaxPhotosReached                   = errors.New("maximum number of photos reached for this parking listing")
-	ErrorParkingPhotoNotFound               = errors.New("parking photo not found")
-	ErrorParkingNotFound                    = errors.New("parking listing not found")
-	ErrorPhotoNotBelonging                  = errors.New("photo does not belong to the specified parking listing")
-	ErrorNotOwner                           = errors.New("user is not the owner of this parking listing")
-	ErrorPriceNotPositive                   = errors.New("price must be a positive value")
-	ErrorMissingRequiredFields              = errors.New("missing required fields for parking listing")
-	ErrorEntryCodeRequired                  = errors.New("entry code is required for this parking listing")
-	ErrorWrongPassword                      = errors.New("wrong password provided by user")
-	ErrorUserNotFound                       = errors.New("user not found")
-	ErrorEmailAlreadyExists                 = errors.New("email already exists")
-	ErrorInvalidEmail                       = errors.New("invalid email format")
-	ErrorLowPasswordLength                  = errors.New("password must be at least 8 characters long")
-	ErrorCommonPassword                     = errors.New("password is too common")
-	ErrorInvalidRefreshToken                = errors.New("invalid refresh token")
-	ErrorBookingNotFound                    = errors.New("booking not found")
-	ErrorInvalidParkingPricing              = errors.New("invalid parking pricing details")
+	// ErrorValidationFailed is a value the domain rejects.
+	ErrorValidationFailed = errors.New("validation failed")
+	// ErrorInvalidInput is a value a database constraint rejects.
+	ErrorInvalidInput = errors.New("invalid input")
+	// ErrorInvalidParkingPricing is pricing the domain rejects.
+	ErrorInvalidParkingPricing = errors.New("invalid parking pricing details")
+	// ErrorInvalidParkingOvernightRemovalTime is a removal time that isn't HH:MM.
 	ErrorInvalidParkingOvernightRemovalTime = errors.New("invalid overnight removal time for parking listing")
-	ErrorInvalidLocation                    = errors.New("invalid location coordinates for parking listing")
-	ErrorInvalidVehicleSize                 = errors.New("invalid vehicle size for parking listing")
-	ErrorInvalidSpotType                    = errors.New("invalid spot type for parking listing")
-	ErrorInvalidUserRole                    = errors.New("invalid user role provided")
-	ErrorAvatarNotFound                     = errors.New("avatar not found")
-	ErrorEmptyParkingRate                   = errors.New("parking rate cannot be empty")
-	ErrorReviewAlreadyExists                = errors.New("review already exists")
-	ErrorPhotoAlreadyExists                 = errors.New("photo already exists")
-	ErrorReviewNotFound                     = errors.New("review not found")
-	ErrorPhotoNotFound                      = errors.New("photo not found")
+	// ErrorInvalidLocation is a location the domain rejects.
+	ErrorInvalidLocation = errors.New("invalid location for parking listing")
+	// ErrorInvalidVehicleSize is an unknown vehicle size.
+	ErrorInvalidVehicleSize = errors.New("invalid vehicle size for parking listing")
+	// ErrorInvalidSpotType is an unknown spot type.
+	ErrorInvalidSpotType = errors.New("invalid spot type for parking listing")
+	// ErrorPhotoNotBelonging is a photo id of another listing in a listing's photo order.
+	ErrorPhotoNotBelonging = errors.New("photo does not belong to the specified parking listing")
+)
 
-	ErrorPaymentNotFound      = errors.New("payment not found")
-	ErrorStripeEventNotFound  = errors.New("stripe event not found")
-	ErrorBookingSlotTaken     = errors.New("booking slot is already taken")
-	ErrorConstraintViolation  = errors.New("database constraint violation")
-	ErrorInvalidInput         = errors.New("invalid input")
+// 401: the access token's account is gone.
+var (
+	// ErrorOwnerNotFound is a new listing whose owner's account no longer exists.
+	ErrorOwnerNotFound = errors.New("the listing's owner does not exist")
+)
+
+// 403: the caller may not touch the resource.
+var (
+	// ErrorNotOwner is a caller who is neither the resource's owner nor an admin.
+	ErrorNotOwner = errors.New("user is not the owner of this resource")
+)
+
+// 404.
+var (
+	// ErrorParkingNotFound is a listing that doesn't exist or is deleted.
+	ErrorParkingNotFound = errors.New("parking listing not found")
+	// ErrorParkingPhotoNotFound is a photo that isn't attached to the listing.
+	ErrorParkingPhotoNotFound = errors.New("parking photo not found")
+	// ErrorReviewNotFound is a review that doesn't exist or is deleted.
+	ErrorReviewNotFound = errors.New("review not found")
+)
+
+// 409: the write conflicts with stored data.
+var (
+	// ErrorMaxPhotosReached is a listing that would hold more than 10 photos.
+	ErrorMaxPhotosReached = errors.New("maximum number of photos reached for this parking listing")
+	// ErrorReviewAlreadyExists is a second review of a listing by the same user.
+	ErrorReviewAlreadyExists = errors.New("review already exists")
+	// ErrorPhotoAlreadyExists is a photo id that is already stored.
+	ErrorPhotoAlreadyExists = errors.New("photo already exists")
+	// ErrorConstraintViolation is a unique or exclusion constraint the write broke.
+	ErrorConstraintViolation = errors.New("database constraint violation")
+	// ErrorReferencedRowMissing is a foreign key to a row that doesn't exist.
 	ErrorReferencedRowMissing = errors.New("referenced record does not exist")
-	ErrorUnauthenticated      = errors.New("authentication required")
+	// ErrorConcurrentUpdate is a write Postgres aborted to break a deadlock; retrying works.
+	ErrorConcurrentUpdate = errors.New("changed by a concurrent request")
+)
 
-	// chat errs
-	ErrorConversationNotFound = errors.New("conversation not found")
-	ErrorMessageNotFound      = errors.New("message not found")
-	ErrorNotParticipant       = errors.New("user is not a participant in this conversation")
-	ErrorNotMessageSender     = errors.New("user is not the sender of this message")
-	ErrorEmptyContent         = errors.New("message content cannot be empty")
-	ErrorContentTooLong       = errors.New("message content is too long")
-	ErrorSelfConversation     = errors.New("cannot start a conversation with yourself")
+// 503.
+var (
+	// ErrorDependencyUnavailable is another service this request needs that can't be reached.
+	ErrorDependencyUnavailable = errors.New("dependency unavailable")
+)
 
-	// server errs
-
+// 500.
+var (
+	// ErrorInternal is anything else; its cause is logged, never shown.
 	ErrorInternal = errors.New("internal server error")
 )

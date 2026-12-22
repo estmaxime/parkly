@@ -11,6 +11,7 @@ import (
 
 func TestParkingPhoto_NewParkingPhoto(t *testing.T) {
 	t.Parallel()
+
 	photo := &entity.Photo{ContentType: "image/jpeg", StorageKey: "parkings/photo.jpg"}
 	testCases := []struct {
 		name      string
@@ -24,13 +25,14 @@ func TestParkingPhoto_NewParkingPhoto(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			parkingPhoto, err := aggregate.NewParkingPhoto(entity.NewParkingID(), testCase.photo, true, testCase.sortOrder)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr == nil && !parkingPhoto.IsCover {
 				t.Fatalf("expected cover photo")
 			}

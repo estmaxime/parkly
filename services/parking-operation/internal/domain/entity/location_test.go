@@ -10,6 +10,7 @@ import (
 
 func TestLocation_NewLocation(t *testing.T) {
 	t.Parallel()
+
 	testCases := []struct {
 		name      string
 		address   string
@@ -26,13 +27,14 @@ func TestLocation_NewLocation(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			location, err := entity.NewLocation(testCase.address, testCase.latitude, testCase.longitude)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr == nil && location.Address != testCase.address {
 				t.Fatalf("expected address %q, got %q", testCase.address, location.Address)
 			}

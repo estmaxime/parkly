@@ -1,50 +1,52 @@
+// Package stripe is the Stripe implementation of payment.Service.
 package stripe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
-	pkgpayment "github.com/estmaxime/parkly/pkg/payment"
-	stripelib "github.com/stripe/stripe-go/v85"
 	"github.com/stripe/stripe-go/v85/webhook"
+
+	stripelib "github.com/stripe/stripe-go/v85"
+
+	"github.com/estmaxime/parkly/services/booking-payment/internal/payment"
 )
 
-var _ pkgpayment.Service = (*Client)(nil)
-
+// Client calls Stripe's API and verifies its webhook events.
 type Client struct {
 	c   *stripelib.Client
 	cfg *Config
 }
 
-func NewClient(_ context.Context, config *Config) *Client {
-	sc := stripelib.NewClient(config.SecretKey)
-	return &Client{c: sc, cfg: config}
+// NewClient returns a Client for the keys in config. It makes no request.
+func NewClient(config *Config) *Client {
+	return &Client{c: stripelib.NewClient(config.SecretKey), cfg: config}
 }
 
-func (c *Client) TestConnection(ctx context.Context) error {
-	listCustomers := c.c.V1Customers.List(ctx, &stripelib.CustomerListParams{})
-	return listCustomers.Err()
-}
-
+// CreateCustomer creates the Stripe customer of a user, once per user ID.
 func (c *Client) CreateCustomer(ctx context.Context, email, userID string) (string, error) {
-	params := &stripelib.CustomerCreateParams{
-		Email: stripelib.String(email),
-		Metadata: map[string]string{
-			"user_id": userID,
-		},
+	params := &stripelib.CustomerCreateParams{ //nolint:exhaustruct // Stripe's optional parameters stay unset
+		Email:    stripelib.String(email),
+		Metadata: map[string]string{"user_id": userID},
 	}
 	params.IdempotencyKey = stripelib.String("customer-create-" + userID)
 
-	cust, err := c.c.V1Customers.Create(ctx, params)
+	customer, err := c.c.V1Customers.Create(ctx, params)
 	if err != nil {
 		return "", fmt.Errorf("stripe: create customer: %w", err)
 	}
-	return cust.ID, nil
+
+	return customer.ID, nil
 }
 
-func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amountCents int64, currency string, options *pkgpayment.CreatePaymentIntentOptions) (*pkgpayment.CreatePaymentResult, error) {
-	params := &stripelib.PaymentIntentCreateParams{
+// CreatePaymentIntent creates a PaymentIntent for the customer and an
+// ephemeral key that lets the app's PaymentSheet show the customer's cards.
+func (c *Client) CreatePaymentIntent(
+	ctx context.Context, customerID string, amountCents int64, currency string, options *payment.CreatePaymentIntentOptions,
+) (*payment.CreatePaymentResult, error) {
+	params := &stripelib.PaymentIntentCreateParams{ //nolint:exhaustruct // Stripe's optional parameters stay unset
 		Amount:   stripelib.Int64(amountCents),
 		Currency: stripelib.String(currency),
 		Customer: stripelib.String(customerID),
@@ -53,6 +55,7 @@ func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amo
 			AllowRedirects: stripelib.String("never"),
 		},
 	}
+
 	if options != nil {
 		params.Metadata = options.Metadata
 		if options.IdempotencyKey != "" {
@@ -65,29 +68,34 @@ func (c *Client) CreatePaymentIntent(ctx context.Context, customerID string, amo
 		return nil, fmt.Errorf("stripe: create payment intent: %w", err)
 	}
 
-	ephKey, err := c.c.V1EphemeralKeys.Create(ctx, &stripelib.EphemeralKeyCreateParams{
+	keyParams := &stripelib.EphemeralKeyCreateParams{ //nolint:exhaustruct // Stripe's optional parameters stay unset
 		Customer:      stripelib.String(customerID),
 		StripeVersion: stripelib.String(stripelib.APIVersion),
-	})
+	}
+
+	ephemeralKey, err := c.c.V1EphemeralKeys.Create(ctx, keyParams)
 	if err != nil {
 		return nil, fmt.Errorf("stripe: create ephemeral key: %w", err)
 	}
 
-	return &pkgpayment.CreatePaymentResult{
+	return &payment.CreatePaymentResult{
 		IntentID:     intent.ID,
 		ClientSecret: intent.ClientSecret,
-		EphemeralKey: ephKey.Secret,
+		EphemeralKey: ephemeralKey.Secret,
 		CustomerID:   customerID,
 	}, nil
 }
 
-func (c *Client) GetPaymentIntent(ctx context.Context, paymentIntentID string) (*pkgpayment.PaymentIntentDetails, error) {
-	intent, err := c.c.V1PaymentIntents.Retrieve(ctx, paymentIntentID, &stripelib.PaymentIntentRetrieveParams{})
+// GetPaymentIntent reads a PaymentIntent.
+func (c *Client) GetPaymentIntent(ctx context.Context, paymentIntentID string) (*payment.PaymentIntentDetails, error) {
+	params := &stripelib.PaymentIntentRetrieveParams{} //nolint:exhaustruct // no parameters
+
+	intent, err := c.c.V1PaymentIntents.Retrieve(ctx, paymentIntentID, params)
 	if err != nil {
 		return nil, fmt.Errorf("stripe: retrieve payment intent: %w", err)
 	}
 
-	return &pkgpayment.PaymentIntentDetails{
+	return &payment.PaymentIntentDetails{
 		IntentID:            intent.ID,
 		Metadata:            intent.Metadata,
 		Status:              string(intent.Status),
@@ -96,8 +104,13 @@ func (c *Client) GetPaymentIntent(ctx context.Context, paymentIntentID string) (
 	}, nil
 }
 
-func (c *Client) RefundPaymentIntent(ctx context.Context, paymentIntentID string, amountCents int64, idempotencyKey string) (*pkgpayment.RefundPaymentResult, error) {
-	params := &stripelib.RefundCreateParams{
+// RefundPaymentIntent refunds amountCents of a PaymentIntent, once per idempotency key.
+// Stripe forgets a key after a day or so, and a payment can be refunded from its dashboard,
+// so a PaymentIntent that is fully refunded already is a success, with no RefundID.
+func (c *Client) RefundPaymentIntent(
+	ctx context.Context, paymentIntentID string, amountCents int64, idempotencyKey string,
+) (*payment.RefundPaymentResult, error) {
+	params := &stripelib.RefundCreateParams{ //nolint:exhaustruct // Stripe's optional parameters stay unset
 		Amount:        stripelib.Int64(amountCents),
 		PaymentIntent: stripelib.String(paymentIntentID),
 		Reason:        stripelib.String(string(stripelib.RefundReasonRequestedByCustomer)),
@@ -105,32 +118,35 @@ func (c *Client) RefundPaymentIntent(ctx context.Context, paymentIntentID string
 	params.IdempotencyKey = stripelib.String(idempotencyKey)
 
 	refund, err := c.c.V1Refunds.Create(ctx, params)
+
+	var stripeErr *stripelib.Error
+	if errors.As(err, &stripeErr) && stripeErr.Code == stripelib.ErrorCodeChargeAlreadyRefunded {
+		return &payment.RefundPaymentResult{RefundID: ""}, nil
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("stripe: refund payment intent: %w", err)
 	}
 
-	return &pkgpayment.RefundPaymentResult{RefundID: refund.ID}, nil
+	return &payment.RefundPaymentResult{RefundID: refund.ID}, nil
 }
 
-func (c *Client) ParseWebhookEvent(payload []byte, signature string) (*pkgpayment.WebhookEvent, error) {
+// ParseWebhookEvent checks the Stripe-Signature header (HMAC-SHA256 of
+// "<t>.<payload>" with the webhook secret, at most five minutes old) and
+// returns the event. It makes no request.
+func (c *Client) ParseWebhookEvent(payload []byte, signature string) (*payment.WebhookEvent, error) {
 	event, err := webhook.ConstructEventWithOptions(payload, signature, c.cfg.WebhookSecret,
-		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
+		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true}) //nolint:exhaustruct // default tolerance
 	if err != nil {
 		return nil, fmt.Errorf("stripe: construct webhook event: %w", err)
 	}
 
-	result := &pkgpayment.WebhookEvent{
-		ID:   event.ID,
-		Type: string(event.Type),
-	}
+	result := &payment.WebhookEvent{ID: event.ID, Type: string(event.Type), IntentID: ""}
 
 	if strings.HasPrefix(string(event.Type), "payment_intent.") {
-		var id string
-		id, err = getIntentID(event)
-		if err != nil {
+		if result.IntentID, err = intentID(event); err != nil {
 			return nil, fmt.Errorf("stripe: get intent id from webhook event: %w", err)
 		}
-		result.IntentID = id
 	}
 
 	return result, nil

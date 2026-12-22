@@ -4,13 +4,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/estmaxime/parkly/services/notification/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/notification/internal/domain/entity"
-	"github.com/google/uuid"
 )
 
 func TestPushToken_Fields(t *testing.T) {
 	t.Parallel()
+
 	version := "1.2.3"
 	successAt := time.Now()
 	token := aggregate.PushToken{

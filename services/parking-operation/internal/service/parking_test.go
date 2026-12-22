@@ -1,938 +1,641 @@
-package application_test
+package service_test
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
-	"github.com/estmaxime/parkly/internal/application"
-	"github.com/estmaxime/parkly/internal/application/dto"
-	"github.com/estmaxime/parkly/internal/application/errs"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	repomocks "github.com/estmaxime/parkly/mocks/repository"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
+
+	"github.com/estmaxime/parkly/services/shared/auth"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/services/parking-operation/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service/dto"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service/errs"
+	repomocks "github.com/estmaxime/parkly/services/parking-operation/mocks/repository"
 )
 
-// ── ExploreList ───────────────────────────────────────────────────────────────
+var (
+	errCacheMiss = errors.New("cache miss")
+	errOutbox    = errors.New("outbox is gone")
+)
 
-func TestParking_ExploreListExcludesBookedParkingIDs(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	bookingRepo := repomocks.NewMockParkingAvailabilityRepository(ctrl)
-	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingService(repo, cache, bookingRepo, photos)
-	bookedID := uuid.New()
-	availableID := uuid.New()
-	start := time.Now().Add(time.Hour)
-	end := start.Add(time.Hour)
-	filter := &dto.ExploreParkingFilter{AvailableFrom: &start, AvailableTo: &end}
-	expected := []*dto.ExploreParking{testExploreParking(availableID)}
-
-	bookingRepo.EXPECT().GetBookedParkingIDsInRange(ctx, start, end).Return([]uuid.UUID{bookedID}, nil)
-	repo.EXPECT().
-		ListExploreParking(ctx, filter, uint64(20), uint64(0)).
-		DoAndReturn(func(_ context.Context, actual *dto.ExploreParkingFilter, _ uint64, _ uint64) ([]*dto.ExploreParking, error) {
-			if len(actual.ExcludedParkingIDs) != 1 || actual.ExcludedParkingIDs[0] != bookedID {
-				t.Fatalf("expected booked parking id to be excluded, got %+v", actual.ExcludedParkingIDs)
-			}
-			return expected, nil
-		})
-
-	result, err := service.ExploreList(ctx, filter, 20, 0)
-	if err != nil {
-		t.Fatalf("ExploreList returned error: %v", err)
-	}
-	if len(result) != 1 || result[0].ID != availableID.String() {
-		t.Fatalf("unexpected explore result: %+v", result)
-	}
+type parkingDeps struct {
+	events         *repomocks.MockEventPublisher
+	repo           *repomocks.MockParkingRepository
+	cache          *repomocks.MockParkingCache
+	photos         *repomocks.MockParkingPhotoLister
+	bookingPayment *repomocks.MockBookingPaymentService
+	users          *repomocks.MockUserService
 }
 
-func TestParking_ExploreListBookingRepoError(t *testing.T) {
-	t.Parallel()
+func newParkingService(t *testing.T) (*service.ParkingService, parkingDeps) {
+	t.Helper()
+
 	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	bookingRepo := repomocks.NewMockParkingAvailabilityRepository(ctrl)
-	service := application.NewParkingService(nil, nil, bookingRepo, nil)
-	start := time.Now().Add(time.Hour)
-	end := start.Add(time.Hour)
-	filter := &dto.ExploreParkingFilter{AvailableFrom: &start, AvailableTo: &end}
-
-	bookingRepo.EXPECT().GetBookedParkingIDsInRange(ctx, start, end).Return(nil, errors.New("db error"))
-
-	_, err := service.ExploreList(ctx, filter, 20, 0)
-	if err == nil {
-		t.Fatal("expected error from booking repo")
+	d := parkingDeps{
+		events:         repomocks.NewMockEventPublisher(ctrl),
+		repo:           repomocks.NewMockParkingRepository(ctrl),
+		cache:          repomocks.NewMockParkingCache(ctrl),
+		photos:         repomocks.NewMockParkingPhotoLister(ctrl),
+		bookingPayment: repomocks.NewMockBookingPaymentService(ctrl),
+		users:          repomocks.NewMockUserService(ctrl),
 	}
+
+	return service.NewParkingService(fakeTx{}, d.events, d.repo, d.cache, d.photos, d.bookingPayment, d.users), d
 }
 
-func TestParking_ExploreListRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	bookingRepo := repomocks.NewMockParkingAvailabilityRepository(ctrl)
-	service := application.NewParkingService(repo, nil, bookingRepo, nil)
-	start := time.Now().Add(time.Hour)
-	end := start.Add(time.Hour)
-	filter := &dto.ExploreParkingFilter{AvailableFrom: &start, AvailableTo: &end}
+func ptr[T any](v T) *T { return &v }
 
-	bookingRepo.EXPECT().GetBookedParkingIDsInRange(ctx, start, end).Return(nil, nil)
-	repo.EXPECT().ListExploreParking(ctx, gomock.Any(), uint64(20), uint64(0)).Return(nil, errors.New("db error"))
-
-	_, err := service.ExploreList(ctx, filter, 20, 0)
-	if err == nil {
-		t.Fatal("expected error from parking repo")
-	}
-}
-
-// ── CreateListing ─────────────────────────────────────────────────────────────
-
-func TestParking_CreateListingPersistsAggregateAndInvalidatesLists(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	hourly := 6.5
-	daily := 40.0
-	overnight := "22:30"
-	input := dto.CreateListingInput{
-		Title:          "Driveway",
-		SpotType:       string(entity.SpotTypeDriveway),
-		MaxVehicleSize: string(entity.VehicleSizeSUV),
-		Location: dto.LocationInput{
-			Address:   "1 Main St",
-			Latitude:  48.1486,
-			Longitude: 17.1077,
-		},
-		Pricing: dto.PricingInput{
-			HourlyRate:                  &hourly,
-			DailyRate:                   &daily,
-			MinimumBookingDurationHours: 1,
-		},
-		Rules: dto.RulesInput{
-			NoOvernightParking:   true,
-			OvernightRemovalTime: &overnight,
-		},
-	}
-
-	repo.EXPECT().
-		CreateParking(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, parking *aggregate.Parking) error {
-			if parking.OwnerID.UUID() != ownerID || parking.Title != input.Title {
-				t.Fatalf("unexpected parking aggregate: %+v", parking)
-			}
-			return nil
-		})
-	cache.EXPECT().DeleteParkingList(ctx, ownerID).Return(nil)
-	cache.EXPECT().DeleteExploreList(ctx).Return(nil)
-
-	result, err := service.CreateListing(ctx, ownerID, input)
-	if err != nil {
-		t.Fatalf("CreateListing returned error: %v", err)
-	}
-	if result.OwnerID.UUID() != ownerID {
-		t.Fatalf("expected owner %s, got %s", ownerID, result.OwnerID.UUID())
-	}
-}
-
-func TestParking_CreateListingRejectsInvalidPayloadBranches(t *testing.T) {
-	t.Parallel()
-	hourly := 6.5
-	base := dto.CreateListingInput{
-		Title:          "Driveway",
-		SpotType:       string(entity.SpotTypeDriveway),
-		MaxVehicleSize: string(entity.VehicleSizeSUV),
-		Location:       dto.LocationInput{Address: "1 Main St", Latitude: 48.1486, Longitude: 17.1077},
-		Pricing:        dto.PricingInput{HourlyRate: &hourly, MinimumBookingDurationHours: 1},
-	}
-	testCases := []struct {
-		name   string
-		mutate func(*dto.CreateListingInput)
-	}{
-		{name: "bad spot type", mutate: func(input *dto.CreateListingInput) { input.SpotType = "bad" }},
-		{name: "bad vehicle size", mutate: func(input *dto.CreateListingInput) { input.MaxVehicleSize = "bad" }},
-		{name: "bad location", mutate: func(input *dto.CreateListingInput) { input.Location.Address = "" }},
-		{name: "bad overnight time", mutate: func(input *dto.CreateListingInput) { input.Rules.OvernightRemovalTime = stringPtr("25:99") }},
-		{name: "bad pricing", mutate: func(input *dto.CreateListingInput) { input.Pricing.HourlyRate = float64Ptr(-1) }},
-	}
-
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-			input := base
-			testCase.mutate(&input)
-			service := application.NewParkingService(nil, nil, nil, nil)
-			if _, err := service.CreateListing(context.Background(), uuid.New(), input); err == nil {
-				t.Fatal("expected validation error")
-			}
-		})
-	}
-}
-
-func TestParking_CreateListingRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, nil)
-	hourly := 8.0
-	input := dto.CreateListingInput{
+// storedParking is a listing as the repository returns it: hourly pricing,
+// an entry code, a description.
+func storedParking(ownerID uuid.UUID) *aggregate.Parking {
+	return &aggregate.Parking{
+		ID:             entity.ParkingID(uuid.New()),
+		OwnerID:        entity.UserID(ownerID),
 		Title:          "Garage",
-		SpotType:       string(entity.SpotTypeGarage),
-		MaxVehicleSize: string(entity.VehicleSizeSUV),
-		Location:       dto.LocationInput{Address: "1 Main St", Latitude: 48.1486, Longitude: 17.1077},
-		Pricing:        dto.PricingInput{HourlyRate: &hourly, MinimumBookingDurationHours: 1},
-	}
-
-	repo.EXPECT().CreateParking(ctx, gomock.Any()).Return(errors.New("db error"))
-
-	_, err := service.CreateListing(ctx, uuid.New(), input)
-	if err == nil {
-		t.Fatal("expected error from repo.CreateParking")
-	}
-}
-
-// ── GetSpot ───────────────────────────────────────────────────────────────────
-
-func TestParking_GetSpotCacheHit(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingService(nil, cache, nil, photos)
-	parkingID := uuid.New()
-	parking := testParkingDTO(parkingID, uuid.New())
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(parking, nil)
-	photos.EXPECT().GetByParkingID(ctx, parkingID).Return(nil, nil)
-
-	result, err := service.GetSpot(ctx, parkingID)
-	if err != nil {
-		t.Fatalf("GetSpot returned error: %v", err)
-	}
-	if result.Parking.ID.UUID() != parkingID {
-		t.Fatalf("unexpected spot: %+v", result.Parking.ID)
+		Description:    ptr("Near the metro"),
+		Location:       &entity.Location{Address: "1 Main St", Latitude: 50.45, Longitude: 30.52},
+		SpotType:       entity.SpotTypeGarage,
+		MaxVehicleSize: entity.VehicleSizeSUV,
+		Rate:           entity.ParkingRate{HourlyRate: ptr(3.5), DailyRate: nil, MinimumBookingDurationHours: 2},
+		Rules: &entity.AccessRules{
+			EntryInstructions:         ptr("Ring twice"),
+			NoOvernightParking:        false,
+			OvernightRemovalTime:      nil,
+			RequiresCallBeforeArrival: false,
+			CallBeforeArrivalMinutes:  nil,
+			RequiresEntryCode:         true,
+			EntryCode:                 ptr("1234"),
+		},
+		CreatedAt: time.Now().Add(-time.Hour),
+		UpdatedAt: time.Now().Add(-time.Hour),
 	}
 }
 
-func TestParking_GetSpotLoadsPhotosAfterCacheMiss(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingService(repo, cache, nil, photos)
-	parkingID := uuid.New()
-	parking := testParkingDTO(parkingID, uuid.New())
-	photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(nil, errors.New("cache miss"))
-	repo.EXPECT().GetParkingByID(ctx, parkingID).Return(parking, nil)
-	cache.EXPECT().SetParking(ctx, parking).Return(nil)
-	photos.EXPECT().GetByParkingID(ctx, parkingID).Return([]*aggregate.ParkingPhoto{photo}, nil)
-
-	result, err := service.GetSpot(ctx, parkingID)
-	if err != nil {
-		t.Fatalf("GetSpot returned error: %v", err)
-	}
-	if len(result.PhotoIDs) != 1 || result.PhotoIDs[0] != photo.ID {
-		t.Fatalf("expected attached photo id, got %+v", result.PhotoIDs)
-	}
+// expectRead sets up GetParking's reads: a cache miss, the database, the
+// cache refill and the photo list.
+func (d parkingDeps) expectRead(p *aggregate.Parking) {
+	d.cache.EXPECT().GetParkingByID(gomock.Any(), p.ID.UUID()).Return(nil, errCacheMiss)
+	d.repo.EXPECT().GetParkingByID(gomock.Any(), p.ID.UUID()).
+		Return(&dto.Parking{Parking: p, Stats: &dto.ParkingStats{RatingAvg: nil, RatingCount: 0, TotalBookings: 0}}, nil)
+	d.cache.EXPECT().SetParking(gomock.Any(), gomock.Any()).Return(nil)
+	d.photos.EXPECT().GetByParkingID(gomock.Any(), p.ID.UUID()).Return(nil, nil)
 }
 
-func TestParking_GetSpotPhotosError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingService(nil, cache, nil, photos)
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, uuid.New()), nil)
-	photos.EXPECT().GetByParkingID(ctx, parkingID).Return(nil, errors.New("db error"))
-
-	_, err := service.GetSpot(ctx, parkingID)
-	if err == nil {
-		t.Fatal("expected error from photos repo")
-	}
-}
-
-func TestParking_GetSpotRepoCacheMissRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(nil, errors.New("cache miss"))
-	repo.EXPECT().GetParkingByID(ctx, parkingID).Return(nil, errors.New("not found"))
-
-	_, err := service.GetSpot(ctx, parkingID)
-	if err == nil {
-		t.Fatal("expected error from repo")
-	}
-}
-
-// ── ListSpots ─────────────────────────────────────────────────────────────────
-
-func TestParking_ListSpotsFirstPageCacheHit(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	parkings := []*dto.ExploreParking{testExploreParking(uuid.New())}
-
-	cache.EXPECT().GetParkingList(ctx, ownerID).Return(parkings, nil)
-
-	result, err := service.ListSpots(ctx, ownerID, 20, 0)
-	if err != nil {
-		t.Fatalf("ListSpots returned error: %v", err)
-	}
-	if len(result) != 1 {
-		t.Fatalf("expected one parking, got %+v", result)
-	}
-}
-
-func TestParking_ListSpotsLaterPageSkipsCache(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, nil)
-	ownerID := uuid.New()
-	parkings := []*dto.ExploreParking{testExploreParking(uuid.New())}
-
-	repo.EXPECT().ListExploreParking(ctx, gomock.Any(), uint64(20), uint64(20)).Return(parkings, nil)
-
-	result, err := service.ListSpots(ctx, ownerID, 20, 20)
-	if err != nil {
-		t.Fatalf("ListSpots returned error: %v", err)
-	}
-	if len(result) != 1 {
-		t.Fatalf("expected one parking, got %+v", result)
-	}
-}
-
-func TestParking_ListSpotsFirstPageCacheMissFallsToRepo(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkings := []*dto.ExploreParking{testExploreParking(uuid.New())}
-
-	cache.EXPECT().GetParkingList(ctx, ownerID).Return(nil, errors.New("cache miss"))
-	repo.EXPECT().ListExploreParking(ctx, gomock.Any(), uint64(20), uint64(0)).Return(parkings, nil)
-	cache.EXPECT().SetParkingList(ctx, ownerID, parkings).Return(nil)
-
-	result, err := service.ListSpots(ctx, ownerID, 20, 0)
-	if err != nil {
-		t.Fatalf("ListSpots returned error: %v", err)
-	}
-	if len(result) != 1 {
-		t.Fatalf("expected one parking, got %+v", result)
-	}
-}
-
-func TestParking_ListSpotsRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-
-	cache.EXPECT().GetParkingList(ctx, ownerID).Return(nil, errors.New("cache miss"))
-	repo.EXPECT().ListExploreParking(ctx, gomock.Any(), uint64(20), uint64(0)).Return(nil, errors.New("db error"))
-
-	_, err := service.ListSpots(ctx, ownerID, 20, 0)
-	if err == nil {
-		t.Fatal("expected error from repo")
-	}
-}
-
-// ── ListSpotsDetails ──────────────────────────────────────────────────────────
-
-func TestParking_ListSpotsDetailsAttachesPhotoIDs(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, photos)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	parking := testParkingDTO(parkingID, ownerID)
-	photo := testParkingPhoto(uuid.New(), parkingID, true, 1)
-
-	repo.EXPECT().ListParking(ctx, ownerID, uint64(20), uint64(0)).Return([]*dto.Parking{parking}, nil)
-	photos.EXPECT().GetByParkingID(ctx, parkingID).Return([]*aggregate.ParkingPhoto{photo}, nil)
-
-	result, err := service.ListSpotsDetails(ctx, ownerID, 20, 0)
-	if err != nil {
-		t.Fatalf("ListSpotsDetails returned error: %v", err)
-	}
-	if len(result) != 1 || len(result[0].PhotoIDs) != 1 || result[0].PhotoIDs[0] != photo.ID {
-		t.Fatalf("unexpected parking details: %+v", result)
-	}
-}
-
-func TestParking_ListSpotsDetailsRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, nil)
-	ownerID := uuid.New()
-
-	repo.EXPECT().ListParking(ctx, ownerID, uint64(20), uint64(0)).Return(nil, errors.New("db error"))
-
-	_, err := service.ListSpotsDetails(ctx, ownerID, 20, 0)
-	if err == nil {
-		t.Fatal("expected error from repo")
-	}
-}
-
-func TestParking_ListSpotsDetailsPhotosError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	photos := repomocks.NewMockParkingPhotoRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, photos)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	parking := testParkingDTO(parkingID, ownerID)
-
-	repo.EXPECT().ListParking(ctx, ownerID, uint64(20), uint64(0)).Return([]*dto.Parking{parking}, nil)
-	photos.EXPECT().GetByParkingID(ctx, parkingID).Return(nil, errors.New("photos error"))
-
-	_, err := service.ListSpotsDetails(ctx, ownerID, 20, 0)
-	if err == nil {
-		t.Fatal("expected error from photos repo")
-	}
-}
-
-// ── CountParkings ─────────────────────────────────────────────────────────────
-
-func TestParking_CountParkings(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, nil)
-
-	repo.EXPECT().CountParkings(ctx).Return(int64(12), nil)
-
-	count, err := service.CountParkings(ctx)
-	if err != nil {
-		t.Fatalf("CountParkings returned error: %v", err)
-	}
-	if count != 12 {
-		t.Fatalf("expected 12, got %d", count)
-	}
-}
-
-func TestParking_CountParkingsRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	service := application.NewParkingService(repo, nil, nil, nil)
-
-	repo.EXPECT().CountParkings(ctx).Return(int64(0), errors.New("db error"))
-
-	_, err := service.CountParkings(ctx)
-	if err == nil {
-		t.Fatal("expected error from repo")
-	}
-}
-
-// ── UpdateSpotDetails ─────────────────────────────────────────────────────────
-
-func TestParking_UpdateSpotDetailsRequiresOwnershipAndPersists(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	title := "Updated"
-	description := "Fresh details"
-	spotType := string(entity.SpotTypeStreet)
-	size := string(entity.VehicleSizeCompact)
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().
-		UpdateParking(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, parking *aggregate.Parking) error {
-			if parking.Title != title || parking.Description == nil || *parking.Description != description {
-				t.Fatalf("unexpected details update: %+v", parking)
-			}
-			return nil
+// expectUpdate runs the service's apply func against stored, as the
+// repository does inside its transaction.
+func (d parkingDeps) expectUpdate(stored *aggregate.Parking) {
+	d.repo.EXPECT().UpdateParking(inTx(), stored.ID.UUID(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ uuid.UUID, apply func(*aggregate.Parking) error) error {
+			return apply(stored)
 		})
-	cache.EXPECT().InvalidateParking(ctx, parkingID, ownerID).Return(nil)
+}
 
-	err := service.UpdateSpotDetails(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateDetailsInput{
-		Title:          &title,
-		Description:    &description,
-		SpotType:       &spotType,
-		MaxVehicleSize: &size,
-	})
-	if err != nil {
-		t.Fatalf("UpdateSpotDetails returned error: %v", err)
+// expectPublished sets up what follows a successful update: the listing and its photos are read
+// back in the same transaction and published.
+func (d parkingDeps) expectPublished(t *testing.T, stored *aggregate.Parking) {
+	t.Helper()
+
+	d.repo.EXPECT().GetParkingByID(inTx(), stored.ID.UUID()).Return(withListing(stored), nil)
+	d.photos.EXPECT().GetByParkingID(inTx(), stored.ID.UUID()).Return(nil, nil)
+	expectListingChanged(t, d.events, stored, nil)
+}
+
+func expectAppError(t *testing.T, err, sentinel error) {
+	t.Helper()
+
+	var appErr *errs.AppError
+	if !errors.As(err, &appErr) || !errors.Is(err, sentinel) {
+		t.Fatalf("expected an AppError wrapping %v, got %v", sentinel, err)
 	}
 }
 
-func TestParking_UpdateSpotDetailsRejectsNonOwner(t *testing.T) {
+func TestUpdateParking_MergesOnlySentFields(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
+
+	svc, d := newParkingService(t)
 	ownerID := uuid.New()
-	callerID := uuid.New()
-	parkingID := uuid.New()
+	stored := storedParking(ownerID)
+	before := stored.UpdatedAt
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
+	d.expectUpdate(stored)
+	d.expectPublished(t, stored)
+	d.cache.EXPECT().InvalidateParking(gomock.Any(), stored.ID.UUID()).Return(nil)
+	d.expectRead(stored)
 
-	err := service.UpdateSpotDetails(ctx, callerID, parkingID, string(entity.OwnerRole), dto.UpdateDetailsInput{})
-	if !errors.Is(err, errs.ErrorNotOwner) {
-		t.Fatalf("expected not-owner error, got %v", err)
-	}
-}
-
-func TestParking_UpdateSpotDetailsCacheMiss(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(nil, errors.New("cache miss"))
-	repo.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	cache.EXPECT().SetParking(ctx, gomock.Any()).Return(nil)
-	repo.EXPECT().UpdateParking(ctx, gomock.Any()).Return(nil)
-	cache.EXPECT().InvalidateParking(ctx, parkingID, ownerID).Return(nil)
-
-	if err := service.UpdateSpotDetails(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateDetailsInput{}); err != nil {
-		t.Fatalf("UpdateSpotDetails returned error: %v", err)
-	}
-}
-
-func TestParking_UpdateSpotDetailsRepoUpdateError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().UpdateParking(ctx, gomock.Any()).Return(errors.New("db error"))
-
-	err := service.UpdateSpotDetails(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateDetailsInput{})
-	if err == nil {
-		t.Fatal("expected error from repo.UpdateParking")
-	}
-}
-
-func TestParking_UpdateSpotDetailsInvalidSpotType(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	badType := "bad_type"
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-
-	err := service.UpdateSpotDetails(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateDetailsInput{SpotType: &badType})
-	if err == nil {
-		t.Fatal("expected validation error for bad spot type")
-	}
-}
-
-func TestParking_UpdateSpotDetailsInvalidVehicleSize(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	badSize := "bad_size"
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-
-	err := service.UpdateSpotDetails(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateDetailsInput{MaxVehicleSize: &badSize})
-	if err == nil {
-		t.Fatal("expected validation error for bad vehicle size")
-	}
-}
-
-// ── UpdateLocation ────────────────────────────────────────────────────────────
-
-func TestParking_UpdateLocationPersistsNewLocation(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	input := dto.LocationInput{Address: "2 Main St", Latitude: 37.7749, Longitude: -122.4194}
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().
-		UpdateParking(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, parking *aggregate.Parking) error {
-			if parking.Location == nil || parking.Location.Address != input.Address {
-				t.Fatalf("unexpected location update: %+v", parking.Location)
-			}
-			return nil
+	got, err := svc.UpdateParking(t.Context(), service.Caller{UserID: ownerID, Role: auth.RoleOwner}, stored.ID.UUID(),
+		dto.UpdateListingInput{
+			Title:          nil,
+			Description:    ptr(""),
+			SpotType:       nil,
+			MaxVehicleSize: ptr("van"),
+			Location:       nil,
+			Pricing:        &dto.UpdatePricingInput{HourlyRate: nil, DailyRate: ptr(20.0), MinimumBookingDurationHours: nil},
+			Rules: &dto.UpdateRulesInput{
+				NoOvernightParking: ptr(true), OvernightRemovalTime: ptr("07:30"),
+				RequiresCallBeforeArrival: nil, CallBeforeArrivalMinutes: nil,
+				RequiresEntryCode: nil, EntryCode: ptr("9999"), EntryInstructions: nil,
+			},
 		})
-	cache.EXPECT().InvalidateParking(ctx, parkingID, ownerID).Return(nil)
-
-	if err := service.UpdateLocation(ctx, ownerID, parkingID, string(entity.OwnerRole), input); err != nil {
-		t.Fatalf("UpdateLocation returned error: %v", err)
-	}
-}
-
-func TestParking_UpdateLocationRejectsNonOwner(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	callerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-
-	err := service.UpdateLocation(ctx, callerID, parkingID, string(entity.OwnerRole), dto.LocationInput{Address: "1 Main St"})
-	if !errors.Is(err, errs.ErrorNotOwner) {
-		t.Fatalf("expected not-owner error, got %v", err)
-	}
-}
-
-func TestParking_UpdateLocationInvalidLocation(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-
-	err := service.UpdateLocation(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.LocationInput{Address: ""})
-	if err == nil {
-		t.Fatal("expected validation error for empty address")
-	}
-}
-
-func TestParking_UpdateLocationRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().UpdateParking(ctx, gomock.Any()).Return(errors.New("db error"))
-
-	err := service.UpdateLocation(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.LocationInput{Address: "1 Main St", Latitude: 48.0, Longitude: 17.0})
-	if err == nil {
-		t.Fatal("expected error from repo.UpdateParking")
-	}
-}
-
-// ── UpdatePricing ─────────────────────────────────────────────────────────────
-
-func TestParking_UpdatePricingRequiresOwnershipAndInvalidatesParking(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	hourly := 9.5
-	parking := testParkingDTO(parkingID, ownerID)
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(parking, nil)
-	repo.EXPECT().
-		UpdateParking(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, updated *aggregate.Parking) error {
-			if updated.Rate.HourlyRate == nil || *updated.Rate.HourlyRate != hourly {
-				t.Fatalf("expected hourly rate %v, got %+v", hourly, updated.Rate.HourlyRate)
-			}
-			return nil
-		})
-	cache.EXPECT().InvalidateParking(ctx, parkingID, ownerID).Return(nil)
-
-	err := service.UpdatePricing(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdatePricingInput{HourlyRate: &hourly})
 	if err != nil {
-		t.Fatalf("UpdatePricing returned error: %v", err)
+		t.Fatalf("UpdateParking: %v", err)
+	}
+
+	p := got.Parking
+
+	if p.Title != "Garage" || p.SpotType != entity.SpotTypeGarage || p.Location.Address != "1 Main St" {
+		t.Errorf("unsent details changed: %+v", p)
+	}
+
+	if p.Description != nil || p.MaxVehicleSize != entity.VehicleSizeVan {
+		t.Errorf("sent details not applied: description %v, size %v", p.Description, p.MaxVehicleSize)
+	}
+
+	if *p.Rate.HourlyRate != 3.5 || *p.Rate.DailyRate != 20 || p.Rate.MinimumBookingDurationHours != 2 {
+		t.Errorf("pricing not merged: %+v", p.Rate)
+	}
+
+	r := p.Rules
+	if !r.RequiresEntryCode || *r.EntryCode != "9999" || *r.EntryInstructions != "Ring twice" ||
+		!r.NoOvernightParking || r.OvernightRemovalTime.Format("15:04") != "07:30" || r.RequiresCallBeforeArrival {
+		t.Errorf("rules not merged: %+v", r)
+	}
+
+	if !p.UpdatedAt.After(before) {
+		t.Errorf("updated_at not bumped")
 	}
 }
 
-func TestParking_UpdatePricingRejectsNonPositiveRates(t *testing.T) {
+func TestUpdateParking_LocationIsReplacedWhole(t *testing.T) {
 	t.Parallel()
-	testCases := []struct {
-		name  string
-		input dto.UpdatePricingInput
+
+	svc, d := newParkingService(t)
+	stored := storedParking(uuid.New())
+
+	d.expectUpdate(stored)
+	d.expectPublished(t, stored)
+	d.cache.EXPECT().InvalidateParking(gomock.Any(), gomock.Any()).Return(nil)
+	d.expectRead(stored)
+
+	_, err := svc.UpdateParking(t.Context(), service.Caller{UserID: stored.OwnerID.UUID(), Role: auth.RoleOwner}, stored.ID.UUID(),
+		dto.UpdateListingInput{Location: &dto.LocationInput{Address: "2 Side St", Latitude: 10, Longitude: 20}})
+	if err != nil {
+		t.Fatalf("UpdateParking: %v", err)
+	}
+
+	if *stored.Location != (entity.Location{Address: "2 Side St", Latitude: 10, Longitude: 20}) {
+		t.Fatalf("location not replaced: %+v", stored.Location)
+	}
+}
+
+func TestUpdateParking_AdminMayUpdateAnyListing(t *testing.T) {
+	t.Parallel()
+
+	svc, d := newParkingService(t)
+	stored := storedParking(uuid.New())
+
+	d.expectUpdate(stored)
+	d.expectPublished(t, stored)
+	d.cache.EXPECT().InvalidateParking(gomock.Any(), gomock.Any()).Return(nil)
+	d.expectRead(stored)
+
+	_, err := svc.UpdateParking(t.Context(), service.Caller{UserID: uuid.New(), Role: auth.RoleAdmin}, stored.ID.UUID(),
+		dto.UpdateListingInput{Title: ptr("Renamed")})
+	if err != nil || stored.Title != "Renamed" {
+		t.Fatalf("admin update failed: %v, title %q", err, stored.Title)
+	}
+}
+
+func TestUpdateParking_Rejections(t *testing.T) {
+	t.Parallel()
+
+	ownerCaller := func(p *aggregate.Parking) service.Caller {
+		return service.Caller{UserID: p.OwnerID.UUID(), Role: auth.RoleOwner}
+	}
+
+	for name, tc := range map[string]struct {
+		caller   func(p *aggregate.Parking) service.Caller
+		in       dto.UpdateListingInput
+		sentinel error
 	}{
-		{name: "hourly", input: dto.UpdatePricingInput{HourlyRate: float64Ptr(0)}},
-		{name: "daily", input: dto.UpdatePricingInput{DailyRate: float64Ptr(-1)}},
-	}
-
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
+		"someone else's listing": {
+			caller: func(*aggregate.Parking) service.Caller {
+				return service.Caller{UserID: uuid.New(), Role: auth.RoleOwner}
+			},
+			in:       dto.UpdateListingInput{Title: ptr("Mine now")},
+			sentinel: errs.ErrorNotOwner,
+		},
+		"empty title": {
+			caller: ownerCaller, in: dto.UpdateListingInput{Title: ptr("")},
+			sentinel: errs.ErrorValidationFailed,
+		},
+		"negative rate": {
+			caller: ownerCaller,
+			in: dto.UpdateListingInput{Pricing: &dto.UpdatePricingInput{
+				HourlyRate: ptr(-1.0), DailyRate: nil, MinimumBookingDurationHours: nil,
+			}},
+			sentinel: errs.ErrorInvalidParkingPricing,
+		},
+		"call required without minutes, stored or sent": {
+			caller: ownerCaller,
+			in: dto.UpdateListingInput{Rules: &dto.UpdateRulesInput{
+				RequiresCallBeforeArrival: ptr(true),
+			}},
+			sentinel: errs.ErrorValidationFailed,
+		},
+		"removal time not HH:MM": {
+			caller: ownerCaller,
+			in: dto.UpdateListingInput{Rules: &dto.UpdateRulesInput{
+				NoOvernightParking: ptr(true), OvernightRemovalTime: ptr("7am"),
+			}},
+			sentinel: errs.ErrorInvalidParkingOvernightRemovalTime,
+		},
+		"unknown spot type": {
+			caller: ownerCaller, in: dto.UpdateListingInput{SpotType: ptr("roof")},
+			sentinel: errs.ErrorInvalidSpotType,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			ctrl := gomock.NewController(t)
-			ctx := context.Background()
-			cache := repomocks.NewMockParkingCache(ctrl)
-			service := application.NewParkingService(nil, cache, nil, nil)
-			ownerID := uuid.New()
-			parkingID := uuid.New()
 
-			cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
+			svc, d := newParkingService(t)
+			stored := storedParking(uuid.New())
+			want := *stored
 
-			err := service.UpdatePricing(ctx, ownerID, parkingID, string(entity.OwnerRole), testCase.input)
-			if err == nil {
-				t.Fatal("expected price validation error")
+			d.expectUpdate(stored)
+
+			_, err := svc.UpdateParking(t.Context(), tc.caller(stored), stored.ID.UUID(), tc.in)
+			expectAppError(t, err, tc.sentinel)
+
+			if stored.Title != want.Title || stored.UpdatedAt != want.UpdatedAt {
+				t.Fatalf("rejected update changed the listing: %+v", stored)
 			}
 		})
 	}
 }
 
-func TestParking_UpdatePricingRejectsNonOwner(t *testing.T) {
+func TestUpdateParking_MissingListingIsNotFound(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	callerID := uuid.New()
-	parkingID := uuid.New()
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
+	svc, d := newParkingService(t)
+	d.repo.EXPECT().UpdateParking(gomock.Any(), gomock.Any(), gomock.Any()).Return(repoerrs.ErrParkingNotFound)
 
-	err := service.UpdatePricing(ctx, callerID, parkingID, string(entity.OwnerRole), dto.UpdatePricingInput{HourlyRate: float64Ptr(10)})
-	if err == nil {
-		t.Fatal("expected not-owner error")
-	}
+	_, err := svc.UpdateParking(t.Context(), service.Caller{UserID: uuid.New(), Role: auth.RoleOwner}, uuid.New(),
+		dto.UpdateListingInput{Title: ptr("x")})
+	expectAppError(t, err, errs.ErrorParkingNotFound)
 }
 
-func TestParking_UpdatePricingRepoError(t *testing.T) {
+func TestUpdateParking_DeadlockIsConcurrentUpdate(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	hourly := 10.0
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().UpdateParking(ctx, gomock.Any()).Return(errors.New("db error"))
+	svc, d := newParkingService(t)
+	d.repo.EXPECT().UpdateParking(gomock.Any(), gomock.Any(), gomock.Any()).Return(repoerrs.ErrDeadlockDetected)
 
-	err := service.UpdatePricing(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdatePricingInput{HourlyRate: &hourly})
-	if err == nil {
-		t.Fatal("expected error from repo.UpdateParking")
-	}
+	_, err := svc.UpdateParking(t.Context(), service.Caller{UserID: uuid.New(), Role: auth.RoleOwner}, uuid.New(),
+		dto.UpdateListingInput{Title: ptr("x")})
+	expectAppError(t, err, errs.ErrorConcurrentUpdate)
 }
 
-// ── UpdateRules ───────────────────────────────────────────────────────────────
-
-func TestParking_UpdateRulesPersistsAccessRules(t *testing.T) {
+func TestGetParking_EntryCode(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-	entryCode := "1234"
-	instructions := "Use side gate"
-	overnight := "22:30"
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().
-		UpdateParking(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, parking *aggregate.Parking) error {
-			if parking.Rules == nil || parking.Rules.EntryCode == nil || *parking.Rules.EntryCode != entryCode {
-				t.Fatalf("unexpected rules update: %+v", parking.Rules)
+	ownerID, driverID := uuid.New(), uuid.New()
+
+	for name, tc := range map[string]struct {
+		caller   *service.Caller
+		checker  func(d parkingDeps, p *aggregate.Parking)
+		wantCode bool
+	}{
+		"owner sees it without asking booking-payment": {
+			caller: &service.Caller{UserID: ownerID, Role: auth.RoleOwner}, checker: nil, wantCode: true,
+		},
+		"admin sees it without asking booking-payment": {
+			caller: &service.Caller{UserID: uuid.New(), Role: auth.RoleAdmin}, checker: nil, wantCode: true,
+		},
+		"driver with an active booking sees it": {
+			caller: &service.Caller{UserID: driverID, Role: auth.RoleUser},
+			checker: func(d parkingDeps, p *aggregate.Parking) {
+				d.bookingPayment.EXPECT().HasActiveBooking(gomock.Any(), driverID, p.ID.UUID()).Return(true, nil)
+			},
+			wantCode: true,
+		},
+		"driver without an active booking doesn't": {
+			caller: &service.Caller{UserID: driverID, Role: auth.RoleUser},
+			checker: func(d parkingDeps, p *aggregate.Parking) {
+				d.bookingPayment.EXPECT().HasActiveBooking(gomock.Any(), driverID, p.ID.UUID()).Return(false, nil)
+			},
+			wantCode: false,
+		},
+		"driver when booking-payment fails doesn't, and the read succeeds": {
+			caller: &service.Caller{UserID: driverID, Role: auth.RoleUser},
+			checker: func(d parkingDeps, _ *aggregate.Parking) {
+				d.bookingPayment.EXPECT().HasActiveBooking(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(false, errs.ErrDependencyUnavailable("try again later", errCacheMiss))
+			},
+			wantCode: false,
+		},
+		"anonymous caller doesn't, without asking booking-payment": {
+			caller: nil, checker: nil, wantCode: false,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			svc, d := newParkingService(t)
+			stored := storedParking(ownerID)
+			d.expectRead(stored)
+
+			if tc.checker != nil {
+				tc.checker(d, stored)
 			}
+
+			got, err := svc.GetParking(t.Context(), stored.ID.UUID(), tc.caller)
+			if err != nil {
+				t.Fatalf("GetParking: %v", err)
+			}
+
+			if hasCode := got.Parking.Rules.EntryCode != nil; hasCode != tc.wantCode {
+				t.Fatalf("entry code shown = %v, want %v", hasCode, tc.wantCode)
+			}
+
+			if !got.Parking.Rules.RequiresEntryCode || got.Parking.Rules.EntryInstructions == nil {
+				t.Fatalf("hiding the code must keep the other rules: %+v", got.Parking.Rules)
+			}
+
+			if stored.Rules.EntryCode == nil {
+				t.Fatalf("hiding the code changed the stored (cached) rules")
+			}
+		})
+	}
+}
+
+func TestGetParking_ListingWithoutCodeDoesntAskBookingPayment(t *testing.T) {
+	t.Parallel()
+
+	svc, d := newParkingService(t)
+	stored := storedParking(uuid.New())
+	stored.Rules.RequiresEntryCode, stored.Rules.EntryCode = false, nil
+	d.expectRead(stored)
+
+	if _, err := svc.GetParking(t.Context(), stored.ID.UUID(), &service.Caller{UserID: uuid.New(), Role: auth.RoleUser}); err != nil {
+		t.Fatalf("GetParking: %v", err)
+	}
+}
+
+func TestGetParking_CacheHitAndPhotoIDs(t *testing.T) {
+	t.Parallel()
+
+	svc, d := newParkingService(t)
+	stored := storedParking(uuid.New())
+	first, cover, third := uuid.New(), uuid.New(), uuid.New()
+
+	d.cache.EXPECT().GetParkingByID(gomock.Any(), stored.ID.UUID()).Return(&dto.Parking{Parking: stored, Stats: nil, PhotoIDs: nil}, nil)
+	// In display order; the cover was set without moving it.
+	d.photos.EXPECT().GetByParkingID(gomock.Any(), stored.ID.UUID()).
+		Return([]*aggregate.ParkingPhoto{
+			{ID: first, ParkingID: stored.ID, Photo: nil, IsCover: false, SortOrder: 1},
+			{ID: cover, ParkingID: stored.ID, Photo: nil, IsCover: true, SortOrder: 2},
+			{ID: third, ParkingID: stored.ID, Photo: nil, IsCover: false, SortOrder: 3},
+		}, nil)
+
+	got, err := svc.GetParking(t.Context(), stored.ID.UUID(), nil)
+	if err != nil {
+		t.Fatalf("GetParking: %v", err)
+	}
+
+	if want := []uuid.UUID{cover, first, third}; !slices.Equal(got.PhotoIDs, want) {
+		t.Fatalf("photo ids %v, want the cover first then display order %v", got.PhotoIDs, want)
+	}
+}
+
+func TestGetParking_NotFound(t *testing.T) {
+	t.Parallel()
+
+	svc, d := newParkingService(t)
+	d.cache.EXPECT().GetParkingByID(gomock.Any(), gomock.Any()).Return(nil, errCacheMiss)
+	d.repo.EXPECT().GetParkingByID(gomock.Any(), gomock.Any()).Return(nil, repoerrs.ErrParkingNotFound)
+
+	_, err := svc.GetParking(t.Context(), uuid.New(), nil)
+	expectAppError(t, err, errs.ErrorParkingNotFound)
+}
+
+func TestCreateListing(t *testing.T) {
+	t.Parallel()
+
+	in := dto.CreateListingInput{
+		Title: "Garage", Description: nil, SpotType: "garage", MaxVehicleSize: "suv",
+		Location: dto.LocationInput{Address: "1 Main St", Latitude: 50.45, Longitude: 30.52},
+		Pricing:  dto.PricingInput{HourlyRate: ptr(3.5), DailyRate: nil, MinimumBookingDurationHours: 1},
+		Rules: dto.RulesInput{
+			NoOvernightParking: true, OvernightRemovalTime: ptr("07:00"),
+			RequiresCallBeforeArrival: false, CallBeforeArrivalMinutes: nil,
+			RequiresEntryCode: true, EntryCode: ptr("1234"), EntryInstructions: nil,
+		},
+	}
+
+	t.Run("stores the caller's listing", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		ownerID := uuid.New()
+
+		var stored *aggregate.Parking
+
+		d.users.EXPECT().UserExists(gomock.Any(), ownerID).Return(true, nil)
+		d.repo.EXPECT().CreateParking(inTx(), gomock.Any()).DoAndReturn(func(_ context.Context, p *aggregate.Parking) error {
+			stored = p
+
+			if p.OwnerID.UUID() != ownerID || p.Rules.OvernightRemovalTime.Format("15:04") != "07:00" {
+				t.Errorf("unexpected listing %+v", p)
+			}
+
 			return nil
 		})
-	cache.EXPECT().InvalidateParking(ctx, parkingID, ownerID).Return(nil)
+		d.events.EXPECT().ListingChanged(inTx(), gomock.Any(), nil).
+			DoAndReturn(func(_ context.Context, p *aggregate.Parking, _ *uuid.UUID) error {
+				if p != stored {
+					t.Errorf("published %+v, not the stored listing", p)
+				}
 
-	err := service.UpdateRules(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateRulesInput{
-		NoOvernightParking:        boolPtr(true),
-		OvernightRemovalTime:      &overnight,
-		RequiresCallBeforeArrival: boolPtr(true),
-		CallBeforeArrivalMinutes:  intPtr(15),
-		RequiresEntryCode:         boolPtr(true),
-		EntryCode:                 &entryCode,
-		EntryInstructions:         &instructions,
+				return nil
+			})
+
+		got, err := svc.CreateListing(t.Context(), ownerID, in)
+		if err != nil {
+			t.Fatalf("CreateListing: %v", err)
+		}
+
+		if got.Stats == nil || got.Stats.RatingAvg != nil || got.PhotoIDs == nil {
+			t.Fatalf("a new listing has empty stats and photos: %+v", got)
+		}
 	})
-	if err != nil {
-		t.Fatalf("UpdateRules returned error: %v", err)
-	}
-}
 
-func TestParking_UpdateRulesRejectsNonOwner(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	callerID := uuid.New()
-	parkingID := uuid.New()
+	t.Run("nothing is stored unless the owner exists", func(t *testing.T) {
+		t.Parallel()
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
+		unavailable := errs.ErrDependencyUnavailable("try again later", errCacheMiss)
 
-	err := service.UpdateRules(ctx, callerID, parkingID, string(entity.OwnerRole), dto.UpdateRulesInput{})
-	if !errors.Is(err, errs.ErrorNotOwner) {
-		t.Fatalf("expected not-owner error, got %v", err)
-	}
-}
+		for name, tt := range map[string]struct {
+			exists bool
+			err    error
+			want   error
+		}{
+			"deleted account":          {exists: false, err: nil, want: errs.ErrorOwnerNotFound},
+			"user service unavailable": {exists: false, err: unavailable, want: errs.ErrorDependencyUnavailable},
+		} {
+			svc, d := newParkingService(t) // the repository is never called
+			d.users.EXPECT().UserExists(gomock.Any(), gomock.Any()).Return(tt.exists, tt.err)
 
-func TestParking_UpdateRulesInvalidOvernightTime(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-
-	err := service.UpdateRules(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateRulesInput{
-		OvernightRemovalTime: stringPtr("25:99"),
+			if _, err := svc.CreateListing(t.Context(), uuid.New(), in); !errors.Is(err, tt.want) {
+				t.Errorf("%s: got %v, want %v", name, err, tt.want)
+			}
+		}
 	})
-	if err == nil {
-		t.Fatal("expected validation error for invalid overnight time")
-	}
+
+	t.Run("entry code required but missing is a 400", func(t *testing.T) {
+		t.Parallel()
+
+		svc, _ := newParkingService(t)
+		bad := in
+		bad.Rules.EntryCode = nil
+
+		_, err := svc.CreateListing(t.Context(), uuid.New(), bad)
+
+		var appErr *errs.AppError
+		if !errors.As(err, &appErr) {
+			t.Fatalf("expected an AppError, got %v", err)
+		}
+	})
 }
 
-func TestParking_UpdateRulesRepoError(t *testing.T) {
+func TestDeleteParking(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().UpdateParking(ctx, gomock.Any()).Return(errors.New("db error"))
+	t.Run("owner deletes", func(t *testing.T) {
+		t.Parallel()
 
-	err := service.UpdateRules(ctx, ownerID, parkingID, string(entity.OwnerRole), dto.UpdateRulesInput{})
-	if err == nil {
-		t.Fatal("expected error from repo.UpdateParking")
-	}
+		svc, d := newParkingService(t)
+		stored := storedParking(uuid.New())
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), stored.ID.UUID()).Return(&dto.Parking{Parking: stored, Stats: nil, PhotoIDs: nil}, nil)
+		deleted := dto.DeletedListing{ID: stored.ID.UUID(), OwnerID: stored.OwnerID.UUID(), Title: stored.Title}
+		d.repo.EXPECT().DeleteParking(inTx(), stored.ID.UUID()).Return(&deleted, nil)
+		d.events.EXPECT().ListingDeleted(inTx(), deleted, dto.DeletedByOwner).Return(nil)
+		d.cache.EXPECT().InvalidateParking(gomock.Any(), stored.ID.UUID()).Return(nil)
+
+		if err := svc.DeleteParking(t.Context(), service.Caller{UserID: stored.OwnerID.UUID(), Role: auth.RoleOwner},
+			stored.ID.UUID()); err != nil {
+			t.Fatalf("DeleteParking: %v", err)
+		}
+	})
+
+	t.Run("an admin's deletion says so", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		stored := storedParking(uuid.New())
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), stored.ID.UUID()).Return(withListing(stored), nil)
+		d.repo.EXPECT().DeleteParking(inTx(), stored.ID.UUID()).Return(&dto.DeletedListing{}, nil)
+		d.events.EXPECT().ListingDeleted(inTx(), gomock.Any(), dto.DeletedByAdmin).Return(nil)
+		d.cache.EXPECT().InvalidateParking(gomock.Any(), stored.ID.UUID()).Return(nil)
+
+		if err := svc.DeleteParking(t.Context(), service.Caller{UserID: uuid.New(), Role: auth.RoleAdmin},
+			stored.ID.UUID()); err != nil {
+			t.Fatalf("DeleteParking: %v", err)
+		}
+	})
+
+	t.Run("an event that can't be saved fails the deletion", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		stored := storedParking(uuid.New())
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), stored.ID.UUID()).Return(withListing(stored), nil)
+		d.repo.EXPECT().DeleteParking(gomock.Any(), gomock.Any()).Return(&dto.DeletedListing{}, nil)
+		d.events.EXPECT().ListingDeleted(gomock.Any(), gomock.Any(), gomock.Any()).Return(errOutbox)
+
+		err := svc.DeleteParking(t.Context(), service.Caller{UserID: stored.OwnerID.UUID(), Role: auth.RoleOwner}, stored.ID.UUID())
+		expectAppError(t, err, errs.ErrorInternal)
+	})
+
+	t.Run("someone else is forbidden", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		stored := storedParking(uuid.New())
+
+		d.cache.EXPECT().GetParkingByID(gomock.Any(), stored.ID.UUID()).Return(&dto.Parking{Parking: stored, Stats: nil, PhotoIDs: nil}, nil)
+
+		err := svc.DeleteParking(t.Context(), service.Caller{UserID: uuid.New(), Role: auth.RoleUser}, stored.ID.UUID())
+		expectAppError(t, err, errs.ErrorNotOwner)
+	})
 }
 
-// ── DeleteParking ─────────────────────────────────────────────────────────────
-
-func TestParking_DeleteParkingInvalidatesOwnerParking(t *testing.T) {
+func TestDeleteOwnerListings(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
+
 	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().DeleteParking(ctx, parkingID).Return(nil)
-	cache.EXPECT().InvalidateParking(ctx, parkingID, ownerID).Return(nil)
-
-	if err := service.DeleteParking(ctx, ownerID, parkingID, string(entity.OwnerRole)); err != nil {
-		t.Fatalf("DeleteParking returned error: %v", err)
+	listings := []dto.DeletedListing{
+		{ID: uuid.New(), OwnerID: ownerID, Title: "Garage"},
+		{ID: uuid.New(), OwnerID: ownerID, Title: "Driveway"},
 	}
+
+	t.Run("publishes and uncaches each listing", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		d.repo.EXPECT().DeleteParkingsByOwner(inTx(), ownerID).Return(listings, nil)
+
+		for _, listing := range listings {
+			d.events.EXPECT().ListingDeleted(inTx(), listing, dto.DeletedWithAccount).Return(nil)
+			d.cache.EXPECT().InvalidateParking(gomock.Any(), listing.ID).Return(nil)
+		}
+
+		if err := svc.DeleteOwnerListings(t.Context(), ownerID); err != nil {
+			t.Fatalf("DeleteOwnerListings: %v", err)
+		}
+	})
+
+	t.Run("a second time there is nothing to do", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		d.repo.EXPECT().DeleteParkingsByOwner(inTx(), ownerID).Return(nil, nil)
+
+		if err := svc.DeleteOwnerListings(t.Context(), ownerID); err != nil {
+			t.Fatalf("DeleteOwnerListings: %v", err)
+		}
+	})
+
+	t.Run("an event that can't be saved fails them all", func(t *testing.T) {
+		t.Parallel()
+
+		svc, d := newParkingService(t)
+		d.repo.EXPECT().DeleteParkingsByOwner(inTx(), ownerID).Return(listings, nil)
+		d.events.EXPECT().ListingDeleted(gomock.Any(), gomock.Any(), gomock.Any()).Return(errOutbox)
+
+		expectAppError(t, svc.DeleteOwnerListings(t.Context(), ownerID), errs.ErrorInternal)
+	})
 }
 
-func TestParking_DeleteParkingRejectsNonOwner(t *testing.T) {
+func TestSetBookingCount(t *testing.T) {
 	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(nil, cache, nil, nil)
-	ownerID := uuid.New()
-	callerID := uuid.New()
+
+	svc, d := newParkingService(t)
 	parkingID := uuid.New()
+	d.repo.EXPECT().SetBookingCount(gomock.Any(), parkingID, 7).Return(nil)
+	d.cache.EXPECT().InvalidateParking(gomock.Any(), parkingID).Return(nil)
 
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-
-	err := service.DeleteParking(ctx, callerID, parkingID, string(entity.OwnerRole))
-	if !errors.Is(err, errs.ErrorNotOwner) {
-		t.Fatalf("expected not-owner error, got %v", err)
-	}
-}
-
-func TestParking_DeleteParkingRepoError(t *testing.T) {
-	t.Parallel()
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockParkingRepository(ctrl)
-	cache := repomocks.NewMockParkingCache(ctrl)
-	service := application.NewParkingService(repo, cache, nil, nil)
-	ownerID := uuid.New()
-	parkingID := uuid.New()
-
-	cache.EXPECT().GetParkingByID(ctx, parkingID).Return(testParkingDTO(parkingID, ownerID), nil)
-	repo.EXPECT().DeleteParking(ctx, parkingID).Return(errors.New("db error"))
-
-	err := service.DeleteParking(ctx, ownerID, parkingID, string(entity.OwnerRole))
-	if err == nil {
-		t.Fatal("expected error from repo.DeleteParking")
+	if err := svc.SetBookingCount(t.Context(), parkingID, 7); err != nil {
+		t.Fatalf("SetBookingCount: %v", err)
 	}
 }

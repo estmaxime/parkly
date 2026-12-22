@@ -2,9 +2,10 @@ package aggregate
 
 import (
 	"fmt"
+	"time"
+
 	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
 	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/errs"
-	"time"
 )
 
 // Review captures user feedback and rating for a parking spot.
@@ -19,6 +20,7 @@ type Review struct {
 	UpdatedAt   time.Time
 }
 
+// NewReview returns a validated review of a listing by userID.
 func NewReview(
 	parkingID entity.ParkingID,
 	userID entity.UserID,
@@ -27,6 +29,7 @@ func NewReview(
 	perks entity.ParkingPerks,
 ) (*Review, error) {
 	const op = "aggregates.NewReview"
+
 	r := &Review{
 		ID:          entity.NewReviewID(),
 		ParkingID:   parkingID,

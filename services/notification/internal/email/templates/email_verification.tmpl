@@ -1,0 +1,27 @@
+{{define "subject"}}Confirm your email address{{end}}
+
+{{define "preheader"}}Enter this code in Parkly within {{.ExpiresInMinutes}} minutes.{{end}}
+
+{{define "plainBody"}}
+Hi,
+
+Enter this code in Parkly to confirm your email address:
+
+{{.Code}}
+
+It works once, for {{.ExpiresInMinutes}} minutes.
+
+If you didn't sign up for Parkly, ignore this email. Someone may have typed your address by mistake.
+{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Confirm your email address"}}
+<p>Hi,</p>
+<p>Enter this code in Parkly to confirm your email address:</p>
+{{template "htmlCode" .Code}}
+<p>It works once, for {{.ExpiresInMinutes}} minutes.</p>
+<p>If you didn't sign up for Parkly, ignore this email. Someone may have typed your address by mistake.</p>
+{{template "htmlEnd"}}
+{{end}}

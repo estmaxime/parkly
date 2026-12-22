@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+// Package parkly.auth.v1 declares which services may call an RPC.
+//
+// Every RPC in services/protos sets allowed_callers. The server's auth
+// interceptor reads it from the method's descriptor, the way the HTTP side reads
+// `security` from the OpenAPI spec, so a contract and its access rule can't
+// drift apart.
+package parkly.auth.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/auth/v1;authv1";
+
+// Service is a Parkly service that calls other services over gRPC.
+// notification isn't listed: it makes no gRPC calls.
+enum Service {
+  SERVICE_UNSPECIFIED = 0;
+  SERVICE_USER = 1;
+  SERVICE_PARKING_OPERATION = 2;
+  SERVICE_BOOKING_PAYMENT = 3;
+  SERVICE_FIND_PARKING = 4;
+  SERVICE_CHATTING = 5;
+}
+
+extend google.protobuf.MethodOptions {
+  // The only services that may call the method; any other gets PERMISSION_DENIED.
+  // A server must refuse to start when one of its methods doesn't set it.
+  repeated Service allowed_callers = 50001;
+}

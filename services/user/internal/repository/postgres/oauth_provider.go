@@ -2,47 +2,58 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+
 	sq "github.com/Masterminds/squirrel"
 
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	pgstore "github.com/estmaxime/parkly/pkg/storage/postgres"
-	"github.com/google/uuid"
+	repoerrs "github.com/estmaxime/parkly/services/user/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/user/internal/service"
 )
 
+// OAuthProviderRepository stores the links between users and their accounts
+// at sign-in providers in Postgres.
 type OAuthProviderRepository struct {
-	db *pgstore.DB
+	db *postgres.DB
 }
 
-func NewOAuthProviderRepository(db *pgstore.DB) *OAuthProviderRepository {
+var _ service.OAuthProviderRepository = (*OAuthProviderRepository)(nil)
+
+// NewOAuthProviderRepository returns an OAuthProviderRepository on db.
+func NewOAuthProviderRepository(db *postgres.DB) *OAuthProviderRepository {
 	return &OAuthProviderRepository{db: db}
 }
 
-func (r *OAuthProviderRepository) FindUserByProvider(ctx context.Context, provider, providerUserID string) (uuid.UUID, error) {
-	const op = "postgres.(OAuthProviderRepository).FindUserByProvider"
+// FindUserID returns the user linked to the provider account, or ErrOAuthLinkNotFound.
+func (r *OAuthProviderRepository) FindUserID(ctx context.Context, provider, providerUserID string) (uuid.UUID, error) {
+	const op = "postgres.(OAuthProviderRepository).FindUserID"
+
 	query, args, err := r.db.Builder.
 		Select(userIDColumn).
 		From(oauthTable).
 		Where(sq.Eq{providerColumn: provider, providerUserIDColumn: providerUserID}).
 		ToSql()
-
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
 	var userID uuid.UUID
-	err = r.db.QueryRow(ctx, query, args...).Scan(&userID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return uuid.Nil, repoerrs.ErrUserNotFoundByOAuthProvider
+	if err := r.db.QueryRow(ctx, query, args...).Scan(&userID); err != nil {
+		if postgres.NoRowsFound(err) {
+			return uuid.Nil, repoerrs.ErrOAuthLinkNotFound
 		}
+
 		return uuid.Nil, fmt.Errorf("%s: execute query: %w", op, err)
 	}
+
 	return userID, nil
 }
 
+// Link links the user to the provider account. A user has one account per
+// provider, so linking a second one is ErrConstraintViolation.
 func (r *OAuthProviderRepository) Link(ctx context.Context, userID uuid.UUID, provider, providerUserID string) error {
 	const op = "postgres.(OAuthProviderRepository).Link"
 
@@ -55,9 +66,9 @@ func (r *OAuthProviderRepository) Link(ctx context.Context, userID uuid.UUID, pr
 		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	_, err = r.db.Exec(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: execute query: %w", op, err)
+	if _, err := r.db.Exec(ctx, query, args...); err != nil {
+		return translate(op, err)
 	}
+
 	return nil
 }

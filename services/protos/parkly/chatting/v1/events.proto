@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package parkly.chatting.v1;
+
+import "google/protobuf/timestamp.proto";
+import "parkly/events/v1/topic.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/chatting/v1;chattingv1";
+
+// ChatEvent is something that happened in a conversation. The key is the
+// conversation's id. chatting sends it.
+message ChatEvent {
+  option (parkly.events.v1.topic) = "parkly.chat-messages";
+
+  oneof event {
+    MessageSent message_sent = 1;
+  }
+}
+
+// MessageSent means a new message was stored, over REST or the socket. A message
+// sent again by the app isn't a new one.
+message MessageSent {
+  string message_id = 1;
+  string conversation_id = 2;
+  string sender_id = 3;
+  string recipient_id = 4;
+  // The start of the message, at most 180 characters, for the push. The rest stays
+  // in chatting. Private: never log it.
+  string preview = 5;
+  google.protobuf.Timestamp sent_at = 6;
+}

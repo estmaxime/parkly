@@ -24,6 +24,12 @@ func MapRepoError(err error) *AppError {
 		return ErrBookingNotFound("the booking with the specified ID does not exist")
 	case errors.Is(err, errs.ErrBookingSlotTaken):
 		return ErrBookingSlotTaken("the selected time slot is already booked for this parking", err)
+	case errors.Is(err, errs.ErrBookingStatusChanged):
+		return ErrConcurrentUpdate("the booking was changed by another request; reload it and try again", err)
+	case errors.Is(err, errs.ErrOpenBookingsLeft):
+		return ErrConcurrentUpdate("a booking changed while the account was being deleted; try again", err)
+	case errors.Is(err, errs.ErrDeadlockDetected):
+		return ErrConcurrentUpdate("the request collided with another one; try again", err)
 	case errors.Is(err, errs.ErrReviewAlreadyExists):
 		return ErrReviewAlreadyExists("review for this parking by the user already exists", err)
 	case errors.Is(err, errs.ErrPhotoAlreadyExists):

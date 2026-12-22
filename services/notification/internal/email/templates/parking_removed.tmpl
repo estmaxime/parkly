@@ -1,0 +1,21 @@
+{{define "subject"}}Your listing was removed: {{.ParkingTitle}}{{end}}
+
+{{define "preheader"}}Drivers can't find or book it anymore.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+A Parkly administrator removed your listing "{{.ParkingTitle}}". Drivers can't find or book it anymore.
+
+If you want to know why, or think this is a mistake, reply to this email or write to {{supportEmail}}.
+{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your listing was removed"}}
+<p>{{template "greeting" .}}</p>
+<p>A Parkly administrator removed your listing <strong>{{.ParkingTitle}}</strong>. Drivers can't find or book it anymore.</p>
+<p>If you want to know why, or think this is a mistake, reply to this email or write to <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>.</p>
+{{template "htmlEnd"}}
+{{end}}

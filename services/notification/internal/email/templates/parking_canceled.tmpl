@@ -1,0 +1,27 @@
+{{define "subject"}}Booking canceled: {{.Booking.ParkingTitle}}, {{date .Booking.StartTime}}{{end}}
+
+{{define "preheader"}}Your spot is free again for this time.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+{{with .DriverName}}The booking {{.}} made{{else}}A booking{{end}} at your parking spot was canceled. The spot is free again for this time, and other drivers can book it.
+
+{{template "plainBooking" .Booking}}
+
+The driver gets their money back. There's nothing you need to do.
+{{with button "View your bookings" "/bookings"}}
+{{.Label}}: {{.URL}}
+{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "A booking was canceled"}}
+<p>{{template "greeting" .}}</p>
+<p>{{with .DriverName}}The booking <strong>{{.}}</strong> made{{else}}A booking{{end}} at your parking spot was canceled. The spot is free again for this time, and other drivers can book it.</p>
+{{template "htmlBooking" .Booking}}
+<p>The driver gets their money back. There's nothing you need to do.</p>
+{{with button "View your bookings" "/bookings"}}{{template "htmlButton" .}}{{end}}
+{{template "htmlEnd"}}
+{{end}}

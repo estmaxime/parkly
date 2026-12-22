@@ -1,0 +1,27 @@
+{{define "subject"}}How was {{.Booking.ParkingTitle}}?{{end}}
+
+{{define "preheader"}}Your booking has ended. Tell other drivers what to expect.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+Your booking at {{.Booking.ParkingTitle}} has ended. How did it go? A short review helps other drivers choose, and tells the owner what works.
+
+You can review it in the app, on the booking's page.
+{{with button "Leave a review" "/parking/reviews/leave/" .Booking.ParkingID}}
+{{.Label}}: {{.URL}}
+{{end}}
+Don't want emails asking for reviews? Unsubscribe: {{.UnsubscribeURL}}
+{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "How was your parking spot?"}}
+<p>{{template "greeting" .}}</p>
+<p>Your booking at <strong>{{.Booking.ParkingTitle}}</strong> has ended. How did it go? A short review helps other drivers choose, and tells the owner what works.</p>
+<p>You can review it in the app, on the booking's page.</p>
+{{with button "Leave a review" "/parking/reviews/leave/" .Booking.ParkingID}}{{template "htmlButton" .}}{{end}}
+<p class="muted" style="font-size:13px;line-height:20px;color:#4b5563;">Don't want emails asking for reviews? <a href="{{.UnsubscribeURL}}">Unsubscribe</a>.</p>
+{{template "htmlEnd"}}
+{{end}}

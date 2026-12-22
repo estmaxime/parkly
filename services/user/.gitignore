@@ -1,0 +1,3 @@
+# Access token and service keys. Private keys must never be committed; public keys may be.
+configs/keys/*.pem
+!configs/keys/*.pub.pem

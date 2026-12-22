@@ -2,56 +2,34 @@ package errs
 
 import "errors"
 
+// Sentinels the handler maps to HTTP statuses (see transport/http/handler/errors.go).
 var (
-	// client errs
-	ErrorValidationFailed                   = errors.New("validation failed")
-	ErrorMaxPhotosReached                   = errors.New("maximum number of photos reached for this parking listing")
-	ErrorParkingPhotoNotFound               = errors.New("parking photo not found")
-	ErrorParkingNotFound                    = errors.New("parking listing not found")
-	ErrorPhotoNotBelonging                  = errors.New("photo does not belong to the specified parking listing")
-	ErrorNotOwner                           = errors.New("user is not the owner of this parking listing")
-	ErrorPriceNotPositive                   = errors.New("price must be a positive value")
-	ErrorMissingRequiredFields              = errors.New("missing required fields for parking listing")
-	ErrorEntryCodeRequired                  = errors.New("entry code is required for this parking listing")
-	ErrorWrongPassword                      = errors.New("wrong password provided by user")
-	ErrorUserNotFound                       = errors.New("user not found")
-	ErrorEmailAlreadyExists                 = errors.New("email already exists")
-	ErrorInvalidEmail                       = errors.New("invalid email format")
-	ErrorLowPasswordLength                  = errors.New("password must be at least 8 characters long")
-	ErrorCommonPassword                     = errors.New("password is too common")
-	ErrorInvalidRefreshToken                = errors.New("invalid refresh token")
-	ErrorBookingNotFound                    = errors.New("booking not found")
-	ErrorInvalidParkingPricing              = errors.New("invalid parking pricing details")
-	ErrorInvalidParkingOvernightRemovalTime = errors.New("invalid overnight removal time for parking listing")
-	ErrorInvalidLocation                    = errors.New("invalid location coordinates for parking listing")
-	ErrorInvalidVehicleSize                 = errors.New("invalid vehicle size for parking listing")
-	ErrorInvalidSpotType                    = errors.New("invalid spot type for parking listing")
-	ErrorInvalidUserRole                    = errors.New("invalid user role provided")
-	ErrorAvatarNotFound                     = errors.New("avatar not found")
-	ErrorEmptyParkingRate                   = errors.New("parking rate cannot be empty")
-	ErrorReviewAlreadyExists                = errors.New("review already exists")
-	ErrorPhotoAlreadyExists                 = errors.New("photo already exists")
-	ErrorReviewNotFound                     = errors.New("review not found")
-	ErrorPhotoNotFound                      = errors.New("photo not found")
+	// ErrorValidationFailed is a request the service rejects (400).
+	ErrorValidationFailed = errors.New("validation failed")
+	// ErrorInvalidInput is a write the database rejects as invalid (400).
+	ErrorInvalidInput = errors.New("invalid input")
 
-	ErrorPaymentNotFound      = errors.New("payment not found")
-	ErrorStripeEventNotFound  = errors.New("stripe event not found")
-	ErrorBookingSlotTaken     = errors.New("booking slot is already taken")
-	ErrorConstraintViolation  = errors.New("database constraint violation")
-	ErrorInvalidInput         = errors.New("invalid input")
+	// ErrorWrongPassword is a sign-in with a wrong email or password (401).
+	ErrorWrongPassword = errors.New("wrong email or password")
+	// ErrorInvalidRefreshToken is a refresh token that is unknown, expired,
+	// revoked or was issued to another device (401).
+	ErrorInvalidRefreshToken = errors.New("invalid refresh token")
+	// ErrorUnauthenticated is a third-party credential that was rejected (401).
+	ErrorUnauthenticated = errors.New("authentication failed")
+
+	// ErrorUserNotFound is a user that doesn't exist or was deleted (404).
+	ErrorUserNotFound = errors.New("user not found")
+	// ErrorAvatarNotFound is a user without an avatar, or an upload that
+	// never reached storage (404).
+	ErrorAvatarNotFound = errors.New("avatar not found")
+
+	// ErrorEmailAlreadyExists is an email another account uses (409).
+	ErrorEmailAlreadyExists = errors.New("email already exists")
+	// ErrorConstraintViolation is a write that conflicts with stored data (409).
+	ErrorConstraintViolation = errors.New("database constraint violation")
+	// ErrorReferencedRowMissing is a write that points at a row that doesn't exist (409).
 	ErrorReferencedRowMissing = errors.New("referenced record does not exist")
-	ErrorUnauthenticated      = errors.New("authentication required")
 
-	// chat errs
-	ErrorConversationNotFound = errors.New("conversation not found")
-	ErrorMessageNotFound      = errors.New("message not found")
-	ErrorNotParticipant       = errors.New("user is not a participant in this conversation")
-	ErrorNotMessageSender     = errors.New("user is not the sender of this message")
-	ErrorEmptyContent         = errors.New("message content cannot be empty")
-	ErrorContentTooLong       = errors.New("message content is too long")
-	ErrorSelfConversation     = errors.New("cannot start a conversation with yourself")
-
-	// server errs
-
+	// ErrorInternal is an unexpected failure (500).
 	ErrorInternal = errors.New("internal server error")
 )

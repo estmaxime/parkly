@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package parkly.parking_operation.v1;
+
+import "parkly/auth/v1/callers.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/parking_operation/v1;parkingoperationv1";
+
+// ParkingOperationService answers other services' questions about listings.
+// parking-operation serves it.
+//
+// Every id is a UUID; anything else is INVALID_ARGUMENT.
+service ParkingOperationService {
+  // GetParking returns a listing: booking-payment prices bookings with it, copies
+  // its title and location onto them and checks who owns it. NOT_FOUND if the
+  // listing doesn't exist or is deleted.
+  //
+  // The server returns entry_code without asking booking-payment whether the
+  // driver has an active booking: booking-payment is the caller and applies that
+  // rule itself, and asking it back would loop.
+  rpc GetParking(GetParkingRequest) returns (GetParkingResponse) {
+    option (parkly.auth.v1.allowed_callers) = SERVICE_BOOKING_PAYMENT;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message GetParkingRequest {
+  string parking_id = 1;
+}
+
+message GetParkingResponse {
+  Parking parking = 1;
+}
+
+// Parking is a listing as booking-payment needs it.
+message Parking {
+  string id = 1;
+  string owner_id = 2;
+  string title = 3;
+  // Unset when the listing has no coordinates, which the database allows. Don't
+  // read that as latitude 0, longitude 0.
+  Location location = 4;
+  ParkingRate rate = 5;
+  // Unset when the listing has no entry code. It opens the gate: never log it, and
+  // show it only to the driver of an active booking.
+  optional string entry_code = 6;
+}
+
+message Location {
+  string address = 1;
+  // WGS 84 degrees.
+  double latitude = 2;
+  double longitude = 3;
+}
+
+// ParkingRate is a listing's pricing. At least one of the two rates is set.
+//
+// Rates are whole cents, never floats. Listings carry no currency yet, and
+// booking-payment prices them in EUR; a currency field can be added here later
+// without breaking anyone.
+message ParkingRate {
+  optional int64 hourly_rate_cents = 1;
+  optional int64 daily_rate_cents = 2;
+  // At least 1.
+  int32 minimum_booking_duration_hours = 3;
+}

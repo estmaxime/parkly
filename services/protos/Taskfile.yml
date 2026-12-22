@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+vars:
+  BIN: '{{.TASKFILE_DIR}}/bin'
+  MODULE: github.com/estmaxime/parkly/services/protos
+  PROTOC_GEN_GO: google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+  PROTOC_GEN_GO_GRPC: google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+
+tasks:
+  tools:
+    desc: Install the protoc plugins into ./bin
+    status:
+      - test -x {{.BIN}}/protoc-gen-go
+      - test -x {{.BIN}}/protoc-gen-go-grpc
+    env:
+      GOBIN: '{{.BIN}}'
+    cmds:
+      - go install {{.PROTOC_GEN_GO}}
+      - go install {{.PROTOC_GEN_GO_GRPC}}
+
+  generate:
+    desc: Generate the messages, servers and clients in gen/ from every .proto file
+    deps: [tools]
+    preconditions:
+      - sh: command -v protoc
+        msg: 'protoc is required. Install with: brew install protobuf'
+    sources:
+      - parkly/**/*.proto
+      - Taskfile.yml
+    generates:
+      - gen/**/*.go
+    cmds:
+      - rm -rf gen
+      - >-
+        protoc -I . --fatal_warnings
+        --plugin={{.BIN}}/protoc-gen-go --plugin={{.BIN}}/protoc-gen-go-grpc
+        --go_out=. --go_opt=module={{.MODULE}}
+        --go-grpc_out=. --go-grpc_opt=module={{.MODULE}}
+        $(find parkly -name '*.proto' | sort)

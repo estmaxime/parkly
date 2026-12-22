@@ -61,6 +61,7 @@ func mapError(err error) (int, string, error, error) {
 		errors.Is(err, errs.ErrorReviewAlreadyExists),
 		errors.Is(err, errs.ErrorPhotoAlreadyExists),
 		errors.Is(err, errs.ErrorBookingSlotTaken),
+		errors.Is(err, errs.ErrorConcurrentUpdate),
 		errors.Is(err, errs.ErrorConstraintViolation),
 		errors.Is(err, errs.ErrorReferencedRowMissing):
 		return http.StatusConflict, message, appErr.ServiceErr, appErr.Err

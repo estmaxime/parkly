@@ -11,7 +11,10 @@ import (
 	"go.uber.org/zap"
 )
 
-type ctxKey struct{}
+type (
+	ctxKey       struct{}
+	requestIDKey struct{}
+)
 
 var once = &sync.Once{}
 
@@ -40,7 +43,11 @@ func WithCtx(ctx context.Context, l *zap.Logger) context.Context {
 	return context.WithValue(ctx, ctxKey{}, l)
 }
 
+// WithRequestID returns a copy of ctx that carries the request's ID, and tags the
+// logger in ctx with it.
 func WithRequestID(ctx context.Context, requestID uuid.UUID) context.Context {
+	ctx = context.WithValue(ctx, requestIDKey{}, requestID)
+
 	l, ok := FromCtx(ctx)
 	if !ok {
 		return ctx
@@ -48,6 +55,14 @@ func WithRequestID(ctx context.Context, requestID uuid.UUID) context.Context {
 
 	lWithID := l.With(zap.String("Request ID", requestID.String()))
 	return WithCtx(ctx, lWithID)
+}
+
+// RequestIDFromCtx returns the ID WithRequestID stored, so a call to another
+// service can carry it on.
+func RequestIDFromCtx(ctx context.Context) (uuid.UUID, bool) {
+	requestID, ok := ctx.Value(requestIDKey{}).(uuid.UUID)
+
+	return requestID, ok
 }
 
 func buildLogger() *zap.Logger {

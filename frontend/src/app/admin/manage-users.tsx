@@ -8,7 +8,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   AdminUserRow,
-  type DeleteMode,
   DeleteUserModal,
   EmptyUsersState,
   ErrorUsersState,
@@ -44,7 +43,6 @@ export default function AdminManageUsersScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
-  const [deleteMode, setDeleteMode] = useState<DeleteMode>('userOnly');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const isLoadingMoreRef = useRef(false);
@@ -144,7 +142,6 @@ export default function AdminManageUsersScreen() {
 
   const openDeleteModal = (user: AdminUser) => {
     setDeleteTarget(user);
-    setDeleteMode('userOnly');
     setDeleteError(null);
   };
 
@@ -168,9 +165,7 @@ export default function AdminManageUsersScreen() {
     setDeleteError(null);
 
     try {
-      await deleteAdminUser(deleteTarget.id, {
-        deleteListingsWithBookings: deleteMode === 'userWithListings',
-      });
+      await deleteAdminUser(deleteTarget.id);
       setUsers((currentUsers) => currentUsers.filter((user) => user.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (error) {
@@ -322,12 +317,10 @@ export default function AdminManageUsersScreen() {
       </ScrollView>
 
       <DeleteUserModal
-        deleteMode={deleteMode}
         errorMessage={deleteError}
         isDeleting={isDeleting}
         onCancel={closeDeleteModal}
         onConfirm={confirmDelete}
-        onModeChange={setDeleteMode}
         user={deleteTarget}
       />
     </SafeAreaView>

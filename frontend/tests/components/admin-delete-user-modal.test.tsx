@@ -21,12 +21,10 @@ function renderModal() {
   return render(
     <Provider store={store}>
       <DeleteUserModal
-        deleteMode="userOnly"
         errorMessage={null}
         isDeleting={false}
         onCancel={jest.fn()}
         onConfirm={jest.fn()}
-        onModeChange={jest.fn()}
         user={{
           avatarUrl: null,
           email: 'alice@example.com',

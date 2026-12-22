@@ -1,0 +1,95 @@
+{{/* Pieces shared by every email. An email defines "subject", "preheader" (the
+line an inbox shows after the subject), "plainBody" and "htmlBody". */}}
+
+{{define "greeting"}}Hi{{with .FirstName}} {{.}}{{end}},{{end}}
+
+{{/* ── Plain text ─────────────────────────────────────────────────────────── */}}
+
+{{define "plainBooking"}}Parking: {{.ParkingTitle}}
+{{with .ParkingAddress}}Address: {{.}}
+{{end}}Starts: {{datetime .StartTime}}
+Ends: {{datetime .EndTime}}
+Total: {{.Total}}{{end}}
+
+{{define "plainEnd"}}
+--
+This is an automatic email about your Parkly account.
+Questions? Reply to this email or write to {{supportEmail}}.
+{{end}}
+
+{{/* ── HTML ───────────────────────────────────────────────────────────────── */}}
+
+{{define "htmlStart"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{template "subject" .}}</title>
+<style>
+  :root { color-scheme: light dark; }
+  a { color: #0b6b2b; }
+  @media (prefers-color-scheme: dark) {
+    .page { background: #0d1f0d !important; }
+    .card { background: #162816 !important; }
+    .text, .text h1, .text th, .text td { color: #ffffff !important; }
+    .muted, .text .muted { color: #a9bfaa !important; }
+    .box { background: #0d1f0d !important; }
+    .button { background: #38ff14 !important; }
+    .button a { color: #0a0f0a !important; }
+    a { color: #38ff14; }
+  }
+</style>
+</head>
+<body class="page" style="margin:0;padding:0;background:#f6f8f7;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{template "preheader" .}}</div>
+<div class="page" style="background:#f6f8f7;padding:24px 12px;">
+{{outlookOpen}}
+<div style="max-width:600px;margin:0 auto;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;">
+<tr>
+<td bgcolor="#0d1f0d" style="background:#0d1f0d;border-radius:12px 12px 0 0;padding:20px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:700;line-height:28px;color:#38ff14;">Parkly</td>
+</tr>
+<tr>
+<td class="card text" bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 12px 12px;padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#1a1a1a;">
+{{end}}
+
+{{define "htmlEnd"}}
+</td>
+</tr>
+<tr>
+<td class="muted" style="padding:24px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#4b5563;">
+This is an automatic email about your Parkly account.<br>
+Questions? Reply to this email or write to <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>.
+</td>
+</tr>
+</table>
+</div>
+{{outlookClose}}
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "heading"}}<h1 style="margin:0 0 16px;font-size:24px;line-height:32px;color:#1a1a1a;">{{.}}</h1>{{end}}
+
+{{define "htmlBooking"}}
+<table class="box" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f6f8f7" style="background:#f6f8f7;border-radius:12px;margin:24px 0;padding:12px 20px;font-size:15px;line-height:22px;">
+<tr><th scope="row" align="left" valign="top" class="muted" style="padding:6px 16px 6px 0;font-weight:400;color:#4b5563;">Parking</th><td valign="top" style="padding:6px 0;font-weight:600;">{{.ParkingTitle}}</td></tr>
+{{with .ParkingAddress}}<tr><th scope="row" align="left" valign="top" class="muted" style="padding:6px 16px 6px 0;font-weight:400;color:#4b5563;">Address</th><td valign="top" style="padding:6px 0;">{{.}}</td></tr>{{end}}
+<tr><th scope="row" align="left" valign="top" class="muted" style="padding:6px 16px 6px 0;font-weight:400;color:#4b5563;">Starts</th><td valign="top" style="padding:6px 0;">{{datetime .StartTime}}</td></tr>
+<tr><th scope="row" align="left" valign="top" class="muted" style="padding:6px 16px 6px 0;font-weight:400;color:#4b5563;">Ends</th><td valign="top" style="padding:6px 0;">{{datetime .EndTime}}</td></tr>
+<tr><th scope="row" align="left" valign="top" class="muted" style="padding:6px 16px 6px 0;font-weight:400;color:#4b5563;">Total</th><td valign="top" style="padding:6px 0;font-weight:600;">{{.Total}}</td></tr>
+</table>
+{{end}}
+
+{{define "htmlCode"}}
+<p class="box" style="background:#f6f8f7;border-radius:12px;margin:24px 0;padding:20px;text-align:center;font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:700;line-height:40px;letter-spacing:6px;">{{.}}</p>
+{{end}}
+
+{{define "htmlButton"}}
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+<tr><td class="button" bgcolor="#0d1f0d" style="background:#0d1f0d;border-radius:12px;mso-padding-alt:12px 24px;"><a href="{{.URL}}" style="display:inline-block;padding:12px 24px;font-size:16px;font-weight:600;line-height:24px;color:#ffffff;text-decoration:none;">{{.Label}}</a></td></tr>
+</table>
+{{end}}

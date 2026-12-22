@@ -2,65 +2,35 @@ import { Feather } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 
 import { InlineErrorBanner } from '@/components/ui/inline-error-banner';
-import { DANGER_RED, type DeleteMode } from '@/constants/admin-users';
+import { DANGER_RED } from '@/constants/admin-users';
 import { useParklyTheme } from '@/hooks/use-parkly-theme';
 import type { AdminUser } from '@/services/admin';
 import { getDisplayName, getRoleLabel } from '@/utils/admin-users';
 
 import { AdminUserAvatar } from './admin-user-avatar';
 
-type DeleteModeOptionProps = {
-  description: string;
-  isSelected: boolean;
-  onPress: () => void;
-  testID: string;
-  title: string;
-};
-
 type DeleteUserModalProps = {
-  deleteMode: DeleteMode;
   errorMessage: string | null;
   isDeleting: boolean;
   onCancel: () => void;
   onConfirm: () => void;
-  onModeChange: (mode: DeleteMode) => void;
   user: AdminUser | null;
 };
 
-function DeleteModeOption({
-  description,
-  isSelected,
-  onPress,
-  testID,
-  title,
-}: DeleteModeOptionProps) {
+/** Tells the admin that the user's listings go with the account: the backend always deletes them. */
+function ListingsDeletedNotice() {
   const { theme } = useParklyTheme();
 
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: isSelected }}
+    <View
+      testID="admin-delete-user-listings-notice"
+      accessible
+      accessibilityRole="text"
       className="w-full flex-row items-start rounded-[12px] border p-[13px]"
-      onPress={onPress}
-      style={
-        /* istanbul ignore next */
-        ({ pressed }) => ({
-          backgroundColor: isSelected ? theme.menuSelectedBackground : theme.inputBackground,
-          borderColor: isSelected ? theme.accent : theme.inputBorder,
-          opacity: pressed ? 0.75 : 1,
-        })
-      }
+      style={{ backgroundColor: theme.inputBackground, borderColor: theme.inputBorder }}
     >
       <View className="h-[22px] justify-center">
-        <View
-          className="size-[16px] items-center justify-center rounded-full border"
-          style={{ borderColor: isSelected ? theme.accent : theme.textSecondary }}
-        >
-          {isSelected ? (
-            <View className="size-[8px] rounded-full" style={{ backgroundColor: theme.accent }} />
-          ) : null}
-        </View>
+        <Feather name="map-pin" size={16} color={theme.accent} />
       </View>
 
       <View className="ml-3 min-w-0 flex-1">
@@ -68,26 +38,25 @@ function DeleteModeOption({
           className="font-semibold"
           style={{ color: theme.textPrimary, fontSize: 14, lineHeight: 20 }}
         >
-          {title}
+          Their listings and bookings are deleted too
         </Text>
         <Text
           className="mt-[3px]"
           style={{ color: theme.textSecondary, fontSize: 11, lineHeight: 14 }}
         >
-          {description}
+          Every parking spot this user lists is removed, with all bookings on it and all bookings
+          they made. Bookings that are not over yet are cancelled and refunded.
         </Text>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
 export function DeleteUserModal({
-  deleteMode,
   errorMessage,
   isDeleting,
   onCancel,
   onConfirm,
-  onModeChange,
   user,
 }: DeleteUserModalProps) {
   const { theme } = useParklyTheme();
@@ -198,22 +167,7 @@ export function DeleteUserModal({
                 </View>
               </View>
 
-              <View className="gap-3">
-                <DeleteModeOption
-                  testID="admin-delete-user-only-option"
-                  description="Keep listings active but remove user access. Listings will need to be reassigned."
-                  isSelected={deleteMode === 'userOnly'}
-                  onPress={() => onModeChange('userOnly')}
-                  title="Delete user only"
-                />
-                <DeleteModeOption
-                  testID="admin-delete-user-listings-option"
-                  description="Remove user and all associated parking spots from the platform permanently."
-                  isSelected={deleteMode === 'userWithListings'}
-                  onPress={() => onModeChange('userWithListings')}
-                  title="Delete user + listings"
-                />
-              </View>
+              <ListingsDeletedNotice />
 
               {errorMessage ? (
                 <InlineErrorBanner

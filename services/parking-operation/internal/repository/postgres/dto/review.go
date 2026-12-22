@@ -3,11 +3,13 @@ package dto
 import (
 	"time"
 
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
 )
 
+// Review is a row of reviews.
 type Review struct {
 	ID              uuid.UUID `db:"id"`
 	ParkingID       uuid.UUID `db:"parking_id"`
@@ -23,6 +25,7 @@ type Review struct {
 	UpdatedAt       time.Time `db:"updated_at"`
 }
 
+// FromReviewEntity returns the row of a review.
 func FromReviewEntity(r *aggregate.Review) *Review {
 	return &Review{
 		ID:              r.ID.UUID(),
@@ -40,34 +43,25 @@ func FromReviewEntity(r *aggregate.Review) *Review {
 	}
 }
 
-func (d *Review) ToEntity() (*aggregate.Review, error) {
-	perks := entity.NewParkingPerks(d.EasyAccess, d.Safe, d.AccurateListing, d.GreatHost, d.Clean)
-
+// ToEntity returns the review.
+func (d *Review) ToEntity() *aggregate.Review {
 	return &aggregate.Review{
 		ID:          entity.ReviewID(d.ID),
 		ParkingID:   entity.ParkingID(d.ParkingID),
 		UserID:      entity.UserID(d.UserID),
 		Rating:      d.Rating,
 		Description: d.ReviewText,
-		Perks:       *perks,
+		Perks:       *entity.NewParkingPerks(d.EasyAccess, d.Safe, d.AccurateListing, d.GreatHost, d.Clean),
 		CreatedAt:   d.CreatedAt,
 		UpdatedAt:   d.UpdatedAt,
-	}, nil
+	}
 }
 
+// ScanDest returns scan destinations in the order of the repository's review columns.
 func (d *Review) ScanDest() []any {
 	return []any{
-		&d.ID,
-		&d.ParkingID,
-		&d.UserID,
-		&d.Rating,
-		&d.ReviewText,
-		&d.EasyAccess,
-		&d.Safe,
-		&d.AccurateListing,
-		&d.GreatHost,
-		&d.Clean,
-		&d.CreatedAt,
-		&d.UpdatedAt,
+		&d.ID, &d.ParkingID, &d.UserID, &d.Rating, &d.ReviewText,
+		&d.EasyAccess, &d.Safe, &d.AccurateListing, &d.GreatHost, &d.Clean,
+		&d.CreatedAt, &d.UpdatedAt,
 	}
 }

@@ -1,0 +1,54 @@
+# Copy to configs/config.yaml. Environment variables (and .env) override every value.
+http_server:
+  host: 0.0.0.0
+  port: "8080"
+  rw_timeout: 15s
+  idle_timeout: 60s
+  body_limit: 64K
+  cors:
+    allowed_origins: [http://localhost:3000, http://localhost:8081]
+    allowed_methods: [GET, PUT, DELETE, OPTIONS]
+    allowed_headers: [Authorization, Content-Type, X-Request-ID]
+    exposed_headers: [X-Request-ID]
+    allow_credentials: true
+    max_age_seconds: 300
+
+db:
+  database: notification
+  username: parkly
+  password: change-me # POSTGRES_PASSWORD
+  host: localhost
+  port: 5432
+  min_conns: 1
+  max_conns: 10
+  mig_path: db/migrations
+
+# The events pushes are sent for. Without Kafka the service still runs, and it catches up afterwards.
+kafka:
+  brokers: [localhost:9092] # KAFKA_BROKERS, comma separated
+
+auth:
+  issuer: parkly
+  # Key ID -> path of the Ed25519 public key (PEM) the user service signs access tokens with.
+  public_key_files:
+    dev-1: configs/keys/dev-1.pub.pem
+
+expo:
+  expo_endpoint: https://exp.host/--/api/v2/push/send
+  expo_access_token: "" # EXPO_PUSH_ACCESS_TOKEN
+  expo_timeout: 10s
+  expo_max_retries: 3
+
+email:
+  # Mailpit catches every email instead of delivering it, and shows them at http://localhost:8025:
+  #   docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit
+  # In production remove disable_tls: port 465 then uses TLS from the start, and any other port has to offer STARTTLS.
+  host: localhost
+  port: 1025
+  disable_tls: true
+  username: ""
+  password: "" # EMAIL_PASSWORD
+  sender: Parkly <no-reply@parkly.test>
+  support_email: support@parkly.test
+  # https address whose paths open the app (/bookings, /booking/<id>). Empty: emails have no buttons.
+  app_url: ""

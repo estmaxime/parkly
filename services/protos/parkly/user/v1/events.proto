@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package parkly.user.v1;
+
+import "parkly/events/v1/topic.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/user/v1;userv1";
+
+// UserEvent is something that happened to a user. The key is the user's id. The
+// user service sends it.
+message UserEvent {
+  option (parkly.events.v1.topic) = "parkly.users";
+
+  oneof event {
+    UserDeleted user_deleted = 1;
+  }
+}
+
+// UserDeleted means the account is gone, whoever deleted it. Every service removes
+// what it holds of the user.
+message UserDeleted {
+  string user_id = 1;
+  // The address and first name at the time: the user can't be looked up any more,
+  // and an email confirms the deletion. Personal data: never log them.
+  string email = 2;
+  string first_name = 3;
+  // True when an admin deleted the account.
+  bool by_admin = 4;
+}

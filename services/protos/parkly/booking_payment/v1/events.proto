@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package parkly.booking_payment.v1;
+
+import "google/protobuf/timestamp.proto";
+import "parkly/events/v1/topic.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/booking_payment/v1;bookingpaymentv1";
+
+// BookingEvent is a step in a booking's life that people are told about. The key
+// is the booking's id. booking-payment sends it.
+message BookingEvent {
+  option (parkly.events.v1.topic) = "parkly.bookings";
+
+  oneof event {
+    BookingRequested booking_requested = 1;
+    BookingConfirmed booking_confirmed = 2;
+    BookingRejected booking_rejected = 3;
+    BookingCancelled booking_cancelled = 4;
+    BookingEnded booking_ended = 5;
+  }
+}
+
+// BookingRequested means the driver paid for a new booking, which now waits for
+// the listing's owner. An unpaid booking sends nothing: the app deletes those.
+message BookingRequested {
+  Booking booking = 1;
+  // The last moment the driver can cancel.
+  google.protobuf.Timestamp cancel_before = 2;
+}
+
+// BookingConfirmed means the owner, or an admin, confirmed the booking.
+message BookingConfirmed {
+  Booking booking = 1;
+  // The last moment the driver can cancel.
+  google.protobuf.Timestamp cancel_before = 2;
+}
+
+// BookingRejected means the booking won't happen. It is final: it is sent after
+// the refund, if the booking was paid.
+message BookingRejected {
+  Booking booking = 1;
+  CallOffReason reason = 2;
+  // What was paid back. Unset when there was nothing to refund.
+  Money refund = 3;
+}
+
+// BookingCancelled means a booking that stood was called off. It is final: it is
+// sent after the refund, if the booking was paid.
+message BookingCancelled {
+  Booking booking = 1;
+  CallOffReason reason = 2;
+  // What was paid back. Unset when there was nothing to refund.
+  Money refund = 3;
+}
+
+// BookingEnded means the end time of a confirmed booking has passed. It is sent
+// once per booking.
+message BookingEnded {
+  Booking booking = 1;
+}
+
+// CallOffReason is who or what called a booking off.
+enum CallOffReason {
+  CALL_OFF_REASON_UNSPECIFIED = 0;
+  // The driver who made it.
+  CALL_OFF_REASON_DRIVER = 1;
+  // The listing's owner.
+  CALL_OFF_REASON_OWNER = 2;
+  CALL_OFF_REASON_ADMIN = 3;
+  // The owner confirmed another booking for the same time.
+  CALL_OFF_REASON_SLOT_TAKEN = 4;
+  CALL_OFF_REASON_LISTING_DELETED = 5;
+  // The driver's or the owner's account was deleted.
+  CALL_OFF_REASON_ACCOUNT_DELETED = 6;
+}
+
+// Booking is a booking as the people in it are told about it. It has no entry
+// code: only the app shows that, and only while the booking is active.
+message Booking {
+  string id = 1;
+  string parking_id = 2;
+  string driver_id = 3;
+  // The listing's owner.
+  string owner_id = 4;
+  // The listing as it was when it was booked.
+  string parking_title = 5;
+  string parking_address = 6;
+  google.protobuf.Timestamp start_time = 7;
+  google.protobuf.Timestamp end_time = 8;
+  Money total = 9;
+}
+
+// Money is an amount in the currency's smallest unit, never a float.
+message Money {
+  int64 amount_cents = 1;
+  // ISO 4217, such as "EUR".
+  string currency = 2;
+}
+
+// BookingCountChanged is how many bookings a listing has had, cancelled and
+// deleted ones left out. The key is the listing's id. It is a total, never a
+// difference, so applying one twice changes nothing. Two bookings at the same
+// moment can leave it slightly behind until the next one. booking-payment sends
+// it.
+message BookingCountChanged {
+  option (parkly.events.v1.topic) = "parkly.booking-counts";
+
+  string parking_id = 1;
+  int32 total_bookings = 2;
+}

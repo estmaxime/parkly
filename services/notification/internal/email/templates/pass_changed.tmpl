@@ -1,0 +1,24 @@
+{{define "subject"}}Your Parkly password was changed{{end}}
+
+{{define "preheader"}}If this wasn't you, reset your password now.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+The password of your Parkly account was changed on {{datetime .ChangedAt}}.
+
+If this was you, there's nothing to do.
+
+If it wasn't, someone else may have access to your account. Reset your password in the app now, then write to {{supportEmail}}.
+{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your password was changed"}}
+<p>{{template "greeting" .}}</p>
+<p>The password of your Parkly account was changed on <strong>{{datetime .ChangedAt}}</strong>.</p>
+<p>If this was you, there's nothing to do.</p>
+<p>If it wasn't, someone else may have access to your account. Reset your password in the app now, then write to <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>.</p>
+{{template "htmlEnd"}}
+{{end}}

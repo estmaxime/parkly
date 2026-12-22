@@ -2,41 +2,252 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
-	sq "github.com/Masterminds/squirrel"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	"github.com/estmaxime/parkly/pkg/storage/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/estmaxime/parkly/services/shared/storage/postgres"
+
+	sq "github.com/Masterminds/squirrel"
+
+	"github.com/estmaxime/parkly/services/notification/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/notification/internal/domain/entity"
 )
 
+// PushTokenRepository stores push_tokens in Postgres.
 type PushTokenRepository struct {
 	db *postgres.DB
 }
 
+// NewPushTokenRepository returns a PushTokenRepository on db.
 func NewPushTokenRepository(db *postgres.DB) *PushTokenRepository {
 	return &PushTokenRepository{db: db}
 }
 
+// Upsert registers the token for the user's device. A device that is already
+// registered gets the new token; a token registered to another device moves
+// to this one, since a token belongs to one device.
 func (r *PushTokenRepository) Upsert(ctx context.Context, token *aggregate.PushToken) error {
 	const op = "postgres.(PushTokenRepository).Upsert"
 
-	var appVersion any
-	if token.AppVersion != nil {
-		appVersion = *token.AppVersion
-	}
+	err := r.db.InTx(ctx, postgres.ReadCommitted, func(tx pgx.Tx) error {
+		exists, err := r.deviceExists(ctx, tx, token)
+		if err != nil {
+			return err
+		}
 
-	tx, err := r.db.Pool.Begin(ctx)
+		if !exists {
+			return r.insertToken(ctx, tx, token)
+		}
+
+		if err := r.deleteOldTokenOwner(ctx, tx, token); err != nil {
+			return err
+		}
+
+		return r.updateTargetToken(ctx, tx, token)
+	})
 	if err != nil {
-		return fmt.Errorf("%s: begin tx: %w", op, err)
+		return fmt.Errorf("%s: %w", op, err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
 
-	targetQuery, targetArgs, err := r.db.Builder.
+	return nil
+}
+
+// Disable stops pushes to every token of the user's device.
+func (r *PushTokenRepository) Disable(ctx context.Context, userID uuid.UUID, deviceID string) error {
+	const op = "postgres.(PushTokenRepository).Disable"
+
+	query, args, err := r.db.Builder.
+		Update(pushTokenTable).
+		Set(enabledColumn, false).
+		Set(updatedAtColumn, time.Now()).
+		Where(sq.Eq{
+			userIDColumn:   userID,
+			deviceIDColumn: deviceID,
+		}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
+			return translated
+		}
+
+		return fmt.Errorf("%s: execute: %w", op, err)
+	}
+
+	return nil
+}
+
+// DeleteByUser deletes every device of the user.
+func (r *PushTokenRepository) DeleteByUser(ctx context.Context, userID uuid.UUID) error {
+	const op = "postgres.(PushTokenRepository).DeleteByUser"
+
+	query, args, err := r.db.Builder.Delete(pushTokenTable).Where(sq.Eq{userIDColumn: userID}).ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("%s: execute: %w", op, err)
+	}
+
+	return nil
+}
+
+// ListEnabledByUser returns the user's enabled devices for provider.
+func (r *PushTokenRepository) ListEnabledByUser(
+	ctx context.Context,
+	userID uuid.UUID,
+	provider string,
+) ([]*aggregate.PushToken, error) {
+	const op = "postgres.(PushTokenRepository).ListEnabledByUser"
+
+	query, args, err := r.db.Builder.
+		Select(
+			idColumn,
+			userIDColumn,
+			deviceIDColumn,
+			tokenColumn,
+			providerColumn,
+			platformColumn,
+			appVersionColumn,
+			enabledColumn,
+			lastSeenAtColumn,
+			lastSuccessAtColumn,
+			lastFailureAtColumn,
+			failureCountColumn,
+			createdAtColumn,
+			updatedAtColumn,
+		).
+		From(pushTokenTable).
+		Where(sq.Eq{userIDColumn: userID, providerColumn: provider, enabledColumn: true}).
+		ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: query: %w", op, err)
+	}
+	defer rows.Close()
+
+	out := make([]*aggregate.PushToken, 0)
+
+	for rows.Next() {
+		var (
+			pushToken     aggregate.PushToken
+			scannedUserID uuid.UUID
+		)
+
+		if err = rows.Scan(
+			&pushToken.ID,
+			&scannedUserID,
+			&pushToken.DeviceID,
+			&pushToken.Token,
+			&pushToken.Provider,
+			&pushToken.Platform,
+			&pushToken.AppVersion,
+			&pushToken.Enabled,
+			&pushToken.LastSeenAt,
+			&pushToken.LastSuccessAt,
+			&pushToken.LastFailureAt,
+			&pushToken.FailureCount,
+			&pushToken.CreatedAt,
+			&pushToken.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("%s: scan: %w", op, err)
+		}
+
+		pushToken.UserID = entity.UserID(scannedUserID)
+		out = append(out, &pushToken)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: iterate: %w", op, err)
+	}
+
+	return out, nil
+}
+
+// MarkSuccesses records a delivered push for each token and resets its failure count.
+func (r *PushTokenRepository) MarkSuccesses(ctx context.Context, ids []uuid.UUID) error {
+	const op = "postgres.(PushTokenRepository).MarkSuccesses"
+
+	if len(ids) == 0 {
+		return nil
+	}
+
+	now := time.Now()
+
+	query, args, err := r.db.Builder.
+		Update(pushTokenTable).
+		Set(lastSuccessAtColumn, now).
+		Set(failureCountColumn, 0).
+		Set(updatedAtColumn, now).
+		Where(sq.Eq{idColumn: ids}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
+			return translated
+		}
+
+		return fmt.Errorf("%s: execute: %w", op, err)
+	}
+
+	return nil
+}
+
+// MarkFailures records a failed push for each token, and disables the tokens when disable is set.
+func (r *PushTokenRepository) MarkFailures(ctx context.Context, ids []uuid.UUID, disable bool) error {
+	const op = "postgres.(PushTokenRepository).MarkFailures"
+
+	if len(ids) == 0 {
+		return nil
+	}
+
+	now := time.Now()
+
+	builder := r.db.Builder.
+		Update(pushTokenTable).
+		Set(lastFailureAtColumn, now).
+		Set(failureCountColumn, sq.Expr(failureCountColumn+" + 1")).
+		Set(updatedAtColumn, now).
+		Where(sq.Eq{idColumn: ids})
+	if disable {
+		builder = builder.Set(enabledColumn, false)
+	}
+
+	query, args, err := builder.ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
+			return translated
+		}
+
+		return fmt.Errorf("%s: execute: %w", op, err)
+	}
+
+	return nil
+}
+
+func (r *PushTokenRepository) deviceExists(ctx context.Context, tx pgx.Tx, token *aggregate.PushToken) (bool, error) {
+	const op = "postgres.(PushTokenRepository).deviceExists"
+
+	query, args, err := r.db.Builder.
 		Select(idColumn).
 		From(pushTokenTable).
 		Where(sq.Eq{
@@ -46,30 +257,29 @@ func (r *PushTokenRepository) Upsert(ctx context.Context, token *aggregate.PushT
 		}).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("%s: build target lookup: %w", op, err)
+		return false, fmt.Errorf("%s: build query: %w", op, err)
 	}
 
-	var targetID uuid.UUID
-	targetExists := true
-	if err = tx.QueryRow(ctx, targetQuery, targetArgs...).Scan(&targetID); err != nil {
-		if postgres.NoRowsFound(err) {
-			targetExists = false
-		} else {
-			return fmt.Errorf("%s: lookup target token: %w", op, err)
-		}
-	}
+	var id uuid.UUID
 
-	if targetExists {
-		if err = r.deleteOldTokenOwner(ctx, tx, token); err != nil {
-			return err
-		}
-		if err = r.updateTargetToken(ctx, tx, token); err != nil {
-			return err
-		}
-		if err = tx.Commit(ctx); err != nil {
-			return fmt.Errorf("%s: commit: %w", op, err)
-		}
-		return nil
+	err = tx.QueryRow(ctx, query, args...).Scan(&id)
+
+	switch {
+	case err == nil:
+		return true, nil
+	case postgres.NoRowsFound(err):
+		return false, nil
+	default:
+		return false, fmt.Errorf("%s: execute: %w", op, err)
+	}
+}
+
+func (r *PushTokenRepository) insertToken(ctx context.Context, tx pgx.Tx, token *aggregate.PushToken) error {
+	const op = "postgres.(PushTokenRepository).insertToken"
+
+	var appVersion any
+	if token.AppVersion != nil {
+		appVersion = *token.AppVersion
 	}
 
 	query, args, err := r.db.Builder.
@@ -111,19 +321,17 @@ func (r *PushTokenRepository) Upsert(ctx context.Context, token *aggregate.PushT
 			updated_at = EXCLUDED.updated_at`).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("%s: build upsert: %w", op, err)
+		return fmt.Errorf("%s: build query: %w", op, err)
 	}
 
 	if _, err = tx.Exec(ctx, query, args...); err != nil {
-		if translated := repoerrs.TranslatePG(err); translated != err {
+		if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
 			return translated
 		}
-		return fmt.Errorf("%s: execute upsert: %w", op, err)
+
+		return fmt.Errorf("%s: execute: %w", op, err)
 	}
 
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%s: commit: %w", op, err)
-	}
 	return nil
 }
 
@@ -142,11 +350,13 @@ func (r *PushTokenRepository) deleteOldTokenOwner(ctx context.Context, tx pgx.Tx
 	}
 
 	if _, err = tx.Exec(ctx, query, args...); err != nil {
-		if translated := repoerrs.TranslatePG(err); translated != err {
+		if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
 			return translated
 		}
+
 		return fmt.Errorf("%s: execute: %w", op, err)
 	}
+
 	return nil
 }
 
@@ -178,159 +388,12 @@ func (r *PushTokenRepository) updateTargetToken(ctx context.Context, tx pgx.Tx, 
 	}
 
 	if _, err = tx.Exec(ctx, query, args...); err != nil {
-		if translated := repoerrs.TranslatePG(err); translated != err {
+		if translated := postgres.TranslatePostgresErr(err); !errors.Is(translated, err) {
 			return translated
 		}
+
 		return fmt.Errorf("%s: execute: %w", op, err)
 	}
-	return nil
-}
 
-func (r *PushTokenRepository) Disable(ctx context.Context, userID uuid.UUID, deviceID, token, provider string) error {
-	const op = "postgres.(PushTokenRepository).Disable"
-
-	query, args, err := r.db.Builder.
-		Update(pushTokenTable).
-		Set(enabledColumn, false).
-		Set(updatedAtColumn, time.Now()).
-		Where(sq.Eq{
-			userIDColumn:   userID,
-			deviceIDColumn: deviceID,
-			tokenColumn:    token,
-			providerColumn: provider,
-		}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	if _, err = r.db.Exec(ctx, query, args...); err != nil {
-		if translated := repoerrs.TranslatePG(err); translated != err {
-			return translated
-		}
-		return fmt.Errorf("%s: execute: %w", op, err)
-	}
-	return nil
-}
-
-func (r *PushTokenRepository) ListEnabledByUser(ctx context.Context, userID uuid.UUID, provider string) ([]*aggregate.PushToken, error) {
-	const op = "postgres.(PushTokenRepository).ListEnabledByUser"
-
-	query, args, err := r.db.Builder.
-		Select(
-			idColumn,
-			userIDColumn,
-			deviceIDColumn,
-			tokenColumn,
-			providerColumn,
-			platformColumn,
-			appVersionColumn,
-			enabledColumn,
-			lastSeenAtColumn,
-			lastSuccessAtColumn,
-			lastFailureAtColumn,
-			failureCountColumn,
-			createdAtColumn,
-			updatedAtColumn,
-		).
-		From(pushTokenTable).
-		Where(sq.Eq{userIDColumn: userID, providerColumn: provider, enabledColumn: true}).
-		ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	rows, err := r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: query: %w", op, err)
-	}
-	defer rows.Close()
-
-	out := make([]*aggregate.PushToken, 0)
-	for rows.Next() {
-		var pushToken aggregate.PushToken
-		var scannedUserID uuid.UUID
-		if err = rows.Scan(
-			&pushToken.ID,
-			&scannedUserID,
-			&pushToken.DeviceID,
-			&pushToken.Token,
-			&pushToken.Provider,
-			&pushToken.Platform,
-			&pushToken.AppVersion,
-			&pushToken.Enabled,
-			&pushToken.LastSeenAt,
-			&pushToken.LastSuccessAt,
-			&pushToken.LastFailureAt,
-			&pushToken.FailureCount,
-			&pushToken.CreatedAt,
-			&pushToken.UpdatedAt,
-		); err != nil {
-			return nil, fmt.Errorf("%s: scan: %w", op, err)
-		}
-		pushToken.UserID = entity.UserID(scannedUserID)
-		out = append(out, &pushToken)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("%s: iterate: %w", op, err)
-	}
-	return out, nil
-}
-
-func (r *PushTokenRepository) MarkSuccesses(ctx context.Context, ids []uuid.UUID) error {
-	const op = "postgres.(PushTokenRepository).MarkSuccesses"
-	if len(ids) == 0 {
-		return nil
-	}
-
-	now := time.Now()
-	query, args, err := r.db.Builder.
-		Update(pushTokenTable).
-		Set(lastSuccessAtColumn, now).
-		Set(failureCountColumn, 0).
-		Set(updatedAtColumn, now).
-		Where(sq.Eq{idColumn: ids}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	if _, err = r.db.Exec(ctx, query, args...); err != nil {
-		if translated := repoerrs.TranslatePG(err); translated != err {
-			return translated
-		}
-		return fmt.Errorf("%s: execute: %w", op, err)
-	}
-	return nil
-}
-
-func (r *PushTokenRepository) MarkFailures(ctx context.Context, ids []uuid.UUID, disable bool) error {
-	const op = "postgres.(PushTokenRepository).MarkFailures"
-	if len(ids) == 0 {
-		return nil
-	}
-
-	now := time.Now()
-	builder := r.db.Builder.
-		Update(pushTokenTable).
-		Set(lastFailureAtColumn, now).
-		Set(failureCountColumn, sq.Expr(failureCountColumn+" + 1")).
-		Set(updatedAtColumn, now).
-		Where(sq.Eq{idColumn: ids})
-	if disable {
-		builder = builder.Set(enabledColumn, false)
-	}
-
-	query, args, err := builder.ToSql()
-	if err != nil {
-		return fmt.Errorf("%s: build query: %w", op, err)
-	}
-
-	if _, err = r.db.Exec(ctx, query, args...); err != nil {
-		if translated := repoerrs.TranslatePG(err); translated != err {
-			return translated
-		}
-		return fmt.Errorf("%s: execute: %w", op, err)
-	}
 	return nil
 }

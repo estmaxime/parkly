@@ -12,83 +12,58 @@ import (
 
 func TestBooking_NewBooking(t *testing.T) {
 	t.Parallel()
+
 	start := time.Now().Add(time.Hour)
 	end := start.Add(time.Hour)
+	snapshot := entity.ParkingSnapshot{Title: "Garage", Address: "1 Main St", Latitude: 48.1, Longitude: 17.1}
+
 	testCases := []struct {
-		name       string
-		start      time.Time
-		end        time.Time
-		totalPrice float64
-		wantErr    error
+		name    string
+		start   time.Time
+		end     time.Time
+		price   entity.Money
+		wantErr error
 	}{
-		{name: "valid", start: start, end: end, totalPrice: 10},
-		{name: "start after end", start: end, end: start, totalPrice: 10, wantErr: errs.ErrInvalidBookingTime},
-		{name: "zero price", start: start, end: end, totalPrice: 0, wantErr: errs.ErrInvalidBookingPrice},
+		{name: "valid", start: start, end: end, price: entity.Money{AmountCents: 1000, Currency: "EUR"}},
+		{
+			name: "start after end", start: end, end: start, price: entity.Money{AmountCents: 1000, Currency: "EUR"},
+			wantErr: errs.ErrInvalidBookingTime,
+		},
+		{
+			name: "start equals end", start: start, end: start, price: entity.Money{AmountCents: 1000, Currency: "EUR"},
+			wantErr: errs.ErrInvalidBookingTime,
+		},
+		{
+			name: "zero price", start: start, end: end, price: entity.Money{AmountCents: 0, Currency: "EUR"},
+			wantErr: errs.ErrInvalidBookingPrice,
+		},
+		{
+			name: "lowercase currency", start: start, end: end, price: entity.Money{AmountCents: 1000, Currency: "eur"},
+			wantErr: errs.ErrInvalidCurrency,
+		},
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			booking, err := aggregate.NewBooking(entity.NewParkingID(), entity.NewUserID(), testCase.start, testCase.end, testCase.totalPrice)
+
+			booking, err := aggregate.NewBooking(entity.NewParkingID(), entity.NewUserID(), entity.NewUserID(),
+				testCase.start, testCase.end, testCase.price, snapshot)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
-			if testCase.wantErr == nil && booking.Status != entity.BookingStatusPending {
+
+			if testCase.wantErr != nil {
+				return
+			}
+
+			if booking.Status != entity.BookingStatusPending {
 				t.Fatalf("expected pending booking, got %s", booking.Status)
 			}
+
+			if booking.Parking != snapshot || booking.Price != testCase.price {
+				t.Fatalf("expected the price and snapshot to be kept, got %+v", booking)
+			}
 		})
-	}
-}
-
-func TestBooking_StateUpdates(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	booking := &aggregate.Booking{
-		ID:         entity.NewBookingID(),
-		ParkingID:  entity.NewParkingID(),
-		UserID:     entity.NewUserID(),
-		Status:     entity.BookingStatusPending,
-		StartTime:  now.Add(-time.Hour),
-		EndTime:    now.Add(time.Hour),
-		TotalPrice: 10,
-	}
-
-	booking.UpdateStatus()
-	if booking.Status != entity.BookingStatusActive || !booking.IsActive() {
-		t.Fatalf("expected active booking, got %s", booking.Status)
-	}
-
-	booking.EndTime = now.Add(-time.Minute)
-	booking.UpdateStatus()
-	if booking.Status != entity.BookingStatusCompleted {
-		t.Fatalf("expected completed booking, got %s", booking.Status)
-	}
-
-	newStart := now.Add(2 * time.Hour)
-	booking.UpdateStartTime(newStart)
-	if !booking.StartTime.Equal(newStart) {
-		t.Fatalf("expected start time update")
-	}
-
-	newEnd := now.Add(3 * time.Hour)
-	booking.UpdateEndTime(newEnd)
-	if !booking.EndTime.Equal(newEnd) {
-		t.Fatalf("expected end time update")
-	}
-
-	booking.MarkStarted(newStart)
-	if booking.Status != entity.BookingStatusActive || !booking.StartTime.Equal(newStart) {
-		t.Fatalf("expected mark started, got %+v", booking)
-	}
-
-	booking.MarkEnded(newEnd)
-	if booking.Status != entity.BookingStatusCompleted || !booking.EndTime.Equal(newEnd) {
-		t.Fatalf("expected mark ended, got %+v", booking)
-	}
-
-	booking.Cancel()
-	if booking.Status != entity.BookingStatusCancelled {
-		t.Fatalf("expected cancelled booking, got %s", booking.Status)
 	}
 }

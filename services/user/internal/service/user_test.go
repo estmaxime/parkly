@@ -1,724 +1,309 @@
-package application_test
+package service_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
-	"os"
+	"strings"
 	"testing"
-	"time"
 
-	"github.com/estmaxime/parkly/internal/application"
-	"github.com/estmaxime/parkly/internal/application/dto"
-	"github.com/estmaxime/parkly/internal/application/errs"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
-	repomocks "github.com/estmaxime/parkly/mocks/repository"
-	"github.com/estmaxime/parkly/pkg/hasher"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
+
+	"github.com/estmaxime/parkly/services/user/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/services/user/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/user/internal/service/dto"
+	"github.com/estmaxime/parkly/services/user/internal/service/errs"
 )
 
-func newUserServiceWithMocks(
-	repo *repomocks.MockUserRepository,
-	refreshTokens *repomocks.MockRefreshTokenRepository,
-	oauth *repomocks.MockOAuthProviderRepository,
-	cache *repomocks.MockUserCache,
-	parkingCache *repomocks.MockUserParkingCache,
-	bookingCache *repomocks.MockUserBookingCache,
-	objectStore *repomocks.MockUserObjectStore,
-) *application.UserService {
-	return application.NewUserService(
-		repo,
-		refreshTokens,
-		oauth,
-		cache,
-		parkingCache,
-		bookingCache,
-		objectStore,
-		"unit-test-signing-key",
-		time.Hour,
-		24*time.Hour,
-	)
+func ptr(s string) *string { return &s }
+
+func TestGetUser(t *testing.T) {
+	t.Parallel()
+
+	t.Run("served from the cache", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		user := newUser(t, "x", entity.UserRoleRegular)
+		f.cache.EXPECT().GetByID(gomock.Any(), user.ID.UUID()).Return(user, nil)
+
+		got, err := f.svc.GetUser(t.Context(), user.ID.UUID())
+		if err != nil || got.Email != user.Email || got.HasAvatar {
+			t.Fatalf("GetUser: %+v, %v", got, err)
+		}
+	})
+
+	t.Run("a broken cache falls back to the database", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		user := newUser(t, "x", entity.UserRoleRegular)
+
+		f.cache.EXPECT().GetByID(gomock.Any(), gomock.Any()).Return(nil, errors.New("redis down"))
+		f.users.EXPECT().GetByID(gomock.Any(), user.ID.UUID()).Return(user, nil)
+		f.cache.EXPECT().SetUser(gomock.Any(), user).Return(errors.New("redis down"))
+
+		if _, err := f.svc.GetUser(t.Context(), user.ID.UUID()); err != nil {
+			t.Fatalf("GetUser: %v", err)
+		}
+	})
+
+	t.Run("unknown user", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		f.cacheMiss()
+		f.users.EXPECT().GetByID(gomock.Any(), gomock.Any()).Return(nil, repoerrs.ErrUserNotFound)
+
+		_, err := f.svc.GetUser(t.Context(), uuid.New())
+		expectErr(t, err, errs.ErrorUserNotFound)
+	})
 }
 
-type UserApplicationSuite struct{}
+func TestUpdateName(t *testing.T) {
+	t.Parallel()
 
-func TestUserApplicationSuite(t *testing.T) {
-	testCases := []applicationTestCase[UserApplicationSuite]{
-		{name: "RegisterCreatesUserAndIssuesTokens", run: (*UserApplicationSuite).TestRegisterCreatesUserAndIssuesTokens},
-		{name: "RegisterRejectsInvalidInput", run: (*UserApplicationSuite).TestRegisterRejectsInvalidInput},
-		{name: "LoginIssuesTokensForPasswordUser", run: (*UserApplicationSuite).TestLoginIssuesTokensForPasswordUser},
-		{name: "LoginRejectsPasswordBranches", run: (*UserApplicationSuite).TestLoginRejectsPasswordBranches},
-		{name: "LoginOrCreateOAuthUserUsesLinkedProvider", run: (*UserApplicationSuite).TestLoginOrCreateOAuthUserUsesLinkedProvider},
-		{name: "LoginOrCreateOAuthUserLinksExistingEmail", run: (*UserApplicationSuite).TestLoginOrCreateOAuthUserLinksExistingEmail},
-		{name: "LoginOrCreateOAuthUserCreatesMissingUser", run: (*UserApplicationSuite).TestLoginOrCreateOAuthUserCreatesMissingUser},
-		{name: "RefreshTokensRotatesSession", run: (*UserApplicationSuite).TestRefreshTokensRotatesSession},
-		{name: "RefreshTokensRejectsUnknownSession", run: (*UserApplicationSuite).TestRefreshTokensRejectsUnknownSession},
-		{name: "LogoutRevokesResolvedRefreshToken", run: (*UserApplicationSuite).TestLogoutRevokesResolvedRefreshToken},
-		{name: "LogoutNoopsWhenRefreshTokenMissingOrUnknown", run: (*UserApplicationSuite).TestLogoutNoopsWhenRefreshTokenMissingOrUnknown},
-		{name: "GetUserByIDUsesRepositoryOnCacheMiss", run: (*UserApplicationSuite).TestGetUserByIDUsesRepositoryOnCacheMiss},
-		{name: "GetUsersAndCountUsers", run: (*UserApplicationSuite).TestGetUsersAndCountUsers},
-		{name: "UpdateNameInvalidatesUserCache", run: (*UserApplicationSuite).TestUpdateNameInvalidatesUserCache},
-		{name: "UpdateRoleValidatesAndInvalidatesUserCache", run: (*UserApplicationSuite).TestUpdateRoleValidatesAndInvalidatesUserCache},
-		{name: "UpdatePasswordHashesAndInvalidatesUserCache", run: (*UserApplicationSuite).TestUpdatePasswordHashesAndInvalidatesUserCache},
-		{name: "UploadWithFilePersistsAvatar", run: (*UserApplicationSuite).TestUploadWithFilePersistsAvatar},
-		{name: "UploadURLCreatesPresignedAvatarLink", run: (*UserApplicationSuite).TestUploadURLCreatesPresignedAvatarLink},
-		{name: "AvatarUploadsRejectUnsupportedContentTypes", run: (*UserApplicationSuite).TestAvatarUploadsRejectUnsupportedContentTypes},
-		{name: "ConfirmAvatarUploadPersistsMetadata", run: (*UserApplicationSuite).TestConfirmAvatarUploadPersistsMetadata},
-		{name: "DownloadAvatarURLMapsMissingAvatar", run: (*UserApplicationSuite).TestDownloadAvatarURLMapsMissingAvatar},
-		{name: "DownloadAvatarURLReturnsPresignedURL", run: (*UserApplicationSuite).TestDownloadAvatarURLReturnsPresignedURL},
-		{name: "DownloadAvatarFileDownloadsAndOpensTempFile", run: (*UserApplicationSuite).TestDownloadAvatarFileDownloadsAndOpensTempFile},
-		{name: "DownloadAvatarFileMapsErrorBranches", run: (*UserApplicationSuite).TestDownloadAvatarFileMapsErrorBranches},
-		{name: "DeleteUserInvalidatesRelatedCaches", run: (*UserApplicationSuite).TestDeleteUserInvalidatesRelatedCaches},
-		{name: "AdminDeleteUserPassesCascadeOption", run: (*UserApplicationSuite).TestAdminDeleteUserPassesCascadeOption},
-	}
+	t.Run("changes only the names sent", func(t *testing.T) {
+		t.Parallel()
 
-	runApplicationTestSuite(t, &UserApplicationSuite{}, testCases)
-}
+		f := newFixture(t)
+		user := newUser(t, "x", entity.UserRoleRegular)
+		user.Firstname = "Jane"
+		id := user.ID.UUID()
 
-func (s *UserApplicationSuite) TestRegisterCreatesUserAndIssuesTokens(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-	deviceID := "device-1"
+		f.users.EXPECT().UpdateName(gomock.Any(), id, gomock.Cond(func(s *string) bool { return s != nil && *s == "Jane" }),
+			gomock.Nil()).Return(user, nil)
+		f.cache.EXPECT().DeleteUser(gomock.Any(), id).Return(nil)
 
-	repo.EXPECT().
-		Create(ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, user *entity.User) (uuid.UUID, error) {
-			if user.Email != "driver@parkly.local" || user.Role != entity.UserRoleRegular {
-				t.Fatalf("unexpected registered user: %+v", user)
-			}
-			return userID, nil
-		})
-	repo.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(testUser(userID, entity.UserRoleRegular), nil)
-	cache.EXPECT().SetUser(ctx, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().Create(ctx, userID, gomock.Any(), deviceID, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().RevokeByUserDevice(ctx, userID, deviceID).Return(nil)
+		got, err := f.svc.UpdateName(t.Context(), id, dto.NameUpdate{Firstname: ptr("Jane"), Lastname: nil})
+		if err != nil || got.Firstname != "Jane" || got.Lastname != "Kovalenko" {
+			t.Fatalf("UpdateName: %+v, %v", got, err)
+		}
+	})
 
-	result, err := service.Register(ctx, "Driver", "User", "Str0ng-Parkly-Password-2026", "driver@parkly.local", string(entity.UserRoleRegular), deviceID)
-	if err != nil {
-		t.Fatalf("Register returned error: %v", err)
-	}
-	if result.UserID != userID || result.TokenPair.AccessToken == "" || result.TokenPair.RefreshToken == "" {
-		t.Fatalf("unexpected auth result: %+v", result)
-	}
-}
+	for name, update := range map[string]dto.NameUpdate{
+		"nothing to change": {Firstname: nil, Lastname: nil},
+		"blank name":        {Firstname: ptr("Jane"), Lastname: ptr("   ")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-func (s *UserApplicationSuite) TestRegisterRejectsInvalidInput(t *testing.T) {
-	service := newUserServiceWithMocks(nil, nil, nil, nil, nil, nil, nil)
-	testCases := []struct {
-		name     string
-		email    string
-		password string
-		role     string
-	}{
-		{name: "invalid email", email: "bad", password: "Str0ng-Parkly-Password-2026", role: string(entity.UserRoleRegular)},
-		{name: "weak password", email: "driver@parkly.local", password: "short", role: string(entity.UserRoleRegular)},
-		{name: "invalid role", email: "driver@parkly.local", password: "Str0ng-Parkly-Password-2026", role: "bad"},
-	}
+			f := newFixture(t)
 
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			_, err := service.Register(context.Background(), "Driver", "User", testCase.password, testCase.email, testCase.role, "device")
-			if !errors.Is(err, errs.ErrorValidationFailed) {
-				t.Fatalf("expected validation error, got %v", err)
-			}
+			_, err := f.svc.UpdateName(t.Context(), uuid.New(), update)
+			expectErr(t, err, errs.ErrorValidationFailed)
 		})
 	}
+
+	t.Run("deleted user", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		f.users.EXPECT().UpdateName(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, repoerrs.ErrUserNotFound)
+
+		_, err := f.svc.UpdateName(t.Context(), uuid.New(), dto.NameUpdate{Firstname: nil, Lastname: ptr("Roe")})
+		expectErr(t, err, errs.ErrorUserNotFound)
+	})
 }
 
-func (s *UserApplicationSuite) TestLoginIssuesTokensForPasswordUser(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, nil, nil, nil, nil)
-	userID := uuid.New()
-	deviceID := "device-1"
-	hashed, err := hasher.HashStr("Str0ng-Parkly-Password-2026")
-	if err != nil {
-		t.Fatalf("hash password: %v", err)
-	}
-	user := testUser(userID, entity.UserRoleRegular)
-	user.Password = hashed
+func TestUpdateRole(t *testing.T) {
+	t.Parallel()
 
-	repo.EXPECT().GetByEmail(ctx, "driver@parkly.local").Return(user, nil)
-	refreshTokens.EXPECT().Create(ctx, userID, gomock.Any(), deviceID, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().RevokeByUserDevice(ctx, userID, deviceID).Return(nil)
+	t.Run("switches to owner", func(t *testing.T) {
+		t.Parallel()
 
-	result, err := service.Login(ctx, "driver@parkly.local", "Str0ng-Parkly-Password-2026", deviceID)
-	if err != nil {
-		t.Fatalf("Login returned error: %v", err)
+		f := newFixture(t)
+		id := uuid.New()
+		f.users.EXPECT().UpdateRole(gomock.Any(), id, entity.OwnerRole).Return(nil)
+		f.cache.EXPECT().DeleteUser(gomock.Any(), id).Return(nil)
+
+		if err := f.svc.UpdateRole(t.Context(), id, "parking_owner"); err != nil {
+			t.Fatalf("UpdateRole: %v", err)
+		}
+	})
+
+	t.Run("admin is not self-assignable", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		expectErr(t, f.svc.UpdateRole(t.Context(), uuid.New(), "admin"), errs.ErrorValidationFailed)
+	})
+}
+
+func TestDeleteUser(t *testing.T) {
+	t.Parallel()
+
+	for name, byAdmin := range map[string]bool{"by the user": false, "by an admin": true} {
+		t.Run("deletes and publishes in one transaction, "+name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newFixture(t)
+			user := newUser(t, "x", entity.OwnerRole)
+			id := user.ID.UUID()
+
+			gomock.InOrder(
+				f.users.EXPECT().GetByID(inTx(), id).Return(user, nil),
+				f.users.EXPECT().Delete(inTx(), id).Return(nil),
+				f.events.EXPECT().UserDeleted(inTx(), dto.UserDeleted{
+					UserID: id, Email: "olena@example.com", Firstname: "Olena", ByAdmin: byAdmin,
+				}).Return(nil),
+				f.cache.EXPECT().DeleteUser(gomock.Any(), id).Return(nil),
+			)
+
+			if err := f.svc.DeleteUser(t.Context(), id, byAdmin); err != nil {
+				t.Errorf("DeleteUser() = %v", err)
+			}
+		})
 	}
-	if result.UserID != userID || result.TokenPair.RefreshToken == "" {
-		t.Fatalf("unexpected auth result: %+v", result)
+
+	t.Run("unknown user", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		f.users.EXPECT().GetByID(gomock.Any(), gomock.Any()).Return(nil, repoerrs.ErrUserNotFound)
+
+		expectErr(t, f.svc.DeleteUser(t.Context(), uuid.New(), false), errs.ErrorUserNotFound)
+	})
+
+	t.Run("fails when the event can't be saved", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		user := newUser(t, "x", entity.UserRoleRegular)
+		f.users.EXPECT().GetByID(gomock.Any(), user.ID.UUID()).Return(user, nil)
+		f.users.EXPECT().Delete(gomock.Any(), user.ID.UUID()).Return(nil)
+		f.events.EXPECT().UserDeleted(gomock.Any(), gomock.Any()).Return(errors.New("outbox"))
+
+		expectErr(t, f.svc.DeleteUser(t.Context(), user.ID.UUID(), false), errs.ErrorInternal)
+	})
+}
+
+func TestListAndCountUsers(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	filter := dto.UserFilter{Search: ptr("olena"), Role: nil}
+	f.lister.EXPECT().List(gomock.Any(), filter, uint64(20), uint64(40)).
+		Return([]*entity.User{newUser(t, "x", entity.UserRoleRegular)}, nil)
+	f.lister.EXPECT().Count(gomock.Any()).Return(int64(7), nil)
+
+	users, err := f.svc.ListUsers(t.Context(), filter, 20, 40)
+	if err != nil || len(users) != 1 || users[0].Email != "olena@example.com" {
+		t.Fatalf("ListUsers: %+v, %v", users, err)
+	}
+
+	if count, err := f.svc.CountUsers(t.Context()); err != nil || count != 7 {
+		t.Fatalf("CountUsers: %d, %v", count, err)
 	}
 }
 
-func (s *UserApplicationSuite) TestLoginRejectsPasswordBranches(t *testing.T) {
-	testCases := []struct {
-		name         string
-		passwordHash string
-		loginPass    string
-		wantErr      error
-	}{
-		{name: "oauth account has no password", loginPass: "anything", wantErr: errs.ErrorWrongPassword},
-		{name: "wrong password", passwordHash: "hashed", loginPass: "wrong", wantErr: errs.ErrorWrongPassword},
-	}
+func TestAvatars(t *testing.T) {
+	t.Parallel()
 
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			ctx := context.Background()
-			repo := repomocks.NewMockUserRepository(ctrl)
-			service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, nil)
-			user := testUser(uuid.New(), entity.UserRoleRegular)
-			if testCase.passwordHash == "hashed" {
-				hash, err := hasher.HashStr("correct")
-				if err != nil {
-					t.Fatalf("hash password: %v", err)
+	t.Run("upload stores a new key and drops the cached user", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		id := uuid.New()
+		prefix := "users/" + id.String() + "/avatars/"
+
+		var key string
+
+		f.avatars.EXPECT().UploadFile(gomock.Any(), gomock.Any(), "image/webp", gomock.Any()).
+			DoAndReturn(func(_, _ any, _, k string) error {
+				key = k
+
+				return nil
+			})
+		f.users.EXPECT().SetAvatar(gomock.Any(), id, gomock.Any(), "image/webp").
+			DoAndReturn(func(_, _ any, k, _ string) error {
+				if k != key {
+					t.Errorf("stored key %q, uploaded %q", k, key)
 				}
-				user.Password = hash
-			}
 
-			repo.EXPECT().GetByEmail(ctx, "driver@parkly.local").Return(user, nil)
+				return nil
+			})
+		f.cache.EXPECT().DeleteUser(gomock.Any(), id).Return(nil)
 
-			_, err := service.Login(ctx, "driver@parkly.local", testCase.loginPass, "device")
-			if !errors.Is(err, testCase.wantErr) {
-				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
-			}
-		})
-	}
-}
+		if err := f.svc.UploadAvatar(t.Context(), id, "image/webp", bytes.NewReader([]byte("img"))); err != nil {
+			t.Fatalf("UploadAvatar: %v", err)
+		}
 
-func (s *UserApplicationSuite) TestLoginOrCreateOAuthUserUsesLinkedProvider(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	oauth := repomocks.NewMockOAuthProviderRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, oauth, cache, nil, nil, nil)
-	userID := uuid.New()
-	deviceID := "device-1"
+		if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, ".webp") {
+			t.Fatalf("unexpected key %q", key)
+		}
+	})
 
-	oauth.EXPECT().FindUserByProvider(ctx, "google", "provider-user").Return(userID, nil)
-	cache.EXPECT().GetByID(ctx, userID).Return(testUser(userID, entity.UserRoleRegular), nil)
-	refreshTokens.EXPECT().Create(ctx, userID, gomock.Any(), deviceID, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().RevokeByUserDevice(ctx, userID, deviceID).Return(nil)
+	t.Run("confirm needs the upload to exist", func(t *testing.T) {
+		t.Parallel()
 
-	result, err := service.LoginOrCreateOAuthUser(ctx, "google", "provider-user", "driver@parkly.local", "Driver", "User", deviceID)
-	if err != nil {
-		t.Fatalf("LoginOrCreateOAuthUser returned error: %v", err)
-	}
-	if result.UserID != userID {
-		t.Fatalf("expected linked user %s, got %s", userID, result.UserID)
-	}
-}
+		f := newFixture(t)
+		id := uuid.New()
+		key := "users/" + id.String() + "/avatar.png"
+		f.reader.EXPECT().Exists(gomock.Any(), key).Return(false, nil)
 
-func (s *UserApplicationSuite) TestLoginOrCreateOAuthUserLinksExistingEmail(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	oauth := repomocks.NewMockOAuthProviderRepository(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, oauth, nil, nil, nil, nil)
-	userID := uuid.New()
-	deviceID := "device-1"
-	existing := testUser(userID, entity.OwnerRole)
+		expectErr(t, f.svc.ConfirmAvatarUpload(t.Context(), id, "image/png"), errs.ErrorAvatarNotFound)
+	})
 
-	oauth.EXPECT().FindUserByProvider(ctx, "google", "provider-user").Return(uuid.Nil, repoerrs.ErrUserNotFoundByOAuthProvider)
-	repo.EXPECT().GetByEmail(ctx, existing.Email).Return(existing, nil)
-	oauth.EXPECT().Link(ctx, userID, "google", "provider-user").Return(nil)
-	refreshTokens.EXPECT().Create(ctx, userID, gomock.Any(), deviceID, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().RevokeByUserDevice(ctx, userID, deviceID).Return(nil)
+	t.Run("confirm stores the pre-signed key", func(t *testing.T) {
+		t.Parallel()
 
-	result, err := service.LoginOrCreateOAuthUser(ctx, "google", "provider-user", existing.Email, "Driver", "User", deviceID)
-	if err != nil {
-		t.Fatalf("LoginOrCreateOAuthUser returned error: %v", err)
-	}
-	if result.UserID != userID || result.Role != string(entity.OwnerRole) {
-		t.Fatalf("unexpected auth result: %+v", result)
-	}
-}
+		f := newFixture(t)
+		id := uuid.New()
+		key := "users/" + id.String() + "/avatar.png"
 
-func (s *UserApplicationSuite) TestLoginOrCreateOAuthUserCreatesMissingUser(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	oauth := repomocks.NewMockOAuthProviderRepository(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, oauth, nil, nil, nil, nil)
-	userID := uuid.New()
-	deviceID := "device-1"
+		f.avatars.EXPECT().CreateUploadLink(gomock.Any(), "image/png", key).Return("https://storage/put", nil)
+		f.reader.EXPECT().Exists(gomock.Any(), key).Return(true, nil)
+		f.users.EXPECT().SetAvatar(gomock.Any(), id, key, "image/png").Return(nil)
+		f.cache.EXPECT().DeleteUser(gomock.Any(), id).Return(nil)
 
-	oauth.EXPECT().FindUserByProvider(ctx, "google", "provider-user").Return(uuid.Nil, repoerrs.ErrUserNotFoundByOAuthProvider)
-	repo.EXPECT().GetByEmail(ctx, "driver@parkly.local").Return(nil, repoerrs.ErrUserNotFound)
-	repo.EXPECT().Create(ctx, gomock.Any()).Return(userID, nil)
-	oauth.EXPECT().Link(ctx, userID, "google", "provider-user").Return(nil)
-	refreshTokens.EXPECT().Create(ctx, userID, gomock.Any(), deviceID, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().RevokeByUserDevice(ctx, userID, deviceID).Return(nil)
+		if url, err := f.svc.AvatarUploadURL(t.Context(), id, "image/png"); err != nil || url != "https://storage/put" {
+			t.Fatalf("AvatarUploadURL: %q, %v", url, err)
+		}
 
-	result, err := service.LoginOrCreateOAuthUser(ctx, "google", "provider-user", "driver@parkly.local", "Driver", "User", deviceID)
-	if err != nil {
-		t.Fatalf("LoginOrCreateOAuthUser returned error: %v", err)
-	}
-	if result.UserID != userID {
-		t.Fatalf("expected new user %s, got %s", userID, result.UserID)
-	}
-}
+		if err := f.svc.ConfirmAvatarUpload(t.Context(), id, "image/png"); err != nil {
+			t.Fatalf("ConfirmAvatarUpload: %v", err)
+		}
+	})
 
-func (s *UserApplicationSuite) TestRefreshTokensRotatesSession(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-	sessionID := uuid.New()
-	deviceID := "device-1"
-	plainRefresh := "refresh-token"
-	hashedRefresh, err := hasher.HashStr(plainRefresh)
-	if err != nil {
-		t.Fatalf("hash refresh: %v", err)
-	}
+	t.Run("unsupported type", func(t *testing.T) {
+		t.Parallel()
 
-	refreshTokens.EXPECT().GetActiveSessionsByDeviceID(ctx, deviceID).Return([]entity.Session{
-		{ID: sessionID, UserID: userID, DeviceID: deviceID, TokenHash: hashedRefresh},
-	}, nil)
-	cache.EXPECT().GetByID(ctx, userID).Return(testUser(userID, entity.UserRoleRegular), nil)
-	refreshTokens.EXPECT().Create(ctx, userID, gomock.Any(), deviceID, gomock.Any()).Return(nil)
-	refreshTokens.EXPECT().RevokeByUserDevice(ctx, userID, deviceID).Return(nil)
-	refreshTokens.EXPECT().RevokeByID(ctx, sessionID).Return(nil)
+		f := newFixture(t)
 
-	result, err := service.RefreshTokens(ctx, plainRefresh, deviceID)
-	if err != nil {
-		t.Fatalf("RefreshTokens returned error: %v", err)
-	}
-	if result.UserID != userID {
-		t.Fatalf("expected user %s, got %s", userID, result.UserID)
-	}
-}
+		_, err := f.svc.AvatarUploadURL(t.Context(), uuid.New(), "image/svg+xml")
+		expectErr(t, err, errs.ErrorValidationFailed)
+	})
 
-func (s *UserApplicationSuite) TestRefreshTokensRejectsUnknownSession(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	service := newUserServiceWithMocks(nil, refreshTokens, nil, nil, nil, nil, nil)
-	deviceID := "device-1"
+	t.Run("download URL needs an avatar", func(t *testing.T) {
+		t.Parallel()
 
-	refreshTokens.EXPECT().GetActiveSessionsByDeviceID(ctx, deviceID).Return(nil, nil)
+		f := newFixture(t)
+		f.cacheMiss()
 
-	_, err := service.RefreshTokens(ctx, "missing-refresh", deviceID)
-	if !errors.Is(err, errs.ErrorValidationFailed) {
-		t.Fatalf("expected validation error, got %v", err)
-	}
-}
+		user := newUser(t, "x", entity.UserRoleRegular)
+		f.users.EXPECT().GetByID(gomock.Any(), gomock.Any()).Return(user, nil)
 
-func (s *UserApplicationSuite) TestLogoutRevokesResolvedRefreshToken(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	service := newUserServiceWithMocks(nil, refreshTokens, nil, nil, nil, nil, nil)
-	userID := uuid.New()
-	sessionID := uuid.New()
-	deviceID := "device-1"
-	plainRefresh := "refresh-token"
-	hashedRefresh, err := hasher.HashStr(plainRefresh)
-	if err != nil {
-		t.Fatalf("hash refresh: %v", err)
-	}
+		_, err := f.svc.AvatarDownloadURL(t.Context(), user.ID.UUID())
+		expectErr(t, err, errs.ErrorAvatarNotFound)
+	})
 
-	refreshTokens.EXPECT().GetActiveSessionsByDeviceID(ctx, deviceID).Return([]entity.Session{
-		{ID: sessionID, UserID: userID, DeviceID: deviceID, TokenHash: hashedRefresh},
-	}, nil)
-	refreshTokens.EXPECT().RevokeByID(ctx, sessionID).Return(nil)
+	t.Run("download URL of the stored key", func(t *testing.T) {
+		t.Parallel()
 
-	if err := service.Logout(ctx, plainRefresh, deviceID); err != nil {
-		t.Fatalf("Logout returned error: %v", err)
-	}
-}
+		f := newFixture(t)
+		f.cacheMiss()
 
-func (s *UserApplicationSuite) TestLogoutNoopsWhenRefreshTokenMissingOrUnknown(t *testing.T) {
-	testCases := []struct {
-		name         string
-		refresh      string
-		deviceID     string
-		expectLookup bool
-	}{
-		{name: "missing refresh token", deviceID: "device-1"},
-		{name: "missing device id", refresh: "refresh-token"},
-		{name: "unknown refresh token", refresh: "refresh-token", deviceID: "device-1", expectLookup: true},
-	}
+		user := newUser(t, "x", entity.UserRoleRegular)
+		if err := user.UpdateAvatar("users/x/avatar.png", "image/png"); err != nil {
+			t.Fatalf("UpdateAvatar: %v", err)
+		}
 
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			ctx := context.Background()
-			refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-			service := newUserServiceWithMocks(nil, refreshTokens, nil, nil, nil, nil, nil)
-			if testCase.expectLookup {
-				refreshTokens.EXPECT().GetActiveSessionsByDeviceID(ctx, testCase.deviceID).Return(nil, nil)
-			}
+		f.users.EXPECT().GetByID(gomock.Any(), gomock.Any()).Return(user, nil)
+		f.avatars.EXPECT().CreateDownloadLink(gomock.Any(), "users/x/avatar.png").Return("https://storage/get", nil)
 
-			if err := service.Logout(ctx, testCase.refresh, testCase.deviceID); err != nil {
-				t.Fatalf("Logout returned error: %v", err)
-			}
-		})
-	}
-}
-
-func (s *UserApplicationSuite) TestGetUserByIDUsesRepositoryOnCacheMiss(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-	user := testUser(userID, entity.OwnerRole)
-
-	cache.EXPECT().GetByID(ctx, userID).Return(nil, errors.New("cache miss"))
-	repo.EXPECT().GetByID(ctx, entity.UserID(userID)).Return(user, nil)
-	cache.EXPECT().SetUser(ctx, user).Return(nil)
-
-	result, err := service.GetUserByID(ctx, userID)
-	if err != nil {
-		t.Fatalf("GetUserByID returned error: %v", err)
-	}
-	if result.ID != userID {
-		t.Fatalf("expected user %s, got %s", userID, result.ID)
-	}
-}
-
-func (s *UserApplicationSuite) TestGetUsersAndCountUsers(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, nil)
-	userID := uuid.New()
-	filter := &dto.UserFilter{SearchQuery: stringPtr("driver@parkly.local")}
-
-	repo.EXPECT().GetAll(ctx, filter, uint64(20), uint64(0)).Return([]*entity.User{testUser(userID, entity.OwnerRole)}, nil)
-	repo.EXPECT().Count(ctx).Return(int64(1), nil)
-
-	users, err := service.GetUsers(ctx, filter, 20, 0)
-	if err != nil {
-		t.Fatalf("GetUsers returned error: %v", err)
-	}
-	if len(users) != 1 || users[0].ID != userID {
-		t.Fatalf("unexpected users: %+v", users)
-	}
-	count, err := service.CountUsers(ctx)
-	if err != nil {
-		t.Fatalf("CountUsers returned error: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("expected user count 1, got %d", count)
-	}
-}
-
-func (s *UserApplicationSuite) TestUpdateNameInvalidatesUserCache(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-
-	repo.EXPECT().UpdateName(ctx, entity.UserID(userID), "Ava", "Stone").Return(nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.UpdateName(ctx, userID, "Ava", "Stone"); err != nil {
-		t.Fatalf("UpdateName returned error: %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestUpdateRoleValidatesAndInvalidatesUserCache(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-
-	repo.EXPECT().UpdateRole(ctx, entity.UserID(userID), entity.OwnerRole).Return(nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.UpdateRole(ctx, userID, string(entity.OwnerRole)); err != nil {
-		t.Fatalf("UpdateRole returned error: %v", err)
-	}
-
-	if err := service.UpdateRole(ctx, userID, "bad"); !errors.Is(err, errs.ErrorValidationFailed) {
-		t.Fatalf("expected validation error for bad role, got %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestUpdatePasswordHashesAndInvalidatesUserCache(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-
-	repo.EXPECT().
-		UpdatePassword(ctx, entity.UserID(userID), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ entity.UserID, hashed string) error {
-			if !hasher.CheckStr("Str0ng-Parkly-Password-2026", hashed) {
-				t.Fatal("expected hashed password to match original password")
-			}
-			return nil
-		})
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.UpdatePassword(ctx, userID, "Str0ng-Parkly-Password-2026"); err != nil {
-		t.Fatalf("UpdatePassword returned error: %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestUploadWithFilePersistsAvatar(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	objectStore := repomocks.NewMockUserObjectStore(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, objectStore)
-	userID := uuid.New()
-
-	objectStore.EXPECT().UploadFile(ctx, gomock.Any(), "image/jpeg", gomock.Any()).Return(nil)
-	repo.EXPECT().
-		UpdateAvatar(ctx, entity.UserID(userID), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ entity.UserID, photo *entity.Photo) error {
-			if photo.ContentType != "image/jpeg" || photo.StorageKey == "" {
-				t.Fatalf("unexpected avatar photo: %+v", photo)
-			}
-			return nil
-		})
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.UploadWithFile(ctx, userID, "image/jpeg", bytes.NewBufferString("jpg")); err != nil {
-		t.Fatalf("UploadWithFile returned error: %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestUploadURLCreatesPresignedAvatarLink(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	objectStore := repomocks.NewMockUserObjectStore(ctrl)
-	service := newUserServiceWithMocks(nil, nil, nil, nil, nil, nil, objectStore)
-	userID := uuid.New()
-
-	objectStore.EXPECT().CreateUploadLink(ctx, "image/png", gomock.Any()).Return("https://upload.parkly.test", nil)
-
-	url, err := service.UploadURL(ctx, userID, "image/png")
-	if err != nil {
-		t.Fatalf("UploadURL returned error: %v", err)
-	}
-	if url == "" {
-		t.Fatal("expected upload url")
-	}
-}
-
-func (s *UserApplicationSuite) TestAvatarUploadsRejectUnsupportedContentTypes(t *testing.T) {
-	service := newUserServiceWithMocks(nil, nil, nil, nil, nil, nil, nil)
-	userID := uuid.New()
-	testCases := []struct {
-		name string
-		run  func() error
-	}{
-		{name: "upload file", run: func() error {
-			return service.UploadWithFile(context.Background(), userID, "image/tiff", bytes.NewBufferString("tiff"))
-		}},
-		{name: "upload url", run: func() error {
-			_, err := service.UploadURL(context.Background(), userID, "image/tiff")
-			return err
-		}},
-		{name: "confirm", run: func() error { return service.ConfirmAvatarUpload(context.Background(), userID, "image/tiff") }},
-	}
-
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			err := testCase.run()
-			if !errors.Is(err, errs.ErrorValidationFailed) {
-				t.Fatalf("expected validation error, got %v", err)
-			}
-		})
-	}
-}
-
-func (s *UserApplicationSuite) TestConfirmAvatarUploadPersistsMetadata(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-
-	repo.EXPECT().UpdateAvatar(ctx, entity.UserID(userID), gomock.Any()).Return(nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.ConfirmAvatarUpload(ctx, userID, "image/webp"); err != nil {
-		t.Fatalf("ConfirmAvatarUpload returned error: %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestDownloadAvatarURLMapsMissingAvatar(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, nil)
-	userID := uuid.New()
-
-	repo.EXPECT().GetAvatarPhoto(ctx, entity.UserID(userID)).Return(nil, repoerrs.ErrPhotoNotFound)
-
-	_, err := service.DownloadAvatarURL(ctx, userID)
-	if !errors.Is(err, errs.ErrorAvatarNotFound) {
-		t.Fatalf("expected avatar-not-found error, got %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestDownloadAvatarURLReturnsPresignedURL(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	objectStore := repomocks.NewMockUserObjectStore(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, objectStore)
-	userID := uuid.New()
-	photo := &entity.Photo{ID: uuid.New(), ContentType: "image/jpeg", StorageKey: "users/avatar.jpg"}
-
-	repo.EXPECT().GetAvatarPhoto(ctx, entity.UserID(userID)).Return(photo, nil)
-	objectStore.EXPECT().CreateDownloadLink(ctx, photo.StorageKey).Return("https://download.parkly.test", nil)
-
-	url, err := service.DownloadAvatarURL(ctx, userID)
-	if err != nil {
-		t.Fatalf("DownloadAvatarURL returned error: %v", err)
-	}
-	if url == "" {
-		t.Fatal("expected avatar download url")
-	}
-}
-
-func (s *UserApplicationSuite) TestDownloadAvatarFileDownloadsAndOpensTempFile(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	objectStore := repomocks.NewMockUserObjectStore(ctrl)
-	service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, objectStore)
-	userID := uuid.New()
-	photo := &entity.Photo{ID: uuid.New(), ContentType: "image/jpeg", StorageKey: "users/avatar.jpg"}
-
-	repo.EXPECT().GetAvatarPhoto(ctx, entity.UserID(userID)).Return(photo, nil)
-	objectStore.EXPECT().
-		DownloadFile(ctx, photo.StorageKey, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, downloadTo string) error {
-			return os.WriteFile(downloadTo, []byte("avatar"), 0o600)
-		})
-
-	body, contentType, err := service.DownloadAvatarFile(ctx, userID)
-	if err != nil {
-		t.Fatalf("DownloadAvatarFile returned error: %v", err)
-	}
-	defer body.Close()
-	if contentType != photo.ContentType {
-		t.Fatalf("expected content type %s, got %s", photo.ContentType, contentType)
-	}
-}
-
-func (s *UserApplicationSuite) TestDownloadAvatarFileMapsErrorBranches(t *testing.T) {
-	testCases := []struct {
-		name     string
-		repoErr  error
-		storeErr error
-		wantErr  error
-	}{
-		{name: "missing avatar", repoErr: repoerrs.ErrPhotoNotFound, wantErr: errs.ErrorAvatarNotFound},
-		{name: "object store failure", storeErr: errors.New("download failed"), wantErr: errs.ErrorInternal},
-	}
-
-	for _, testCase := range testCases {
-		testCase := testCase
-		t.Run(testCase.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			ctx := context.Background()
-			repo := repomocks.NewMockUserRepository(ctrl)
-			objectStore := repomocks.NewMockUserObjectStore(ctrl)
-			service := newUserServiceWithMocks(repo, nil, nil, nil, nil, nil, objectStore)
-			userID := uuid.New()
-			photo := &entity.Photo{ID: uuid.New(), ContentType: "image/jpeg", StorageKey: "users/avatar.jpg"}
-
-			if testCase.repoErr != nil {
-				repo.EXPECT().GetAvatarPhoto(ctx, entity.UserID(userID)).Return(nil, testCase.repoErr)
-			} else {
-				repo.EXPECT().GetAvatarPhoto(ctx, entity.UserID(userID)).Return(photo, nil)
-				objectStore.EXPECT().DownloadFile(ctx, photo.StorageKey, gomock.Any()).Return(testCase.storeErr)
-			}
-
-			body, _, err := service.DownloadAvatarFile(ctx, userID)
-			if body != nil {
-				_ = body.Close()
-			}
-			if !errors.Is(err, testCase.wantErr) {
-				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
-			}
-		})
-	}
-}
-
-func (s *UserApplicationSuite) TestDeleteUserInvalidatesRelatedCaches(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	parkingCache := repomocks.NewMockUserParkingCache(ctrl)
-	bookingCache := repomocks.NewMockUserBookingCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, cache, parkingCache, bookingCache, nil)
-	userID := uuid.New()
-	parkingID := uuid.New()
-	bookingID := uuid.New()
-
-	refreshTokens.EXPECT().RevokeAllForUser(ctx, userID).Return(nil)
-	repo.EXPECT().
-		DeleteCascade(ctx, entity.UserID(userID), false).
-		Return(&dto.DeleteUserResult{
-			ParkingIDs: []uuid.UUID{parkingID},
-			DeletedBookings: []dto.DeletedBookingRef{
-				{BookingID: bookingID, UserID: userID},
-			},
-		}, nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-	parkingCache.EXPECT().InvalidateParking(ctx, parkingID, userID).Return(nil)
-	bookingCache.EXPECT().InvalidateBooking(ctx, bookingID, userID).Return(nil)
-
-	if err := service.DeleteUser(ctx, userID); err != nil {
-		t.Fatalf("DeleteUser returned error: %v", err)
-	}
-}
-
-func (s *UserApplicationSuite) TestAdminDeleteUserPassesCascadeOption(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	ctx := context.Background()
-	repo := repomocks.NewMockUserRepository(ctrl)
-	refreshTokens := repomocks.NewMockRefreshTokenRepository(ctrl)
-	cache := repomocks.NewMockUserCache(ctrl)
-	service := newUserServiceWithMocks(repo, refreshTokens, nil, cache, nil, nil, nil)
-	userID := uuid.New()
-
-	refreshTokens.EXPECT().RevokeAllForUser(ctx, userID).Return(nil)
-	repo.EXPECT().DeleteCascade(ctx, entity.UserID(userID), true).Return(&dto.DeleteUserResult{}, nil)
-	cache.EXPECT().DeleteUser(ctx, userID).Return(nil)
-
-	if err := service.AdminDeleteUser(ctx, userID, true); err != nil {
-		t.Fatalf("AdminDeleteUser returned error: %v", err)
-	}
+		if url, err := f.svc.AvatarDownloadURL(t.Context(), user.ID.UUID()); err != nil || url != "https://storage/get" {
+			t.Fatalf("AvatarDownloadURL: %q, %v", url, err)
+		}
+	})
 }

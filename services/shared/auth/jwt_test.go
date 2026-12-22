@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -160,6 +161,10 @@ func TestVerify_Rejects(t *testing.T) {
 			token: signRaw(t, jwt.SigningMethodHS256, []byte(pub), testKeyID, validClaims(userID)),
 		},
 		{
+			name:  "signature with non-zero padding bits",
+			token: flipPaddingBit(t, signRaw(t, jwt.SigningMethodEdDSA, priv, testKeyID, validClaims(userID))),
+		},
+		{
 			name:  "alg none",
 			token: signRaw(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, testKeyID, validClaims(userID)),
 		},
@@ -245,4 +250,19 @@ func TestParseKeyPEM(t *testing.T) {
 	if _, err = auth.ParsePublicKeyPEM([]byte("not pem")); !errors.Is(err, auth.ErrInvalidConfig) {
 		t.Fatalf("expected ErrInvalidConfig for bad PEM, got %v", err)
 	}
+}
+
+// flipPaddingBit re-encodes token's signature with its last character's unused
+// low bit set: lenient base64 decodes it to the same signature bytes.
+func flipPaddingBit(t *testing.T, token string) string {
+	t.Helper()
+
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+	last := strings.IndexByte(alphabet, token[len(token)-1])
+	if last < 0 || last&1 == 1 {
+		t.Fatalf("unexpected last signature character in %q", token)
+	}
+
+	return token[:len(token)-1] + string(alphabet[last|1])
 }

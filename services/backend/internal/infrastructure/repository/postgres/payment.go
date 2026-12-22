@@ -94,6 +94,30 @@ func (r *PaymentRepository) ChangeStatus(ctx context.Context, id uuid.UUID, stat
 	return nil
 }
 
+// ChangeUnsettledStatus sets the status of a payment that is still pending or failed, and leaves any other
+// payment as it is.
+func (r *PaymentRepository) ChangeUnsettledStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error {
+	const op = "postgres.(PaymentRepository).ChangeUnsettledStatus"
+
+	query, args, err := r.db.Builder.
+		Update("parking_sessions").
+		Set("status", string(status)).
+		Where(sq.Eq{
+			idColumn:     id,
+			statusColumn: []string{string(entity.PaymentStatusPending), string(entity.PaymentStatusFailed)},
+		}).
+		ToSql()
+	if err != nil {
+		return fmt.Errorf("%s: build query: %w", op, err)
+	}
+
+	if _, err = r.db.Exec(ctx, query, args...); err != nil {
+		return fmt.Errorf("%s: execute: %w", op, err)
+	}
+
+	return nil
+}
+
 func (r *PaymentRepository) GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*appdto.Payment, error) {
 	const op = "postgres.(PaymentRepository).GetByParkingID"
 

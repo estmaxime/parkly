@@ -37,6 +37,7 @@ var (
 	ErrorPaymentNotFound      = errors.New("payment not found")
 	ErrorStripeEventNotFound  = errors.New("stripe event not found")
 	ErrorBookingSlotTaken     = errors.New("booking slot is already taken")
+	ErrorConcurrentUpdate     = errors.New("changed by a concurrent request")
 	ErrorConstraintViolation  = errors.New("database constraint violation")
 	ErrorInvalidInput         = errors.New("invalid input")
 	ErrorReferencedRowMissing = errors.New("referenced record does not exist")

@@ -353,6 +353,7 @@ func (d *diContainer) UserService(ctx context.Context) *application.UserService 
 			d.UserCache(),
 			d.ParkingCache(),
 			d.BookingCache(),
+			d.BookingService(ctx),
 			d.S3(),
 			d.cfg.SigningKey,
 			d.cfg.AccessTokenDuration,
@@ -411,6 +412,7 @@ func (d *diContainer) BookingService(ctx context.Context) *application.BookingSe
 			d.ParkingRepo(ctx),
 			d.UserRepo(ctx),
 			d.PaymentService(ctx),
+			d.Logger(),
 		)
 	}
 
@@ -487,6 +489,11 @@ func (d *diContainer) BookingReminderJob(ctx context.Context) *application.Booki
 		)
 	}
 	return d.bookingReminderJob
+}
+
+// RefundJob builds the job that retries refunds; app.go runs it.
+func (d *diContainer) RefundJob(ctx context.Context) *application.RefundJob {
+	return application.NewRefundJob(d.BookingRepo(ctx), d.PaymentService(ctx), refundCheckInterval, d.Logger())
 }
 
 func (d *diContainer) UserHandler(ctx context.Context) *handler.UserHandler {

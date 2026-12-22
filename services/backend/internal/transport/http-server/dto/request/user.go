@@ -40,8 +40,7 @@ type DeleteUser struct {
 }
 
 type AdminDeleteUser struct {
-	ID                         string `param:"id" validate:"required,uuid"`
-	DeleteListingsWithBookings bool   `query:"delete_listings_with_bookings" json:"delete_listings_with_bookings"`
+	ID string `validate:"required,uuid" param:"id"`
 }
 
 type RefreshTokens struct {

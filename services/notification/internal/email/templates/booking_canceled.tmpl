@@ -1,0 +1,37 @@
+{{define "subject"}}Booking canceled: {{.Booking.ParkingTitle}}, {{date .Booking.StartTime}}{{end}}
+
+{{define "preheader"}}{{with .Refund}}You get {{.}} back. {{end}}You don't have a spot for this time anymore.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+{{if .ByDriver}}You canceled this booking.{{else}}We're sorry: this booking was canceled, and you don't have a spot for this time anymore.{{end}}
+
+{{template "plainBooking" .Booking}}
+{{with .Refund}}
+We've refunded {{.}} to the card or account you paid with. It usually arrives within 5 to 10 business days.
+{{end}}
+{{- if .ByDriver}}
+If you didn't cancel it, write to {{supportEmail}}.
+{{else}}
+Still need a spot? Look for another one under Explore.
+{{with button "Find another spot" "/explore"}}
+{{.Label}}: {{.URL}}
+{{end}}{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your booking was canceled"}}
+<p>{{template "greeting" .}}</p>
+<p>{{if .ByDriver}}You canceled this booking.{{else}}We're sorry: this booking was canceled, and you don't have a spot for this time anymore.{{end}}</p>
+{{template "htmlBooking" .Booking}}
+{{with .Refund}}<p>We've refunded <strong>{{.}}</strong> to the card or account you paid with. It usually arrives within 5 to 10 business days.</p>{{end}}
+{{if .ByDriver}}
+<p>If you didn't cancel it, write to <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>.</p>
+{{else}}
+<p>Still need a spot? Look for another one under <strong>Explore</strong>.</p>
+{{with button "Find another spot" "/explore"}}{{template "htmlButton" .}}{{end}}
+{{end}}
+{{template "htmlEnd"}}
+{{end}}

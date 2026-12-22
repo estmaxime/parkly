@@ -1,140 +1,118 @@
 package redis_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	"github.com/estmaxime/parkly/internal/infrastructure/repository/redis"
-	pkgredis "github.com/estmaxime/parkly/pkg/cache/redis"
+	sharedredis "github.com/estmaxime/parkly/services/shared/cache/redis"
+
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/entity"
+	"github.com/estmaxime/parkly/services/booking-payment/internal/repository/redis"
 )
 
 func newTestBooking() *aggregate.Booking {
 	now := time.Now().UTC()
+
 	return &aggregate.Booking{
-		ID:         entity.BookingID(uuid.New()),
-		ParkingID:  entity.ParkingID(uuid.New()),
-		UserID:     entity.UserID(uuid.New()),
-		Status:     entity.BookingStatusPending,
-		StartTime:  now.Add(time.Hour),
-		EndTime:    now.Add(3 * time.Hour),
-		TotalPrice: 30.0,
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		ID:        entity.NewBookingID(),
+		ParkingID: entity.NewParkingID(),
+		UserID:    entity.NewUserID(),
+		Status:    entity.BookingStatusPending,
+		StartTime: now.Add(time.Hour),
+		EndTime:   now.Add(3 * time.Hour),
+		Price:     entity.Money{AmountCents: 3000, Currency: "EUR"},
+		Parking:   entity.ParkingSnapshot{Title: "Garage", Address: "1 Main St", Latitude: 48.1486, Longitude: 17.1077},
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 }
 
 func TestBookingRepository_SetAndGetBooking(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewBookingRepository(cl)
-	ctx := context.Background()
-
+	repo := redis.NewBookingRepository(newTestRedisClient(t))
 	booking := newTestBooking()
 
-	if err := repo.SetBooking(ctx, booking); err != nil {
+	if err := repo.SetBooking(t.Context(), booking); err != nil {
 		t.Fatalf("SetBooking: %v", err)
 	}
 
-	got, err := repo.GetBookingByID(ctx, uuid.UUID(booking.ID))
+	got, err := repo.GetBookingByID(t.Context(), booking.ID.UUID())
 	if err != nil {
 		t.Fatalf("GetBookingByID: %v", err)
 	}
-	if got.TotalPrice != booking.TotalPrice {
-		t.Errorf("TotalPrice mismatch: want %v got %v", booking.TotalPrice, got.TotalPrice)
+
+	if got.ID != booking.ID || got.Price != booking.Price || got.Parking != booking.Parking || got.Status != booking.Status {
+		t.Errorf("round trip mismatch: want %+v got %+v", booking, got)
 	}
 }
 
-func TestBookingRepository_DeleteBooking(t *testing.T) {
+func TestBookingRepository_InvalidateBooking(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewBookingRepository(cl)
-	ctx := context.Background()
-
+	repo := redis.NewBookingRepository(newTestRedisClient(t))
 	booking := newTestBooking()
 
-	if err := repo.SetBooking(ctx, booking); err != nil {
+	if err := repo.SetBooking(t.Context(), booking); err != nil {
 		t.Fatalf("SetBooking: %v", err)
 	}
-	if err := repo.DeleteBooking(ctx, uuid.UUID(booking.ID)); err != nil {
-		t.Fatalf("DeleteBooking: %v", err)
+
+	err := repo.SetBookingsByUserID(t.Context(), booking.UserID.UUID(), []*aggregate.Booking{booking})
+	if err != nil {
+		t.Fatalf("SetBookingsByUserID: %v", err)
 	}
 
-	_, err := repo.GetBookingByID(ctx, uuid.UUID(booking.ID))
-	if !errors.Is(err, pkgredis.ErrNotFound) {
-		t.Errorf("expected ErrNotFound after delete, got: %v", err)
+	if err = repo.InvalidateBooking(t.Context(), booking.ID.UUID(), booking.UserID.UUID()); err != nil {
+		t.Fatalf("InvalidateBooking: %v", err)
+	}
+
+	if _, err = repo.GetBookingByID(t.Context(), booking.ID.UUID()); !errors.Is(err, sharedredis.ErrNotFound) {
+		t.Errorf("expected ErrNotFound for the booking, got: %v", err)
+	}
+
+	if _, err = repo.GetBookingsByUserID(t.Context(), booking.UserID.UUID()); !errors.Is(err, sharedredis.ErrNotFound) {
+		t.Errorf("expected ErrNotFound for the list, got: %v", err)
 	}
 }
 
 func TestBookingRepository_GetBookingByID_NotFound(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewBookingRepository(cl)
-	ctx := context.Background()
+	repo := redis.NewBookingRepository(newTestRedisClient(t))
 
-	_, err := repo.GetBookingByID(ctx, uuid.New())
-	if !errors.Is(err, pkgredis.ErrNotFound) {
+	if _, err := repo.GetBookingByID(t.Context(), uuid.New()); !errors.Is(err, sharedredis.ErrNotFound) {
 		t.Errorf("expected ErrNotFound for missing key, got: %v", err)
 	}
 }
 
-func TestBookingRepository_SetAndGetBookingsByUserID(t *testing.T) {
+func TestBookingRepository_SetGetAndDeleteBookingsByUserID(t *testing.T) {
 	t.Parallel()
 
-	cl := newTestRedisClient(t)
-	repo := redis.NewBookingRepository(cl)
-	ctx := context.Background()
-
+	repo := redis.NewBookingRepository(newTestRedisClient(t))
 	userID := uuid.New()
-	bookings := []*aggregate.Booking{newTestBooking(), newTestBooking()}
 
-	if err := repo.SetBookingsByUserID(ctx, userID, bookings); err != nil {
+	if err := repo.SetBookingsByUserID(t.Context(), userID, []*aggregate.Booking{newTestBooking(), newTestBooking()}); err != nil {
 		t.Fatalf("SetBookingsByUserID: %v", err)
 	}
 
-	got, err := repo.GetBookingsByUserID(ctx, userID)
+	got, err := repo.GetBookingsByUserID(t.Context(), userID)
 	if err != nil {
 		t.Fatalf("GetBookingsByUserID: %v", err)
 	}
+
 	if len(got) != 2 {
 		t.Errorf("expected 2 bookings, got %d", len(got))
 	}
-}
 
-func TestBookingRepository_IsReviewNotified(t *testing.T) {
-	t.Parallel()
-
-	cl := newTestRedisClient(t)
-	repo := redis.NewBookingRepository(cl)
-	ctx := context.Background()
-
-	bookingID := uuid.New()
-
-	ok, err := repo.IsReviewNotified(ctx, bookingID)
-	if err != nil {
-		t.Fatalf("IsReviewNotified: %v", err)
-	}
-	if ok {
-		t.Error("expected false before marking notified")
+	if err = repo.DeleteBookingsByUserID(t.Context(), userID); err != nil {
+		t.Fatalf("DeleteBookingsByUserID: %v", err)
 	}
 
-	if err = repo.MarkReviewNotified(ctx, bookingID, time.Minute); err != nil {
-		t.Fatalf("MarkReviewNotified: %v", err)
-	}
-
-	ok, err = repo.IsReviewNotified(ctx, bookingID)
-	if err != nil {
-		t.Fatalf("IsReviewNotified: %v", err)
-	}
-	if !ok {
-		t.Error("expected true after marking notified")
+	if _, err = repo.GetBookingsByUserID(t.Context(), userID); !errors.Is(err, sharedredis.ErrNotFound) {
+		t.Errorf("expected ErrNotFound after delete, got: %v", err)
 	}
 }

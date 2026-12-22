@@ -7,3 +7,8 @@ generate:
   echo-server: true
   strict-server: true
   embedded-spec: true
+compatibility:
+  # Keep operationIds as written in the spec inside the embedded spec, so the
+  # middleware map httpserver.OperationMiddlewares derives from it has the same
+  # keys RegisterHandlersOptions.OperationMiddlewares is looked up by.
+  preserve-original-operation-id-casing-in-embedded-spec: true

@@ -1,0 +1,30 @@
+{{define "subject"}}Booking not approved: {{.Booking.ParkingTitle}}{{end}}
+
+{{define "preheader"}}{{with .Refund}}You get {{.}} back. {{end}}You don't have a spot for this time.{{end}}
+
+{{define "plainBody"}}
+{{template "greeting" .}}
+
+{{if .SlotTaken}}The owner approved another booking for the same time, so yours was rejected.{{else}}The owner rejected your booking.{{end}} You don't have a spot for this time.
+
+{{template "plainBooking" .Booking}}
+{{with .Refund}}
+We've refunded {{.}} to the card or account you paid with. It usually arrives within 5 to 10 business days.
+{{end}}
+Still need a spot? Look for another one under Explore.
+{{with button "Find another spot" "/explore"}}
+{{.Label}}: {{.URL}}
+{{end}}{{template "plainEnd"}}
+{{end}}
+
+{{define "htmlBody"}}
+{{template "htmlStart" .}}
+{{template "heading" "Your booking wasn't approved"}}
+<p>{{template "greeting" .}}</p>
+<p>{{if .SlotTaken}}The owner approved another booking for the same time, so yours was rejected.{{else}}The owner rejected your booking.{{end}} You don't have a spot for this time.</p>
+{{template "htmlBooking" .Booking}}
+{{with .Refund}}<p>We've refunded <strong>{{.}}</strong> to the card or account you paid with. It usually arrives within 5 to 10 business days.</p>{{end}}
+<p>Still need a spot? Look for another one under <strong>Explore</strong>.</p>
+{{with button "Find another spot" "/explore"}}{{template "htmlButton" .}}{{end}}
+{{template "htmlEnd"}}
+{{end}}

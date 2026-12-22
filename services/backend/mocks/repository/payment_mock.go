@@ -125,6 +125,20 @@ func (mr *MockPaymentRepositoryMockRecorder) ChangeStatus(ctx, id, status any) *
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChangeStatus", reflect.TypeOf((*MockPaymentRepository)(nil).ChangeStatus), ctx, id, status)
 }
 
+// ChangeUnsettledStatus mocks base method.
+func (m *MockPaymentRepository) ChangeUnsettledStatus(ctx context.Context, id uuid.UUID, status entity.PaymentStatus) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ChangeUnsettledStatus", ctx, id, status)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ChangeUnsettledStatus indicates an expected call of ChangeUnsettledStatus.
+func (mr *MockPaymentRepositoryMockRecorder) ChangeUnsettledStatus(ctx, id, status any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChangeUnsettledStatus", reflect.TypeOf((*MockPaymentRepository)(nil).ChangeUnsettledStatus), ctx, id, status)
+}
+
 // CreatePayment mocks base method.
 func (m *MockPaymentRepository) CreatePayment(ctx context.Context, payment *dto.Payment) error {
 	m.ctrl.T.Helper()

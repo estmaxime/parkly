@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package parkly.booking_payment.v1;
+
+import "google/protobuf/timestamp.proto";
+import "parkly/auth/v1/callers.proto";
+
+option go_package = "github.com/estmaxime/parkly/services/protos/gen/parkly/booking_payment/v1;bookingpaymentv1";
+
+// BookingPaymentService answers other services' questions about bookings.
+// booking-payment serves it.
+//
+// "Active" is the booking status: the owner confirmed the booking. It doesn't mean
+// the booking is running right now, and a booking keeps the status after its
+// end_time until an admin completes it.
+//
+// Every id is a UUID; anything else is INVALID_ARGUMENT.
+service BookingPaymentService {
+  // HasActiveBooking reports whether the user has an active booking at the
+  // listing. parking-operation shows the entry code only to those drivers. An
+  // unknown user or listing is active = false, not NOT_FOUND.
+  rpc HasActiveBooking(HasActiveBookingRequest) returns (HasActiveBookingResponse) {
+    option (parkly.auth.v1.allowed_callers) = SERVICE_PARKING_OPERATION;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetBookedParkingIds returns every listing with an active booking that overlaps
+  // [start_time, end_time), or, when the two are equal, that covers that moment.
+  // find-parking leaves them out of a search. INVALID_ARGUMENT when a time is
+  // missing or end_time is before start_time.
+  //
+  // It isn't paged or streamed, because find-parking needs the whole set before it
+  // can run its query. At 38 bytes an id, gRPC's default 4 MiB limit on a received
+  // message holds about 110,000 listings.
+  rpc GetBookedParkingIds(GetBookedParkingIdsRequest) returns (GetBookedParkingIdsResponse) {
+    option (parkly.auth.v1.allowed_callers) = SERVICE_FIND_PARKING;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message HasActiveBookingRequest {
+  string user_id = 1;
+  string parking_id = 2;
+}
+
+message HasActiveBookingResponse {
+  bool active = 1;
+}
+
+message GetBookedParkingIdsRequest {
+  google.protobuf.Timestamp start_time = 1;
+  google.protobuf.Timestamp end_time = 2;
+}
+
+message GetBookedParkingIdsResponse {
+  // Each listing once, in no particular order.
+  repeated string parking_ids = 1;
+}

@@ -1,603 +1,469 @@
-package application
+package service
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"slices"
 
-	"github.com/estmaxime/parkly/internal/application/dto"
-	"github.com/estmaxime/parkly/internal/utils"
-
-	"github.com/estmaxime/parkly/internal/application/errs"
-	"github.com/estmaxime/parkly/internal/domain/aggregate"
-	"github.com/estmaxime/parkly/internal/domain/entity"
-	repoerrs "github.com/estmaxime/parkly/internal/infrastructure/repository/errs"
 	"github.com/google/uuid"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
+	repoerrs "github.com/estmaxime/parkly/services/parking-operation/internal/repository/errs"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service/dto"
+	"github.com/estmaxime/parkly/services/parking-operation/internal/service/errs"
 )
 
 const (
-	maxPhotosPerParking     = 10
+	// MaxPhotosPerParking is how many photos a listing may hold.
+	MaxPhotosPerParking = 10
+	// ParkingStorageKeyPrefix starts the object storage key of every parking photo.
 	ParkingStorageKeyPrefix = "parkings"
 )
 
+var (
+	errUnsupportedContentType = errors.New("allowed: image/jpeg, image/png, image/gif, image/webp")
+	errCoverCannotBeUnset     = errors.New("is_cover can only be set to true")
+	errNotUploaded            = errors.New("no object at the photo's storage key")
+	errNoImages               = errors.New("no images in the upload")
+	errIncompleteOrder        = errors.New("photo_ids does not list every photo once")
+)
+
+// ParkingPhotoRepository stores the photos attached to listings.
 type ParkingPhotoRepository interface {
 	Add(ctx context.Context, photo *aggregate.ParkingPhoto) error
 	BulkAdd(ctx context.Context, photos []*aggregate.ParkingPhoto) error
 	GetByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error)
 	GetByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error)
-	Update(ctx context.Context, photo *aggregate.ParkingPhoto) error
+	// UpdateAll stores the cover flag and sort order of photos of one listing in one transaction.
 	UpdateAll(ctx context.Context, photos []*aggregate.ParkingPhoto) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	CountByParkingID(ctx context.Context, parkingID uuid.UUID) (int, error)
 }
 
+// ParkingPhotoCache caches single photos and each listing's photo list.
 type ParkingPhotoCache interface {
 	SetPhoto(ctx context.Context, photo *aggregate.ParkingPhoto) error
 	GetPhotoByID(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error)
-	DeletePhoto(ctx context.Context, id uuid.UUID) error
 	SetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID, photos []*aggregate.ParkingPhoto) error
 	GetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error)
 	DeletePhotosByParkingID(ctx context.Context, parkingID uuid.UUID) error
-	// InvalidatePhoto atomically evicts the single-photo entry and the parking's photo list.
-	InvalidatePhoto(ctx context.Context, photoID uuid.UUID, parkingID uuid.UUID) error
+	// InvalidatePhoto evicts the single-photo entry and the listing's photo list.
+	InvalidatePhoto(ctx context.Context, photoID, parkingID uuid.UUID) error
 }
 
+// PhotoObjectStore writes the image files to object storage and pre-signs
+// links to them. *s3.S3Client from shared/storage/s3 is the implementation.
 type PhotoObjectStore interface {
-	UploadFile(ctx context.Context, body io.Reader, contentType string, key string) error
-	DownloadFile(ctx context.Context, key string, dst string) error
-	CreateUploadLink(ctx context.Context, contentType string, key string) (string, error)
+	UploadFile(ctx context.Context, body io.Reader, contentType, key string) error
+	// CreateUploadLink returns a pre-signed URL to PUT the object with contentType.
+	CreateUploadLink(ctx context.Context, contentType, key string) (string, error)
+	// CreateDownloadLink returns a pre-signed URL to GET the object.
 	CreateDownloadLink(ctx context.Context, key string) (string, error)
 }
 
+// PhotoObjectReader reads the image files back from object storage, which
+// shared/storage/s3 can't do.
+type PhotoObjectReader interface {
+	// Open returns the object's content and its size (0 if unknown). The caller closes it.
+	Open(ctx context.Context, key string) (io.ReadCloser, int64, error)
+	Exists(ctx context.Context, key string) (bool, error)
+}
+
+// ParkingPhotoService manages listings' photos. Every write is for the
+// listing's owner or an admin only.
 type ParkingPhotoService struct {
+	tx          Transactor
+	listing     listingPublisher
 	photos      ParkingPhotoRepository
 	cache       ParkingPhotoCache
 	objectStore PhotoObjectStore
+	objects     PhotoObjectReader
 	parkings    ParkingReader
 }
 
-// NewParkingPhotoService builds the service. parkings is used to check that the caller
-// owns a listing (or is an admin) before changing its photos.
+// NewParkingPhotoService returns a ParkingPhotoService. parkings is used to
+// check that a listing exists and that the caller may change it.
 func NewParkingPhotoService(
+	tx Transactor,
+	events EventPublisher,
 	photos ParkingPhotoRepository,
 	cache ParkingPhotoCache,
 	objectStore PhotoObjectStore,
+	objects PhotoObjectReader,
 	parkings ParkingReader,
 ) *ParkingPhotoService {
-	return &ParkingPhotoService{photos: photos, cache: cache, objectStore: objectStore, parkings: parkings}
+	return &ParkingPhotoService{
+		tx:          tx,
+		listing:     listingPublisher{parkings: parkings, photos: photos, events: events},
+		photos:      photos,
+		cache:       cache,
+		objectStore: objectStore,
+		objects:     objects,
+		parkings:    parkings,
+	}
 }
 
-// UploadPhotoWithFile uploads a parking photo from a stream, persists metadata, and returns the aggregate.
-// The first photo for a parking becomes the cover automatically.
-// Only the listing's owner or an admin may add photos.
-func (s *ParkingPhotoService) UploadPhotoWithFile(
+// BulkUploadPhotos uploads the files to object storage, then stores them all
+// with one BulkAdd. If an upload fails nothing is stored; the objects already
+// uploaded are left for the bucket's lifecycle rules. The first photo of a
+// listing becomes its cover.
+func (s *ParkingPhotoService) BulkUploadPhotos(
 	ctx context.Context,
-	userID, parkingID uuid.UUID,
-	role, contentType string,
-	body io.Reader,
-) (*aggregate.ParkingPhoto, error) {
-	const op = "ParkingPhotoService.UploadPhotoWithFile"
-
-	ext, ok := utils.AvatarMIMEToExt(contentType)
-	if !ok {
-		return nil, errs.NewAppError(
-			fmt.Sprintf("unsupported content type: %s", contentType),
-			errs.ErrorValidationFailed,
-			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
-		)
+	caller Caller,
+	parkingID uuid.UUID,
+	inputs []dto.PhotoUploadInput,
+) ([]*aggregate.ParkingPhoto, error) {
+	if len(inputs) == 0 {
+		return nil, errs.ErrValidationFailed("at least one image is required", errNoImages)
 	}
 
-	count, err := s.authorizeAndCountPhotos(ctx, userID, parkingID, role)
+	exts := make([]string, len(inputs))
+
+	for i, in := range inputs {
+		ext, err := photoExtension(in.ContentType)
+		if err != nil {
+			return nil, err
+		}
+
+		exts[i] = ext
+	}
+
+	count, err := s.authorizeAndCountPhotos(ctx, caller, parkingID)
 	if err != nil {
 		return nil, err
 	}
-	if count >= maxPhotosPerParking {
-		return nil, errs.ErrMaxPhotosReached(fmt.Sprintf("cannot add more than %d photos for a single parking", maxPhotosPerParking))
+
+	if count+len(inputs) > MaxPhotosPerParking {
+		return nil, errs.ErrMaxPhotosReached(fmt.Sprintf("a parking holds at most %d photos (it has %d, adding %d)",
+			MaxPhotosPerParking, count, len(inputs)))
 	}
 
-	photoID := uuid.New()
-	key := parkingPhotoKey(parkingID, photoID, ext)
+	photos := make([]*aggregate.ParkingPhoto, 0, len(inputs))
 
-	if err = s.objectStore.UploadFile(ctx, body, contentType, key); err != nil {
-		return nil, errs.ErrInternal(fmt.Sprintf("%s: upload to object store", op), err)
+	for i, in := range inputs {
+		photoID := uuid.New()
+		key := parkingPhotoKey(parkingID, photoID, exts[i])
+
+		if err := s.objectStore.UploadFile(ctx, in.Body, in.ContentType, key); err != nil {
+			return nil, errs.ErrInternal("upload photo", fmt.Errorf("upload file %d: %w", i, err))
+		}
+
+		photo, err := newParkingPhoto(parkingID, photoID, in.ContentType, key, count+i)
+		if err != nil {
+			return nil, err
+		}
+
+		photos = append(photos, photo)
 	}
 
-	entityPhoto, err := entity.NewPhoto(contentType, key)
-	if err != nil {
-		return nil, errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
-	}
-	entityPhoto.ID = photoID
-
-	pp, err := aggregate.NewParkingPhoto(entity.ParkingID(parkingID), entityPhoto, count == 0, count+1)
-	if err != nil {
-		return nil, errs.ErrInternal(fmt.Sprintf("%s: create parking photo aggregate", op), err)
-	}
-	pp.ID = photoID
-
-	if err = s.photos.Add(ctx, pp); err != nil {
-		return nil, errs.MapRepoError(err)
+	if err := s.changePhotos(ctx, parkingID, func(ctx context.Context) error {
+		return s.photos.BulkAdd(ctx, photos) //nolint:wrapcheck // changePhotos maps it
+	}); err != nil {
+		return nil, err
 	}
 
-	_ = s.cache.SetPhoto(ctx, pp)
-	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-	return pp, nil
+	s.refreshCache(ctx, parkingID, photos)
+
+	return photos, nil
 }
 
-// UploadPhotoURL generates a presigned S3 PUT URL for a new parking photo.
-// Returns the presigned URL and the reserved photo ID to pass to ConfirmPhotoUpload.
-// Only the listing's owner or an admin may add photos.
+// UploadPhotoURL reserves a photo id and returns a pre-signed URL to upload
+// it straight to object storage. ConfirmPhotoUpload adds it to the listing.
 func (s *ParkingPhotoService) UploadPhotoURL(
 	ctx context.Context,
-	userID, parkingID uuid.UUID,
-	role, contentType string,
+	caller Caller,
+	parkingID uuid.UUID,
+	contentType string,
 ) (string, uuid.UUID, error) {
-	const op = "ParkingPhotoService.UploadPhotoURL"
-
-	ext, ok := utils.AvatarMIMEToExt(contentType)
-	if !ok {
-		return "", uuid.Nil, errs.NewAppError(
-			fmt.Sprintf("unsupported content type: %s", contentType),
-			errs.ErrorValidationFailed,
-			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
-		)
-	}
-
-	count, err := s.authorizeAndCountPhotos(ctx, userID, parkingID, role)
+	ext, err := photoExtension(contentType)
 	if err != nil {
 		return "", uuid.Nil, err
 	}
-	if count >= maxPhotosPerParking {
-		return "", uuid.Nil, errs.ErrMaxPhotosReached(fmt.Sprintf("cannot add more than %d photos for a single parking", maxPhotosPerParking))
+
+	count, err := s.authorizeAndCountPhotos(ctx, caller, parkingID)
+	if err != nil {
+		return "", uuid.Nil, err
+	}
+
+	if count >= MaxPhotosPerParking {
+		return "", uuid.Nil, errs.ErrMaxPhotosReached(fmt.Sprintf("a parking holds at most %d photos", MaxPhotosPerParking))
 	}
 
 	photoID := uuid.New()
-	key := parkingPhotoKey(parkingID, photoID, ext)
 
-	presignedURL, err := s.objectStore.CreateUploadLink(ctx, contentType, key)
+	uploadURL, err := s.objectStore.CreateUploadLink(ctx, contentType, parkingPhotoKey(parkingID, photoID, ext))
 	if err != nil {
-		return "", uuid.Nil, errs.ErrInternal(fmt.Sprintf("%s: create presigned upload link", op), err)
+		return "", uuid.Nil, errs.ErrInternal("create upload link", err)
 	}
 
-	return presignedURL, photoID, nil
+	return uploadURL, photoID, nil
 }
 
-// ConfirmPhotoUpload persists photo metadata after a client-side direct-to-S3 upload.
-// photoID must be the ID returned by UploadPhotoURL.
-// Only the listing's owner or an admin may add photos.
+// ConfirmPhotoUpload adds a photo uploaded through UploadPhotoURL to the
+// listing. contentType must be the one the upload URL was made for.
 func (s *ParkingPhotoService) ConfirmPhotoUpload(
 	ctx context.Context,
-	userID, parkingID, photoID uuid.UUID,
-	role, contentType string,
+	caller Caller,
+	parkingID, photoID uuid.UUID,
+	contentType string,
 ) (*aggregate.ParkingPhoto, error) {
-	const op = "ParkingPhotoService.ConfirmPhotoUpload"
-
-	ext, ok := utils.AvatarMIMEToExt(contentType)
-	if !ok {
-		return nil, errs.NewAppError(
-			fmt.Sprintf("unsupported content type: %s", contentType),
-			errs.ErrorValidationFailed,
-			fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
-		)
-	}
-
-	count, err := s.authorizeAndCountPhotos(ctx, userID, parkingID, role)
+	ext, err := photoExtension(contentType)
 	if err != nil {
 		return nil, err
 	}
-	if count >= maxPhotosPerParking {
-		return nil, errs.ErrMaxPhotosReached(fmt.Sprintf("cannot add more than %d photos for a single parking", maxPhotosPerParking))
+
+	count, err := s.authorizeAndCountPhotos(ctx, caller, parkingID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = s.photos.GetByID(ctx, photoID)
+
+	switch {
+	case err == nil:
+		return nil, errs.ErrPhotoAlreadyExists("this photo is already confirmed", repoerrs.ErrPhotoAlreadyExists)
+	case !errors.Is(err, repoerrs.ErrParkingPhotoNotFound):
+		return nil, errs.MapRepoError(err)
+	}
+
+	if count >= MaxPhotosPerParking {
+		return nil, errs.ErrMaxPhotosReached(fmt.Sprintf("a parking holds at most %d photos", MaxPhotosPerParking))
 	}
 
 	key := parkingPhotoKey(parkingID, photoID, ext)
 
-	entityPhoto, err := entity.NewPhoto(contentType, key)
+	uploaded, err := s.objects.Exists(ctx, key)
 	if err != nil {
-		return nil, errs.ErrInternal(fmt.Sprintf("%s: create photo entity", op), err)
+		return nil, errs.ErrInternal("check uploaded photo", err)
 	}
-	entityPhoto.ID = photoID
 
-	pp, err := aggregate.NewParkingPhoto(entity.ParkingID(parkingID), entityPhoto, count == 0, count+1)
+	if !uploaded {
+		return nil, errs.NewAppError("nothing was uploaded for this photo id and content type",
+			errs.ErrorParkingPhotoNotFound, errNotUploaded)
+	}
+
+	photo, err := newParkingPhoto(parkingID, photoID, contentType, key, count)
 	if err != nil {
-		return nil, errs.ErrInternal(fmt.Sprintf("%s: create parking photo aggregate", op), err)
-	}
-	pp.ID = photoID
-
-	if err = s.photos.Add(ctx, pp); err != nil {
-		return nil, errs.MapRepoError(err)
+		return nil, err
 	}
 
-	_ = s.cache.SetPhoto(ctx, pp)
-	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-	return pp, nil
+	err = s.changePhotos(ctx, parkingID, func(ctx context.Context) error {
+		return s.photos.Add(ctx, photo) //nolint:wrapcheck // changePhotos maps it
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.refreshCache(ctx, parkingID, []*aggregate.ParkingPhoto{photo})
+
+	return photo, nil
 }
 
-// DownloadPhotoFile fetches a parking photo from object storage and returns it as a ReadCloser.
-// Returns ErrParkingPhotoNotFound immediately if the photo is not in the repo — no S3 fallback.
-// Callers MUST close the returned reader — closing also removes the temp file.
-func (s *ParkingPhotoService) DownloadPhotoFile(ctx context.Context, photoID uuid.UUID) (io.ReadCloser, string, error) {
-	const op = "ParkingPhotoService.DownloadPhotoFile"
-
-	pp, err := s.cachedPhoto(ctx, photoID)
+// DownloadPhotoFile returns the photo's image. The caller must close its Body.
+func (s *ParkingPhotoService) DownloadPhotoFile(ctx context.Context, parkingID, photoID uuid.UUID) (*dto.PhotoFile, error) {
+	photo, err := s.parkingPhoto(ctx, parkingID, photoID)
 	if err != nil {
-		if errors.Is(err, repoerrs.ErrParkingPhotoNotFound) {
-			return nil, "", errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
-		}
-		return nil, "", errs.MapRepoError(err)
+		return nil, err
 	}
 
-	tmp, err := os.CreateTemp("", "parkly-parking-photo-*")
+	body, size, err := s.objects.Open(ctx, photo.Photo.StorageKey)
 	if err != nil {
-		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: create temp file", op), err)
-	}
-	tmpName := tmp.Name()
-	tmp.Close()
-
-	if err = s.objectStore.DownloadFile(ctx, pp.Photo.StorageKey, tmpName); err != nil {
-		_ = os.Remove(tmpName)
-		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: download from object store", op), err)
+		return nil, errs.ErrInternal("download photo", err)
 	}
 
-	f, err := os.Open(tmpName)
-	if err != nil {
-		_ = os.Remove(tmpName)
-		return nil, "", errs.ErrInternal(fmt.Sprintf("%s: open downloaded file", op), err)
-	}
-
-	return f, pp.Photo.ContentType, nil
+	return &dto.PhotoFile{Body: body, ContentType: photo.Photo.ContentType, Size: size}, nil
 }
 
-// DownloadPhotoURL returns a short-lived presigned GET URL for a parking photo.
-// Returns ErrParkingPhotoNotFound immediately if the photo is not in the repo — no S3 fallback.
-func (s *ParkingPhotoService) DownloadPhotoURL(ctx context.Context, photoID uuid.UUID) (string, error) {
-	const op = "ParkingPhotoService.DownloadPhotoURL"
-
-	pp, err := s.cachedPhoto(ctx, photoID)
+// DownloadPhotoURL returns a short-lived pre-signed URL to download the photo.
+func (s *ParkingPhotoService) DownloadPhotoURL(ctx context.Context, parkingID, photoID uuid.UUID) (string, error) {
+	photo, err := s.parkingPhoto(ctx, parkingID, photoID)
 	if err != nil {
-		if errors.Is(err, repoerrs.ErrParkingPhotoNotFound) {
-			return "", errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
-		}
-		return "", errs.MapRepoError(err)
+		return "", err
 	}
 
-	url, err := s.objectStore.CreateDownloadLink(ctx, pp.Photo.StorageKey)
+	downloadURL, err := s.objectStore.CreateDownloadLink(ctx, photo.Photo.StorageKey)
 	if err != nil {
-		return "", errs.ErrInternal(fmt.Sprintf("%s: create presigned download link", op), err)
+		return "", errs.ErrInternal("create download link", err)
 	}
 
-	return url, nil
+	return downloadURL, nil
 }
 
-// UpdatePhoto updates the isCover flag and/or sortOrder of a photo.
-// When promoting a photo to cover, the previous cover is demoted atomically via UpdateAll.
-// Only the listing's owner or an admin may change its photos.
+// UpdatePhoto makes the photo the cover (isCover can only be true) and/or
+// moves it to sortOrder, shifting the photos in between. Positions are
+// renumbered from 1, and a sortOrder past the end moves it last.
 func (s *ParkingPhotoService) UpdatePhoto(
 	ctx context.Context,
-	userID, parkingID, photoID uuid.UUID,
-	role string,
+	caller Caller,
+	parkingID, photoID uuid.UUID,
 	isCover *bool,
 	sortOrder *int,
 ) error {
-	const op = "ParkingPhotoService.UpdatePhoto"
+	if isCover != nil && !*isCover {
+		return errs.ErrValidationFailed("is_cover can only be set to true: a parking always has a cover", errCoverCannotBeUnset)
+	}
 
-	photo, err := s.ownedPhoto(ctx, userID, parkingID, photoID, role)
+	if err := s.authorizePhoto(ctx, caller, parkingID, photoID); err != nil {
+		return err
+	}
+
+	photos, err := s.photos.GetByParkingID(ctx, parkingID)
+	if err != nil {
+		return errs.MapRepoError(err)
+	}
+
+	if sortOrder != nil {
+		photos = movePhoto(photos, photoID, *sortOrder)
+	}
+
+	for i, photo := range photos {
+		photo.SortOrder = i + 1
+
+		if isCover != nil {
+			photo.IsCover = photo.ID == photoID
+		}
+	}
+
+	return s.storeOrder(ctx, parkingID, photos)
+}
+
+// DeletePhoto removes the photo from the listing. Its object is left for the
+// bucket's lifecycle rules. The remaining photos are renumbered, and if the
+// cover was deleted the first one becomes the cover.
+func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, caller Caller, parkingID, photoID uuid.UUID) error {
+	if err := s.authorizePhoto(ctx, caller, parkingID, photoID); err != nil {
+		return err
+	}
+
+	var remaining []*aggregate.ParkingPhoto
+
+	err := s.changePhotos(ctx, parkingID, func(ctx context.Context) error {
+		if err := s.photos.Delete(ctx, photoID); err != nil {
+			return err //nolint:wrapcheck // changePhotos maps it
+		}
+
+		var err error
+
+		remaining, err = s.photos.GetByParkingID(ctx, parkingID)
+		if err != nil {
+			return err //nolint:wrapcheck // changePhotos maps it
+		}
+
+		renumberAfterDelete(remaining)
+
+		return s.photos.UpdateAll(ctx, remaining) //nolint:wrapcheck // changePhotos maps it
+	})
 	if err != nil {
 		return err
 	}
 
-	if isCover != nil && *isCover && !photo.IsCover {
-		existing, listErr := s.cachedPhotosByParkingID(ctx, parkingID)
-		if listErr != nil {
-			return errs.MapRepoError(listErr)
-		}
-		toUpdate := make([]*aggregate.ParkingPhoto, 0, len(existing))
-		for _, p := range existing {
-			if p.IsCover && p.ID != photoID {
-				p.IsCover = false
-				toUpdate = append(toUpdate, p)
-			}
-		}
-		photo.IsCover = true
-		toUpdate = append(toUpdate, photo)
-		if err = s.photos.UpdateAll(ctx, toUpdate); err != nil {
-			return errs.MapRepoError(err)
-		}
-		for _, p := range toUpdate {
-			_ = s.cache.SetPhoto(ctx, p)
-		}
-		_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-		return nil
-	}
-
-	if sortOrder != nil {
-		photo.SortOrder = *sortOrder
-	}
-
-	if err = s.photos.Update(ctx, photo); err != nil {
-		return errs.MapRepoError(err)
-	}
-	_ = s.cache.SetPhoto(ctx, photo)
-	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-	return nil
-}
-
-// DeletePhoto removes photo metadata from the repo and busts the cache.
-// The object in S3 is intentionally NOT deleted — lifecycle policies handle physical cleanup.
-// If the deleted photo was the cover, the next remaining photo is promoted to cover.
-// Only the listing's owner or an admin may delete its photos.
-func (s *ParkingPhotoService) DeletePhoto(ctx context.Context, userID, parkingID, photoID uuid.UUID, role string) error {
-	const op = "ParkingPhotoService.DeletePhoto"
-
-	if _, err := s.ownedPhoto(ctx, userID, parkingID, photoID, role); err != nil {
-		return err
-	}
-
-	if err := s.photos.Delete(ctx, photoID); err != nil {
-		return errs.MapRepoError(err)
-	}
-	// Evict the deleted photo and the stale parking list in one call.
-	_ = s.cache.InvalidatePhoto(ctx, photoID, parkingID)
-
-	remaining, listErr := s.photos.GetByParkingID(ctx, parkingID)
-	if listErr == nil && len(remaining) > 0 {
-		for i, remainingPhoto := range remaining {
-			remainingPhoto.SortOrder = i + 1
-			remainingPhoto.IsCover = i == 0
-		}
-		_ = s.photos.UpdateAll(ctx, remaining)
-		for _, remainingPhoto := range remaining {
-			_ = s.cache.SetPhoto(ctx, remainingPhoto)
-		}
-	}
+	bestEffort(ctx, "invalidate photo", s.cache.InvalidatePhoto(ctx, photoID, parkingID))
+	s.refreshCache(ctx, parkingID, remaining)
 
 	return nil
 }
 
-// ReorderPhotos atomically reorders all photos for a parking listing.
-// photoIDs defines the desired display order; index 0 becomes the cover.
-// Every existing photo ID must appear exactly once — the count must match.
-// Only the listing's owner or an admin may reorder its photos.
-func (s *ParkingPhotoService) ReorderPhotos(
-	ctx context.Context,
-	userID, parkingID uuid.UUID,
-	role string,
-	photoIDs []uuid.UUID,
-) error {
-	const op = "ParkingPhotoService.ReorderPhotos"
+// renumberAfterDelete closes the gap a deleted photo left. If the cover was deleted, the first
+// photo becomes the cover.
+func renumberAfterDelete(photos []*aggregate.ParkingPhoto) {
+	hasCover := slices.ContainsFunc(photos, func(photo *aggregate.ParkingPhoto) bool { return photo.IsCover })
 
-	if err := s.authorizeOwner(ctx, userID, parkingID, role); err != nil {
+	for i, photo := range photos {
+		photo.SortOrder = i + 1
+
+		if !hasCover {
+			photo.IsCover = i == 0
+		}
+	}
+}
+
+// ReorderPhotos sets the order of all the listing's photos; the first one
+// becomes the cover. Every photo must be listed exactly once.
+func (s *ParkingPhotoService) ReorderPhotos(ctx context.Context, caller Caller, parkingID uuid.UUID, photoIDs []uuid.UUID) error {
+	if err := authorizeParking(ctx, s.parkings, caller, parkingID); err != nil {
 		return err
 	}
 
-	existing, err := s.cachedPhotosByParkingID(ctx, parkingID)
+	existing, err := s.photos.GetByParkingID(ctx, parkingID)
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
 
 	if len(photoIDs) != len(existing) {
-		return errs.ErrValidationFailed(fmt.Sprintf("%s: photo_ids must contain all %d photos for this parking", op, len(existing)))
+		return errs.ErrValidationFailed(
+			fmt.Sprintf("photo_ids must list all %d photos of the parking exactly once", len(existing)), errIncompleteOrder)
 	}
 
 	byID := make(map[uuid.UUID]*aggregate.ParkingPhoto, len(existing))
-	for _, p := range existing {
-		byID[p.ID] = p
+	for _, photo := range existing {
+		byID[photo.ID] = photo
 	}
 
-	updated := make([]*aggregate.ParkingPhoto, 0, len(photoIDs))
+	ordered := make([]*aggregate.ParkingPhoto, 0, len(photoIDs))
+
 	for i, id := range photoIDs {
-		p, ok := byID[id]
+		photo, ok := byID[id]
 		if !ok {
 			return errs.ErrPhotoNotBelonging(fmt.Sprintf("photo %s does not belong to parking %s", id, parkingID))
 		}
-		p.SortOrder = i + 1
-		p.IsCover = i == 0
-		updated = append(updated, p)
+
+		photo.SortOrder = i + 1
+		photo.IsCover = i == 0
+		ordered = append(ordered, photo)
 	}
 
-	if err = s.photos.UpdateAll(ctx, updated); err != nil {
+	return s.storeOrder(ctx, parkingID, ordered)
+}
+
+// changePhotos runs write, which changes the listing's photos, and publishes the listing, in one
+// transaction. write uses only the repository, and returns its errors as they are.
+func (s *ParkingPhotoService) changePhotos(
+	ctx context.Context, parkingID uuid.UUID, write func(ctx context.Context) error,
+) error {
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := write(ctx); err != nil {
+			return err
+		}
+
+		return s.listing.changed(ctx, parkingID)
+	})
+	if err != nil {
 		return errs.MapRepoError(err)
 	}
-	for _, p := range updated {
-		_ = s.cache.SetPhoto(ctx, p)
-	}
-	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
+
 	return nil
 }
 
-// BulkUploadPhotos uploads multiple photos for a single parking listing in one operation.
-// All files are uploaded to S3 first; on any S3 failure the method returns immediately and
-// no metadata is written to the repo (already-uploaded objects become orphans cleaned up by
-// S3 lifecycle rules). On success, all metadata is persisted via a single BulkAdd call.
-// Only the listing's owner or an admin may add photos.
-func (s *ParkingPhotoService) BulkUploadPhotos(
-	ctx context.Context,
-	userID, parkingID uuid.UUID,
-	role string,
-	inputs []dto.PhotoUploadInput,
-) ([]*aggregate.ParkingPhoto, error) {
-	const op = "ParkingPhotoService.BulkUploadPhotos"
-
-	if len(inputs) == 0 {
-		return nil, errs.ErrValidationFailed(fmt.Sprintf("%s: at least one file required", op))
-	}
-
-	count, err := s.authorizeAndCountPhotos(ctx, userID, parkingID, role)
+// storeOrder saves the photos' cover flags and positions and refreshes the cache.
+func (s *ParkingPhotoService) storeOrder(ctx context.Context, parkingID uuid.UUID, photos []*aggregate.ParkingPhoto) error {
+	err := s.changePhotos(ctx, parkingID, func(ctx context.Context) error {
+		return s.photos.UpdateAll(ctx, photos) //nolint:wrapcheck // changePhotos maps it
+	})
 	if err != nil {
-		return nil, err
-	}
-	if count+len(inputs) > maxPhotosPerParking {
-		return nil, errs.ErrMaxPhotosReached(
-			fmt.Sprintf("upload would exceed the %d-photo limit (current: %d, adding: %d)",
-				maxPhotosPerParking, count, len(inputs)),
-		)
+		return err
 	}
 
-	// Validate all MIME types up front before touching S3.
-	exts := make([]string, len(inputs))
-	for i, in := range inputs {
-		ext, ok := utils.AvatarMIMEToExt(in.ContentType)
-		if !ok {
-			return nil, errs.NewAppError(
-				fmt.Sprintf("input[%d]: unsupported content type: %s", i, in.ContentType),
-				errs.ErrorValidationFailed,
-				fmt.Errorf("allowed: image/jpeg, image/png, image/gif, image/webp"),
-			)
-		}
-		exts[i] = ext
-	}
+	s.refreshCache(ctx, parkingID, photos)
 
-	// Upload all files to S3, building aggregates as we go.
-	photos := make([]*aggregate.ParkingPhoto, 0, len(inputs))
-	for i, in := range inputs {
-		photoID := uuid.New()
-		key := parkingPhotoKey(parkingID, photoID, exts[i])
-
-		if err = s.objectStore.UploadFile(ctx, in.Body, in.ContentType, key); err != nil {
-			return nil, errs.ErrInternal(
-				fmt.Sprintf("%s: upload file %d to object store", op, i),
-				err,
-			)
-		}
-
-		entityPhoto, newErr := entity.NewPhoto(in.ContentType, key)
-		if newErr != nil {
-			return nil, errs.ErrInternal(fmt.Sprintf("%s: create photo entity %d", op, i), newErr)
-		}
-		entityPhoto.ID = photoID
-
-		isCover := (count + i) == 0
-		pp, newErr := aggregate.NewParkingPhoto(entity.ParkingID(parkingID), entityPhoto, isCover, count+i+1)
-		if newErr != nil {
-			return nil, errs.ErrInternal(fmt.Sprintf("%s: create aggregate %d", op, i), newErr)
-		}
-		pp.ID = photoID
-		photos = append(photos, pp)
-	}
-
-	if err = s.photos.BulkAdd(ctx, photos); err != nil {
-		return nil, errs.MapRepoError(err)
-	}
-
-	for _, pp := range photos {
-		_ = s.cache.SetPhoto(ctx, pp)
-	}
-	_ = s.cache.DeletePhotosByParkingID(ctx, parkingID)
-	return photos, nil
+	return nil
 }
 
-// BulkGetPhotosByParkingID downloads all photos for a parking listing concurrently.
-// If the parking has no photos, an empty slice is returned without error.
-// Each PhotoDownloadResult.Body MUST be closed by the caller — closing removes the temp file.
-func (s *ParkingPhotoService) BulkGetPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*dto.PhotoDownloadResult, error) {
-	const op = "ParkingPhotoService.BulkGetPhotosByParkingID"
-
-	all, err := s.cachedPhotosByParkingID(ctx, parkingID)
-	if err != nil {
-		return nil, errs.MapRepoError(err)
-	}
-	if len(all) == 0 {
-		return []*dto.PhotoDownloadResult{}, nil
+// refreshCache caches the changed photos and drops the listing's cached photo list.
+func (s *ParkingPhotoService) refreshCache(ctx context.Context, parkingID uuid.UUID, photos []*aggregate.ParkingPhoto) {
+	for _, photo := range photos {
+		bestEffort(ctx, "set photo", s.cache.SetPhoto(ctx, photo))
 	}
 
-	type result struct {
-		idx int
-		*dto.PhotoDownloadResult
-		err error
-	}
-
-	resultCh := make(chan result, len(all))
-
-	for i, pp := range all {
-		go func(idx int, pp *aggregate.ParkingPhoto) {
-			tmp, tmpErr := os.CreateTemp("", "parkly-parking-photo-bulk-*")
-			if tmpErr != nil {
-				resultCh <- result{idx: idx, err: errs.ErrInternal(
-					fmt.Sprintf("%s: create temp file for photo %s", op, pp.ID),
-					tmpErr,
-				)}
-				return
-			}
-			tmpName := tmp.Name()
-			tmp.Close()
-
-			if dlErr := s.objectStore.DownloadFile(ctx, pp.Photo.StorageKey, tmpName); dlErr != nil {
-				_ = os.Remove(tmpName)
-				resultCh <- result{idx: idx, err: errs.ErrInternal(
-					fmt.Sprintf("%s: download photo %s from object store", op, pp.ID),
-					dlErr,
-				)}
-				return
-			}
-
-			f, openErr := os.Open(tmpName)
-			if openErr != nil {
-				_ = os.Remove(tmpName)
-				resultCh <- result{idx: idx, err: errs.ErrInternal(
-					fmt.Sprintf("%s: open temp file for photo %s", op, pp.ID),
-					openErr,
-				)}
-				return
-			}
-
-			resultCh <- result{
-				idx: idx,
-				PhotoDownloadResult: &dto.PhotoDownloadResult{
-					PhotoID:     pp.ID,
-					SortOrder:   pp.SortOrder,
-					IsCover:     pp.IsCover,
-					ContentType: pp.Photo.ContentType,
-					Body:        f,
-				},
-			}
-		}(i, pp)
-	}
-
-	ordered := make([]*dto.PhotoDownloadResult, len(all))
-	var firstErr error
-	var opened []io.ReadCloser
-
-	for range all {
-		r := <-resultCh
-		if r.err != nil {
-			if firstErr == nil {
-				firstErr = r.err
-			}
-			continue
-		}
-		opened = append(opened, r.Body)
-		ordered[r.idx] = r.PhotoDownloadResult
-	}
-
-	if firstErr != nil {
-		for _, rc := range opened {
-			_ = rc.Close()
-		}
-		return nil, firstErr
-	}
-
-	return ordered, nil
+	bestEffort(ctx, "delete photo list", s.cache.DeletePhotosByParkingID(ctx, parkingID))
 }
 
-// authorizeOwner looks up the parking listing and lets only its owner or an admin through,
-// with the same rule as ParkingService. A missing listing maps to ErrParkingNotFound.
-func (s *ParkingPhotoService) authorizeOwner(ctx context.Context, userID, parkingID uuid.UUID, role string) error {
-	p, err := s.parkings.GetParkingByID(ctx, parkingID)
-	if err != nil {
-		return errs.MapRepoError(err)
-	}
-
-	return authorizeParkingOwner(p, userID, role)
-}
-
-// authorizeAndCountPhotos checks that the caller may add photos to the listing, then
-// returns how many photos it already has.
-func (s *ParkingPhotoService) authorizeAndCountPhotos(
-	ctx context.Context,
-	userID, parkingID uuid.UUID,
-	role string,
-) (int, error) {
-	if err := s.authorizeOwner(ctx, userID, parkingID, role); err != nil {
+// authorizeAndCountPhotos checks that the caller may add photos to the
+// listing, then returns how many it already has.
+func (s *ParkingPhotoService) authorizeAndCountPhotos(ctx context.Context, caller Caller, parkingID uuid.UUID) (int, error) {
+	if err := authorizeParking(ctx, s.parkings, caller, parkingID); err != nil {
 		return 0, err
 	}
 
@@ -609,62 +475,115 @@ func (s *ParkingPhotoService) authorizeAndCountPhotos(
 	return count, nil
 }
 
-// ownedPhoto checks that the caller may change the listing's photos, then loads the photo
-// and makes sure it belongs to that listing.
-func (s *ParkingPhotoService) ownedPhoto(
-	ctx context.Context,
-	userID, parkingID, photoID uuid.UUID,
-	role string,
-) (*aggregate.ParkingPhoto, error) {
-	if err := s.authorizeOwner(ctx, userID, parkingID, role); err != nil {
-		return nil, err
+// authorizePhoto checks that the caller may change the listing's photos and
+// that the photo belongs to that listing.
+func (s *ParkingPhotoService) authorizePhoto(ctx context.Context, caller Caller, parkingID, photoID uuid.UUID) error {
+	if err := authorizeParking(ctx, s.parkings, caller, parkingID); err != nil {
+		return err
 	}
 
+	_, err := s.parkingPhoto(ctx, parkingID, photoID)
+
+	return err
+}
+
+// parkingPhoto returns the photo if it belongs to the listing; a photo of
+// another listing is not found, as the URL names both.
+func (s *ParkingPhotoService) parkingPhoto(ctx context.Context, parkingID, photoID uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	photo, err := s.cachedPhoto(ctx, photoID)
 	if err != nil {
-		if errors.Is(err, repoerrs.ErrParkingPhotoNotFound) {
-			return nil, errs.ErrParkingPhotoNotFound("parking photo with the provided ID does not exist")
-		}
-
 		return nil, errs.MapRepoError(err)
 	}
 
 	if photo.ParkingID.UUID() != parkingID {
-		return nil, errs.ErrPhotoNotBelonging("photo does not belong to the specified parking")
+		return nil, errs.ErrParkingPhotoNotFound("the parking has no photo with the specified ID")
 	}
 
 	return photo, nil
 }
 
-// cachedPhoto is the cache-aside helper for single parking-photo lookups.
-// All internal reads by photo ID must go through here.
+// cachedPhoto reads one photo from the cache first, then the database.
 func (s *ParkingPhotoService) cachedPhoto(ctx context.Context, id uuid.UUID) (*aggregate.ParkingPhoto, error) {
 	if cached, err := s.cache.GetPhotoByID(ctx, id); err == nil {
 		return cached, nil
 	}
 
-	pp, err := s.photos.GetByID(ctx, id)
+	photo, err := s.photos.GetByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get parking photo: %w", err)
 	}
-	_ = s.cache.SetPhoto(ctx, pp)
-	return pp, nil
+
+	bestEffort(ctx, "set photo", s.cache.SetPhoto(ctx, photo))
+
+	return photo, nil
 }
 
-// cachedPhotosByParkingID is the cache-aside helper for parking photo list lookups.
-func (s *ParkingPhotoService) cachedPhotosByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*aggregate.ParkingPhoto, error) {
-	if cached, err := s.cache.GetPhotosByParkingID(ctx, parkingID); err == nil {
-		return cached, nil
+// movePhoto returns photos with photoID moved to the 1-based position,
+// clamped to the list.
+func movePhoto(photos []*aggregate.ParkingPhoto, photoID uuid.UUID, position int) []*aggregate.ParkingPhoto {
+	var moved *aggregate.ParkingPhoto
+
+	rest := make([]*aggregate.ParkingPhoto, 0, len(photos))
+
+	for _, photo := range photos {
+		if photo.ID == photoID {
+			moved = photo
+
+			continue
+		}
+
+		rest = append(rest, photo)
 	}
 
-	photos, err := s.photos.GetByParkingID(ctx, parkingID)
-	if err != nil {
-		return nil, err
+	if moved == nil {
+		return photos
 	}
-	_ = s.cache.SetPhotosByParkingID(ctx, parkingID, photos)
-	return photos, nil
+
+	index := min(max(position, 1), len(photos)) - 1
+
+	out := make([]*aggregate.ParkingPhoto, 0, len(photos))
+	out = append(out, rest[:index]...)
+	out = append(out, moved)
+
+	return append(out, rest[index:]...)
+}
+
+// newParkingPhoto builds the photo stored at key; existing is how many photos
+// the listing already has, so the first one becomes the cover.
+func newParkingPhoto(parkingID, photoID uuid.UUID, contentType, key string, existing int) (*aggregate.ParkingPhoto, error) {
+	photo, err := entity.NewPhoto(contentType, key)
+	if err != nil {
+		return nil, errs.ErrValidationFailed("invalid photo: "+innermost(err), err)
+	}
+
+	photo.ID = photoID
+
+	parkingPhoto, err := aggregate.NewParkingPhoto(entity.ParkingID(parkingID), photo, existing == 0, existing+1)
+	if err != nil {
+		return nil, errs.ErrValidationFailed("invalid photo: "+innermost(err), err)
+	}
+
+	parkingPhoto.ID = photoID
+
+	return parkingPhoto, nil
+}
+
+// photoExtension returns the file extension stored for an image content type.
+func photoExtension(contentType string) (string, error) {
+	switch contentType {
+	case "image/jpeg", "image/jpg":
+		return "jpg", nil
+	case "image/png":
+		return "png", nil
+	case "image/gif":
+		return "gif", nil
+	case "image/webp":
+		return "webp", nil
+	default:
+		return "", errs.ErrValidationFailed("unsupported image content type: "+contentType, errUnsupportedContentType)
+	}
 }
 
 func parkingPhotoKey(parkingID, photoID uuid.UUID, ext string) string {
-	return fmt.Sprintf("%s/%s/%s.%s", ParkingStorageKeyPrefix, parkingID.String(), photoID.String(), ext)
+	return fmt.Sprintf("%s/%s/%s.%s", ParkingStorageKeyPrefix, parkingID, photoID, ext)
 }

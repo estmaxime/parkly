@@ -1,7 +1,22 @@
+// Command parking-operation runs the parking-operation service.
 package main
 
-import "log"
+import (
+	"flag"
+	"log"
+
+	"github.com/estmaxime/parkly/services/parking-operation/internal/app"
+)
 
 func main() {
-	log.Println("Starting parking-operation service")
+	configPath := flag.String("config", "configs/config.yaml", "path to the YAML config file")
+
+	flag.Parse()
+
+	a, err := app.New(*configPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	a.Run()
 }

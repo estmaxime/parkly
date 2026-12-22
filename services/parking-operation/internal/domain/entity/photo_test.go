@@ -10,6 +10,7 @@ import (
 
 func TestPhoto_NewPhoto(t *testing.T) {
 	t.Parallel()
+
 	testCases := []struct {
 		name        string
 		contentType string
@@ -26,13 +27,14 @@ func TestPhoto_NewPhoto(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		testCase := testCase
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
+
 			photo, err := entity.NewPhoto(testCase.contentType, testCase.storageKey)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("expected error %v, got %v", testCase.wantErr, err)
 			}
+
 			if testCase.wantErr == nil && photo.StorageKey != testCase.storageKey {
 				t.Fatalf("expected storage key %q, got %q", testCase.storageKey, photo.StorageKey)
 			}
