@@ -76,6 +76,8 @@ func (s *PaymentService) RefundBookingPayment(ctx context.Context, booking *aggr
 
 	_, err = s.gateway.RefundPaymentIntent(ctx, *paid.StripePaymentIntentID, booking.Price.AmountCents,
 		"booking-refund-"+booking.ID.String()+"-"+paid.ID.String())
+	s.refunds.count(ctx, err)
+
 	if err != nil {
 		return true, errs.ErrInternal("failed to refund payment", err)
 	}

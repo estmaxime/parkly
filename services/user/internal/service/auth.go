@@ -83,6 +83,7 @@ func (s *UserService) Register(ctx context.Context, in dto.Registration) (*dto.A
 		return nil, errs.MapRepoError(err)
 	}
 
+	s.counters.registered(ctx, methodPassword)
 	s.cacheUser(ctx, user)
 
 	return s.startSession(ctx, user, in.DeviceID)
@@ -90,6 +91,13 @@ func (s *UserService) Register(ctx context.Context, in dto.Registration) (*dto.A
 
 // Login signs a user in with email and password on the device.
 func (s *UserService) Login(ctx context.Context, email, password, deviceID string) (*dto.AuthResult, error) {
+	result, err := s.login(ctx, email, password, deviceID)
+	s.counters.signedIn(ctx, methodPassword, err)
+
+	return result, err
+}
+
+func (s *UserService) login(ctx context.Context, email, password, deviceID string) (*dto.AuthResult, error) {
 	user, err := s.users.GetByEmail(ctx, email)
 	if errors.Is(err, repoerrs.ErrUserNotFound) {
 		return nil, errs.ErrWrongPassword(msgWrongCredentials)
@@ -114,6 +122,13 @@ func (s *UserService) Login(ctx context.Context, email, password, deviceID strin
 // first sign-in links the Google account to the account with the same email,
 // or creates one.
 func (s *UserService) LoginWithGoogle(ctx context.Context, idToken, deviceID string) (*dto.AuthResult, error) {
+	result, err := s.loginWithGoogle(ctx, idToken, deviceID)
+	s.counters.signedIn(ctx, ProviderGoogle, err)
+
+	return result, err
+}
+
+func (s *UserService) loginWithGoogle(ctx context.Context, idToken, deviceID string) (*dto.AuthResult, error) {
 	identity, err := s.google.Verify(ctx, idToken)
 	if err != nil {
 		return nil, errs.ErrUnauthenticated("Google rejected the ID token.", err)
@@ -241,6 +256,8 @@ func (s *UserService) googleUser(ctx context.Context, identity *dto.GoogleIdenti
 		if err := s.users.Create(ctx, user); err != nil {
 			return nil, errs.MapRepoError(err)
 		}
+
+		s.counters.registered(ctx, ProviderGoogle)
 	}
 
 	if err := s.oauthProviders.Link(ctx, user.ID.UUID(), ProviderGoogle, identity.Subject); err != nil {

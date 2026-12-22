@@ -83,15 +83,27 @@ func (s *PaymentService) applyWebhookEvent(ctx context.Context, event *payment.W
 // makes its booking paid, the booking is published in the same transaction, so two
 // events at once publish it once.
 func (s *PaymentService) settle(ctx context.Context, record *dto.Payment, status entity.PaymentStatus) error {
-	//nolint:wrapcheck // the caller wraps it
-	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		changed, err := s.payments.ChangeUnsettledStatus(ctx, record.ID, status)
+	var changed bool
+
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+
+		changed, err = s.payments.ChangeUnsettledStatus(ctx, record.ID, status)
 		if err != nil || !changed || status != entity.PaymentStatusPaid || record.BookingID == nil {
 			return err
 		}
 
 		return s.publishRequested(ctx, entity.BookingID(*record.BookingID))
 	})
+	if err != nil {
+		return err //nolint:wrapcheck // the caller wraps it
+	}
+
+	if changed {
+		s.counter.count(ctx, status)
+	}
+
+	return nil
 }
 
 // publishRequested publishes that a booking is paid and waits for the listing's

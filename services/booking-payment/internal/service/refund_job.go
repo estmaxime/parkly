@@ -6,6 +6,9 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
+
 	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/aggregate"
 )
 
@@ -43,6 +46,7 @@ type RefundJob struct {
 	reader        UnfinishedCallOffReader
 	finisher      CallOffFinisher
 	checkInterval time.Duration
+	telemetry     *observability.Operation
 	l             *zap.Logger
 }
 
@@ -54,7 +58,9 @@ func NewRefundJob(
 		l = zap.NewNop()
 	}
 
-	return &RefundJob{reader: reader, finisher: finisher, checkInterval: checkInterval, l: l}
+	return &RefundJob{
+		reader: reader, finisher: finisher, checkInterval: checkInterval, telemetry: observability.NewJob(), l: l,
+	}
 }
 
 // Run checks at once, then every checkInterval until ctx is cancelled.
@@ -79,27 +85,42 @@ func (j *RefundJob) Run(ctx context.Context) {
 }
 
 func (j *RefundJob) tick(ctx context.Context) {
+	ctx, end := j.telemetry.Start(logger.WithCtx(ctx, j.l), "refund")
+	end(j.check(ctx))
+}
+
+// check finishes the called-off bookings that something is left to do for. It logs what fails,
+// and returns it for the job's metrics.
+func (j *RefundJob) check(ctx context.Context) error {
+	l := j.l.With(logger.TraceFields(ctx)...)
+
 	bookings, err := j.reader.GetUnfinishedCallOffs(ctx, time.Now().Add(-refundGrace))
 	if err != nil {
-		j.l.Error("refund job: failed to list the unfinished called-off bookings", zap.Error(err))
+		l.Error("refund job: failed to list the unfinished called-off bookings", zap.Error(err))
 
-		return
+		return err //nolint:wrapcheck // logged above
 	}
+
+	var failed error
 
 	for _, booking := range bookings {
 		if ctx.Err() != nil {
-			return
+			break
 		}
 
 		if err = j.finisher.FinishCallOff(ctx, booking); err != nil {
+			failed = err
+
 			// Still unfinished: the next check tries again, and logs this again until it succeeds.
-			j.l.Error("refund job: failed to finish a called-off booking",
+			l.Error("refund job: failed to finish a called-off booking",
 				zap.Error(err), zap.String("booking_id", booking.ID.String()), zap.String("user_id", booking.UserID.String()))
 
 			continue
 		}
 
-		j.l.Info("refund job: finished a called-off booking",
+		l.Info("refund job: finished a called-off booking",
 			zap.String("booking_id", booking.ID.String()), zap.String("user_id", booking.UserID.String()))
 	}
+
+	return failed
 }

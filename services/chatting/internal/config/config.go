@@ -5,6 +5,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/auth"
 	"github.com/estmaxime/parkly/services/shared/httpserver"
 	"github.com/estmaxime/parkly/services/shared/kafka"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 
 	sharedgrpc "github.com/estmaxime/parkly/services/shared/grpc"
@@ -23,4 +24,7 @@ type Config struct {
 	// ServiceKey is how this service proves who it is to the ones it calls.
 	ServiceKey  auth.ServiceKeyConfig   `yaml:"service_key"  validate:"required"`
 	UserService sharedgrpc.ClientConfig `yaml:"user_service" validate:"required" env-prefix:"USER_SERVICE_"`
+
+	// Observability is the logs, traces and metrics of this service. Every value has a default.
+	Observability observability.Config `yaml:"observability"`
 }

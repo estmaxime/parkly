@@ -10,8 +10,6 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/estmaxime/parkly/services/shared/logger"
-
 	"github.com/estmaxime/parkly/services/chatting/internal/service/errs"
 	"github.com/estmaxime/parkly/services/chatting/internal/transport/http/oapi"
 	"github.com/estmaxime/parkly/services/chatting/internal/transport/ws/session"
@@ -24,13 +22,33 @@ const internalErrorMessage = "Something went wrong. Try again later."
 // back; the socket stays open.
 func (s *Server) received(ctx context.Context, userID uuid.UUID, data []byte) {
 	frameType, err := s.frames.Validate(data)
-	if err == nil {
-		err = s.dispatch(ctx, userID, frameType, data)
+	if err != nil {
+		s.hub.Send(userID, errorFrame(err.Error(), clientMessageIDOf(data)), nil)
+
+		return
 	}
 
-	if err != nil {
-		s.hub.Send(userID, errorFrame(s.errorMessage(ctx, userID, frameType, err), clientMessageIDOf(data)), nil)
+	ctx, end := s.hub.StartFrame(ctx, frameType)
+
+	err = s.dispatch(ctx, userID, frameType, data)
+	if err == nil {
+		end(nil)
+
+		return
 	}
+
+	message, ok := clientMessage(err)
+	if ok {
+		end(nil)
+	} else {
+		s.log(ctx).Error("chat frame failed",
+			zap.String("type", frameType), zap.String("user_id", userID.String()), zap.Error(err))
+		end(err)
+
+		message = internalErrorMessage
+	}
+
+	s.hub.Send(userID, errorFrame(message, clientMessageIDOf(data)), nil)
 }
 
 func (s *Server) dispatch(ctx context.Context, userID uuid.UUID, frameType string, data []byte) error {
@@ -114,27 +132,20 @@ func (s *Server) markRead(ctx context.Context, userID uuid.UUID, frame oapi.Chat
 	return nil
 }
 
-// errorMessage returns what the client is told about err: the validation
-// error, the service error's message, or a generic text for anything
-// internal, which is logged instead.
-func (s *Server) errorMessage(ctx context.Context, userID uuid.UUID, frameType string, err error) string {
+// clientMessage returns what the client is told about err: the validation
+// error or the service error's message. It returns false for an internal
+// error, which the client must not see.
+func clientMessage(err error) (string, bool) {
 	if errors.Is(err, session.ErrInvalidFrame) {
-		return err.Error()
+		return err.Error(), true
 	}
 
 	var appErr *errs.AppError
 	if errors.As(err, &appErr) && !errors.Is(err, errs.ErrorInternal) {
-		return appErr.Message
+		return appErr.Message, true
 	}
 
-	l := s.l
-	if ctxLogger, ok := logger.FromCtx(ctx); ok {
-		l = ctxLogger
-	}
-
-	l.Error("chat frame failed", zap.String("type", frameType), zap.String("user_id", userID.String()), zap.Error(err))
-
-	return internalErrorMessage
+	return "", false
 }
 
 // clientMessageIDOf returns the frame's client_message_id, if it has one that

@@ -18,11 +18,16 @@ import (
 
 	"github.com/estmaxime/parkly/services/shared/kafka"
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/outbox"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 )
 
-const insert = `insert into outbox`
+const (
+	insert = `insert into outbox`
+
+	testTraceParent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+)
 
 var errKafkaDown = errors.New("kafka is down")
 
@@ -43,7 +48,7 @@ func TestStore_Add(t *testing.T) {
 	t.Parallel()
 
 	db, mock := newDB(t)
-	requestID := uuid.New()
+	requestID, traceParent := uuid.New(), testTraceParent
 	event := &userv1.UserEvent{Event: &userv1.UserEvent_UserDeleted{UserDeleted: &userv1.UserDeleted{UserId: "u1"}}}
 
 	payload, err := proto.Marshal(event)
@@ -53,11 +58,11 @@ func TestStore_Add(t *testing.T) {
 
 	mock.ExpectBeginTx(pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	mock.ExpectExec(insert).
-		WithArgs(pgxmock.AnyArg(), "parkly.users", "u1", &requestID, payload).
+		WithArgs(pgxmock.AnyArg(), "parkly.users", "u1", &requestID, payload, &traceParent).
 		WillReturnResult(pgxmock.NewResult("INSERT", 1))
 	mock.ExpectCommit()
 
-	ctx := logger.WithRequestID(t.Context(), requestID)
+	ctx := observability.WithTraceParent(logger.WithRequestID(t.Context(), requestID), traceParent)
 	store := outbox.NewStore(db)
 
 	if err := db.WithinTx(ctx, func(ctx context.Context) error { return store.Add(ctx, "u1", event) }); err != nil {
@@ -126,7 +131,8 @@ func newRow(id int64, key string) row {
 			ID: uuid.New(), Topic: "parkly.users", Key: key,
 			OccurredAt: time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC), RequestID: uuid.New(),
 		},
-		Value: []byte{byte(id)},
+		Value:       []byte{byte(id)},
+		TraceParent: testTraceParent,
 	}}
 }
 
@@ -137,9 +143,9 @@ func expectLock(mock pgxmock.PgxPoolIface, locked bool) {
 }
 
 func expectRows(mock pgxmock.PgxPoolIface, rows ...row) {
-	result := pgxmock.NewRows([]string{"id", "event_id", "topic", "key", "request_id", "payload", "created_at"})
+	result := pgxmock.NewRows([]string{"id", "event_id", "topic", "key", "request_id", "payload", "created_at", "traceparent"})
 	for _, r := range rows {
-		result.AddRow(r.id, r.msg.ID, r.msg.Topic, r.msg.Key, &r.msg.RequestID, r.msg.Value, r.msg.OccurredAt)
+		result.AddRow(r.id, r.msg.ID, r.msg.Topic, r.msg.Key, &r.msg.RequestID, r.msg.Value, r.msg.OccurredAt, &r.msg.TraceParent)
 	}
 
 	mock.ExpectQuery(`from outbox\s+order by id\s+limit`).WithArgs(100).WillReturnRows(result)
@@ -182,7 +188,7 @@ func TestRelay_SendsInOrderAndDeletes(t *testing.T) {
 
 	for i, r := range rows {
 		got := publisher.batches[0][i]
-		if got.Meta != r.msg.Meta || string(got.Value) != string(r.msg.Value) {
+		if got.Meta != r.msg.Meta || string(got.Value) != string(r.msg.Value) || got.TraceParent != r.msg.TraceParent {
 			t.Errorf("message %d = %+v, want %+v", i, got, r.msg)
 		}
 	}

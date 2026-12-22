@@ -144,6 +144,7 @@ type UserService struct {
 	google         GoogleTokenVerifier
 	tokens         AccessTokenSigner
 	refreshTTL     time.Duration
+	counters       accountCounters
 	l              *zap.Logger
 }
 
@@ -162,6 +163,7 @@ func NewUserService(deps Deps) *UserService {
 		google:         deps.Google,
 		tokens:         deps.Tokens,
 		refreshTTL:     deps.RefreshTokenTTL,
+		counters:       newAccountCounters(),
 		l:              deps.Logger,
 	}
 }

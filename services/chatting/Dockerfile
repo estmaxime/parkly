@@ -25,9 +25,12 @@ COPY --from=builder /out/chatting ./chatting
 COPY chatting/db/migrations ./db/migrations
 COPY chatting/configs/config.example.yaml ./configs/config.yaml
 
+# The example configuration logs for a person at a terminal.
+ENV LOG_FORMAT=json
+
 USER chatting
 
-EXPOSE 8085
+EXPOSE 8085 9468
 
 ENTRYPOINT ["/app/chatting"]
 CMD ["-config", "configs/config.yaml"]

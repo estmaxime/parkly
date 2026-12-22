@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap/zaptest"
 	"google.golang.org/protobuf/proto"
 
@@ -249,6 +250,35 @@ func TestConsumer_PassesMeta(t *testing.T) {
 
 		if res.requestID != want.RequestID {
 			t.Errorf("request ID in the context = %v, want %v", res.requestID, want.RequestID)
+		}
+	case <-time.After(waitFor):
+		t.Fatal("the event didn't arrive")
+	}
+}
+
+// The trace a change was made in goes with its event, over Kafka, to the handler.
+func TestConsumer_ContinuesTheTrace(t *testing.T) {
+	t.Parallel()
+
+	const traceID = "0af7651916cd43dd8448eb211c80319c"
+
+	cfg := newCluster(t)
+	msg := count(t, "a", 1)
+	msg.TraceParent = "00-" + traceID + "-b7ad6b7169203331-01"
+	publish(t, cfg, msg)
+
+	got := make(chan string, 1)
+
+	start(t, cfg, func(ctx context.Context, _ kafka.Meta, _ *bookingpaymentv1.BookingCountChanged) error {
+		got <- trace.SpanContextFromContext(ctx).TraceID().String()
+
+		return nil
+	})
+
+	select {
+	case id := <-got:
+		if id != traceID {
+			t.Errorf("the handler is in trace %s, want %s", id, traceID)
 		}
 	case <-time.After(waitFor):
 		t.Fatal("the event didn't arrive")

@@ -6,11 +6,14 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.uber.org/zap"
+
+	"github.com/estmaxime/parkly/services/shared/observability"
 )
 
 // Producer sends events. Services give it to outbox.Relay rather than use it themselves.
 type Producer struct {
-	client *kgo.Client
+	client    *kgo.Client
+	telemetry *observability.MessageProducer
 }
 
 // NewProducer returns a Producer for the service clientID. It doesn't connect yet,
@@ -28,19 +31,28 @@ func NewProducer(cfg Config, clientID string, l *zap.Logger) (*Producer, error) 
 		return nil, fmt.Errorf("create kafka client: %w", err)
 	}
 
-	return &Producer{client: client}, nil
+	return &Producer{client: client, telemetry: observability.NewMessageProducer()}, nil
 }
 
 // Publish sends msgs in order and waits until Kafka has stored all of them. When it
 // fails, some may have been stored: sending all of them again keeps the order, and
 // repeats a few.
+//
+// Each message is sent in the trace of its change, and takes it along to the consumer.
 func (p *Producer) Publish(ctx context.Context, msgs ...Message) error {
 	records := make([]*kgo.Record, 0, len(msgs))
-	for _, msg := range msgs {
-		records = append(records, toRecord(msg))
+
+	for i := range msgs {
+		records = append(records, p.startSending(ctx, msgs[i]))
 	}
 
-	if err := p.client.ProduceSync(ctx, records...).FirstErr(); err != nil {
+	results := p.client.ProduceSync(ctx, records...)
+	for i := range results {
+		record := results[i].Record
+		p.telemetry.End(record.Context, record.Topic, results[i].Err) //nolint:contextcheck // it comes from ctx, in startSending
+	}
+
+	if err := results.FirstErr(); err != nil {
 		return fmt.Errorf("produce: %w", err)
 	}
 
@@ -50,4 +62,13 @@ func (p *Producer) Publish(ctx context.Context, msgs ...Message) error {
 // Close closes the connections. A Publish that is still running fails.
 func (p *Producer) Close() {
 	p.client.Close()
+}
+
+// startSending returns the record of msg, in the trace of its change.
+func (p *Producer) startSending(ctx context.Context, msg Message) *kgo.Record {
+	record := toRecord(msg)
+	record.Context = p.telemetry.Start(
+		observability.WithTraceParent(ctx, msg.TraceParent), msg.Topic, msg.ID.String(), headerCarrier{record: record})
+
+	return record
 }

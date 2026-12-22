@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/estmaxime/parkly/services/shared/observability"
+
 	"github.com/estmaxime/parkly/services/chatting/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/chatting/internal/domain/entity"
 	domainerrs "github.com/estmaxime/parkly/services/chatting/internal/domain/errs"
@@ -51,13 +53,17 @@ type MessageService struct {
 	repo   MessageRepository
 	convs  ConversationAccessor
 	events EventPublisher
+	sent   observability.Counter
 }
 
 // NewMessageService returns a MessageService.
 func NewMessageService(
 	tx Transactor, repo MessageRepository, convs ConversationAccessor, events EventPublisher,
 ) *MessageService {
-	return &MessageService{tx: tx, repo: repo, convs: convs, events: events}
+	return &MessageService{
+		tx: tx, repo: repo, convs: convs, events: events,
+		sent: observability.NewCounter("parkly.chat.messages", "Number of chat messages sent."),
+	}
 }
 
 // Send stores a message from a participant, and the event that gets the recipient a push.
@@ -110,6 +116,8 @@ func (s *MessageService) Send(
 
 		return dto.SentMessage{Message: stored, RecipientID: recipientID, Created: false}, nil
 	}
+
+	s.sent.Add(ctx)
 
 	return dto.SentMessage{Message: stored, RecipientID: recipientID, Created: true}, nil
 }

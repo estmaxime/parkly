@@ -77,13 +77,16 @@ create trigger trigger_cleanup_conversations
 execute function delete_conversation_if_both_deleted();
 
 -- outbox: events saved in the transaction of the change they are about, until shared/outbox has sent them to Kafka
+-- traceparent is the trace the change was made in (W3C traceparent), so that sending and handling its event
+-- show up in the same trace. Null for an event saved outside a trace.
 create table outbox
 (
-    id         bigint generated always as identity primary key,
-    event_id   uuid                     not null,
-    topic      text                     not null,
-    key        text                     not null,
-    request_id uuid,
-    payload    bytea                    not null,
-    created_at timestamp with time zone not null default now()
+    id          bigint generated always as identity primary key,
+    event_id    uuid                     not null,
+    topic       text                     not null,
+    key         text                     not null,
+    request_id  uuid,
+    payload     bytea                    not null,
+    created_at  timestamp with time zone not null default now(),
+    traceparent text
 );

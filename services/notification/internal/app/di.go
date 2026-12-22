@@ -15,6 +15,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/httpserver"
 	"github.com/estmaxime/parkly/services/shared/kafka"
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 
 	sharedconfig "github.com/estmaxime/parkly/services/shared/config"
@@ -29,7 +30,7 @@ import (
 )
 
 const (
-	// serviceName is how Kafka knows this service. It is also its consumer group.
+	// serviceName is how Kafka, logs, traces and metrics know this service. It is also its consumer group.
 	serviceName = "notification"
 
 	shutdownTimeout = 20 * time.Second
@@ -57,7 +58,7 @@ type diContainer struct {
 }
 
 // newDIContainer loads the configuration at configPath and returns a container
-// that has built nothing but the logger and the closer.
+// that has built nothing but the logger, the telemetry and the closer.
 func newDIContainer(configPath string) (*diContainer, error) {
 	cfg, err := sharedconfig.Load[config.Config](configPath)
 	if err != nil {
@@ -66,13 +67,25 @@ func newDIContainer(configPath string) (*diContainer, error) {
 
 	d := &diContainer{cfg: cfg} //nolint:exhaustruct // filled lazily by the getters
 
-	d.l = logger.InitLogger()
+	d.l, err = logger.New(cfg.Observability.Log, serviceName, cfg.Observability.Environment)
+	if err != nil {
+		return nil, fmt.Errorf("build the logger: %w", err)
+	}
+
 	d.closer = closer.NewCloser(d.l, shutdownTimeout, syscall.SIGINT, syscall.SIGTERM)
 	d.closer.Add(closer.NewCloseFn("logger", func(_ context.Context) error {
 		_ = d.l.Sync() // fails on a console; nothing left to log it to
 
 		return nil
 	}))
+
+	telemetry, err := observability.Setup(context.Background(), cfg.Observability, serviceName, d.l)
+	if err != nil {
+		return nil, fmt.Errorf("set up traces and metrics: %w", err)
+	}
+
+	// Closed after everything that records them.
+	d.closer.Add(closer.NewCloseFn("telemetry", telemetry.Shutdown))
 
 	return d, nil
 }

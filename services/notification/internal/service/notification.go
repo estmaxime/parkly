@@ -10,7 +10,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
+
+	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 
 	"github.com/estmaxime/parkly/services/notification/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/notification/internal/domain/entity"
@@ -76,6 +80,7 @@ type NotificationService struct {
 	tokenRepo PushTokenRepository
 	events    ProcessedEventRepository
 	sender    PushSender
+	pushes    observability.Counter
 	l         *zap.Logger
 }
 
@@ -91,6 +96,7 @@ func NewNotificationService(
 		tokenRepo: tokenRepo,
 		events:    events,
 		sender:    sender,
+		pushes:    observability.NewCounter("parkly.pushes", "Number of pushes given to the provider, by result."),
 		l:         l,
 	}
 }
@@ -219,7 +225,7 @@ func (s *NotificationService) notify(
 
 	// Not an error: the push is sent, and trying the event again would repeat it.
 	if err := s.events.Add(addCtx, eventID); err != nil {
-		s.l.Warn("failed to remember a processed event", zap.Error(err), zap.Stringer("event_id", eventID))
+		s.log(ctx).Warn("failed to remember a processed event", zap.Error(err), zap.Stringer("event_id", eventID))
 	}
 
 	return nil
@@ -292,7 +298,7 @@ func (s *NotificationService) recordPushResults(
 	}
 
 	if sendErr != nil {
-		s.l.Warn("expo push send failed", zap.Error(sendErr),
+		s.log(ctx).Warn("expo push send failed", zap.Error(sendErr),
 			zap.Int("sent_ticket_count", len(tickets)), zap.Int("token_count", len(tokens)))
 	}
 
@@ -300,17 +306,34 @@ func (s *NotificationService) recordPushResults(
 		failureIDs = append(failureIDs, tokens[i].ID)
 	}
 
+	s.countPushes(ctx, len(successIDs), "accepted")
+	s.countPushes(ctx, len(failureIDs), "failed")
+	s.countPushes(ctx, len(disableIDs), "device_gone")
+
 	if err := s.tokenRepo.MarkSuccesses(ctx, successIDs); err != nil {
-		s.l.Warn("failed to mark push successes", zap.Error(err), zap.Int("count", len(successIDs)))
+		s.log(ctx).Warn("failed to mark push successes", zap.Error(err), zap.Int("count", len(successIDs)))
 	}
 
 	if err := s.tokenRepo.MarkFailures(ctx, failureIDs, false); err != nil {
-		s.l.Warn("failed to mark push failures", zap.Error(err), zap.Int("count", len(failureIDs)))
+		s.log(ctx).Warn("failed to mark push failures", zap.Error(err), zap.Int("count", len(failureIDs)))
 	}
 
 	if err := s.tokenRepo.MarkFailures(ctx, disableIDs, true); err != nil {
-		s.l.Warn("failed to disable failed push tokens", zap.Error(err), zap.Int("count", len(disableIDs)))
+		s.log(ctx).Warn("failed to disable failed push tokens", zap.Error(err), zap.Int("count", len(disableIDs)))
 	}
+}
+
+func (s *NotificationService) countPushes(ctx context.Context, n int, result string) {
+	s.pushes.AddN(ctx, n, attribute.String("result", result))
+}
+
+// log returns the logger of the event being handled, or the service's own outside one.
+func (s *NotificationService) log(ctx context.Context) *zap.Logger {
+	if l, ok := logger.FromCtx(ctx); ok {
+		return l
+	}
+
+	return s.l
 }
 
 func validatePushTokenInput(deviceID, token, provider, platform string) error {

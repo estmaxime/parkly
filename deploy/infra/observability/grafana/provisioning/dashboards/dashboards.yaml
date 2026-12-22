@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: parkly
+    type: file
+    # The files are the source. To change a dashboard, edit it in Grafana, export its JSON and commit that.
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

@@ -52,3 +52,20 @@ email:
   support_email: support@parkly.test
   # https address whose paths open the app (/bookings, /booking/<id>). Empty: emails have no buttons.
   app_url: ""
+
+# Logs, traces and metrics (shared/observability). `docker compose up -d jaeger prometheus grafana` in the
+# repository root starts what shows them.
+observability:
+  environment: development # ENVIRONMENT
+  log:
+    level: info # LOG_LEVEL: debug, info, warn or error
+    format: console # LOG_FORMAT: json everywhere but on a developer's machine
+  tracing:
+    # Where traces go, over OTLP/gRPC. Empty: none are recorded.
+    otlp_endpoint: http://localhost:4317 # OTEL_EXPORTER_OTLP_ENDPOINT
+    # The share of traces that are recorded, above 0 and up to 1. Lower it in production once there is traffic.
+    sample_ratio: 1 # OTEL_TRACES_SAMPLER_ARG
+  metrics:
+    # Prometheus reads GET /metrics here. Each service has its own port, so all of them can run on one machine.
+    host: 0.0.0.0 # METRICS_HOST
+    port: "9469" # METRICS_PORT

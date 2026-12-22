@@ -64,6 +64,9 @@ func (e *permanentError) Error() string { return e.err.Error() }
 
 func (e *permanentError) Unwrap() error { return e.err }
 
+// ErrorType names the error in metrics and traces.
+func (e *permanentError) ErrorType() string { return "permanent" }
+
 // Permanent marks err as one that trying the event again can't fix, such as an id
 // that isn't a UUID. The consumer puts the event on its dead-letter topic and goes
 // on with the next one. A nil err stays nil.

@@ -180,6 +180,8 @@ func (s *BookingService) CancelAccountBookings(ctx context.Context, userID uuid.
 		return errs.MapRepoError(err)
 	}
 
+	s.counter.count(ctx, len(cancelled), entity.BookingStatusCancelled)
+
 	s.invalidate(ctx, cancelled)
 	s.invalidate(ctx, deleted)
 	s.finishCallOffs(ctx, cancelled)
@@ -195,6 +197,8 @@ func (s *BookingService) CancelListingBookings(ctx context.Context, parkingID uu
 	if err != nil {
 		return errs.MapRepoError(err)
 	}
+
+	s.counter.count(ctx, len(cancelled), entity.BookingStatusCancelled)
 
 	s.invalidate(ctx, cancelled)
 	s.finishCallOffs(ctx, cancelled)

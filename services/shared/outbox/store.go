@@ -7,13 +7,14 @@
 //
 //	create table outbox
 //	(
-//	    id         bigint generated always as identity primary key,
-//	    event_id   uuid                     not null,
-//	    topic      text                     not null,
-//	    key        text                     not null,
-//	    request_id uuid,
-//	    payload    bytea                    not null,
-//	    created_at timestamp with time zone not null default now()
+//	    id          bigint generated always as identity primary key,
+//	    event_id    uuid                     not null,
+//	    topic       text                     not null,
+//	    key         text                     not null,
+//	    request_id  uuid,
+//	    payload     bytea                    not null,
+//	    created_at  timestamp with time zone not null default now(),
+//	    traceparent text
 //	);
 package outbox
 
@@ -27,10 +28,11 @@ import (
 
 	"github.com/estmaxime/parkly/services/shared/kafka"
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 )
 
-const insertQuery = `insert into outbox (event_id, topic, key, request_id, payload) values ($1, $2, $3, $4, $5)`
+const insertQuery = `insert into outbox (event_id, topic, key, request_id, payload, traceparent) values ($1, $2, $3, $4, $5, $6)`
 
 var errNoTx = errors.New("an event can only be saved inside WithinTx")
 
@@ -70,7 +72,15 @@ func (s *Store) Add(ctx context.Context, key string, event proto.Message) error 
 		requestID = &id
 	}
 
-	if _, err := s.db.Exec(ctx, insertQuery, uuid.Must(uuid.NewV7()), topic, key, requestID, payload); err != nil {
+	// The event is sent later, by the relay, but in the trace of the change.
+	var traceParent *string
+	if parent := observability.TraceParent(ctx); parent != "" {
+		traceParent = &parent
+	}
+
+	if _, err := s.db.Exec(
+		ctx, insertQuery, uuid.Must(uuid.NewV7()), topic, key, requestID, payload, traceParent,
+	); err != nil {
 		return fmt.Errorf("save the event: %w", err)
 	}
 

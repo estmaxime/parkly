@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 )
 
 const (
@@ -51,6 +52,7 @@ type Consumer struct {
 	handlers   map[string]func(ctx context.Context, msg Message) error
 	minBackoff time.Duration
 	maxBackoff time.Duration
+	telemetry  *observability.MessageConsumer
 	l          *zap.Logger
 
 	mu         sync.Mutex
@@ -69,6 +71,7 @@ func NewConsumer(cfg Config, group string, l *zap.Logger, subscriptions ...Subsc
 		handlers:   make(map[string]func(ctx context.Context, msg Message) error, len(subscriptions)),
 		minBackoff: cfg.RetryMinBackoff,
 		maxBackoff: max(cfg.RetryMinBackoff, cfg.RetryMaxBackoff),
+		telemetry:  observability.NewMessageConsumer(group),
 		l:          l,
 		mu:         sync.Mutex{},
 		partitions: make(map[partitionID]*partition),
@@ -123,6 +126,9 @@ func NewConsumer(cfg Config, group string, l *zap.Logger, subscriptions ...Subsc
 func (c *Consumer) Run(ctx context.Context) {
 	c.l.Info("kafka consumer started", zap.String("group", c.group))
 
+	stopObserving := c.telemetry.ObserveLag(c.observeLag)
+	defer stopObserving()
+
 	for {
 		fetches := c.client.PollRecords(ctx, maxPollRecords)
 		if ctx.Err() != nil || fetches.IsClientClosed() {
@@ -135,7 +141,8 @@ func (c *Consumer) Run(ctx context.Context) {
 		})
 		fetches.EachPartition(func(fetched kgo.FetchTopicPartition) {
 			if len(fetched.Records) > 0 {
-				c.partition(ctx, partitionID{topic: fetched.Topic, number: fetched.Partition}).push(fetched.Records)
+				id := partitionID{topic: fetched.Topic, number: fetched.Partition}
+				c.partition(ctx, id, fetched.Records[0].Offset).push(fetched.Records, fetched.HighWatermark)
 			}
 		})
 
@@ -147,8 +154,9 @@ func (c *Consumer) Run(ctx context.Context) {
 	c.l.Info("kafka consumer stopped", zap.String("group", c.group))
 }
 
-// partition returns the running partition id, and starts it on its first events.
-func (c *Consumer) partition(ctx context.Context, id partitionID) *partition {
+// partition returns the running partition id, and starts it on its first events, which begin
+// at offset first.
+func (c *Consumer) partition(ctx context.Context, id partitionID, first int64) *partition {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -158,7 +166,7 @@ func (c *Consumer) partition(ctx context.Context, id partitionID) *partition {
 
 	// Cancelling ctx stops the polling; what is being handled then is finished.
 	workCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	p := newPartition(c.client, id, cancel)
+	p := newPartition(c.client, id, first, cancel)
 	c.partitions[id] = p
 
 	go func() {
@@ -224,6 +232,17 @@ func (c *Consumer) work(ctx context.Context, p *partition) {
 		}
 
 		c.commit(ctx, record)
+		p.handled(record.Offset)
+	}
+}
+
+// observeLag calls observe for every partition this instance has.
+func (c *Consumer) observeLag(observe func(topic string, partition int32, events int64)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for id, p := range c.partitions {
+		observe(id.topic, id.number, p.lag())
 	}
 }
 
@@ -238,8 +257,8 @@ func (c *Consumer) process(ctx context.Context, p *partition, record *kgo.Record
 			return true
 		}
 
-		c.l.Error("kafka consumer: failed to handle an event, trying it again",
-			append(recordFields(record), zap.Duration("retry_in", backoff), zap.Error(err))...)
+		c.log(ctx, record).Error("kafka consumer: failed to handle an event, trying it again",
+			zap.Duration("retry_in", backoff), zap.Error(err))
 
 		if !p.wait(backoff) {
 			return false
@@ -257,8 +276,7 @@ func (c *Consumer) try(ctx context.Context, record *kgo.Record) error {
 		return err
 	}
 
-	c.l.Error("kafka consumer: an event can't be handled, putting it on the dead-letter topic",
-		append(recordFields(record), zap.Error(err))...)
+	c.log(ctx, record).Error("kafka consumer: an event can't be handled, putting it on the dead-letter topic", zap.Error(err))
 
 	ctx, cancel := context.WithTimeout(ctx, brokerTimeout)
 	defer cancel()
@@ -267,10 +285,20 @@ func (c *Consumer) try(ctx context.Context, record *kgo.Record) error {
 		return fmt.Errorf("store the dead letter: %w", err)
 	}
 
+	c.telemetry.DeadLettered(ctx, record.Topic)
+
 	return nil
 }
 
 func (c *Consumer) handle(ctx context.Context, record *kgo.Record) (err error) {
+	headers := headerCarrier{record: record}
+
+	ctx, end := c.telemetry.Start(ctx, observability.ReceivedMessage{
+		ID: headers.Get(headerEventID), Topic: record.Topic, Partition: record.Partition, Offset: record.Offset, Headers: headers,
+	})
+
+	defer func() { end(err) }()
+
 	msg, err := toMessage(record)
 	if err != nil {
 		return Permanent(err)
@@ -281,14 +309,20 @@ func (c *Consumer) handle(ctx context.Context, record *kgo.Record) (err error) {
 
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			c.l.Error("kafka consumer: a handler panicked",
-				append(recordFields(record), zap.Any("panic", recovered), zap.ByteString("stack", debug.Stack()))...)
+			c.log(ctx, record).Error("kafka consumer: a handler panicked",
+				zap.Any("panic", recovered), zap.ByteString("stack", debug.Stack()))
 
 			err = Permanent(errPanic)
 		}
 	}()
 
-	return c.handlers[record.Topic](ctx, msg)
+	if err := c.handlers[record.Topic](ctx, msg); err != nil {
+		return err
+	}
+
+	c.telemetry.Handled(ctx, record.Topic, msg.OccurredAt)
+
+	return nil
 }
 
 // eventContext puts a logger and the ID of the request that caused the event in
@@ -310,7 +344,7 @@ func (c *Consumer) commit(ctx context.Context, record *kgo.Record) {
 	defer cancel()
 
 	if err := c.client.CommitRecords(ctx, record); err != nil {
-		c.l.Warn("kafka consumer: failed to commit", append(recordFields(record), zap.Error(err))...)
+		c.log(ctx, record).Warn("kafka consumer: failed to commit", zap.Error(err))
 	}
 }
 
@@ -330,6 +364,14 @@ func (c *Consumer) deadLetter(record *kgo.Record, reason error) *kgo.Record {
 		Value:   record.Value,
 		Headers: headers,
 	}
+}
+
+// log returns the logger for a line about record outside its handler, tagged with the trace
+// the event is part of.
+func (c *Consumer) log(ctx context.Context, record *kgo.Record) *zap.Logger {
+	ctx = observability.ExtractTrace(ctx, headerCarrier{record: record})
+
+	return c.l.With(append(recordFields(record), logger.TraceFields(ctx)...)...)
 }
 
 // recordFields says which event a log line is about. The content is never logged.

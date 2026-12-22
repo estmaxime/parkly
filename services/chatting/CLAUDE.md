@@ -50,7 +50,7 @@ Differences from the monolith's routes:
   - Server frames are `{type, data}`. The human-readable `message` text and the `id` duplicated next to `message_id` are dropped. `error` frames carry the `client_message_id` of the failed send, so the app knows which pending message failed. The frame type names are the monolith's, so the app's handlers keep matching.
 
 Open questions, not decided:
-- The access token in the socket URL lands in access logs unless they leave out query strings for `/v1/chat/ws` and `/v1/calls/ws`. Decide that before deploying. At the gateway, Envoy Gateway's JWT provider can read the token from a query parameter (`extractFrom.params`).
+- The access token is in the socket URL. This service leaves query strings out of its logs and traces, but the gateway's access log must leave them out too, for `/v1/chat/ws` and `/v1/calls/ws`. Decide that before deploying. At the gateway, Envoy Gateway's JWT provider can read the token from a query parameter (`extractFrom.params`).
 - `GET /v1/calls/ice-servers` hands every signed-in user the static TURN username and password from config, so anyone who signs in once can keep using the TURN relay. Time-limited TURN credentials (coturn's `use-auth-secret`) would fix that.
 
 ## Crossing service boundaries

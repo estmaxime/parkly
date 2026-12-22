@@ -103,6 +103,7 @@ type BookingService struct {
 	cache            BookingCache
 	parkingOperation ParkingOperationService
 	refunder         BookingPaymentRefunder
+	counter          bookingCounter
 	now              func() time.Time
 }
 
@@ -122,6 +123,7 @@ func NewBookingService(
 		cache:            cache,
 		parkingOperation: parkingOperation,
 		refunder:         refunder,
+		counter:          newBookingCounter(),
 		now:              time.Now,
 	}
 }
@@ -178,6 +180,8 @@ func (s *BookingService) CreateBooking(
 	if err != nil {
 		return nil, errs.MapRepoError(err)
 	}
+
+	s.counter.count(ctx, 1, booking.Status)
 
 	s.cacheFailed(ctx, "cache booking", s.cache.SetBooking(ctx, booking))
 	s.cacheFailed(ctx, "invalidate user bookings", s.cache.DeleteBookingsByUserID(ctx, userID))

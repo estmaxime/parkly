@@ -28,6 +28,10 @@ type partition struct {
 	mu     sync.Mutex
 	queue  []*kgo.Record
 	paused bool
+	// position is the offset after the last event that was handled, and end the one after the
+	// last event Kafka has, as of the last fetch.
+	position int64
+	end      int64
 
 	// wake has a token when there may be something to take from the queue.
 	wake chan struct{}
@@ -36,25 +40,29 @@ type partition struct {
 	done chan struct{}
 }
 
-func newPartition(client *kgo.Client, id partitionID, cancel context.CancelFunc) *partition {
+// newPartition returns a partition whose next event is at offset position.
+func newPartition(client *kgo.Client, id partitionID, position int64, cancel context.CancelFunc) *partition {
 	return &partition{
-		client: client,
-		id:     id,
-		cancel: cancel,
-		mu:     sync.Mutex{},
-		queue:  nil,
-		paused: false,
-		wake:   make(chan struct{}, 1),
-		quit:   make(chan struct{}),
-		done:   make(chan struct{}),
+		client:   client,
+		id:       id,
+		cancel:   cancel,
+		mu:       sync.Mutex{},
+		queue:    nil,
+		paused:   false,
+		position: position,
+		end:      position,
+		wake:     make(chan struct{}, 1),
+		quit:     make(chan struct{}),
+		done:     make(chan struct{}),
 	}
 }
 
-// push adds events to the queue.
-func (p *partition) push(records []*kgo.Record) {
+// push adds events to the queue. end is the offset after the last event Kafka has.
+func (p *partition) push(records []*kgo.Record, end int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	p.end = end
 	p.queue = append(p.queue, records...)
 
 	if !p.paused && len(p.queue) > maxQueued {
@@ -109,6 +117,22 @@ func (p *partition) take() *kgo.Record {
 	}
 
 	return record
+}
+
+// handled records that the event at offset is done.
+func (p *partition) handled(offset int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.position = offset + 1
+}
+
+// lag returns how many events aren't handled yet.
+func (p *partition) lag() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return max(p.end-p.position, 0)
 }
 
 // wait returns true after d, or false as soon as the partition is stopped.

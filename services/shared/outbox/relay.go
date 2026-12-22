@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/kafka"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 )
 
@@ -31,12 +32,14 @@ const (
 	lockQuery = `select pg_try_advisory_xact_lock(2, 0)`
 
 	selectQuery = `
-select id, event_id, topic, key, request_id, payload, created_at
+select id, event_id, topic, key, request_id, payload, created_at, traceparent
 from outbox
 order by id
 limit $1`
 
 	deleteQuery = `delete from outbox where id = any($1)`
+
+	backlogQuery = `select count(*), min(created_at) from outbox`
 )
 
 // Publisher sends messages in order. *kafka.Producer is one.
@@ -60,6 +63,8 @@ func NewRelay(db *postgres.DB, publisher Publisher, l *zap.Logger) *Relay {
 // Run sends events until ctx is cancelled. Every instance of a service runs it, and one
 // of them at a time does the work.
 func (r *Relay) Run(ctx context.Context) {
+	defer observability.ObserveOutbox(r.backlog)()
+
 	for {
 		sent, err := r.sendBatch(ctx)
 
@@ -82,6 +87,24 @@ func (r *Relay) Run(ctx context.Context) {
 		case <-time.After(pause):
 		}
 	}
+}
+
+// backlog returns how many events wait, and how long the oldest one has.
+func (r *Relay) backlog(ctx context.Context) (int64, time.Duration, error) {
+	var (
+		events int64
+		oldest *time.Time
+	)
+
+	if err := r.db.QueryRow(ctx, backlogQuery).Scan(&events, &oldest); err != nil {
+		return 0, 0, fmt.Errorf("count the events: %w", err)
+	}
+
+	if oldest == nil {
+		return 0, 0, nil
+	}
+
+	return events, max(time.Since(*oldest), 0), nil
 }
 
 // sendBatch sends the oldest events and returns how many. It is 0 while another
@@ -138,13 +161,20 @@ func readBatch(ctx context.Context, tx pgx.Tx) ([]int64, []kafka.Message, error)
 
 	for rows.Next() {
 		var (
-			id        int64
-			msg       kafka.Message
-			requestID *uuid.UUID
+			id          int64
+			msg         kafka.Message
+			requestID   *uuid.UUID
+			traceParent *string
 		)
 
-		if err := rows.Scan(&id, &msg.ID, &msg.Topic, &msg.Key, &requestID, &msg.Value, &msg.OccurredAt); err != nil {
+		if err := rows.Scan(
+			&id, &msg.ID, &msg.Topic, &msg.Key, &requestID, &msg.Value, &msg.OccurredAt, &traceParent,
+		); err != nil {
 			return nil, nil, fmt.Errorf("read an event: %w", err)
+		}
+
+		if traceParent != nil {
+			msg.TraceParent = *traceParent
 		}
 
 		if requestID != nil {

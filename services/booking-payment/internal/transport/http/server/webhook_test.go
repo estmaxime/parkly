@@ -76,7 +76,7 @@ func newWebhookFixture(t *testing.T) webhookFixture {
 	paymentService := service.NewPaymentService(
 		fakeTx{},
 		events,
-		stripe.NewClient(&stripe.Config{SecretKey: "sk_test_not_used", WebhookSecret: secret}),
+		stripe.NewClient(&stripe.Config{SecretKey: "sk_test_not_used", WebhookSecret: secret}, http.DefaultClient),
 		payments,
 		repomocks.NewMockStripeCustomerRepository(ctrl),
 		repomocks.NewMockUserService(ctrl),

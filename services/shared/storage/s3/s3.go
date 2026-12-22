@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"time"
 
@@ -13,6 +14,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/estmaxime/parkly/services/shared/observability"
+
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 )
 
 type S3Client struct {
@@ -25,9 +30,34 @@ type S3Client struct {
 	downloadLinkExpirationTime time.Duration
 }
 
+// roundTripper lets the SDK's client be the transport of another one.
+type roundTripper func(r *http.Request) (*http.Response, error)
+
+// RoundTrip implements http.RoundTripper.
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+// httpClient traces and measures the SDK's own HTTP client.
+type httpClient struct {
+	transport http.RoundTripper
+}
+
+// newHTTPClient wraps the SDK's client whole, because it has its own rules for redirects and
+// connections.
+func newHTTPClient() httpClient {
+	return httpClient{transport: observability.ExternalTransport(roundTripper(awshttp.NewBuildableClient().Do))}
+}
+
+// Do implements the SDK's HTTPClient.
+func (c httpClient) Do(r *http.Request) (*http.Response, error) {
+	return c.transport.RoundTrip(r) //nolint:wrapcheck // the SDK reads the client's own error
+}
+
 func NewClient(ctx context.Context, cfg *Config) (*S3Client, error) {
 	const r2Session = ""
 	awsCfg, err := config.LoadDefaultConfig(ctx,
+		config.WithHTTPClient(newHTTPClient()),
 		config.WithRegion(cfg.Region),
 		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, r2Session)),
 		config.WithEndpointResolverWithOptions(aws.EndpointResolverWithOptionsFunc(

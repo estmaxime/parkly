@@ -12,9 +12,9 @@ The Go backend is being split from one monolith into microservices. `services/ba
 
 - `services/`: all Go code, meaning the monolith, the new services, `shared/` and `protos/`. Go conventions live in `services/CLAUDE.md`. Each service has its own `CLAUDE.md` for agents consumption when working on that service. Every service uses each own `go.mod` and `go.sum` for dependency management. `api/` contains the shared API definitions. `Dockerfile` for building the service's Docker image.
 - `frontend/`: Expo app, Jest unit tests, Maestro and Appium E2E tests.
-- `deploy/`: one generic Helm chart (`helm/parkly-service`) reused by every service, per-service values in `helm/values/<service>/{values,dev,prod}.yaml`, a helmfile, and infra manifests (`infra/envoy-gateway.yaml`, `infra/redis.yaml`). All of these files are still empty placeholders, except `infra/kafka/create-topics.sh`, which creates the Kafka topics.
+- `deploy/`: one generic Helm chart (`helm/parkly-service`) reused by every service, per-service values in `helm/values/<service>/{values,dev,prod}.yaml`, a helmfile, and infra manifests (`infra/envoy-gateway.yaml`, `infra/redis.yaml`). All of these files are still empty placeholders, except `infra/kafka/create-topics.sh`, which creates the Kafka topics, and `infra/observability/`, which configures the local Prometheus and Grafana.
 - `postman/`: request collections for the monolith's REST API.
-- `docker-compose.yaml`: Defines the services, their dependencies, and configuration for local development and testing.
+- `docker-compose.yaml`: what the services need for local development. `docker compose up -d jaeger prometheus grafana` shows their traces and metrics (see `services/CLAUDE.md`). Its Kafka and Postgres parts don't fit the new services yet.
 - `protos/`: gRPC protocol buffers definitions for inter-service communication.
 - `go.work`, `go.work.sum`: Go workspace files for managing dependencies across multiple services.
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/stripe/stripe-go/v85/webhook"
@@ -20,9 +21,16 @@ type Client struct {
 	cfg *Config
 }
 
-// NewClient returns a Client for the keys in config. It makes no request.
-func NewClient(config *Config) *Client {
-	return &Client{c: stripelib.NewClient(config.SecretKey), cfg: config}
+// NewClient returns a Client for the keys in config that makes its requests with httpClient.
+// It makes none yet.
+func NewClient(config *Config, httpClient *http.Client) *Client {
+	backends := stripelib.NewBackendsWithConfig(&stripelib.BackendConfig{ //nolint:exhaustruct // the library's defaults
+		HTTPClient: httpClient,
+		// Every error is returned, and whoever handles it logs it. The library would print it as well.
+		LeveledLogger: &stripelib.LeveledLogger{Level: stripelib.LevelNull},
+	})
+
+	return &Client{c: stripelib.NewClient(config.SecretKey, stripelib.WithBackends(backends)), cfg: config}
 }
 
 // CreateCustomer creates the Stripe customer of a user, once per user ID.

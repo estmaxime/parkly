@@ -3,10 +3,12 @@ package kafka
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -31,6 +33,9 @@ type Message struct {
 
 	// Value is the event, a protobuf message.
 	Value []byte
+	// TraceParent is the trace the change was made in (observability.TraceParent), or "". Only
+	// a message to send has it: a consumer's context is in the trace already.
+	TraceParent string
 }
 
 // Meta is what comes with an event.
@@ -65,6 +70,40 @@ func DeadLetterTopic(topic, group string) string {
 	return topic + "." + group + ".dlq"
 }
 
+// headerCarrier lets OpenTelemetry read and write the headers of a record.
+type headerCarrier struct {
+	record *kgo.Record
+}
+
+var _ propagation.TextMapCarrier = headerCarrier{record: nil}
+
+// Get returns the value of the header key, or "".
+func (c headerCarrier) Get(key string) string {
+	for _, header := range c.record.Headers {
+		if header.Key == key {
+			return string(header.Value)
+		}
+	}
+
+	return ""
+}
+
+// Set adds the header key, in place of one that is there.
+func (c headerCarrier) Set(key, value string) {
+	c.record.Headers = slices.DeleteFunc(c.record.Headers, func(h kgo.RecordHeader) bool { return h.Key == key })
+	c.record.Headers = append(c.record.Headers, kgo.RecordHeader{Key: key, Value: []byte(value)})
+}
+
+// Keys returns the names of the headers.
+func (c headerCarrier) Keys() []string {
+	keys := make([]string, 0, len(c.record.Headers))
+	for _, header := range c.record.Headers {
+		keys = append(keys, header.Key)
+	}
+
+	return keys
+}
+
 func toRecord(msg Message) *kgo.Record {
 	headers := []kgo.RecordHeader{
 		{Key: headerEventID, Value: []byte(msg.ID.String())},
@@ -92,7 +131,8 @@ func toMessage(record *kgo.Record) (Message, error) {
 			OccurredAt: time.Time{},
 			RequestID:  uuid.Nil,
 		},
-		Value: record.Value,
+		Value:       record.Value,
+		TraceParent: "",
 	}
 
 	for _, header := range record.Headers {

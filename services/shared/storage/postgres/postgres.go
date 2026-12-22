@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/Masterminds/squirrel"
+	"github.com/exaring/otelpgx"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,6 +19,8 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/estmaxime/parkly/services/shared/observability"
 )
 
 // PoolIface is the subset of *pgxpool.Pool used by DB and its callers.
@@ -67,7 +70,8 @@ type DB struct {
 	Builder squirrel.StatementBuilderType
 }
 
-// New opens the pool and applies the migrations in cfg.MigPath.
+// New opens the pool, traces and measures what goes through it, and applies the migrations in
+// cfg.MigPath.
 func New(ctx context.Context, cfg Config) (*DB, error) {
 	connString := (&url.URL{ //nolint:exhaustruct // only the parts a DSN needs
 		Scheme:   "postgres",
@@ -83,9 +87,17 @@ func New(ctx context.Context, cfg Config) (*DB, error) {
 		return nil, fmt.Errorf("unable to parse database connection config: %w", err)
 	}
 
+	postgresCfg.ConnConfig.Tracer = newTracer()
+
 	pool, err := pgxpool.NewWithConfig(ctx, postgresCfg)
 	if err != nil {
 		return nil, fmt.Errorf("unable to connect to database: %w", err)
+	}
+
+	if err := otelpgx.RecordStats(pool); err != nil {
+		pool.Close()
+
+		return nil, fmt.Errorf("measure the connection pool: %w", err)
 	}
 
 	db := &DB{
@@ -100,6 +112,19 @@ func New(ctx context.Context, cfg Config) (*DB, error) {
 	}
 
 	return db, nil
+}
+
+// newTracer gives every statement a span, inside a trace that is recorded, and measures it.
+// Spans have the statement without its arguments, which can be anyone's data.
+func newTracer() *otelpgx.Tracer {
+	return otelpgx.NewTracer(
+		otelpgx.WithSpanNameFunc(observability.SQLSummary),
+		otelpgx.WithMetricOperationName(func(_ context.Context, statement string) string {
+			return observability.SQLSummary(statement)
+		}),
+		// One for every statement, and the pool's metrics have the waiting time.
+		otelpgx.WithDisableAcquireTracer(),
+	)
 }
 
 func doMigrate(connStr, migPath string) error {

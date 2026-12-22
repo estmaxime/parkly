@@ -11,6 +11,8 @@ import (
 	"net"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/filters"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -41,7 +43,7 @@ type Server struct {
 //
 // It fails when a method of desc doesn't say who may call it (allowed_callers in
 // its .proto file). It also answers the standard health checks, without a token,
-// for Kubernetes probes.
+// for Kubernetes probes. Every other call is traced and measured.
 func NewServer(
 	cfg ServerConfig,
 	l *zap.Logger,
@@ -56,6 +58,7 @@ func NewServer(
 	}
 
 	srv := grpc.NewServer(
+		grpc.StatsHandler(otelgrpc.NewServerHandler(otelgrpc.WithFilter(filters.Not(filters.HealthCheck())))),
 		grpc.ChainUnaryInterceptor(
 			interceptors.RequestContext(l),
 			interceptors.MapErrors(mapErr),

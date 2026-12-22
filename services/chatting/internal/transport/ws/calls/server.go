@@ -16,9 +16,12 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/auth"
+	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 
 	"github.com/estmaxime/parkly/services/chatting/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/chatting/internal/domain/entity"
@@ -57,6 +60,7 @@ type Server struct {
 	conversations ConversationAccessor
 	userService   UserService
 	calls         *callStore
+	counter       observability.Counter
 	l             *zap.Logger
 }
 
@@ -74,6 +78,7 @@ func NewServer(l *zap.Logger, spec *openapi3.T, conversations ConversationAccess
 		conversations: conversations,
 		userService:   userService,
 		calls:         newCallStore(),
+		counter:       observability.NewCounter("parkly.calls", "Number of calls that rang, were answered or got no answer."),
 		l:             l.With(zap.String("socket", "calls")),
 	}, nil
 }
@@ -104,14 +109,43 @@ func (s *Server) Shutdown(ctx context.Context) error {
 // malformed frame, so those are logged and dropped, as the monolith did.
 func (s *Server) received(ctx context.Context, userID uuid.UUID, data []byte) {
 	frameType, err := s.frames.Validate(data)
-	if err == nil {
-		err = s.dispatch(ctx, userID, frameType, data)
+	if err != nil {
+		s.log(ctx).Info("call frame dropped", zap.String("user_id", userID.String()), zap.Error(err))
+
+		return
 	}
 
-	if err != nil {
-		s.l.Info("call frame dropped", zap.String("type", frameType), zap.String("user_id", userID.String()),
-			zap.Error(err))
+	ctx, end := s.hub.StartFrame(ctx, frameType)
+	err = s.dispatch(ctx, userID, frameType, data)
+
+	switch {
+	case err == nil:
+		end(nil)
+	case isInternal(err):
+		s.log(ctx).Error("call frame failed",
+			zap.String("type", frameType), zap.String("user_id", userID.String()), zap.Error(err))
+		end(err)
+	default:
+		s.log(ctx).Info("call frame dropped",
+			zap.String("type", frameType), zap.String("user_id", userID.String()), zap.Error(err))
+		end(nil)
 	}
+}
+
+// isInternal reports whether err is this service's fault rather than the client's.
+func isInternal(err error) bool {
+	var appErr *errs.AppError
+
+	return errors.Is(err, errs.ErrorInternal) || (!errors.As(err, &appErr) && !errors.Is(err, session.ErrInvalidFrame))
+}
+
+// log returns the logger of the socket's request, or the server's own outside one.
+func (s *Server) log(ctx context.Context) *zap.Logger {
+	if l, ok := logger.FromCtx(ctx); ok {
+		return l.With(zap.String("socket", "calls"))
+	}
+
+	return s.l
 }
 
 func (s *Server) dispatch(ctx context.Context, userID uuid.UUID, frameType string, data []byte) error {
@@ -164,7 +198,7 @@ func (s *Server) invite(ctx context.Context, callerID uuid.UUID, frame oapi.Call
 
 	callerName, err := s.userService.DisplayName(ctx, callerID)
 	if err != nil {
-		s.l.Warn("caller name unavailable", zap.String("user_id", callerID.String()), zap.Error(err))
+		s.log(ctx).Warn("caller name unavailable", zap.String("user_id", callerID.String()), zap.Error(err))
 
 		callerName = ""
 	}
@@ -185,6 +219,8 @@ func (s *Server) invite(ctx context.Context, callerID uuid.UUID, frame oapi.Call
 		return nil
 	}
 
+	s.countCall(ctx, "ringing")
+
 	now := time.Now()
 	audioOnly := frame.AudioOnly != nil && *frame.AudioOnly
 
@@ -195,7 +231,7 @@ func (s *Server) invite(ctx context.Context, callerID uuid.UUID, frame oapi.Call
 }
 
 // answer connects a ringing call: the caller gets call_answered.
-func (s *Server) answer(_ context.Context, calleeID uuid.UUID, frame oapi.CallAnswerFrame) error {
+func (s *Server) answer(ctx context.Context, calleeID uuid.UUID, frame oapi.CallAnswerFrame) error {
 	call, ok := s.calls.answer(frame.CallId, calleeID)
 	if !ok {
 		existing, found := s.calls.get(frame.CallId)
@@ -212,6 +248,7 @@ func (s *Server) answer(_ context.Context, calleeID uuid.UUID, frame oapi.CallAn
 		return nil
 	}
 
+	s.countCall(ctx, "answered")
 	s.hub.Send(call.callerID, answeredFrame(call, frame.SdpAnswer, time.Now()), nil)
 
 	return nil
@@ -279,9 +316,15 @@ func (s *Server) ringTimedOut(callID uuid.UUID) {
 		return
 	}
 
+	s.countCall(context.Background(), reasonNoAnswer)
+
 	frame := endedFrame(call, reasonNoAnswer, time.Now())
 	s.hub.Send(call.callerID, frame, nil)
 	s.hub.Send(call.calleeID, frame, nil)
+}
+
+func (s *Server) countCall(ctx context.Context, state string) {
+	s.counter.Add(ctx, attribute.String("state", state))
 }
 
 // participantCall returns the call if userID takes part in it.

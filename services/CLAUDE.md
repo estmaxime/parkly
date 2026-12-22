@@ -10,7 +10,7 @@ Go conventions shared by every service under `services/`. Each service's own `CL
 - No new service imports the monolith. Each one owns the code it took from it: the monolith's `internal/application` became `internal/service`, and `internal/infrastructure/repository` became `internal/repository`.
 - `protos/` holds the gRPC contracts between services, one package per serving service (`parkly/<service>/v1`). Every RPC names the services that may call it with the `allowed_callers` option (`parkly/auth/v1/callers.proto`). It is its own Go module: after changing a `.proto`, run `task generate` in `protos/` and commit `protos/gen` (never edit it by hand).
 - `shared/` holds infrastructure code that every service needs. Keep domain types out of it.
-  - `httpserver`: `New` builds the Echo instance (request ID, logger in the context, Recover, CORS, body limit) with `ErrorHandler`, which writes every error as a Problem. `OperationMiddlewares` derives each operation's middlewares from the embedded spec (see HTTP APIs). `Server` runs and shuts down the HTTP server. `httpservertest.AssertAccess` checks a service's access rules over HTTP.
+  - `httpserver`: `New` builds the Echo instance (trace, metrics and log line of the request, request ID, logger in the context, Recover, CORS, body limit) with `ErrorHandler`, which writes every error as a Problem. `OperationMiddlewares` derives each operation's middlewares from the embedded spec (see HTTP APIs). `Server` runs and shuts down the HTTP server. `httpservertest.AssertAccess` checks a service's access rules over HTTP.
   - `httperror`: the RFC 9457 body (`Problem`) and `Write`, the only place a Problem is written.
   - `auth`: `Signer` (only the user service uses it) and `Verifier` for Ed25519-signed JWTs, with keys picked by the `kid` header so they can be rotated. `VerifierConfig` and `NewVerifierFromConfig` read the public keys from PEM files. The Echo middlewares are `JWTAuth`, `OptionalJWTAuth` (no header means anonymous; a bad token is still 401), `JWTAuthFromQuery` (sockets) and `RequireRole`. Also the `Role` constants and the context helpers `UserIDFromContext` and `RoleFromContext`.
   - `auth` also holds service tokens (`service.go`): `ServiceSigner` and `ServiceVerifier`, with `ServiceKeyConfig` and `ServiceCallersConfig` for their keys. They are separate from users' access tokens.
@@ -19,7 +19,8 @@ Go conventions shared by every service under `services/`. Each service's own `CL
   - `kafka`, `outbox` and `outbox/outboxtest`: events between services (see Events between services).
   - `storage/postgres`: the pgx pool with a squirrel builder, migrations applied on start, transactions (`InTx` for one repository, `WithinTx` for several, see Events between services), the Postgres error checks, and `TranslatePostgresErr`, which turns those errors into its sentinels (`ErrConstraintViolation`, `ErrForeignKeyMissing`, `ErrInvalidInput`, `ErrDeadlockDetected`).
   - `closer`: closes what was added, last first. `RunJob` starts a background job and stops it before the connections it uses.
-  - `cache/redis`, `logger` (zap), `validation`.
+  - `observability` and `logger` (zap): see Logs, traces and metrics.
+  - `cache/redis`, `validation`.
 
 ## Service skeleton
 
@@ -74,17 +75,46 @@ A service tells the others what happened with an event on Kafka, never by callin
   - One try has 15 seconds. Unknown kinds of events are skipped with a warning (`SkipUnknown`), so a new kind can be published before its readers know it.
 - **No version check is needed** to apply a listing's events: every write locks the listing's row before its event is saved, one relay sends in that order, and one key always goes to the same partition. Keep it that way. After a crash the last events may come again, in the same order.
 - After a crash (not a normal stop), Kafka waits 45 seconds before it gives the dead instance's partitions to another one.
-- Payloads are never logged. The request ID travels with each event into the readers' logs.
+- Payloads are never logged. The request ID and the trace travel with each event to its readers (the outbox keeps the trace in its `traceparent` column).
 - Advisory locks of a database: class 1 is booking-payment's lock on a listing's bookings, `(2, 0)` the outbox relay.
 - **Tests:** `outboxtest.Saved` returns the event a publisher saved, without a database. Handlers are plain methods to call with a message.
+
+## Logs, traces and metrics
+
+`di.go` calls `logger.New` and `observability.Setup`, and `shared/` does nearly all the rest: a service gets the following without code of its own. The monolith has none of it.
+
+| | Span | Metrics |
+|---|---|---|
+| HTTP request | `GET /v1/bookings/:booking_id` | `http.server.request.duration`, `http.server.active_requests` |
+| gRPC call, both sides | the method | `rpc.server.call.duration`, `rpc.client.call.duration` |
+| SQL statement (`otelpgx`) | `SELECT bookings` | `db.client.operation.duration`, `pgxpool.*` |
+| Redis command, cache lookup | the command | `parkly.cache.lookups`, pool metrics |
+| Kafka message | `send <topic>`, `process <topic>` | `messaging.process.duration`, `parkly.messaging.{consumer.lag,delivery.delay,dead_letters}` |
+| Outbox | (part of the trace of the change) | `parkly.outbox.pending`, `parkly.outbox.oldest.age` |
+| WebSocket frame | `chat send_message` | `parkly.websocket.{connections,frame.duration,dropped_frames}` |
+| Background job | `job refund` | `parkly.job.duration` |
+| Outside service (Stripe, Expo, S3, avatars) | `POST api.stripe.com` | `http.client.request.duration` |
+
+- **To look at them locally:** `docker compose up -d jaeger prometheus grafana` in the repository root, then <http://localhost:3000> for the dashboard and <http://localhost:16686> for traces. The configuration is in `deploy/infra/observability`. Prometheus reads `/metrics` on a port of its own: user 9464, parking-operation 9465, booking-payment 9466, find-parking 9467, chatting 9468, notification 9469. The gateway must never route to these ports.
+- **One trace follows a change everywhere:** from the request over gRPC, the outbox and Kafka to whatever handles the event. A client's own `traceparent` is only linked, so that nobody outside can choose which requests are recorded. A socket's frames and each run of a job are traces of their own.
+- **When you add something:**
+  - A client of an outside service gets `http.Client{Transport: observability.ExternalTransport(nil)}`, which doesn't send our trace ids along.
+  - A background job wraps each run in `observability.NewJob().Start`.
+  - Count what the business cares about in the service layer, with `observability.NewCounter` in `internal/service/metrics.go`, after the change is stored.
+  - Pass the context on. Without it, a query is in no trace.
+- **Attributes of metrics** have few possible values: a status, a route's pattern, a topic. Never an id, an email, a raw path or an error's text: every value is a time series of its own.
+- **Logs** are JSON on stdout (errors on stderr), `console` in a local config. Inside a request or a message take the logger from the context (`logger.FromCtx`): it has the request id, trace id and span id. Return an error or log it, never both. A request has one line, written by `observability.HTTPServer`: info, warn for 4xx, error for 5xx. It has the path without the query string, where sockets carry their token.
+- **Never in logs, spans or metrics:** message bodies, event payloads, SQL arguments, tokens, emails, entry codes.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` is where traces go (empty: none are recorded), and `OTEL_TRACES_SAMPLER_ARG` the share that is recorded. When the backend is down, spans are dropped with a warning and requests don't wait. `OTEL_RESOURCE_ATTRIBUTES=service.version=<tag>` tells Prometheus and Jaeger which image runs.
+- The dashboard's JSON is the source. Change it in Grafana, export it, and commit `deploy/infra/observability/grafana/dashboards/services.json`.
 
 ## Patterns to carry over from the monolith
 
 - **Interfaces live where they are used.** Handlers declare the service interface they need; services declare their repository and cache interfaces. Implementations are checked at compile time with `var _ Iface = (*Impl)(nil)`.
 - **An interface to another service is named after that service.** Anything that is a gRPC call to another service goes through `UserService`, `ParkingOperationService` or `BookingPaymentService`, never a name for the question it asks (such as `ListingChecker`). Each consumer still declares only the methods it calls. The implementations live in the consumer's `internal/api` package, one file per service it talks to (`user.go`, `parking_operation.go`, `booking_payment.go`, `notification.go`). Don't confuse it with the service's root `api/`, which holds its own OpenAPI contract.
-- **Errors move through three layers.** Repositories return sentinels from `repository/errs` (Postgres codes are translated by `shared/storage/postgres.TranslatePostgresErr`; each service's `repository/errs` aliases its sentinels, and a repository checks its own domain constraints, such as an exclusion constraint, before calling it). Services turn them into `*errs.AppError` through `errs.MapRepoError`: `Message` is shown to the client, `Err` is the sentinel used for status mapping, and `ServiceErr` is the internal cause (included in `Error()`, so it gets logged). Handlers return the error unchanged. The service's `handler.MapError` (an `httpserver.ErrorMapper`) turns sentinels into a status and detail, `httpserver.ErrorHandler` logs it and writes the Problem, and anything unmapped is a 500 that never shows internal text.
+- **Errors move through three layers.** Repositories return sentinels from `repository/errs` (Postgres codes are translated by `shared/storage/postgres.TranslatePostgresErr`; each service's `repository/errs` aliases its sentinels, and a repository checks its own domain constraints, such as an exclusion constraint, before calling it). Services turn them into `*errs.AppError` through `errs.MapRepoError`: `Message` is shown to the client, `Err` is the sentinel used for status mapping, and `ServiceErr` is the internal cause (included in `Error()`, so it gets logged). Handlers return the error unchanged. The service's `handler.MapError` (an `httpserver.ErrorMapper`) turns sentinels into a status and detail, `httpserver.ErrorHandler` writes the Problem, the request's log line has the cause, and anything unmapped is a 500 that never shows internal text.
 - **Config loading order.** `cleanenv` reads the YAML file at the `-config` path, `godotenv.Overload()` loads `.env`, environment variables override both, and the result is validated with go-playground/validator (`shared/config.Load[T]`). Fields use `yaml`, `env`, `env-default` and `validate` tags. Each service's `internal/config.Config` embeds the shared blocks (`httpserver.Config`, `postgres.Config`, `auth.VerifierConfig`).
-- **DI container.** `internal/app/di.go` builds the logger and closer up front and every other dependency lazily in a getter, and logs the error and exits the process if setup fails (written out in each getter, with no `must` helper). Anything that must be closed is registered with `closer.Add`; the closer closes in reverse order (the background jobs, then the HTTP server, then the gRPC server, then the database, then the logger). `app.go` runs the outbox relay and the Kafka consumer with `Closer.RunJob`, and the HTTP server, and the gRPC server where there is one, each in its own goroutine, stops on SIGINT/SIGTERM or a server failure, and closes everything within 20 seconds.
+- **DI container.** `internal/app/di.go` builds the logger and closer up front and every other dependency lazily in a getter, and logs the error and exits the process if setup fails (written out in each getter, with no `must` helper). Anything that must be closed is registered with `closer.Add`; the closer closes in reverse order (the background jobs, then the HTTP server, then the gRPC server, then the database, then the telemetry, then the logger). `app.go` runs the outbox relay and the Kafka consumer with `Closer.RunJob`, and the HTTP server, and the gRPC server where there is one, each in its own goroutine, stops on SIGINT/SIGTERM or a server failure, and closes everything within 20 seconds.
 - **Caching.** A Redis cache sits next to each Postgres repository. Writes invalidate the affected cache keys, sometimes in another domain's cache. Between services that invalidation is an event.
 - **IDs.** The id of a stored row, and of an event, is a UUIDv7 made in Go with `uuid.Must(uuid.NewV7())`: v7 ids grow with time, so inserts go to the end of the primary key's index. The new services' tables have no default for `id`, so an insert must pass it. The monolith keeps its v4 defaults, but its code passes every id too.
   - `Must` is safe here, so no constructor returns an error for it: since Go 1.24 the random reader never returns one, it ends the process. `uuid.New()` is the same `Must` inside.

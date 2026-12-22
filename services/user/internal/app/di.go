@@ -18,6 +18,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/httpserver"
 	"github.com/estmaxime/parkly/services/shared/kafka"
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/outbox"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 	"github.com/estmaxime/parkly/services/shared/storage/s3"
@@ -39,7 +40,7 @@ import (
 )
 
 const (
-	// serviceName is how Kafka knows this service.
+	// serviceName is how Kafka, logs, traces and metrics know this service.
 	serviceName = "user"
 
 	shutdownTimeout = 20 * time.Second
@@ -76,7 +77,7 @@ type diContainer struct {
 }
 
 // newDIContainer loads the configuration at configPath and returns a container
-// that has built nothing but the logger and the closer.
+// that has built nothing but the logger, the telemetry and the closer.
 func newDIContainer(configPath string) (*diContainer, error) {
 	cfg, err := sharedconfig.Load[config.Config](configPath)
 	if err != nil {
@@ -85,13 +86,25 @@ func newDIContainer(configPath string) (*diContainer, error) {
 
 	d := &diContainer{cfg: cfg} //nolint:exhaustruct // filled lazily by the getters
 
-	d.l = logger.InitLogger()
+	d.l, err = logger.New(cfg.Observability.Log, serviceName, cfg.Observability.Environment)
+	if err != nil {
+		return nil, fmt.Errorf("build the logger: %w", err)
+	}
+
 	d.closer = closer.NewCloser(d.l, shutdownTimeout, syscall.SIGINT, syscall.SIGTERM)
 	d.closer.Add(closer.NewCloseFn("logger", func(_ context.Context) error {
 		_ = d.l.Sync() // fails on a console; nothing left to log it to
 
 		return nil
 	}))
+
+	telemetry, err := observability.Setup(context.Background(), cfg.Observability, serviceName, d.l)
+	if err != nil {
+		return nil, fmt.Errorf("set up traces and metrics: %w", err)
+	}
+
+	// Closed after everything that records them.
+	d.closer.Add(closer.NewCloseFn("telemetry", telemetry.Shutdown))
 
 	return d, nil
 }
@@ -215,7 +228,8 @@ func (d *diContainer) Avatars(ctx context.Context) *s3.S3Client {
 func (d *diContainer) AvatarReader(ctx context.Context) *objects.Reader {
 	if d.avatarRead == nil {
 		d.avatarRead = objects.NewReader(d.Avatars(ctx), &http.Client{
-			Timeout: objectReadTimeout,
+			Transport: observability.ExternalTransport(nil),
+			Timeout:   objectReadTimeout,
 		})
 	}
 

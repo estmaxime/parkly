@@ -5,6 +5,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/auth"
 	"github.com/estmaxime/parkly/services/shared/httpserver"
 	"github.com/estmaxime/parkly/services/shared/kafka"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 
 	"github.com/estmaxime/parkly/services/notification/internal/push/expo"
@@ -18,4 +19,7 @@ type Config struct {
 	Auth  auth.VerifierConfig `yaml:"auth"        validate:"required"`
 	Expo  expo.Config         `yaml:"expo"`
 	Email EmailConfig         `yaml:"email"       validate:"required"`
+
+	// Observability is the logs, traces and metrics of this service. Every value has a default.
+	Observability observability.Config `yaml:"observability"`
 }

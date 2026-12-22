@@ -49,8 +49,8 @@ func Saved[T proto.Message]( //nolint:gocritic,ireturn // the comment names the 
 	)
 
 	mock.ExpectBeginTx(postgres.ReadCommitted.TxOptions())
-	mock.ExpectExec(`insert into outbox \(event_id, topic, key, request_id, payload\)`).
-		WithArgs(&eventID, topic, &key, pgxmock.AnyArg(), &payload).
+	mock.ExpectExec(`insert into outbox \(event_id, topic, key, request_id, payload, traceparent\)`).
+		WithArgs(&eventID, topic, &key, pgxmock.AnyArg(), &payload, pgxmock.AnyArg()).
 		WillReturnResult(pgxmock.NewResult("INSERT", 1))
 	mock.ExpectCommit()
 

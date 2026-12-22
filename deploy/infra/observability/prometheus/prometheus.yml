@@ -1,0 +1,22 @@
+# Prometheus for a developer's machine: it reads the services that run on the host, outside
+# Docker. The ports are observability.metrics.port in each service's configs/config.yaml.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: parkly
+    static_configs:
+      # The job label is the service's name, which is what the dashboards filter by.
+      - targets: [host.docker.internal:9464]
+        labels: { job: user }
+      - targets: [host.docker.internal:9465]
+        labels: { job: parking-operation }
+      - targets: [host.docker.internal:9466]
+        labels: { job: booking-payment }
+      - targets: [host.docker.internal:9467]
+        labels: { job: find-parking }
+      - targets: [host.docker.internal:9468]
+        labels: { job: chatting }
+      - targets: [host.docker.internal:9469]
+        labels: { job: notification }

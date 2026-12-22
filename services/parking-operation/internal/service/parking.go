@@ -4,9 +4,11 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 
 	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/parking-operation/internal/domain/entity"
@@ -68,6 +70,7 @@ type ParkingService struct {
 	photos         ParkingPhotoLister
 	bookingPayment BookingPaymentService
 	users          UserService
+	listings       observability.Counter
 }
 
 // NewParkingService returns a ParkingService. bookingPayment decides whether
@@ -91,6 +94,7 @@ func NewParkingService(
 		photos:         photos,
 		bookingPayment: bookingPayment,
 		users:          users,
+		listings:       observability.NewCounter("parkly.listings", "Number of listings created and deleted."),
 	}
 }
 
@@ -121,6 +125,8 @@ func (s *ParkingService) CreateListing(ctx context.Context, ownerID uuid.UUID, i
 	}); err != nil {
 		return nil, errs.MapRepoError(err)
 	}
+
+	s.countListings(ctx, 1, "created")
 
 	stats := &dto.ParkingStats{RatingAvg: nil, RatingCount: 0, TotalBookings: 0}
 
@@ -231,6 +237,7 @@ func (s *ParkingService) DeleteParking(ctx context.Context, caller Caller, parki
 		return errs.MapRepoError(err)
 	}
 
+	s.countListings(ctx, 1, "deleted")
 	bestEffort(ctx, "invalidate parking", s.cache.InvalidateParking(ctx, parkingID))
 
 	return nil
@@ -261,6 +268,8 @@ func (s *ParkingService) DeleteOwnerListings(ctx context.Context, ownerID uuid.U
 		return errs.MapRepoError(err)
 	}
 
+	s.countListings(ctx, len(deleted), "deleted")
+
 	for _, listing := range deleted {
 		bestEffort(ctx, "invalidate parking", s.cache.InvalidateParking(ctx, listing.ID))
 	}
@@ -277,6 +286,10 @@ func (s *ParkingService) SetBookingCount(ctx context.Context, parkingID uuid.UUI
 	bestEffort(ctx, "invalidate parking", s.cache.InvalidateParking(ctx, parkingID))
 
 	return nil
+}
+
+func (s *ParkingService) countListings(ctx context.Context, n int, change string) {
+	s.listings.AddN(ctx, n, attribute.String("change", change))
 }
 
 // mayReadEntryCode reports whether caller may see p's entry code. booking-payment

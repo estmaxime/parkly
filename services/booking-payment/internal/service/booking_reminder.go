@@ -6,6 +6,9 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
+
 	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/booking-payment/internal/domain/entity"
 )
@@ -27,6 +30,7 @@ type BookingReminderJob struct {
 	bookings      EndedBookingRepository
 	events        EventPublisher
 	checkInterval time.Duration
+	telemetry     *observability.Operation
 	l             *zap.Logger
 }
 
@@ -38,7 +42,9 @@ func NewBookingReminderJob(
 		l = zap.NewNop()
 	}
 
-	return &BookingReminderJob{tx: tx, bookings: bookings, events: events, checkInterval: checkInterval, l: l}
+	return &BookingReminderJob{
+		tx: tx, bookings: bookings, events: events, checkInterval: checkInterval, telemetry: observability.NewJob(), l: l,
+	}
 }
 
 // Run checks once at once, so bookings that are already over are published on
@@ -64,24 +70,39 @@ func (j *BookingReminderJob) Run(ctx context.Context) {
 }
 
 func (j *BookingReminderJob) tick(ctx context.Context) {
+	ctx, end := j.telemetry.Start(logger.WithCtx(ctx, j.l), "booking reminder")
+	end(j.check(ctx))
+}
+
+// check publishes the bookings that have ended. It logs what fails, and returns it for the
+// job's metrics.
+func (j *BookingReminderJob) check(ctx context.Context) error {
+	l := j.l.With(logger.TraceFields(ctx)...)
+
 	bookings, err := j.bookings.GetReviewDue(ctx, time.Now())
 	if err != nil {
-		j.l.Error("booking review reminder: failed to query ended bookings", zap.Error(err))
+		l.Error("booking review reminder: failed to query ended bookings", zap.Error(err))
 
-		return
+		return err //nolint:wrapcheck // logged above
 	}
+
+	var failed error
 
 	for _, booking := range bookings {
 		if ctx.Err() != nil {
-			return
+			break
 		}
 
 		if err = j.publishEnded(ctx, booking); err != nil {
+			failed = err
+
 			// Not marked: the next check tries again.
-			j.l.Warn("booking review reminder: failed to publish an ended booking",
+			l.Warn("booking review reminder: failed to publish an ended booking",
 				zap.Error(err), zap.String("booking_id", booking.ID.String()))
 		}
 	}
+
+	return failed
 }
 
 // publishEnded publishes that booking has ended, unless another instance just did.

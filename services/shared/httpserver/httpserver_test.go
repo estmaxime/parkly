@@ -1,6 +1,7 @@
 package httpserver_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/estmaxime/parkly/services/shared/auth"
 	"github.com/estmaxime/parkly/services/shared/httpserver"
@@ -140,14 +142,7 @@ func newFixture(t *testing.T) fixture {
 		return httpserver.Mapped{}, false
 	}
 
-	cfg := httpserver.Config{
-		Host: "127.0.0.1", Port: "0", RWTimeout: time.Second, IdleTimeout: time.Second, BodyLimit: "1K",
-		CORS: httpserver.CORSConfig{
-			AllowedOrigins: []string{"*"}, AllowedMethods: []string{"GET"}, AllowedHeaders: []string{"Authorization"},
-			ExposedHeaders: []string{"X-Request-ID"}, AllowCredentials: false, MaxAgeSeconds: 0,
-		},
-	}
-	e := httpserver.New(cfg, zap.NewNop(), mapErr)
+	e := httpserver.New(testConfig(), zap.NewNop(), mapErr)
 
 	e.GET("/v1/things", func(c echo.Context) error {
 		return c.String(http.StatusOK, "limit="+c.QueryParam("limit"))
@@ -415,4 +410,63 @@ func TestServer(t *testing.T) {
 		decodeProblem(t, f.do(t, http.MethodPost, "/v1/things", f.userToken, `{"name":"`+strings.Repeat("a", 2048)+`"}`),
 			http.StatusRequestEntityTooLarge)
 	})
+}
+
+func testConfig() httpserver.Config {
+	return httpserver.Config{
+		Host: "127.0.0.1", Port: "0", RWTimeout: time.Second, IdleTimeout: time.Second, BodyLimit: "1K",
+		CORS: httpserver.CORSConfig{
+			AllowedOrigins: []string{"*"}, AllowedMethods: []string{"GET"}, AllowedHeaders: []string{"Authorization"},
+			ExposedHeaders: []string{"X-Request-ID"}, AllowCredentials: false, MaxAgeSeconds: 0,
+		},
+	}
+}
+
+func TestServer_Logs(t *testing.T) {
+	t.Parallel()
+
+	core, logs := observer.New(zap.InfoLevel)
+	e := httpserver.New(testConfig(), zap.New(core), func(error) (httpserver.Mapped, bool) { return httpserver.Mapped{}, false })
+
+	e.GET("/panic", func(echo.Context) error { panic("nil map") })
+	e.GET("/gone", func(c echo.Context) error { return c.Request().Context().Err() })
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for name, tc := range map[string]struct {
+		ctx      context.Context //nolint:containedctx // the request's
+		status   int
+		messages []string
+	}{
+		"/panic": {ctx: t.Context(), status: http.StatusInternalServerError, messages: []string{"panic in a handler", "http request"}},
+		// Nobody waits for the answer, so it isn't an error of the service.
+		"/gone": {ctx: gone, status: 499, messages: []string{"http request"}},
+	} {
+		requestID := uuid.NewString()
+		req := httptest.NewRequestWithContext(tc.ctx, http.MethodGet, name, nil)
+		req.Header.Set(echo.HeaderXRequestID, requestID)
+
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+
+		if rec.Code != tc.status {
+			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.status)
+		}
+
+		lines := logs.Filter(func(line observer.LoggedEntry) bool { return line.ContextMap()["request_id"] == requestID }).All()
+		if len(lines) != len(tc.messages) {
+			t.Fatalf("%s: log = %+v, want %v", name, lines, tc.messages)
+		}
+
+		for i, line := range lines {
+			if line.Message != tc.messages[i] {
+				t.Errorf("%s: line %d = %q, want %q", name, i, line.Message, tc.messages[i])
+			}
+		}
+
+		if last := lines[len(lines)-1]; last.ContextMap()["status"] != int64(tc.status) || last.ContextMap()["error"] == nil {
+			t.Errorf("%s: the request's line = %v, want its status and cause", name, last.ContextMap())
+		}
+	}
 }

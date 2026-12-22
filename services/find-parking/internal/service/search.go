@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 
 	"github.com/estmaxime/parkly/services/find-parking/internal/service/dto"
 	"github.com/estmaxime/parkly/services/find-parking/internal/service/errs"
@@ -32,6 +34,7 @@ type BookingPaymentService interface {
 type SearchService struct {
 	repo           SearchRepository
 	bookingPayment BookingPaymentService
+	searches       observability.Counter
 	l              *zap.Logger
 }
 
@@ -41,7 +44,12 @@ func NewSearchService(repo SearchRepository, bookingPayment BookingPaymentServic
 		l = zap.NewNop()
 	}
 
-	return &SearchService{repo: repo, bookingPayment: bookingPayment, l: l}
+	return &SearchService{
+		repo:           repo,
+		bookingPayment: bookingPayment,
+		searches:       observability.NewCounter("parkly.searches", "Number of searches, by whether they found a listing."),
+		l:              l,
+	}
 }
 
 // Search returns one page of the listings that match q. Listings booked during
@@ -60,6 +68,11 @@ func (s *SearchService) Search(ctx context.Context, q dto.SearchQuery) ([]dto.Pa
 	items, err := s.repo.Search(ctx, q, excluded)
 	if err != nil {
 		return nil, errs.ErrInternal("an unexpected error occurred while searching", err)
+	}
+
+	// Later pages belong to the same search, and the last one is often empty.
+	if q.Offset == 0 {
+		s.searches.Add(ctx, attribute.Bool("found", len(items) > 0))
 	}
 
 	return items, nil

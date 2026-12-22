@@ -5,38 +5,40 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	stripelib "github.com/stripe/stripe-go/v85"
-
 	"github.com/estmaxime/parkly/services/booking-payment/internal/payment/stripe"
 )
 
-// newClient returns a Client whose requests all get this answer instead of reaching Stripe. The
-// library's backend is a global, so tests that use it can't run in parallel.
+// roundTripper answers requests without a network.
+type roundTripper func(r *http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// newClient returns a Client whose requests all get this answer instead of reaching Stripe.
 func newClient(t *testing.T, status int, body string) *stripe.Client {
 	t.Helper()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
+	transport := roundTripper(func(r *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		rec.WriteHeader(status)
 
-		if _, err := w.Write([]byte(body)); err != nil {
+		if _, err := rec.WriteString(body); err != nil {
 			t.Errorf("write the answer: %v", err)
 		}
-	}))
-	t.Cleanup(srv.Close)
 
-	previous := stripelib.GetBackend(stripelib.APIBackend)
+		answer := rec.Result()
+		answer.Request = r
 
-	t.Cleanup(func() { stripelib.SetBackend(stripelib.APIBackend, previous) })
-	stripelib.SetBackend(stripelib.APIBackend, stripelib.GetBackendWithConfig(stripelib.APIBackend, &stripelib.BackendConfig{
-		URL: stripelib.String(srv.URL), MaxNetworkRetries: stripelib.Int64(0), LeveledLogger: &stripelib.LeveledLogger{},
-	}))
+		return answer, nil
+	})
 
-	return stripe.NewClient(&stripe.Config{SecretKey: "sk_test_none", WebhookSecret: "whsec_none"})
+	return stripe.NewClient(&stripe.Config{SecretKey: "sk_test_none", WebhookSecret: "whsec_none"},
+		&http.Client{Transport: transport})
 }
 
-//nolint:paralleltest // see newClient
 func TestRefundPaymentIntent(t *testing.T) {
+	t.Parallel()
+
 	for name, tc := range map[string]struct {
 		status   int
 		body     string
@@ -56,6 +58,8 @@ func TestRefundPaymentIntent(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			result, err := newClient(t, tc.status, tc.body).RefundPaymentIntent(t.Context(), "pi_1", 1600, "key")
 			if (err != nil) != tc.fails {
 				t.Fatalf("unexpected error: %v", err)

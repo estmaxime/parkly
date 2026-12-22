@@ -6,6 +6,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/cache/redis"
 	"github.com/estmaxime/parkly/services/shared/httpserver"
 	"github.com/estmaxime/parkly/services/shared/kafka"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 	"github.com/estmaxime/parkly/services/shared/storage/s3"
 
@@ -29,4 +30,7 @@ type Config struct {
 	ServiceKey     auth.ServiceKeyConfig   `yaml:"service_key"     validate:"required"`
 	UserService    sharedgrpc.ClientConfig `yaml:"user_service"    validate:"required" env-prefix:"USER_SERVICE_"`
 	BookingPayment sharedgrpc.ClientConfig `yaml:"booking_payment" validate:"required" env-prefix:"BOOKING_PAYMENT_"`
+
+	// Observability is the logs, traces and metrics of this service. Every value has a default.
+	Observability observability.Config `yaml:"observability"`
 }

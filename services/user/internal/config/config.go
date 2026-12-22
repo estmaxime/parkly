@@ -8,6 +8,7 @@ import (
 	"github.com/estmaxime/parkly/services/shared/cache/redis"
 	"github.com/estmaxime/parkly/services/shared/httpserver"
 	"github.com/estmaxime/parkly/services/shared/kafka"
+	"github.com/estmaxime/parkly/services/shared/observability"
 	"github.com/estmaxime/parkly/services/shared/storage/postgres"
 	"github.com/estmaxime/parkly/services/shared/storage/s3"
 
@@ -34,6 +35,9 @@ type Config struct {
 	GRPC sharedgrpc.ServerConfig `yaml:"grpc_server" validate:"required"`
 	// ServiceCallers are the services that may call this one over gRPC.
 	ServiceCallers auth.ServiceCallersConfig `yaml:"service_callers" validate:"required"`
+
+	// Observability is the logs, traces and metrics of this service. Every value has a default.
+	Observability observability.Config `yaml:"observability"`
 }
 
 // TokensConfig is how this service issues access and refresh tokens.

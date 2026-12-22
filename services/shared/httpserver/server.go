@@ -1,7 +1,8 @@
 // Package httpserver builds the Echo server every service exposes its
-// generated OpenAPI routes on: request IDs and per-request loggers, panic
-// recovery, CORS, a body limit, RFC 9457 errors, and per-operation auth and
-// request validation derived from the service's spec.
+// generated OpenAPI routes on: traces, metrics and a log line for every request,
+// request IDs and per-request loggers, panic recovery, CORS, a body limit,
+// RFC 9457 errors, and per-operation auth and request validation derived from
+// the service's spec.
 package httpserver
 
 import (
@@ -14,9 +15,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 )
 
 // New returns an Echo instance with the middleware every service uses.
@@ -28,8 +32,13 @@ func New(cfg Config, base *zap.Logger, mapErr ErrorMapper) *echo.Echo {
 	e.HTTPErrorHandler = ErrorHandler(base, mapErr)
 
 	e.Use(
+		observability.HTTPServer(base),
 		requestContext(base),
-		middleware.Recover(),
+		middleware.RecoverWithConfig(middleware.RecoverConfig{ //nolint:exhaustruct // echo fills in the rest
+			LogErrorFunc: logPanic(base),
+			// Returns the error instead of answering it here, so the request's log line and span have it.
+			DisableErrorHandler: true,
+		}),
 		middleware.CORSWithConfig(middleware.CORSConfig{ //nolint:exhaustruct // echo fills in the rest
 			AllowOrigins:     cfg.CORS.AllowedOrigins,
 			AllowMethods:     cfg.CORS.AllowedMethods,
@@ -61,8 +70,27 @@ func requestContext(base *zap.Logger) echo.MiddlewareFunc {
 			ctx = logger.WithRequestID(ctx, requestID)
 			c.SetRequest(c.Request().WithContext(ctx))
 
+			// A client reports a problem with this ID, so its trace must be found by it.
+			trace.SpanFromContext(ctx).SetAttributes(attribute.Stringer("request_id", requestID))
+
 			return next(c)
 		}
+	}
+}
+
+// logPanic logs where a handler panicked. The error becomes a 500 like any other.
+func logPanic(base *zap.Logger) middleware.LogErrorFunc {
+	return func(c echo.Context, err error, stack []byte) error {
+		l, ok := logger.FromCtx(c.Request().Context())
+		if !ok {
+			l = base
+		}
+
+		// The stack is the handler's, not this function's.
+		l.WithOptions(zap.AddStacktrace(zap.FatalLevel)).
+			Error("panic in a handler", zap.Error(err), zap.ByteString("stack", stack))
+
+		return err
 	}
 }
 

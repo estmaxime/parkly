@@ -16,6 +16,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/estmaxime/parkly/services/shared/auth"
+	"github.com/estmaxime/parkly/services/shared/logger"
 
 	"github.com/estmaxime/parkly/services/chatting/internal/domain/aggregate"
 	"github.com/estmaxime/parkly/services/chatting/internal/service/dto"
@@ -99,7 +100,7 @@ func (s *Server) NewMessage(msg *aggregate.Message, recipientID uuid.UUID) {
 		case errors.Is(err, errs.ErrorMessageNotFound):
 			// Already read, or deleted, in the meantime: nothing to report.
 		default:
-			s.l.Error("mark message delivered", zap.String("message_id", msg.ID.String()), zap.Error(err))
+			s.log(ctx).Error("mark message delivered", zap.String("message_id", msg.ID.String()), zap.Error(err))
 		}
 	})
 }
@@ -150,10 +151,19 @@ func (s *Server) closed(ctx context.Context, userID uuid.UUID) {
 func (s *Server) partners(ctx context.Context, userID uuid.UUID) []uuid.UUID {
 	partners, err := s.conversations.PartnerIDs(ctx, userID)
 	if err != nil {
-		s.l.Error("list conversation partners for presence", zap.String("user_id", userID.String()), zap.Error(err))
+		s.log(ctx).Error("list conversation partners for presence", zap.String("user_id", userID.String()), zap.Error(err))
 
 		return nil
 	}
 
 	return partners
+}
+
+// log returns the logger of the socket's request, or the server's own outside one.
+func (s *Server) log(ctx context.Context) *zap.Logger {
+	if l, ok := logger.FromCtx(ctx); ok {
+		return l.With(zap.String("socket", "chat"))
+	}
+
+	return s.l
 }

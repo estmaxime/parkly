@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -33,7 +34,7 @@ const serviceConfig = `{
 }`
 
 // NewClient returns a connection to the service target for its generated client.
-// Every call carries a token of signer and the request ID. It doesn't connect yet,
+// Every call carries a token of signer, the request ID and the trace. It doesn't connect yet,
 // so a service starts whether or not the ones it calls are up. The caller closes it.
 //
 // Traffic isn't encrypted: tokens are only as private as the cluster's network.
@@ -41,6 +42,7 @@ func NewClient(
 	cfg ClientConfig, target auth.Service, signer *auth.ServiceSigner, opts ...grpc.DialOption,
 ) (*grpc.ClientConn, error) {
 	opts = append([]grpc.DialOption{
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithPerRPCCredentials(serviceToken{signer: signer, target: target}),
 		grpc.WithDefaultServiceConfig(fmt.Sprintf(serviceConfig, cfg.Timeout.Seconds())),

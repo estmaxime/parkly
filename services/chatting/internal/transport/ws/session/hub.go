@@ -18,6 +18,7 @@ import (
 
 	"github.com/estmaxime/parkly/services/shared/httperror"
 	"github.com/estmaxime/parkly/services/shared/logger"
+	"github.com/estmaxime/parkly/services/shared/observability"
 )
 
 const (
@@ -57,9 +58,10 @@ type Handlers struct {
 // socket replaces the user's older one. Connections live in this process's
 // memory only, so a user connected to another replica can't be reached.
 type Hub struct {
-	name     string
-	l        *zap.Logger
-	upgrader websocket.Upgrader
+	name      string
+	l         *zap.Logger
+	telemetry *observability.WebSocket
+	upgrader  websocket.Upgrader
 
 	mu      sync.Mutex
 	clients map[uuid.UUID]*conn
@@ -68,11 +70,12 @@ type Hub struct {
 	serving sync.WaitGroup
 }
 
-// NewHub returns an empty Hub; name tags its log lines.
+// NewHub returns an empty Hub; name tags its log lines, traces and metrics.
 func NewHub(name string, l *zap.Logger) *Hub {
 	return &Hub{
-		name: name,
-		l:    l.With(zap.String("socket", name)),
+		name:      name,
+		l:         l.With(zap.String("socket", name)),
+		telemetry: observability.NewWebSocket(name),
 		upgrader: websocket.Upgrader{ //nolint:exhaustruct // the rest keeps gorilla's defaults
 			ReadBufferSize:  bufferSize,
 			WriteBufferSize: bufferSize,
@@ -121,6 +124,9 @@ func (h *Hub) Serve(c echo.Context, userID uuid.UUID, handlers Handlers) error {
 		return nil
 	}
 
+	h.telemetry.Opened(ctx)
+	defer h.telemetry.Closed(ctx)
+
 	h.log(ctx).Info("socket opened", zap.String("user_id", userID.String()))
 	handlers.Opened(ctx, userID)
 
@@ -133,6 +139,13 @@ func (h *Hub) Serve(c echo.Context, userID uuid.UUID, handlers Handlers) error {
 	h.log(ctx).Info("socket closed", zap.String("user_id", userID.String()))
 
 	return nil
+}
+
+// StartFrame begins handling a client frame of a type the validator let through: a trace of
+// its own, linked to the handshake's, and a measurement. Call the EndFunc with the error when it
+// is this service's fault, and with nil otherwise.
+func (h *Hub) StartFrame(ctx context.Context, frameType string) (context.Context, observability.EndFunc) {
+	return h.telemetry.StartFrame(ctx, frameType)
 }
 
 // Send queues frame, as JSON, for the user's socket and reports whether it was
@@ -156,6 +169,7 @@ func (h *Hub) Send(userID uuid.UUID, frame any, written func(ctx context.Context
 	}
 
 	if !client.enqueue(outbound{data: data, written: written}) {
+		h.telemetry.Dropped()
 		h.l.Warn("frame dropped: the socket is closed or too far behind", zap.String("user_id", userID.String()))
 
 		return false

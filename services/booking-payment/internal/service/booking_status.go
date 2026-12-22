@@ -117,6 +117,9 @@ func (s *BookingService) ChangeBookingStatus(
 	booking.Status = transition.to
 	booking.UpdatedAt = s.now()
 
+	s.counter.count(ctx, 1, booking.Status)
+	s.counter.count(ctx, len(rejected), entity.BookingStatusRejected)
+
 	s.cacheFailed(ctx, "cache booking", s.cache.SetBooking(ctx, booking))
 	s.cacheFailed(ctx, "invalidate user bookings", s.cache.DeleteBookingsByUserID(ctx, booking.UserID.UUID()))
 

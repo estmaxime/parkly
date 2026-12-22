@@ -13,6 +13,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/estmaxime/parkly/services/shared/observability"
+
 	appdto "github.com/estmaxime/parkly/services/notification/internal/service/dto"
 	"github.com/estmaxime/parkly/services/notification/internal/service/errs"
 )
@@ -82,7 +84,8 @@ func (e *RequestError) Error() string {
 		return fmt.Sprintf("expo push request failed with status %d: %s", e.StatusCode, e.Errors[0].Message)
 	}
 
-	return fmt.Sprintf("expo push request failed with status %d: %s", e.StatusCode, e.Body)
+	// Not the body: this ends up in logs, and the body can be a whole page or name devices.
+	return fmt.Sprintf("expo push request failed with status %d", e.StatusCode)
 }
 
 // Is makes the error errs.ErrorPushRejected when Expo will never take these messages, such as
@@ -126,7 +129,8 @@ func NewClient(cfg *Config, l *zap.Logger) *Client {
 		accessToken: accessToken,
 		maxRetries:  maxRetries,
 		httpClient: &http.Client{
-			Timeout: timeout,
+			Transport: observability.ExternalTransport(nil),
+			Timeout:   timeout,
 		},
 		l: l,
 	}

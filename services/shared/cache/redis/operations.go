@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/estmaxime/parkly/services/shared/observability"
 )
 
 func (cl *Client) HealthCheck(ctx context.Context) error {
@@ -76,6 +78,8 @@ func (cl *Client) GetJSON(ctx context.Context, key string, dest any) error {
 	const op = "RedisClient.GetJSON"
 
 	data, err := cl.c.Get(ctx, key).Bytes()
+	cl.lookups.Add(ctx, key, lookupResult(err))
+
 	if err != nil {
 		return cl.handleErr(err)
 	}
@@ -178,6 +182,17 @@ func (cl *Client) Close(ctx context.Context) error {
 		}
 
 		return nil
+	}
+}
+
+func lookupResult(err error) observability.CacheResult {
+	switch {
+	case err == nil:
+		return observability.CacheHit
+	case errors.Is(err, redis.Nil):
+		return observability.CacheMiss
+	default:
+		return observability.CacheError
 	}
 }
 

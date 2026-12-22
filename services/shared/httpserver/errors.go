@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -12,7 +13,12 @@ import (
 	"github.com/estmaxime/parkly/services/shared/logger"
 )
 
-const internalDetail = "Something went wrong on our side. Try again later."
+const (
+	internalDetail = "Something went wrong on our side. Try again later."
+
+	// statusClientClosedRequest is nginx's status for a client that didn't wait for the answer.
+	statusClientClosedRequest = 499
+)
 
 // Mapped is the status a service gives one of its errors, and the detail
 // shown to the client. Detail must never carry internal error text.
@@ -30,9 +36,12 @@ type ErrorMapper func(err error) (Mapped, bool)
 //   - a request that fails the spec's validation gets 400 with the reason;
 //   - an *echo.HTTPError (parameter binding, unknown route, 405, body too
 //     large) keeps its status;
-//   - anything else goes through mapErr, and is 500 if mapErr doesn't know it.
+//   - anything else goes through mapErr, and is 500 if mapErr doesn't know it;
+//   - whatever failed because the client went away is 499: nobody reads the
+//     answer, and it must not count as an error of the service.
 //
-// 5xx answers are logged at error level with the cause, 4xx at warn.
+// It logs nothing: observability.HTTPServer writes one line about every request, with
+// the cause.
 func ErrorHandler(base *zap.Logger, mapErr ErrorMapper) echo.HTTPErrorHandler {
 	return func(err error, c echo.Context) {
 		if c.Response().Committed {
@@ -40,22 +49,13 @@ func ErrorHandler(base *zap.Logger, mapErr ErrorMapper) echo.HTTPErrorHandler {
 		}
 
 		result := classify(err, mapErr)
+		if errors.Is(c.Request().Context().Err(), context.Canceled) {
+			result = answer{status: statusClientClosedRequest, detail: "The client closed the request."}
+		}
 
 		l, ok := logger.FromCtx(c.Request().Context())
 		if !ok {
 			l = base
-		}
-
-		fields := []zap.Field{
-			zap.Error(err),
-			zap.Int("status", result.status),
-			zap.String("method", c.Request().Method),
-			zap.String("route", c.Path()),
-		}
-		if result.status >= http.StatusInternalServerError {
-			l.Error("request failed", fields...)
-		} else {
-			l.Warn("request rejected", fields...)
 		}
 
 		if werr := httperror.Write(c, result.status, result.detail); werr != nil {

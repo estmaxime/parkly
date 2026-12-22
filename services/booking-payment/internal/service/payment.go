@@ -92,6 +92,8 @@ type PaymentService struct {
 	customers   StripeCustomerRepository
 	userService UserService
 	bookings    PaymentBookingReader
+	counter     paymentCounter
+	refunds     refundCounter
 	now         func() time.Time
 }
 
@@ -113,6 +115,8 @@ func NewPaymentService(
 		customers:   customers,
 		userService: userService,
 		bookings:    bookings,
+		counter:     newPaymentCounter(),
+		refunds:     newRefundCounter(),
 		now:         time.Now,
 	}
 }
@@ -188,6 +192,8 @@ func (s *PaymentService) CreatePayment(
 	if err != nil {
 		return nil, false, errs.ErrInternal("failed to save the payment", fmt.Errorf("persist payment: %w", err))
 	}
+
+	s.counter.count(ctx, record.Status)
 
 	return checkout, true, nil
 }
