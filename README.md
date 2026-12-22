@@ -15,7 +15,7 @@ Parkly is a mobile parking marketplace for discovering, booking, and renting par
 ## Prerequisites
 
 - Node.js and npm
-- Go 1.25 or newer
+- Go 1.26.12 or newer
 - Docker and Docker Compose
 - iOS Simulator or Android Emulator for mobile runs
 - Maestro CLI for Maestro E2E tests
