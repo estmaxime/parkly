@@ -9,6 +9,14 @@ on:
 permissions:
   contents: read
 
+env:
+  # Build with the monolith's own go.mod, as its Docker image does, not with go.work.
+  GOWORK: "off"
+
+defaults:
+  run:
+    working-directory: services/backend
+
 jobs:
   build-and-test:
     name: Build & Test
@@ -21,23 +29,28 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.1'
-          cache: true
+          go-version-file: go.work
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Set up Task
+        uses: go-task/setup-task@v2
+        with:
+          version: 3.x
 
       - name: Install dependencies
-        run: make deps
+        run: task deps
 
       - name: Verify dependencies
-        run: make verify
+        run: task verify
 
       - name: Build
-        run: make build
+        run: task build
 
       - name: Run tests
-        run: go test -v -race -coverprofile=coverage.out ./...
+        run: task test
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
-          path: coverage.out
+          path: services/backend/coverage.out

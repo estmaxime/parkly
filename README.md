@@ -39,7 +39,7 @@ The API runs at `http://localhost:8080`, with API routes under `http://localhost
 Useful backend commands:
 
 ```bash
-task run-web
+task run
 task test
 task docker-down
 ```
