@@ -9,7 +9,7 @@ Booking-payment service: bookings, Stripe payments, and the end-of-booking remin
 - Bookings (`/v1/bookings/*`): create; get; the caller's own list (`/mine`); a listing's bookings for its owner; cancel, confirm, reject and complete; delete an unpaid booking; admin list (`/v1/admin/bookings`).
 - Payments (`/v1/payments/*`): `POST` creates a Stripe PaymentIntent for a booking; `GET` one payment; refunds go through `BookingPaymentRefunder`; `POST /v1/webhooks/stripe` receives Stripe events.
 - Reminder job: every `check_interval` it finds the active bookings whose end time has passed and publishes `BookingEnded` once for each, which the notification service answers with a "leave a review" push. `bookings.review_reminded_at` is set in the same transaction, so nothing is published twice. It can be turned off (`booking_reminder.enabled`).
-- Refund job: every five minutes it finishes the called-off bookings that still have a paid payment or an event to publish (see Calling a booking off).
+- Refund job: at startup and every 15 minutes it finishes the called-off bookings that still have a paid payment or an event to publish (see Calling a booking off).
 - Tables it owns: `bookings`, `parking_sessions` (this is the payments table, name kept from the monolith), `processed_stripe_events`, `stripe_customers` (the Stripe customer id, `users.stripe_customer_id` in the monolith), and `outbox` (events waiting to be sent, see `../CLAUDE.md`). `db/migrations/000001_initial_schema` creates them all; it folds in the monolith's `000002` and `000005`.
 - Columns of `bookings` that the monolith didn't have: `owner_id` (the listing's owner when it was booked, to find the bookings on a deleted user's listings and to name the owner in events), `called_off_reason`, `call_off_event_pending` and `review_reminded_at`.
 
@@ -59,6 +59,7 @@ Open questions, not decided:
 
 - The database itself blocks double booking: the `booking_no_overlap` constraint is an `EXCLUDE USING gist` (it needs the `btree_gist` extension). A violation maps to `ErrBookingSlotTaken` (in the repository's `translate`), which the API returns as 409. Keep this in the database, not only in Go code.
 - Stripe webhooks are idempotent: check `processed_stripe_events` before applying an event and record the event after.
+- A webhook event changes only a payment that is still `pending` or `failed`, and the update itself checks that (`ChangeUnsettledStatus`), because two events for one payment can be applied at the same moment. A refund uses the unconditional `ChangeStatus`: money Stripe gave back is always recorded.
 - A status change is a compare-and-set: it updates only `where status = <the status read>`, and 0 rows means another request changed the booking first (409).
 - **Calling a booking off** (cancelled or rejected) takes three steps: the status changes, with the reason and `call_off_event_pending`; the payment is refunded if it is paid, outside any transaction; the event is published and the flag cleared, in one transaction. So a booking is never refunded and confirmed at once, and nobody is told about a refund that didn't happen (decided).
   - If the refund of a cancel or reject request fails, the status is put back, nothing is published and the request fails.
@@ -87,6 +88,6 @@ Open questions, not decided:
 - `configs/config.example.yaml` and `.env.example` list every setting. Copy them to `configs/config.yaml` and `.env`; the Stripe keys come only from the environment.
 - Bookings never complete on their own when their end time passes (the spec says they do, the monolith didn't either): only an admin's `complete` does it.
 - A payment that succeeds for a booking its driver deleted meanwhile is marked paid and not refunded automatically: the booking wasn't called off, so `RefundJob` doesn't look at it. One that succeeds for a cancelled or rejected booking is refunded.
-- The first run of `RefundJob` refunds every cancelled or rejected booking that still has a paid payment, bookings imported from the monolith included.
+- The first run of `RefundJob` refunds every cancelled or rejected booking that still has a paid payment, bookings imported from the monolith included. It finds payments by `booking_id`, so it misses old monolith payments that have none.
 - The `stripe_customers` row of a deleted user stays.
 - `bookings.gate_code` and `parking_instructions` are monolith columns nothing reads; the entry code comes from parking-operation.
